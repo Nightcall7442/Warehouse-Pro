@@ -145,7 +145,7 @@ function StockCountSheet({ id, onBack }: { id: number; onBack: () => void }) {
     for (const it of items) {
       if (it.counted == null) continue;
       counted++;
-      const diff = Number(it.counted) - Number(it.expected);
+      const diff = Number(it.counted) - Number(it.book);
       const cost = Number(it.costPrice ?? 0);
       if (diff > 0) { surplusQty += diff; surplusMoney += diff * cost; }
       else if (diff < 0) { shortageQty += -diff; shortageMoney += -diff * cost; }
@@ -164,7 +164,7 @@ function StockCountSheet({ id, onBack }: { id: number; onBack: () => void }) {
 
   const visible = items.filter(it => {
     if (search) { const s = search.toLowerCase(); if (!it.productName.toLowerCase().includes(s) && !(it.productCode ?? "").toLowerCase().includes(s)) return false; }
-    if (onlyDiff) { if (it.counted == null) return false; if (Math.abs(Number(it.counted) - Number(it.expected)) < 0.005) return false; }
+    if (onlyDiff) { if (it.counted == null) return false; if (Math.abs(Number(it.counted) - Number(it.book)) < 0.005) return false; }
     return true;
   });
 
@@ -172,8 +172,8 @@ function StockCountSheet({ id, onBack }: { id: number; onBack: () => void }) {
     const ok = await confirm({
       title: t("Применить инвентаризацию?", "Inventarizatsiyani qo'llash?"),
       message: t(
-        `${q.data?.number}: посчитано ${summary.counted} из ${summary.total} строк. Излишек ${formatQty(summary.surplusQty)} (${fmt(summary.surplusMoney.toFixed(0))}), недостача ${formatQty(summary.shortageQty)} (${fmt(summary.shortageMoney.toFixed(0))}). Остатки станут такими, как посчитано; непосчитанные строки не тронутся. Отменить нельзя.`,
-        `${q.data?.number}: ${summary.total} qatordan ${summary.counted} hisoblandi. Ortiqcha ${formatQty(summary.surplusQty)}, kamomad ${formatQty(summary.shortageQty)}. Bekor qilib bo'lmaydi.`,
+        `${q.data?.number}: посчитано ${summary.counted} из ${summary.total} строк. Излишек ${formatQty(summary.surplusQty)} (${fmt(summary.surplusMoney.toFixed(0))}), недостача ${formatQty(summary.shortageQty)} (${fmt(summary.shortageMoney.toFixed(0))}). Остатки изменятся на эту разницу: продажи и приходы после счёта сохранятся; непосчитанные строки не тронутся. Отменить нельзя.`,
+        `${q.data?.number}: ${summary.total} qatordan ${summary.counted} hisoblandi. Ortiqcha ${formatQty(summary.surplusQty)}, kamomad ${formatQty(summary.shortageQty)}. Qoldiqlar shu farqqa o'zgaradi: hisobdan keyingi sotuv va kirimlar saqlanadi. Bekor qilib bo'lmaydi.`,
       ),
       confirmText: t("Применить", "Qo'llash"),
       danger: summary.shortageQty > 0,
@@ -242,12 +242,12 @@ function StockCountSheet({ id, onBack }: { id: number; onBack: () => void }) {
             </tr></thead>
             <tbody>
               {visible.map(it => {
-                const diff = it.counted == null ? null : Number(it.counted) - Number(it.expected);
+                const diff = it.counted == null ? null : Number(it.counted) - Number(it.book);
                 return (
                   <tr key={it.id} className="row-hover" data-testid={`count-row-${it.productId}`}>
                     <td style={tdStyle}>{it.productName}</td>
                     <td style={{ ...tdStyle, color: COLORS.textTertiary, fontSize: 12 }}>{it.productCode}</td>
-                    <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatQty(it.expected)}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatQty(it.book)}</td>
                     <td style={{ ...tdStyle, textAlign: "right" }}>
                       {draft ? (
                         <CountedInput value={it.counted} onCommit={v => setCounted.mutate({ id, productId: it.productId, counted: v })} />

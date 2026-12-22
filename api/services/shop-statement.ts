@@ -1,6 +1,7 @@
 import { and, eq, isNull, or, inArray, notInArray } from "drizzle-orm";
 import { shops, orders, payments, returns } from "@db/schema";
 import { getDb } from "../queries/connection";
+import { paymentCountsForDebt } from "./shop-debt";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -117,6 +118,12 @@ export interface ShopStatement {
    */
   discrepancy: number;
   totals: { debit: number; credit: number };
+  /**
+   * Наличные, которые магазин отдал курьеру или агенту, а офис ещё не принял.
+   * Долг они гасят только после приёма, поэтому движением не идут; но магазин
+   * их уже заплатил, и молчать о них в бумаге нельзя.
+   */
+  cashOnHands: number;
 }
 
 /** Движение до сведения в строки акта. */
@@ -177,6 +184,8 @@ export async function shopStatement(
     amount: payments.amount,
     notes: payments.notes,
     orderId: payments.orderId,
+    method: payments.paymentMethod,
+    receivedAt: payments.receivedAt,
   })
     .from(payments)
     .where(and(eq(payments.shopId, shopId), eq(payments.tenantId, tenantId)));
@@ -217,6 +226,11 @@ export async function shopStatement(
     for (const o of owed) owedOrderIds.add(o.id);
   }
 
+  const livePayments = paymentRows.filter(p => p.orderId === null || liveOrderIds.has(p.orderId));
+  const cashOnHands = livePayments
+    .filter(p => p.type === "payment" && !paymentCountsForDebt(p) && (!to || (p.createdAt as Date) <= to))
+    .reduce((s, p) => s + money(p.amount), 0);
+
   const movements: Movement[] = [
     ...orderRows.map(o => ({
       date: obligationDate(o as { paymentMethod: string; createdAt: Date; deliveredAt: Date | null }),
@@ -225,11 +239,10 @@ export async function shopStatement(
       note: null,
       amount: money(o.total),
     })),
-    ...paymentRows
-      .filter(p => p.orderId === null || liveOrderIds.has(p.orderId))
+    ...livePayments
       // Ручное начисление считается только без привязки к заказу: с заказом
       // обязательство уже учтено самим заказом.
-      .filter(p => p.type === "payment" || p.orderId === null)
+      .filter(p => p.type === "payment" ? paymentCountsForDebt(p) : p.orderId === null)
       .map(p => ({
         date: p.createdAt as Date,
         kind: (p.type === "payment" ? "payment" : "debt") as StatementKind,
@@ -288,6 +301,7 @@ export async function shopStatement(
     // сверка с системой так же осмысленна, как для «всего времени».
     discrepancy: to && to.getTime() < now.getTime() ? 0 : debtNow - balance,
     totals: { debit, credit },
+    cashOnHands: Math.max(0, cashOnHands),
   };
 }
 

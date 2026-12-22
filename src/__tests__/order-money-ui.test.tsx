@@ -20,7 +20,7 @@ import { LangProvider } from "@/i18n";
 const stub = vi.hoisted(() => {
   const state = {
     money: {
-      id: 1534, number: "1534", status: "delivered", total: 1_250_000, paid: 1_200_000, remainder: 50_000,
+      id: 1534, number: "1534", status: "delivered", total: 1_250_000, returned: 0, paid: 1_200_000, remainder: 50_000,
       claimed: 1_200_000, inTransit: 0, received: 0, holders: [{ id: 7, name: "Ботир", amount: 1_200_000 }],
       closedAt: null as string | null, closedByName: null as string | null, shortage: null as null | { amount: number; userName: string; note: string | null },
       awaiting: true,
@@ -77,6 +77,15 @@ describe("ждёт расчёта", () => {
     fireEvent.change(input("close-note"), { target: { value: "не хватило пачки" } });
     fireEvent.click(screen.getByTestId("close-order"));
     expect(stub.state.close).toHaveBeenCalledWith(expect.objectContaining({ cashReceived: 1_000_000, note: "не хватило пачки" }));
+  });
+  it("возврат вычтен: остатка нет, «в долг» не спрашивают", () => {
+    // Нарочная поломка: считай остаток от m.total — кнопка останется закрытой.
+    stub.state.money.returned = 50_000;
+    show();
+    expect(screen.getByText("Возвращено товаром")).toBeTruthy();
+    expect(screen.queryByTestId("close-accept-debt")).toBeNull();
+    expect((screen.getByTestId("close-order") as HTMLButtonElement).disabled).toBe(false);
+    stub.state.money.returned = 0;
   });
   it("доплата картой закрывает остаток — «в долг» не нужен", () => {
     show();

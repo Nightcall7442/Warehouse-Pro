@@ -80,9 +80,9 @@ export function DebtJournalPanel() {
 
   const { data, isLoading, isLoadingError, error, refetch } = trpc.shop.debtJournal.useQuery({
     dateFrom: from || undefined,
-    // Конец дня, а не его начало: иначе движения самого последнего числа
-    // выпадали бы из периода, который человек задал «по такое-то число».
-    dateTo: to ? `${to}T23:59:59` : undefined,
+    // День, а не момент: границы ташкентских суток ставит сервер, и последнее
+    // число входит в период целиком.
+    dateTo: to || undefined,
     search: debouncedSearch.trim() || undefined,
     kind: kind || undefined,
     page,
@@ -113,11 +113,10 @@ export function DebtJournalPanel() {
     */
     const all = await utils.shop.debtJournal.fetch({
       dateFrom: from || undefined,
-      dateTo: to ? `${to}T23:59:59` : undefined,
+      dateTo: to || undefined,
       search: debouncedSearch.trim() || undefined,
       kind: kind || undefined,
-      page: 1,
-      pageSize: 500,
+      all: true,
     });
     const rows = all.rows.map(r => ({
       "Дата": format(new Date(r.date), "dd.MM.yyyy HH:mm"),

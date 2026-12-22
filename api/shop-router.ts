@@ -19,7 +19,7 @@ import {
   ShopHasHistoryError,
 } from "./services/shop-archive";
 import { shopStatement, statementBounds } from "./services/shop-statement";
-import { collectDebtJournal, paginateDebtJournal } from "./services/debt-journal";
+import { collectDebtJournal, paginateDebtJournal, wholeDebtJournal } from "./services/debt-journal";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { dayKey } from "./lib/period";
 import { recordAudit, auditActor, changedFields } from "./services/audit-log";
@@ -554,13 +554,14 @@ export const shopRouter = createRouter({
       kind: z.enum(["order", "payment", "debt", "return"]).optional(),
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(500).default(50),
+      /** Выгрузка в файл: весь набор под фильтрами, без страниц. */
+      all: z.boolean().optional(),
     }))
     .query(async ({ input, ctx }) => {
-      const parse = (v?: string) => {
-        if (!v) return undefined;
-        const d = new Date(v);
-        return Number.isNaN(d.getTime()) ? undefined : d;
-      };
+      const { page, pageSize, all, ...filters } = input;
+      // Дни — ташкентские и целиком, как в акте сверки: new Date("2026-10-31")
+      // давал пять утра, и движения последнего дня в отчёт не попадали.
+      const period = statementBounds(filters.dateFrom, filters.dateTo);
       // Было: каждый листок собирал заново до 60 000 строк в памяти Node.
       // Теперь: под кэшем лежит собранный набор, ключ — фильтры БЕЗ
       // page/pageSize, страница режется снаружи: сорок страниц и реестр
@@ -568,18 +569,17 @@ export const shopRouter = createRouter({
       // ponytail: в кэше весь набор (до 60k строк ≈ 5–10 МБ JSON на ключ);
       // если Redis начнёт пухнуть — кэшировать только id+date и дочитывать
       // страницу из базы.
-      const { page, pageSize, ...filters } = input;
       const collected = await reportCached(ctx.tenant.id, "shop.debtJournal", filters, ReportTTL.minute,
         () => collectDebtJournal(ctx.tenant.id, {
-          from: parse(filters.dateFrom),
-          to: parse(filters.dateTo),
+          from: period.from,
+          to: period.to,
           agentId: filters.agentId,
           territoryId: filters.territoryId,
           shopId: filters.shopId,
           search: filters.search,
           kind: filters.kind,
         }));
-      return paginateDebtJournal(collected, page, pageSize);
+      return all ? wholeDebtJournal(collected) : paginateDebtJournal(collected, page, pageSize);
     }),
 
   /*

@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { orders, payments, shops, users } from "@db/schema";
 import { logger } from "../lib/logger";
 import { tiyin } from "./order-shared";
-import { OrderCloseService, ClaimSkip, claimVerdict, onHandsOf, type ClaimSkipReason } from "./order-close";
+import { OrderCloseService, ClaimSkip, claimVerdict, onHandsOf, returnedByOrder, type ClaimSkipReason } from "./order-close";
 
 /*
   ВЕЧЕРНЯЯ СДАЧА КУРЬЕРА ПАЧКОЙ — «Принять по заявленному».
@@ -38,9 +38,11 @@ export type ClaimPlanRow = {
   shopName: string | null;
   courierName: string | null;
   total: number;
+  /** Проведённые возвраты по заказу: за этот товар магазин не платит. */
+  returned: number;
   /** Заявлено полем и не получено — столько офис примет наличными. */
   claimed: number;
-  /** Остаток к оплате без заявленного: итог − всё записанное + заявленное. */
+  /** Остаток к оплате без заявленного: итог − возвраты − всё записанное + заявленное. */
   due: number;
   /** null — закроется; иначе — почему пропущен. */
   reason: ClaimSkipReason | null;
@@ -78,18 +80,21 @@ export async function planClaimed(db: Db, tenantId: number, orderIds: number[]):
     : [];
   const excessPending = onHandsOf([...excess, ...excessReversals]);
 
+  const returned = await returnedByOrder(db, tenantId, ids);
+
   const byOrder = new Map(found.map(o => [o.id, o]));
   const rows: ClaimPlanRow[] = ids.map(id => {
     const o = byOrder.get(id);
-    if (!o) return { id, number: null, shopName: null, courierName: null, total: 0, claimed: 0, due: 0, reason: "not_found" };
+    if (!o) return { id, number: null, shopName: null, courierName: null, total: 0, returned: 0, claimed: 0, due: 0, reason: "not_found" };
     const own = pays.filter(p => p.orderId === id);
     const claimedT = onHandsOf(own).reduce((t, p) => t + tiyin(Number(p.amount)), 0);
     const excessT = excessPending.filter(e => e.excessOf === id).reduce((t, e) => t + tiyin(Number(e.amount)), 0);
     const paidT = own.filter(p => p.type === "payment").reduce((t, p) => t + tiyin(Number(p.amount)), 0);
-    const totalT = tiyin(Number(o.total));
+    const totalT = tiyin(Number(o.total)), returnedT = tiyin(returned.get(id) ?? 0);
+    const owedT = Math.max(0, totalT - returnedT);
     return {
-      id, number: o.number, shopName: o.shopName, courierName: o.courierName, total: money(totalT), claimed: money(claimedT + excessT), due: money(totalT - paidT + claimedT),
-      reason: claimVerdict({ status: o.status, closed: o.closedAt != null, totalT, paidT, claimedT }),
+      id, number: o.number, shopName: o.shopName, courierName: o.courierName, total: money(totalT), returned: money(returnedT), claimed: money(claimedT + excessT), due: money(owedT - paidT + claimedT),
+      reason: claimVerdict({ status: o.status, closed: o.closedAt != null, totalT: owedT, paidT, claimedT }),
     };
   });
   const ready = rows.filter(r => r.reason == null);

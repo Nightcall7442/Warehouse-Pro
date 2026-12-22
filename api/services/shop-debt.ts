@@ -31,6 +31,18 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 */
 export const COUNTS_FOR_DEBT = sql`NOT (p.payment_method = 'cash' AND p.received_at IS NULL)`;
 
+/**
+ * То же правило для уже прочитанной строки платежа.
+ *
+ * Акт сверки и журнал долгов объясняют shops.debt и обязаны отбирать платежи
+ * так же, как он. Они читали все платежи подряд: наличные у курьера в акте уже
+ * «погасили» долг, а в карточке магазина он ещё стоял. Меняешь условие выше —
+ * меняй и здесь.
+ */
+export function paymentCountsForDebt(p: { method?: string | null; receivedAt?: Date | null }): boolean {
+  return !((p.method === "cash" || p.method === null) && p.receivedAt == null);
+}
+
 const PAID_ON_ORDER = sql`COALESCE((
   SELECT SUM(CAST(p.amount AS DECIMAL(15,2))) FROM payments p
   WHERE p.order_id = o.id AND p.type = 'payment' AND ${COUNTS_FOR_DEBT}

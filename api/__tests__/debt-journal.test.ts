@@ -110,6 +110,18 @@ describe("движения долга", () => {
     ]);
   });
 
+  it("наличные у курьера долг не гасят, принятые офисом — гасят", async () => {
+    // Нарочная поломка: убери paymentCountsForDebt — погашено станет 9000.
+    vi.mocked(getDb).mockReturnValue(fakeDb({
+      payments: [
+        { ...SHOP, createdAt: d("2026-02-01"), type: "payment", amount: "4000.00", note: null, orderId: null, orderDeletedAt: null, method: "cash", receivedAt: null },
+        { ...SHOP, createdAt: d("2026-02-02"), type: "payment", amount: "3000.00", note: null, orderId: null, orderDeletedAt: null, method: "cash", receivedAt: d("2026-02-03") },
+        { ...SHOP, createdAt: d("2026-02-04"), type: "payment", amount: "2000.00", note: null, orderId: null, orderDeletedAt: null, method: "card", receivedAt: null },
+      ],
+    }) as never);
+    expect((await debtJournal(1)).totals.paid).toBe(5000);
+  });
+
   it("платёж по удалённому заказу не считается", async () => {
     /*
       Удаление заказа — штатный способ исправить ошибку ВВОДА: заказа не было

@@ -1,5 +1,6 @@
 import { eq, and, or, asc, desc, sql, isNull, isNotNull, inArray, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
+import { paidForOrder } from "./payment";
 import { orders, orderItems, shops, users, products, payments, orderAdjustments, territories, priceLists } from "@db/schema";
 import { OPEN_ORDER_STATUSES, CLOSED_ORDER_STATUSES } from "../lib/order-status";
 import type { Db, OrderViewer } from "./order-shared";
@@ -248,7 +249,11 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
       : Promise.resolve([]),
   ]);
 
-  return { ...order, items, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null };
+  // Предоплата: телефон курьера берёт только остаток. Без этого поля он слал
+  // полную сумму, и «Оплачен полностью» отклонялся сверкой с остатком.
+  const paidTotal = (await paidForOrder(db, tenantId, orderId)).toFixed(2);
+
+  return { ...order, items, paidTotal, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null };
 }
 
 export async function myOrders(db: Db, tenantId: number, agentId: number) {

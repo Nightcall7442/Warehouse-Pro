@@ -44,6 +44,11 @@ describe("арифметика закрытия", () => {
     expect(() => closeMath({ ...base, cashReceived: 1_200_000, extra: 50_000.01 })).toThrow(/больше суммы заказа/);
     expect(() => closeMath({ ...base, cashReceived: 1_300_000 })).toThrow(/больше суммы заказа/);
   });
+  it("после возврата «записано» больше суммы: сдать заявленное можно, принять ещё — нельзя", () => {
+    const back = { total: 700, claimed: 1000, paidBefore: 1000, extra: 0 };
+    expect(closeMath({ ...back, cashReceived: 1000 })).toEqual({ shortage: 0, surplusCash: 0, added: 0, remainder: 0 });
+    expect(() => closeMath({ ...back, cashReceived: 1001 })).toThrow(/больше суммы заказа/);
+  });
   it("копейки сравниваются в тийинах, отрицательное — отказ", () => {
     expect(closeMath({ total: 0.3, claimed: 0, cashReceived: 0.1, paidBefore: 0.2, extra: 0 }).remainder).toBe(0);
     expect(() => closeMath({ ...base, cashReceived: -1 })).toThrow(/отрицательной/);

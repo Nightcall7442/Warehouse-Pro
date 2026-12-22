@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { checkPlanLimits } from "../lib/plan-limits";
-import { eq, and, inArray, isNull, gte, ne } from "drizzle-orm";
+import { eq, and, or, inArray, isNull, gte, ne } from "drizzle-orm";
 import { isDuplicateOf } from "../lib/db-errors";
 import { getDb } from "../queries/connection";
 import { products, orders, orderItems, warehouses, payments, onecConfig, onecJournal, idMappings } from "@db/schema";
@@ -286,8 +286,15 @@ export class OneCSyncService {
       const order = await db.select({
         id: orders.id, status: orders.status, total: orders.total, subtotal: orders.subtotal, discount: orders.discount,
         orderNumber: orders.orderNumber, shopId: orders.shopId, createdAt: orders.createdAt, deliveredAt: orders.deliveredAt,
+        deletedAt: orders.deletedAt,
       }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId))).limit(1);
       if (!order[0]) throw new Error(`Order ${orderId} not found`);
+      // Пока строка ждала очереди, заказ могли удалить, отменить или вернуть:
+      // «Реализация» на него завысила бы в 1С и выручку, и списание.
+      if (order[0].deletedAt) throw new TRPCError({ code: "BAD_REQUEST", message: `Заказ ${order[0].orderNumber} удалён — в 1С не выгружается` });
+      if (order[0].status === "cancelled" || order[0].status === "returned") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Заказ ${order[0].orderNumber} отменён или возвращён — в 1С не выгружается` });
+      }
 
       // Заказ выгружается в 1С ровно один раз.
       //
@@ -487,9 +494,15 @@ export class OneCSyncService {
     if (!c) throw new OneCError("В этой конфигурации приходный ордер не настроен");
     const [p] = await db.select({
       id: payments.id, shopId: payments.shopId, amount: payments.amount, type: payments.type, paymentMethod: payments.paymentMethod,
-      paidAt: payments.paidAt, createdAt: payments.createdAt, orderId: payments.orderId,
+      paidAt: payments.paidAt, createdAt: payments.createdAt, orderId: payments.orderId, status: payments.status, reversalOf: payments.reversalOf,
     }).from(payments).where(and(eq(payments.id, paymentId), eq(payments.tenantId, tenantId))).limit(1);
     if (!p) throw new Error(`Payment ${paymentId} not found`);
+    // Сторно и оплата удалённого заказа — денег не было, ордера на них нет.
+    if (p.status === "reversed" || p.reversalOf != null) throw new TRPCError({ code: "BAD_REQUEST", message: "Платёж отменён (сторно) — в 1С не выгружается" });
+    if (p.orderId != null) {
+      const [o] = await db.select({ deletedAt: orders.deletedAt }).from(orders).where(and(eq(orders.id, p.orderId), eq(orders.tenantId, tenantId))).limit(1);
+      if (o?.deletedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Заказ этого платежа удалён — в 1С не выгружается" });
+    }
     if (p.type !== "payment" || Number(p.amount) <= 0) throw new Error(`Payment ${paymentId}: не оплата`);
     if (p.paymentMethod !== "cash") throw badRequest("Безнал приходит в 1С из выписки банка — ПКО не создаётся");
 
@@ -532,7 +545,7 @@ export class OneCSyncService {
 
     const newOrders = await db.select({ id: orders.id }).from(orders)
       .leftJoin(onecJournal, and(eq(onecJournal.tenantId, tenantId), eq(onecJournal.entityType, "order"), eq(onecJournal.entityId, orders.id), eq(onecJournal.direction, "to1c")))
-      .where(and(eq(orders.tenantId, tenantId), eq(orders.status, "delivered"), gte(orders.deliveredAt, config.createdAt), isNull(onecJournal.id)))
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.status, "delivered"), isNull(orders.deletedAt), gte(orders.deliveredAt, config.createdAt), isNull(onecJournal.id)))
       .limit(500);
     for (const o of newOrders) await OnecJournal.enqueue(db, tenantId, "order", o.id);
 
@@ -541,7 +554,10 @@ export class OneCSyncService {
       // В очередь — только наличные: безнал в 1С приходит из выписки банка.
       const newPayments = await db.select({ id: payments.id }).from(payments)
         .leftJoin(onecJournal, and(eq(onecJournal.tenantId, tenantId), eq(onecJournal.entityType, "payment"), eq(onecJournal.entityId, payments.id), eq(onecJournal.direction, "to1c")))
-        .where(and(eq(payments.tenantId, tenantId), eq(payments.type, "payment"), eq(payments.paymentMethod, "cash"), gte(payments.createdAt, config.createdAt), isNull(onecJournal.id)))
+        .leftJoin(orders, and(eq(orders.id, payments.orderId), eq(orders.tenantId, tenantId)))
+        .where(and(eq(payments.tenantId, tenantId), eq(payments.type, "payment"), eq(payments.paymentMethod, "cash"), gte(payments.createdAt, config.createdAt),
+          // Сторно-пара и оплата удалённого заказа — не деньги: ордера на них нет.
+          isNull(payments.reversalOf), or(isNull(payments.status), ne(payments.status, "reversed")), isNull(orders.deletedAt), isNull(onecJournal.id)))
         .limit(500);
       for (const p of newPayments) await OnecJournal.enqueue(db, tenantId, "payment", p.id);
       paid = newPayments.length;

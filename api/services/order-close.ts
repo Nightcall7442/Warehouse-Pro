@@ -1,6 +1,6 @@
 import { inBackground } from "../lib/graceful-shutdown";
 import { and, eq, isNull, inArray, asc, gte, lt, sql } from "drizzle-orm";
-import { orders, orderShortages, payments, users, shops } from "@db/schema";
+import { orders, orderShortages, payments, returns, users, shops } from "@db/schema";
 import { badRequest } from "../lib/errors";
 import { sanitizeString } from "../lib/sanitize";
 import { notifyTenantRole, tgEscape, fmtMoney } from "../lib/telegram";
@@ -85,6 +85,7 @@ export type ClaimSkipReason = "not_found" | "not_delivered" | "closed" | "no_cla
 /**
  * Можно ли закрыть заказ «по заявленному» — чистое правило, под стражем.
  *
+ * totalT — сколько заказ стоит за вычетом проведённых возвратов.
  * Остаток к оплате без заявленного = итог − (всё записанное − заявленное).
  * Заявленное должно быть равно ему до тийина: иначе закрытие дало бы
  * недостачу, излишек или долг — а это решения, которые принимает человек
@@ -108,6 +109,7 @@ export class ClaimSkip extends Error {
 /**
  * Арифметика закрытия — чистая, под стражем.
  *
+ *   total        — сумма заказа за вычетом проведённых возвратов;
  *   claimed      — заявлено полевыми наличными и ещё не получено;
  *   cashReceived — получено офисом сейчас;
  *   paidBefore   — все платежи по заказу до закрытия;
@@ -118,11 +120,29 @@ export function closeMath(m: { total: number; claimed: number; cashReceived: num
   const shortage = round2(Math.max(0, m.claimed - m.cashReceived));
   const surplusCash = round2(Math.max(0, m.cashReceived - m.claimed));
   const added = round2(surplusCash + m.extra);
-  if (tiyin(m.paidBefore) + tiyin(added) > tiyin(m.total)) {
+  // added > 0: возврат после полной оплаты делает «записано» больше суммы заказа
+  // сам по себе. Сдать заявленное это не мешает; нельзя только принять ещё.
+  if (added > 0 && tiyin(m.paidBefore) + tiyin(added) > tiyin(m.total)) {
     throw badRequest(`Принято больше суммы заказа: по заказу ${fmtMoney(m.total)}, уже записано ${fmtMoney(m.paidBefore)}`);
   }
   const remainder = round2(Math.max(0, m.total - m.paidBefore - added));
   return { shortage, surplusCash, added, remainder };
+}
+
+/**
+ * Проведённые возвраты по заказам: сколько из суммы заказа магазин уже не должен.
+ *
+ * Долг магазина их вычитает (services/shop-debt.ts), а закрытие расчёта — нет:
+ * товар на 300 вернули, магазин отдал 700 из 1000, и расчёт требовал ещё 300 —
+ * «в долг», которого у магазина нет, с напоминанием об оплате.
+ */
+export async function returnedByOrder(db: Db | Tx, tenantId: number, orderIds: number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!orderIds.length) return out;
+  const rows = await db.select({ orderId: returns.orderId, amount: returns.totalAmount }).from(returns)
+    .where(and(eq(returns.tenantId, tenantId), inArray(returns.orderId, orderIds), eq(returns.status, "completed")));
+  for (const r of rows) if (r.orderId != null) out.set(r.orderId, round2((out.get(r.orderId) ?? 0) + Number(r.amount)));
+  return out;
 }
 
 const live = (tenantId: number, orderId: number) => and(
@@ -194,6 +214,7 @@ export const OrderCloseService = {
     const ids = [o.closedBy, o.shortageUserId].filter((x): x is number => x != null);
     if (ids.length) for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name);
     const total = Number(o.total);
+    const returned = (await returnedByOrder(db, tenantId, [orderId])).get(orderId) ?? 0;
     const sum = (f: (r: Row) => boolean) => round2(rows.filter(r => r.type === "payment" && f(r)).reduce((t, r) => t + Number(r.amount), 0));
     const paid = sum(() => true); // сторно — отрицательные строки того же типа, суммируются сами
     const onHands = [...onHandsOf(rows), ...excess.pending];
@@ -201,7 +222,7 @@ export const OrderCloseService = {
     const claimed = round2(onHands.reduce((t, r) => t + Number(r.amount), 0));
     const excessPending = round2(excess.pending.reduce((t, r) => t + Number(r.amount), 0));
     return {
-      id: o.id, number: o.number, status: o.status, total, paid, remainder: round2(Math.max(0, total - paid)),
+      id: o.id, number: o.number, status: o.status, total, returned, paid, remainder: round2(Math.max(0, total - returned - paid)),
       claimed, inTransit, received: round2(paid - (claimed - excessPending) - inTransit),
       /** Излишек сверх остатка с этого заказа, ещё не сданный офису. */
       excessPending,
@@ -249,17 +270,19 @@ export const OrderCloseService = {
       const claimed = round2(onHands.reduce((t, r) => t + Number(r.amount), 0));
       const paidBefore = round2(rows.filter(r => r.type === "payment").reduce((t, r) => t + Number(r.amount), 0));
       const total = Number(o.total);
+      const returned = (await returnedByOrder(tx, tenantId, [o.id])).get(o.id) ?? 0;
+      const owed = round2(Math.max(0, total - returned));
       if (input.exactClaim) {
         // Правило «заявлено = остаток» — по самому заказу; излишек сверху сдаётся целиком.
         const claimedT = orderOnHands.reduce((t, r) => t + tiyin(Number(r.amount)), 0);
         const allT = onHands.reduce((t, r) => t + tiyin(Number(r.amount)), 0);
         const paidT = rows.filter(r => r.type === "payment").reduce((t, r) => t + tiyin(Number(r.amount)), 0);
-        const why = claimVerdict({ status: o.status, closed: false, totalT: tiyin(total), paidT, claimedT })
+        const why = claimVerdict({ status: o.status, closed: false, totalT: tiyin(owed), paidT, claimedT })
           ?? (allT !== tiyin(input.exactClaim.claimed) ? "changed" : null);
         if (why) throw new ClaimSkip(why, o.number);
       }
       const cashReceived = input.exactClaim ? claimed : round2(input.cashReceived);
-      const m = closeMath({ total, claimed, cashReceived, paidBefore, extra: round2(extra.reduce((t, e) => t + e.amount, 0)) });
+      const m = closeMath({ total: owed, claimed, cashReceived, paidBefore, extra: round2(extra.reduce((t, e) => t + e.amount, 0)) });
 
       if (m.remainder > 0 && !input.acceptDebt) {
         throw badRequest(`Остаток ${fmtMoney(m.remainder)}: примите деньги или оставьте его долгом магазина`);
@@ -283,8 +306,8 @@ export const OrderCloseService = {
         paidSoFar = round2(paidSoFar + a.amount);
         await tx.insert(payments).values({
           tenantId, shopId: o.shopId, orderId: o.id, amount: a.amount.toFixed(2), type: "payment", paymentMethod: a.method,
-          status: tiyin(paidSoFar) >= tiyin(total) ? "paid" : "partially_paid",
-          totalOrderAmount: total.toFixed(2), paidAmount: a.amount.toFixed(2), debtAmount: Math.max(0, total - paidSoFar).toFixed(2),
+          status: tiyin(paidSoFar) >= tiyin(owed) ? "paid" : "partially_paid",
+          totalOrderAmount: total.toFixed(2), paidAmount: a.amount.toFixed(2), debtAmount: Math.max(0, owed - paidSoFar).toFixed(2),
           debtDueDate: input.debtDueDate ? sql`${input.debtDueDate}` : null,
           paidAt: now, notes: input.note ? sanitizeString(input.note) : null, createdBy: actor.id,
           receivedAt: a.method === "cash" ? now : null, receivedBy: a.method === "cash" ? actor.id : null,
@@ -339,7 +362,7 @@ export const OrderCloseService = {
 
       await recordAudit(tx as unknown as Db, {
         tenantId, actorId: actor.id, actorName: actor.name, action: "order.closed", targetType: "order", targetId: o.id, targetLabel: `Заказ ${o.number}`,
-        meta: { number: o.number, shop: o.shopName, total, claimed, cashReceived, added: m.added, shortage: m.shortage, debt: m.remainder, courier: courier?.name ?? null, ...(input.exactClaim ? { batch: true } : {}) },
+        meta: { number: o.number, shop: o.shopName, total, ...(returned > 0 ? { returned } : {}), claimed, cashReceived, added: m.added, shortage: m.shortage, debt: m.remainder, courier: courier?.name ?? null, ...(input.exactClaim ? { batch: true } : {}) },
       }, { strict: true });
     });
     /*

@@ -95,6 +95,13 @@ export const stockCountRouter = createRouter({
       const items = await db.select({
         id: stockCountItems.id, productId: stockCountItems.productId, expected: stockCountItems.expected,
         counted: stockCountItems.counted, note: stockCountItems.note,
+        /*
+          Учёт, с которым сравнивают посчитанное: остаток в минуту счёта, от
+          него же считает расхождение applyCount. Экран брал остаток на день
+          создания документа — и показывал излишек там, где проводилась
+          недостача: между ними были продажи и приходы.
+        */
+        book: sql<string>`COALESCE(${stockCountItems.bookAtCount}, ${stockCountItems.expected})`,
         productName: products.name, productCode: products.code, barcode: products.barcode, unit: products.unit, costPrice: products.costPrice,
       }).from(stockCountItems)
         .innerJoin(products, eq(stockCountItems.productId, products.id))
