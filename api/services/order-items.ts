@@ -45,7 +45,8 @@ async function settleWithinCreditLimit(tx: Tx, tenantId: number, shopId: number)
   Вечерний расчёт закрывает все продажи машины одной сделкой, а закрытие
   заказа отказывает, когда по нему записано больше его суммы. Скидка на одну
   оплаченную продажу останавливала расчёт всей машины. Деньги правят первыми:
-  сторно платежа, скидка, новая оплата.
+  сторно платежа, скидка, новая оплата. Состав здесь не стережётся: у продажи
+  с машины заполнено delivered_quantity, и updateItems её не правит вовсе.
 */
 async function assertVanPaidFits(
   tx: Tx, tenantId: number, order: { id: number; warehouseId: number | null; closedAt: Date | null; total: string }, newTotal: number,
@@ -162,7 +163,7 @@ export async function updateItems(
     const [order] = await tx.select({
       id: orders.id, status: orders.status, shopId: orders.shopId, priceListId: orders.priceListId,
       subtotal: orders.subtotal, total: orders.total, discount: orders.discount,
-      paymentMethod: orders.paymentMethod, deletedAt: orders.deletedAt, warehouseId: orders.warehouseId, closedAt: orders.closedAt,
+      paymentMethod: orders.paymentMethod, deletedAt: orders.deletedAt, warehouseId: orders.warehouseId,
     }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt)))
       // Под замком до выбора режима склада. Без него: T1 (правка состава)
       // читает status=new, T2 (updateStatus new→delivered) блокирует заказ,
@@ -388,7 +389,6 @@ export async function updateItems(
     }
     const newDiscount = newSubtotal * (discountPct / 100);
     const newTotal = newSubtotal - newDiscount;
-    await assertVanPaidFits(tx, tenantId, order, newTotal);
     totals.before = String(order.total); totals.after = newTotal.toFixed(2);
 
     await tx.update(orders).set({

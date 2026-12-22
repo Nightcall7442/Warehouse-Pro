@@ -192,7 +192,7 @@ describe.skipIf(!hasRealDb)("ван-селлинг: загрузка, прода
     const sale = await sell(2, "cash");
     await expect(OrderService.update(db as any, s.tenantId, sale.id, { discount: "10" })).rejects.toThrow(/уже принято 200/);
     const [item] = await (db as any).select().from(schema.orderItems).where(eq(schema.orderItems.orderId, sale.id));
-    await expect(OrderService.updateItems(db as any, s.tenantId, sale.id, { items: [{ itemId: item.id, quantity: 1 }] })).rejects.toThrow(/уже принято 200/);
+    await expect(OrderService.updateItems(db as any, s.tenantId, sale.id, { items: [{ itemId: item.id, quantity: 1 }] })).rejects.toThrow(/состав менять нельзя/);
     await expect(OrderService.delete(db as any, s.tenantId, sale.id)).rejects.toThrow(/не удаляют/);
     expect(await onHand(vanId)).toBe(4);
     // В долг ничего не заплачено — скидка можно.
@@ -223,8 +223,9 @@ describe.skipIf(!hasRealDb)("ван-селлинг: загрузка, прода
     await load(2);
     const api = warehouseRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo"));
     expect(await api.reorderSuggestions()).toEqual([]);
-    expect((await api.deadStock({ days: 30 })).map(r => Number(r.currentStock))).toEqual([8]);
-    expect(Number((await api.valuation()).totalUnits)).toBe(8);
+    expect((await api.deadStock({ days: 30 })).filter(r => r.productId === s.productId).map(r => Number(r.currentStock))).toEqual([8]);
+    // 8 на складе и 10 второго товара стенда; 2 в кузове не в счёт.
+    expect(Number((await api.valuation()).totalUnits)).toBe(18);
     const stock = await warehouseMultiRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo")).getStock({ pageSize: 100 });
     expect((stock.data as unknown as { productId: number; available: string }[]).filter(r => Number(r.productId) === s.productId).map(r => Number(r.available))).toEqual([8]);
     expect((await predictStockouts(s.tenantId)).filter(p => p.productId === s.productId)).toHaveLength(1);
