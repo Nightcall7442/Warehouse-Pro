@@ -13,6 +13,8 @@ import { PriceTiers } from "@/components/price-lists/PriceTiers";
 import { gridKey, pastedRange, normalizeNumber } from "@/lib/grid-nav";
 import { markupPct, pctText } from "@/lib/arrival-sheet";
 import { type PriceRow, effective, toCardPct, belowCost, changes, ruled } from "@/lib/price-sheet";
+import { useRenderWindow } from "@/hooks/useRenderWindow";
+import { ShowMore } from "@/components/ShowMore";
 import { errorText } from "@/lib/error-text";
 
 const GRID = "price";
@@ -130,6 +132,8 @@ export default function PriceListEditor() {
     const s = sq.trim().toLowerCase();
     return shopRows.filter(sh => !s || sh.name.toLowerCase().includes(s) || (sh.address ?? "").toLowerCase().includes(s) || (sh.city ?? "").toLowerCase().includes(s));
   }, [shopRows, sq]);
+  // Рисуется окно; «Отметить найденные» по-прежнему берёт весь shopsFound.
+  const shopsWin = useRenderWindow(shopsFound, sq.trim().toLowerCase());
   const toggleShop = (sid: number) => setShopSel(prev => { const n = new Set(prev ?? assigned); if (n.has(sid)) n.delete(sid); else n.add(sid); return n; });
   const allShopsOn = shopsFound.length > 0 && shopsFound.every(sh => selected.has(sh.id));
   const toggleAllShops = () => setShopSel(prev => { const n = new Set(prev ?? assigned); for (const sh of shopsFound) { if (allShopsOn) n.delete(sh.id); else n.add(sh.id); } return n; });
@@ -362,7 +366,7 @@ export default function PriceListEditor() {
             </span>
           </div>
           <div className="neo-card" style={{ borderRadius: 20, padding: 6, maxHeight: "min(64vh, 860px)", overflowY: "auto" }} data-testid="price-shops">
-            {shopsFound.map(sh => {
+            {shopsWin.shown.map(sh => {
               const on = selected.has(sh.id);
               const cur = currentOf.get(sh.id);
               const elsewhere = cur != null && cur.priceListId !== listId ? cur.name : null;
@@ -384,6 +388,7 @@ export default function PriceListEditor() {
                 </button>
               );
             })}
+            <ShowMore win={shopsWin} testId="price-shops-show-more" />
             {shopsFound.length === 0 && <p style={{ textAlign: "center", padding: 24, fontSize: 13, color: "var(--color-text-tertiary)" }}>{t("Ничего не нашлось", "Hech narsa topilmadi")}</p>}
           </div>
           {shopsDirty && (

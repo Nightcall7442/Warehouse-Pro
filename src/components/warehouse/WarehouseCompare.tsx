@@ -4,6 +4,8 @@ import { useLang } from "@/i18n";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
 import { F, COLORS, thStyle, tdStyle } from "@/components/users/types";
+import { useRenderWindow } from "@/hooks/useRenderWindow";
+import { ShowMore } from "@/components/ShowMore";
 import { Search } from "lucide-react";
 
 type Warehouse = { id: number; name: string; isDefault?: boolean | null };
@@ -23,7 +25,7 @@ export function WarehouseCompare({ warehouses }: { warehouses: Warehouse[] }) {
   // Без склада — по строке на каждую пару «товар × склад»; сводим здесь.
   const q = trpc.warehouseMulti.getStock.useQuery({ pageSize: 10000 });
 
-  const rows = useMemo(() => {
+  const all = useMemo(() => {
     const byProduct = new Map<number, { id: number; name: string; code: string | null; unit: string | null; perWarehouse: Record<number, { available: number; current: number }> }>();
     for (const r of (q.data?.data ?? []) as Array<Record<string, unknown>>) {
       const pid = Number(r.productId);
@@ -32,11 +34,12 @@ export function WarehouseCompare({ warehouses }: { warehouses: Warehouse[] }) {
       if (wid != null) row.perWarehouse[wid] = { available: Number(r.available ?? 0), current: Number(r.currentStock ?? 0) };
       byProduct.set(pid, row);
     }
-    const s = search.trim().toLowerCase();
-    return Array.from(byProduct.values())
-      .filter(p => !s || p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s))
-      .sort((a, b) => a.name.localeCompare(b.name, "ru"));
-  }, [q.data, search]);
+    return Array.from(byProduct.values()).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  }, [q.data]);
+  const s = search.trim().toLowerCase();
+  const rows = useMemo(() => all.filter(p => !s || p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s)), [all, s]);
+  // Рисуется окно; итоги внизу — по всем найденным, а не по показанным.
+  const win = useRenderWindow(rows, s);
 
   const totals = useMemo(() => {
     const acc: Record<number, number> = {};
@@ -69,7 +72,7 @@ export function WarehouseCompare({ warehouses }: { warehouses: Warehouse[] }) {
                 <tr><td style={tdStyle} colSpan={warehouses.length + 1}>{t("Загрузка…", "Yuklanmoqda…")}</td></tr>
               ) : rows.length === 0 ? (
                 <tr><td style={{ ...tdStyle, color: COLORS.textTertiary }} colSpan={warehouses.length + 1}>{t("Ничего не найдено", "Hech narsa topilmadi")}</td></tr>
-              ) : rows.map(p => (
+              ) : win.shown.map(p => (
                 <tr key={p.id} style={{ borderTop: `1px solid ${COLORS.border}` }}>
                   <td style={tdStyle}>
                     <div style={{ fontWeight: 600, color: COLORS.textPrimary, fontFamily: F.display }}>{p.name}</div>
@@ -103,6 +106,7 @@ export function WarehouseCompare({ warehouses }: { warehouses: Warehouse[] }) {
           </table>
         </div>
       </div>
+      <ShowMore win={win} testId="compare-show-more" />
     </div>
   );
 }
