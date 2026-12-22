@@ -10,6 +10,8 @@ import { unitLabel } from "@/components/orders/types";
 import { useLang } from "@/i18n";
 import { createPortal } from "react-dom";
 import { useOfflineCopy } from "@/hooks/useOfflineCopy";
+import { useRenderWindow } from "@/hooks/useRenderWindow";
+import { ShowMore } from "@/components/ShowMore";
 import { useOverlay } from "@/lib/overlay";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
@@ -331,6 +333,9 @@ export default function Catalog() {
     );
     return sellFirstCount > 0 ? [...list.filter(p => p.markdown), ...list.filter(p => !p.markdown)] : list;
   }, [products, search, category, sellFirst, sellFirstCount]);
+  // Рисуется окно, а ищется по всему каталогу: на тысячах карточек экран
+  // открывался секундами, а «+» и каждая буква поиска перерисовывали их все.
+  const win = useRenderWindow(filtered, `${search.trim().toLowerCase()}|${category ?? ""}|${sellFirst}`);
 
   /*
     Экран ошибки — только когда показывать нечего.
@@ -440,10 +445,13 @@ export default function Catalog() {
           <p style={{ fontSize: "14px" }}>{tr("Ничего не нашлось", "Hech narsa topilmadi")}</p>
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))", gap: "10px" }}>
-          {filtered.map(p => (
-            <ProductCard key={p.id} product={p} onOpen={() => setOpened(p)} inCart={inCart.get(p.id) ?? 0} onAdd={() => put(p, 1)} onRemove={() => put(p, -1)} />
-          ))}
+        <div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))", gap: "10px" }}>
+            {win.shown.map(p => (
+              <ProductCard key={p.id} product={p} onOpen={() => setOpened(p)} inCart={inCart.get(p.id) ?? 0} onAdd={() => put(p, 1)} onRemove={() => put(p, -1)} />
+            ))}
+          </div>
+          <ShowMore win={win} testId="catalog-show-more" />
         </div>
       )}
 

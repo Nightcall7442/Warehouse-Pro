@@ -14,7 +14,7 @@ import { commissions, salaryPayouts, shops, users } from "@db/schema";
 import { NotificationService } from "./services/NotificationService";
 import { sendPushToUser } from "./services/push-service";
 import { alias } from "drizzle-orm/mysql-core";
-import { eq, and, sql, gte, lte, desc } from "drizzle-orm";
+import { eq, and, or, isNull, sql, gte, lte, desc } from "drizzle-orm";
 import { carriedPayTerms } from "./services/pay-terms";
 
 /*
@@ -49,6 +49,12 @@ import { carriedPayTerms } from "./services/pay-terms";
 */
 const span = ({ periodStart, periodEnd }: { periodStart: Date; periodEnd: Date }) =>
   ({ from: dayKey(periodStart), to: dayKey(periodEnd) });
+
+/** Выплата относится к периоду: по дню, за который выдана, а у старых записей — по дате выдачи. */
+const paidForPeriod = (start: Date, end: Date) => or(
+  and(gte(salaryPayouts.forDay, dayKey(start)), lte(salaryPayouts.forDay, dayKey(end))),
+  and(isNull(salaryPayouts.forDay), gte(salaryPayouts.paidAt, start), lte(salaryPayouts.paidAt, end)),
+);
 
 export const kpiRouter = createRouter({
   /*
@@ -431,8 +437,7 @@ export const kpiRouter = createRouter({
         .leftJoin(payer, and(eq(salaryPayouts.createdBy, payer.id), eq(payer.tenantId, ctx.tenant.id)))
         .where(and(
           eq(salaryPayouts.tenantId, ctx.tenant.id),
-          gte(salaryPayouts.paidAt, periodStart),
-          lte(salaryPayouts.paidAt, periodEnd),
+          paidForPeriod(periodStart, periodEnd),
         ))
         .orderBy(desc(salaryPayouts.paidAt));
     }),
@@ -451,9 +456,17 @@ export const kpiRouter = createRouter({
       amount: z.string().refine(v => Number.isFinite(Number(v)) && Number(v) !== 0, "Сумма должна быть числом"),
       kind: z.enum(["payout", "advance"]).default("payout"),
       note: z.string().max(255).optional(),
+      /*
+        За какой период выдают — тот, что открыт на экране. Квартала нет:
+        запись относится к одному дню, и «за квартал» закрыло бы один его
+        месяц, а в двух других остаток предложили бы выдать ещё раз.
+      */
+      period: z.enum(["week", "month"]).default("month"),
+      offset: z.number().int().min(0).max(36).default(0),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
+      const forDay = dayKey(getPeriod(input.period, input.offset).periodEnd);
 
       /*
         Получатель — сотрудник ЭТОЙ организации. Внешний ключ этого не
@@ -475,6 +488,7 @@ export const kpiRouter = createRouter({
         userId:    person.id,
         kind:      input.kind,
         amount:    input.amount,
+        forDay,
         note:      input.note?.trim() || null,
         createdBy: ctx.user.id,
       });
@@ -492,7 +506,7 @@ export const kpiRouter = createRouter({
         action:     input.kind === "advance" ? "salary.advance" : "salary.payout",
         targetType: "user",
         targetId:   person.id,
-        meta:       { amount: input.amount, userName: person.name, note: input.note ?? null },
+        meta:       { amount: input.amount, forDay, userName: person.name, note: input.note ?? null },
         ip:         getClientIp(ctx.req) ?? undefined,
       });
 
@@ -577,13 +591,16 @@ export const kpiRouter = createRouter({
         paidAt:      salaryPayouts.paidAt,
         note:        salaryPayouts.note,
         confirmedAt: salaryPayouts.confirmedAt,
+        forDay:      salaryPayouts.forDay,
+        /** Относится ли к запрошенному периоду. Остаток считают только по таким. */
+        inPeriod:    sql<number>`${paidForPeriod(periodStart, periodEnd)}`.mapWith(Boolean),
       })
         .from(salaryPayouts)
         .where(and(
           eq(salaryPayouts.tenantId, ctx.tenant.id),
           eq(salaryPayouts.userId, ctx.user.id),
-          gte(salaryPayouts.paidAt, periodStart),
-          lte(salaryPayouts.paidAt, periodEnd),
+          // Выданное в этом месяце за прошлый — тоже: иначе подтвердить его негде.
+          or(paidForPeriod(periodStart, periodEnd), and(gte(salaryPayouts.paidAt, periodStart), lte(salaryPayouts.paidAt, periodEnd))),
         ))
         .orderBy(desc(salaryPayouts.paidAt));
     }),

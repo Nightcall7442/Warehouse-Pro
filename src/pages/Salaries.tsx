@@ -204,7 +204,7 @@ export default function Salaries() {
     keepPreviousData: без него каждое нажатие стрелки обнуляет data, и экран
     падает в скелетон — листать месяцы становится похоже на перезагрузку.
   */
-  const { data, isLoading, isLoadingError, refetch } = trpc.kpi.salaryReport.useQuery(
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.kpi.salaryReport.useQuery(
     { period, offset },
     { placeholderData: keepPreviousData },
   );
@@ -214,6 +214,18 @@ export default function Salaries() {
   );
 
   const recordPayout = trpc.kpi.recordPayout.useMutation();
+
+  /*
+    Выдавать можно, только когда начисленное и выданное — свежие и за один
+    период. Пока выплаты не загрузились, остаток равен всему начисленному, а
+    при листании на экране ещё цифры прошлого месяца: нажатие в этот момент
+    выдавало деньги второй раз или не за тот месяц.
+
+    Квартал — только посмотреть: выдача относится к одному месяцу.
+  */
+  const canPay = period !== "quarter" && !!data && !isPlaceholderData
+    && paidQuery.isSuccess && !paidQuery.isPlaceholderData && !paidQuery.isFetching;
+  const payHint = period === "quarter" ? t("Выдают по месяцам — выберите «Месяц»", "Oylar bo'yicha beriladi — «Oy»ni tanlang") : undefined;
 
   const allRows = useMemo(() => {
     const list = (data ?? []) as Row[];
@@ -319,6 +331,7 @@ export default function Salaries() {
     записи нельзя.
   */
   const payEveryone = async () => {
+    if (period === "quarter") return;
     const targets = rows.map(r => ({ r, due: dueOf(r) })).filter(x => x.due > 0);
     if (!targets.length) { notify.info(t("Некому выплачивать — остатков нет", "To'lanadigan qoldiq yo'q")); return; }
     const sum = targets.reduce((s, x) => s + x.due, 0);
@@ -336,7 +349,7 @@ export default function Salaries() {
     let done = 0;
     try {
       for (const { r, due } of targets) {
-        await recordPayout.mutateAsync({ userId: r.agentId, amount: due.toFixed(2), kind: "payout" });
+        await recordPayout.mutateAsync({ userId: r.agentId, amount: due.toFixed(2), kind: "payout", period, offset });
         done++;
       }
       notify.success(t(`Выплачено ${done}`, `${done} ta to'landi`));
@@ -346,8 +359,9 @@ export default function Salaries() {
       notify.error(t(`Записано ${done} из ${targets.length}: ${(e as Error).message}`,
                      `${targets.length} dan ${done} yozildi: ${(e as Error).message}`));
     } finally {
+      // Сначала свежие остатки, потом кнопка: иначе второе нажатие выдаёт всё заново.
+      await utils.kpi.payouts.invalidate();
       setBulkBusy(false);
-      utils.kpi.payouts.invalidate();
     }
   };
 
@@ -585,7 +599,8 @@ export default function Salaries() {
               </button>
               <button
                 onClick={payEveryone}
-                disabled={bulkBusy}
+                disabled={bulkBusy || !canPay}
+                title={payHint}
                 className="neo-btn-primary tap px-3 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40"
                 data-testid="salaries-pay-all"
               >
@@ -658,6 +673,8 @@ export default function Salaries() {
                           <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                             <button
                               onClick={() => setPaying({ row: r, due })}
+                              disabled={!canPay || bulkBusy}
+                              title={payHint}
                               className="neo-btn-primary neo-btn-xs tap"
                               style={{ marginRight: "6px" }}
                               data-testid={`payout-open-${r.agentId}`}
@@ -765,7 +782,7 @@ export default function Salaries() {
                       <button onClick={() => setEditing(r)} className="neo-btn neo-btn-xs tap" data-testid={`salary-edit-m-${r.agentId}`}>
                         {t("Оклад", "Maosh")}
                       </button>
-                      <button onClick={() => setPaying({ row: r, due })} className="neo-btn-primary neo-btn-xs tap" data-testid={`payout-open-m-${r.agentId}`}>
+                      <button onClick={() => setPaying({ row: r, due })} disabled={!canPay || bulkBusy} title={payHint} className="neo-btn-primary neo-btn-xs tap" data-testid={`payout-open-m-${r.agentId}`}>
                         {t("Выплатить", "To'lash")}
                       </button>
                     </div>
@@ -883,10 +900,13 @@ export default function Salaries() {
         </div>
       )}
 
-      {paying && (
+      {paying && period !== "quarter" && (
         <PayoutModal
           row={paying.row}
           due={paying.due}
+          period={period}
+          offset={offset}
+          periodName={periodLabel(period, offset, lang)}
           onClose={() => setPaying(null)}
           onDone={() => { setPaying(null); utils.kpi.payouts.invalidate(); }}
         />
@@ -1091,7 +1111,7 @@ function Part({ label, value, total, fmt }: { label: string; value: number; tota
 
 /* ── Выдача денег ─────────────────────────────────────────────────────────── */
 
-function PayoutModal({ row, due, onClose, onDone }: { row: Row; due: number; onClose: () => void; onDone: () => void }) {
+function PayoutModal({ row, due, period, offset, periodName, onClose, onDone }: { row: Row; due: number; period: "week" | "month"; offset: number; periodName: string; onClose: () => void; onDone: () => void }) {
   const { lang } = useLang();
   const { fmt } = useCurrency();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
@@ -1141,7 +1161,7 @@ function PayoutModal({ row, due, onClose, onDone }: { row: Row; due: number; onC
             {kind === "advance"
               ? t("Аванс — деньги до конца периода. Остаток он уменьшает так же.",
                   "Avans — davr tugashidan oldingi pul. Qoldiqni xuddi shunday kamaytiradi.")
-              : t("Обычная выдача за период.", "Davr uchun oddiy to'lov.")}
+              : t(`Обычная выдача за ${periodName}.`, `${periodName} uchun oddiy to'lov.`)}
           </p>
         </div>
 
@@ -1195,7 +1215,7 @@ function PayoutModal({ row, due, onClose, onDone }: { row: Row; due: number; onC
         </p>
 
         <button
-          onClick={() => record.mutate({ userId: row.agentId, amount: String(value), kind, note: note.trim() || undefined })}
+          onClick={() => record.mutate({ userId: row.agentId, amount: String(value), kind, note: note.trim() || undefined, period, offset })}
           disabled={!valid || record.isPending}
           className="neo-btn-primary tap w-full disabled:opacity-40"
           data-testid="payout-submit"

@@ -11,6 +11,8 @@ import { unitLabel } from "./types";
 import type { OrderItem } from "./types";
 import { formatQty } from "@/lib/format";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
+import { useRenderWindow } from "@/hooks/useRenderWindow";
+import { ShowMore } from "@/components/ShowMore";
 import { useOfflineCopy, useShopPrices } from "@/hooks/useOfflineCopy";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../api/router";
@@ -69,14 +71,18 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
     });
   }, [products, copy, shopPrices]);
 
-  const matched = (catalog ?? []).filter((p) =>
-    !search || p.name?.toLowerCase().includes(search.toLowerCase()) || (p.code ?? "").toLowerCase().includes(search.toLowerCase())
-  );
-  // Уценённые по сроку — первыми: директор уценил партию, которая иначе сгорит
-  // (services/markdown.ts), и агенту её предлагать раньше прочих.
-  const filtered = matched.some(p => p.markdown)
-    ? [...matched.filter(p => p.markdown), ...matched.filter(p => !p.markdown)]
-    : matched;
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    const matched = (catalog ?? []).filter(p => !q || p.name?.toLowerCase().includes(q) || (p.code ?? "").toLowerCase().includes(q));
+    // Уценённые по сроку — первыми: директор уценил партию, которая иначе сгорит
+    // (services/markdown.ts), и агенту её предлагать раньше прочих.
+    return matched.some(p => p.markdown)
+      ? [...matched.filter(p => p.markdown), ...matched.filter(p => !p.markdown)]
+      : matched;
+  }, [catalog, search]);
+  // Рисуется окно, а поиск, сканер и «Как в прошлый раз» идут по всему каталогу:
+  // иначе каждый «+» перерисовывал тысячи карточек.
+  const win = useRenderWindow(filtered, `${shopId ?? ""}|${search}`);
 
   /*
     Сканер добавляет в корзину сразу: каждый код — плюс единица. Ищем по
@@ -532,7 +538,7 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
           gap: "10px",
           touchAction: "manipulation",
         }}>
-          {filtered.map((product) => {
+          {win.shown.map((product) => {
             const inCart = items.find(i => i.productId === product.id);
             const stock = Number(product.available ?? 0);
             const lowStock = stock < 10;
@@ -720,6 +726,7 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
             );
           })}
         </div>
+        <ShowMore win={win} testId="products-show-more" />
       </div>
 
       {/* Корзина на десктопе — вторая колонка грида, рядом со списком.
