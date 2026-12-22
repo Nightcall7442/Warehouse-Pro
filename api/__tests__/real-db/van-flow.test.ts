@@ -128,7 +128,7 @@ describe.skipIf(!hasRealDb)("ван-селлинг: загрузка, прода
   it("просрочка: не продаётся, но вечером возвращается на склад вместе со сроком", async () => {
     const { VanSettlement } = await services();
     await load(5);
-    await (db as any).insert(schema.stockBatches).values({ tenantId: s.tenantId, warehouseId: vanId, productId: s.productId, quantity: "2.000", batchNumber: "П-1", expiresAt: new Date("2020-01-01") });
+    await (db as any).insert(schema.stockBatches).values({ tenantId: s.tenantId, warehouseId: vanId, productId: s.productId, quantity: "2.000", batchNumber: "П-1", expiresAt: new Date("2020-01-01"), batchKey: "П-1|2020-01-01" });
     await expect(sell(4, "cash")).rejects.toThrow(/годного 3/);
     await VanSettlement.settle(db as any, s.tenantId, ceo(), { vanId, lines: [{ productId: s.productId, expected: 5, returned: 5 }], cashExpected: 0, cashReceived: 0 });
     const batches = (await (db as any).select().from(schema.stockBatches)).filter((b: { quantity: string }) => Number(b.quantity) > 0);
