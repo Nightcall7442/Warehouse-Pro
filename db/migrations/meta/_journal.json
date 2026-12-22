@@ -589,6 +589,13 @@
       "when": 1797965121033,
       "tag": "0083_transfer_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "5",
+      "when": 1797969464070,
+      "tag": "0084_salary_payout_for_day",
+      "breakpoints": true
     }
   ]
 }

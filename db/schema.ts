@@ -1527,6 +1527,15 @@ export const salaryPayouts = mysqlTable("salary_payouts", {
   kind:         mysqlEnum("kind", ["payout", "advance"]).default("payout").notNull(),
   amount:       decimal("amount", { precision: 14, scale: 2 }).notNull(),
   paidAt:       timestamp("paid_at").defaultNow().notNull(),
+  /*
+    За какой день (а значит, и период) выдано. Сентябрь платят в октябре:
+    по одной дате выдачи такая выплата гасила октябрь, а сентябрь оставался
+    невыплаченным — и его выдавали второй раз.
+
+    Пусто — записано до этой колонки: за что платили, уже не узнать, и
+    такая выплата по-прежнему относится ко дню выдачи.
+  */
+  forDay:       date("for_day", { mode: "string" }),
   note:         varchar("note", { length: 255 }),
   /*
     Когда САМ сотрудник подтвердил, что деньги получил.
