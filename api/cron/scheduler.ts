@@ -280,13 +280,14 @@ const lastAttempt = new Map<string, number>();   // только память; �
 */
 const lastDurationMs = new Map<string, number>();
 const notified = new Map<string, number>();      // работа → назначенный момент, о провале которого уже сказано
+const awaitingRecovery = new Set<string>();      // о провале сказано, об удаче после него — ещё нет
 let stateLoaded = false;
 let ticking = false;
 
 /** Отметки в базе. Отдельным объектом — чтобы проверки подменяли его, а не drizzle. */
 const store = {
-  async load(): Promise<Array<{ job: string; lastSuccessAt: Date | null }>> {
-    return getDb().select({ job: cronRuns.job, lastSuccessAt: cronRuns.lastSuccessAt }).from(cronRuns);
+  async load(): Promise<Array<{ job: string; lastSuccessAt: Date | null; lastErrorAt?: Date | null }>> {
+    return getDb().select({ job: cronRuns.job, lastSuccessAt: cronRuns.lastSuccessAt, lastErrorAt: cronRuns.lastErrorAt }).from(cronRuns);
   },
   async lastSuccess(job: string): Promise<Date | null> {
     const [row] = await getDb().select({ at: cronRuns.lastSuccessAt }).from(cronRuns).where(eq(cronRuns.job, job)).limit(1);
@@ -306,6 +307,7 @@ const store = {
 async function loadState(): Promise<void> {
   try {
     for (const r of await store.load()) {
+      recallFailure(r.job, r.lastErrorAt ?? null, r.lastSuccessAt);
       if (!r.lastSuccessAt) continue;
       lastSuccess.set(r.job, r.lastSuccessAt.getTime());
       cronLastSuccessTimestamp.set({ job: r.job }, Math.floor(r.lastSuccessAt.getTime() / 1000));
@@ -314,6 +316,33 @@ async function loadState(): Promise<void> {
   } catch (e) {
     logger.warn("cron state not loaded — no catch-up until it is", { error: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/**
+ * Провал, после которого удачи ещё не было, — о нём прежний процесс уже сказал.
+ *
+ * Пока это жило только в памяти, выкладка стирала обе половины обещания из
+ * «Крон упал»: о том же провале суперадмин читал второй раз (23.12.2026 — через
+ * двадцать минут после первого), а об удаче не узнал бы вовсе, случись она уже
+ * после перезапуска. О провале в следующую ночь скажем заново: момент другой.
+ */
+function recallFailure(name: string, failedAt: Date | null, succeededAt: Date | null): void {
+  const job = JOBS.find(j => j.name === name);
+  if (!job || !failedAt || (succeededAt && succeededAt >= failedAt)) return;
+  notified.set(name, failureSlot(job.daily ? lastDue(job, failedAt) : null, failedAt));
+  awaitingRecovery.add(name);
+}
+
+/** О провале говорим раз на назначенный момент, а у частой работы — раз в час. */
+function failureSlot(due: Date | null | undefined, at: Date): number {
+  return due?.getTime() ?? Math.floor(at.getTime() / 3_600_000);
+}
+
+/** Сказать об удаче — только если о провале уже сказано. */
+async function reportRecovery(name: string): Promise<void> {
+  if (!awaitingRecovery.delete(name)) return;
+  const { notifyAdmin, tgMessages } = await import("../lib/telegram");
+  inBackground(notifyAdmin(tgMessages.cronRecovered(name)));
 }
 
 /** Последний назначенный момент работы не позже `now`; для еженедельной — в её день. */
@@ -429,6 +458,9 @@ async function runLocked(job: Job, due?: Date): Promise<void> {
     const [rows] = await conn.query("SELECT GET_LOCK(?, 0) AS ok", [`warehouse_pro:cron:${job.name}`]);
     const ok = Number((rows as Array<{ ok: number | null }>)[0]?.ok ?? 0) === 1;
     if (!ok) return;
+    // Замок держит соединение, а не работа: вернувшись в пул неснятым, он не
+    // пускал бы следующий запуск, пока пул это соединение не закроет.
+    const unlock = () => conn.query("SELECT RELEASE_LOCK(?) AS ok", [`warehouse_pro:cron:${job.name}`]).catch(() => {});
 
     /*
       Догон сверяется с базой, а не только с памятью. Вторая реплика узнаёт об
@@ -441,6 +473,8 @@ async function runLocked(job: Job, due?: Date): Promise<void> {
       const done = await store.lastSuccess(job.name).catch(() => null);
       if (done && done.getTime() >= due.getTime()) {
         lastSuccess.set(job.name, done.getTime());
+        await reportRecovery(job.name);
+        await unlock();
         return;
       }
     }
@@ -469,6 +503,7 @@ async function runLocked(job: Job, due?: Date): Promise<void> {
           await new Promise(r => setTimeout(r, 2_000 * attempt));
         }
       }
+      await reportRecovery(job.name);
     } catch (e) {
       lastDurationMs.set(job.name, Date.now() - started);
       const error = rootMessage(e);
@@ -479,14 +514,15 @@ async function runLocked(job: Job, due?: Date): Promise<void> {
       // назначенный момент (частой работе — раз в час): догон пробует снова
       // каждый час, и то же сообщение час за часом — шум, за которым потеряется
       // настоящее.
-      const slot = due?.getTime() ?? Math.floor(Date.now() / 3_600_000);
+      const slot = failureSlot(due, new Date());
       if (notified.get(job.name) !== slot) {
         notified.set(job.name, slot);
+        awaitingRecovery.add(job.name);
         const { notifyAdmin, tgMessages } = await import("../lib/telegram");
         inBackground(notifyAdmin(tgMessages.cronFailed(job.name, error, due !== undefined)));
       }
     } finally {
-      await conn.query("SELECT RELEASE_LOCK(?) AS ok", [`warehouse_pro:cron:${job.name}`]).catch(() => {});
+      await unlock();
     }
   } finally {
     conn.release();
@@ -563,7 +599,7 @@ export const _internals = {
   isDue, stamp, JOBS, runExclusively, tick, lastDue, dueSlot, store,
   /** Забыть всё между проверками: отметки, попытки, флаг загрузки. */
   reset(): void {
-    lastRun.clear(); lastSuccess.clear(); lastAttempt.clear(); notified.clear(); lastDurationMs.clear();
+    lastRun.clear(); lastSuccess.clear(); lastAttempt.clear(); notified.clear(); awaitingRecovery.clear(); lastDurationMs.clear();
     stateLoaded = false; ticking = false; stopped = false;
   },
 };

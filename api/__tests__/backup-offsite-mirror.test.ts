@@ -17,10 +17,13 @@
  *    клиент с адресом зеркала.
  * 3. Отказ зеркала — отказ всей работы: копия только на площадке базы
  *    успехом не считается.
- * 4. В alerts.yml есть правило о возрасте копии с выдержкой не меньше 26 ч.
+ * 4. Отказ основного хранилища зеркалу не мешает: копия ложится туда, а работа
+ *    всё равно считается неудачной и говорит, где копия есть, а где нет.
+ * 5. В alerts.yml есть правило о возрасте копии с выдержкой не меньше 26 ч.
  *
- * Нарочная поломка: убери `await offsite.send(put())` — вторая проверка
- * падает (одна загрузка вместо двух).
+ * Нарочные поломки: убери зеркало из places — вторая проверка падает (одна
+ * загрузка вместо двух); грузи места по очереди, с выходом на первом отказе, —
+ * падает «отказ основного хранилища».
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -53,7 +56,7 @@ vi.mock("@aws-sdk/client-s3", () => ({
     endpoint: string;
     constructor(cfg: { endpoint?: string }) { this.endpoint = cfg.endpoint ?? "aws"; }
     async send(command: { input: Record<string, unknown> }) {
-      if (failEndpoint && this.endpoint === failEndpoint) throw new Error("offsite: connect ETIMEDOUT");
+      if (failEndpoint && this.endpoint === failEndpoint) throw new Error("connect ETIMEDOUT");
       puts.push({ endpoint: this.endpoint, input: command.input });
       return {};
     }
@@ -68,7 +71,7 @@ const { runBackup } = await import("../cron/backup");
 const { backupLastSuccessTimestamp } = await import("../prometheus-metrics");
 
 beforeEach(() => {
-  process.env.BACKUP_RETRY_BASE_MS = "0";      // ETIMEDOUT зеркала — временная ошибка, её пробуют пять раз; ждать незачем
+  process.env.BACKUP_RETRY_BASE_MS = "0";      // ETIMEDOUT — временная ошибка, её пробуют девять раз; ждать незачем
   puts.length = 0;
   failEndpoint = null;
   envState.backupS3Endpoint = "";
@@ -109,7 +112,17 @@ describe("ночная копия и её зеркало", () => {
     failEndpoint = "https://acc.r2.cloudflarestorage.com";
     const r = await runBackup();
     expect(r.success).toBe(false);
-    expect(r.message).toContain("ETIMEDOUT");
+    expect(r.message).toBe("Копия базы не удалась — основное хранилище: копия сохранена; зеркало: connect ETIMEDOUT");
+    expect(await gaugeValue()).toBe(0);
+  });
+
+  it("отказ основного хранилища — копия всё равно ложится в зеркало, но работа неудачна", async () => {
+    offsite();
+    failEndpoint = "http://minio.railway.internal:9000";
+    const r = await runBackup();
+    expect(puts.map(p => p.endpoint)).toEqual(["https://acc.r2.cloudflarestorage.com"]);
+    expect(r.success).toBe(false);
+    expect(r.message).toBe("Копия базы не удалась — основное хранилище: connect ETIMEDOUT; зеркало: копия сохранена");
     expect(await gaugeValue()).toBe(0);
   });
 

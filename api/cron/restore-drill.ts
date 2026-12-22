@@ -52,6 +52,9 @@ export function scratchDatabaseName(database: string): string {
   return `${database}_restore_drill`;
 }
 
+/** Дольше копию не читаем: хранилище замерло. */
+const READ_LIMIT_MS = 10 * 60_000;
+
 async function latestBackup(): Promise<{ bucket: string; key: string; body: Buffer; counts: Record<string, number> | null }> {
   const { ListObjectsV2Command, GetObjectCommand } = await import("@aws-sdk/client-s3");
   const bucket = (process.env.S3_BACKUP_BUCKET ?? "").trim() || env.s3Bucket;
@@ -62,7 +65,9 @@ async function latestBackup(): Promise<{ bucket: string; key: string; body: Buff
     .sort((a, b) => b.LastModified!.getTime() - a.LastModified!.getTime())[0];
   if (!newest?.Key) throw new Error(`в хранилище ${bucket} нет ни одной копии под backups/`);
 
-  const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: newest.Key }));
+  // Свой предел на всё чтение: requestTimeout клиента кончается на заголовках
+  // ответа, и копия, замершая на середине, держала бы все ежедневные работы.
+  const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: newest.Key }), { abortSignal: AbortSignal.timeout(READ_LIMIT_MS) });
   const bytes = await got.Body!.transformToByteArray();
   // S3 отдаёт метаданные строчными ключами.
   const meta = got.Metadata ?? {};

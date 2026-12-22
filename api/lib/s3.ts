@@ -47,6 +47,27 @@ export function isOffsiteBackupConfigured(): boolean {
   return !!(env.backupS3Endpoint && env.backupS3AccessKey && env.backupS3SecretKey);
 }
 
+/*
+  Поведение соединения — одно на оба хранилища.
+
+  expectContinueHeader: false. Тело от 2 МБ SDK по умолчанию не отправляет: шлёт
+  заголовок «Expect: 100-continue» и ждёт от сервера разрешения — вплоть до
+  requestTimeout. Посредник Railway перед MinIO разрешение не передаёт (замер
+  23.12.2026: за 45 с его нет, а отправленное сразу принимается за секунду).
+  Клиент молчал две минуты, MinIO за это время терял терпение и отвечал «A
+  timeout occurred while trying to lock a resource» — на каждую попытку, сколько
+  ни повторяй. Этими словами ночная копия и падала 13.09 и 23.12.2026; фото
+  тяжелее 2 МБ не легло бы так же.
+
+  throwOnRequestTimeout: true. Без него requestTimeout — лишь строчка в журнале,
+  а запрос к зависшему хранилищу висит дальше. За ночной копией стоят все
+  ежедневные работы, и вместе с ней встали бы они.
+*/
+const CONNECTION = {
+  expectContinueHeader: false,
+  requestHandler: { connectionTimeout: 5_000, requestTimeout: 120_000, throwOnRequestTimeout: true },
+};
+
 /** Клиент второго назначения копии. Только когда оно настроено. */
 export async function offsiteBackupClient() {
   const { S3Client } = await import("@aws-sdk/client-s3");
@@ -55,7 +76,7 @@ export async function offsiteBackupClient() {
     credentials: { accessKeyId: env.backupS3AccessKey, secretAccessKey: env.backupS3SecretKey },
     endpoint: env.backupS3Endpoint,
     forcePathStyle: env.backupS3ForcePathStyle,
-    requestHandler: { connectionTimeout: 5_000, requestTimeout: 120_000 },
+    ...CONNECTION,
   });
 }
 
@@ -63,9 +84,7 @@ export async function s3Client() {
   const { S3Client } = await import("@aws-sdk/client-s3");
   return new S3Client({
     region: env.s3Region || "auto",
-    // Без пределов /health с HeadBucket и ночная копия зависали на мёртвом
-    // MinIO бесконечно; запрос — длинный, потому что через него идёт дамп.
-    requestHandler: { connectionTimeout: 5_000, requestTimeout: 120_000 },
+    ...CONNECTION,
     credentials: {
       accessKeyId: env.s3AccessKey,
       secretAccessKey: env.s3SecretKey,

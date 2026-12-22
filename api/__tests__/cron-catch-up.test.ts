@@ -31,7 +31,10 @@ vi.mock("../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error:
 const notifyAdmin = vi.fn(async (_text: string) => {});
 vi.mock("../lib/telegram", () => ({
   notifyAdmin,
-  tgMessages: { cronFailed: (job: string, error: string, retry?: boolean) => `${job}|${error}|${retry}` },
+  tgMessages: {
+    cronFailed: (job: string, error: string, retry?: boolean) => `${job}|${error}|${retry}`,
+    cronRecovered: (job: string) => `${job}|снова работает`,
+  },
 }));
 
 const { _internals } = await import("../cron/scheduler");
@@ -48,7 +51,7 @@ async function at(when: Date): Promise<void> {
   await tick(when);
 }
 
-let loaded: Array<{ job: string; lastSuccessAt: Date | null }> = [];
+let loaded: Array<{ job: string; lastSuccessAt: Date | null; lastErrorAt?: Date | null }> = [];
 
 beforeEach(() => {
   _internals.reset();
@@ -61,6 +64,7 @@ beforeEach(() => {
   vi.spyOn(store, "saveSuccess").mockResolvedValue();
   vi.spyOn(store, "saveFailure").mockResolvedValue();
   notifyAdmin.mockClear();
+  conn.query.mockClear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -112,6 +116,48 @@ describe("догон пропущенной ежедневной работы", 
     expect(run).toHaveBeenCalledTimes(3); // удача записана — больше не пробуем
   });
 
+  it("о провале сказали — скажем и об удаче, один раз", async () => {
+    loaded = [{ job: "backup", lastSuccessAt: tk(7, 3, 4) }];
+    const run = vi.spyOn(job("backup"), "run").mockRejectedValue(new Error("SlowDown"));
+    await at(tk(8, 3, 0));
+    run.mockResolvedValue("ok");
+    await at(tk(8, 4, 1));
+    await at(tk(9, 3, 0)); // следующая ночь прошла как обычно — это не новость
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(notifyAdmin.mock.calls.flat()).toEqual(["backup|SlowDown|true", "backup|снова работает"]);
+  });
+
+  it("удача без провала — молчим", async () => {
+    loaded = [{ job: "backup", lastSuccessAt: tk(7, 3, 4), lastErrorAt: tk(6, 3, 1) }]; // тот провал давно пережит
+    vi.spyOn(job("backup"), "run").mockResolvedValue("ok");
+    await at(tk(8, 3, 0));
+    expect(notifyAdmin).not.toHaveBeenCalled();
+  });
+
+  it("перезапуск не забывает, о чём уже сказано: провал не повторяется, удача сообщается", async () => {
+    /*
+      Ночь 23.12.2026: копия упала в 03:00, суперадмин прочитал «о повторных
+      провалах молчу», в 03:14 вышла новая версия — и через двадцать минут
+      пришло то же самое сообщение.
+    */
+    loaded = [{ job: "backup", lastSuccessAt: tk(7, 3, 4), lastErrorAt: tk(8, 3, 9) }];
+    const run = vi.spyOn(job("backup"), "run").mockRejectedValue(new Error("SlowDown"));
+    await at(tk(8, 3, 15)); // новый процесс: в его памяти пусто
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(notifyAdmin).not.toHaveBeenCalled();
+
+    run.mockResolvedValue("ok");
+    await at(tk(8, 4, 16));
+    expect(notifyAdmin.mock.calls.flat()).toEqual(["backup|снова работает"]);
+  });
+
+  it("…но о провале следующей ночи говорит заново", async () => {
+    loaded = [{ job: "backup", lastSuccessAt: tk(7, 3, 4), lastErrorAt: tk(8, 23, 9) }];
+    vi.spyOn(job("backup"), "run").mockRejectedValue(new Error("SlowDown"));
+    await at(tk(9, 3, 0));
+    expect(notifyAdmin.mock.calls.flat()).toEqual(["backup|SlowDown|true"]);
+  });
+
   it("напоминание о долгах догоняется в течение трёх часов…", async () => {
     loaded = [{ job: "debt-reminders", lastSuccessAt: tk(7, 9, 1) }];
     const run = vi.spyOn(job("debt-reminders"), "run").mockResolvedValue(undefined);
@@ -145,7 +191,7 @@ describe("догон пропущенной ежедневной работы", 
     run.mockResolvedValue("ok");
     await at(tk(9, 4, 1));
     expect(run).toHaveBeenCalledTimes(2);
-    expect(notifyAdmin).toHaveBeenCalledTimes(1);
+    expect(notifyAdmin.mock.calls.flat()).toEqual(["backup|SlowDown|true", "backup|снова работает"]);
   });
 
   it("незаписанная удача: три попытки записи, потом ошибка в журнал", async () => {
@@ -202,8 +248,19 @@ describe("догон пропущенной ежедневной работы", 
     expect(run).not.toHaveBeenCalled();
 
     loaded = [{ job: "debt-reminders", lastSuccessAt: tk(8, 9, 2) }]; // сосед записал удачу
+    conn.query.mockClear();
     await at(tk(8, 10, 1));
     expect(run).not.toHaveBeenCalled();
+
+    /*
+      Замок взят — замок снят, хоть работа и не понадобилась. Он живёт вместе с
+      соединением: вернись оно в пул с замком, следующий запуск этой работы
+      молча пропускался бы, пока пул соединение не закроет.
+    */
+    const locks = (conn.query.mock.calls as unknown as Array<[string, string[]]>)
+      .filter(([, args]) => args?.[0] === "warehouse_pro:cron:debt-reminders")
+      .map(([sql]) => sql.match(/GET_LOCK|RELEASE_LOCK/)?.[0]);
+    expect(locks).toEqual(["GET_LOCK", "RELEASE_LOCK"]);
   });
 
   it("частая работа догона не знает и не ждёт ежедневных", async () => {
