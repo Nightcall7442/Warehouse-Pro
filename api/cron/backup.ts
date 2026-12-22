@@ -10,29 +10,50 @@ import { firstRow } from "../lib/db-rows";
 import { businessToday } from "@contracts/business-time";
 
 /**
- * Хранилище иногда отвечает не «нет», а «не сейчас»: MinIO на одном узле
- * отдаёт «A timeout occurred while trying to lock a resource, please reduce
- * your request rate» (SlowDown), когда его внутренняя блокировка занята,
- * R2 — InternalError под нагрузкой, сеть — ECONNRESET. Ночная копия из-за
- * такого падала целиком, хотя через десять секунд загрузка проходит.
- * Повторяем только эти, временные, ошибки; «нет доступа» или «нет корзины»
- * — нет смысла, они не пройдут и с пятого раза.
+ * Хранилище иногда отвечает не «нет», а «не сейчас»: перезапускается, стоит под
+ * нагрузкой, обрывает сеть. Такую ошибку повторяем; «нет доступа», «нет корзины»
+ * и «кончилось место» — нет смысла, они не пройдут и с девятого раза.
+ *
+ * Сначала смотрим на статус и код, слова — в последнюю очередь: пока хранилище
+ * перезапускается, посредник отвечает 502 не по-хранилищному, и от SDK приходит
+ * «XML parse error», а при отказе в соединении — просто ECONNREFUSED.
  */
-const TRANSIENT = /lock a resource|reduce your request rate|SlowDown|InternalError|ServiceUnavailable|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|RequestTimeout/i;
-const RETRY_ATTEMPTS = 5;
-// базовая пауза; в тестах её обнуляют переменной, чтобы отказ зеркала не ждал полминуты
-const retryBaseMs = () => Number(process.env.BACKUP_RETRY_BASE_MS ?? 2_000);
+const TRANSIENT_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const TRANSIENT_CODE = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "ENOTFOUND", "EAI_AGAIN"]);
+const TRANSIENT_TEXT = /lock a resource|reduce your request rate|SlowDown|InternalError|ServiceUnavailable|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|RequestTimeout/i;
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+function isTransient(err: unknown): boolean {
+  const e = (err ?? {}) as { name?: string; code?: string; $metadata?: { httpStatusCode?: number } };
+  return TRANSIENT_STATUS.has(e.$metadata?.httpStatusCode ?? 0)
+    || TRANSIENT_CODE.has(e.code ?? "")
+    || e.name === "TimeoutError"
+    || TRANSIENT_TEXT.test(errorText(err));
+}
+
+/*
+  Пауза растёт вдвое, от пяти секунд до десяти минут: секундная заминка копию не
+  задерживает, а перезапуск хранилища, который идёт минуты, успевает пройти. Все
+  паузы — двадцать одна минута. Попытка и сама может висеть до своего предела,
+  поэтому общий срок ограничен отдельно: за копией ждут остальные работы.
+*/
+const RETRY_ATTEMPTS = 9;
+const RETRY_LIMIT_MS = 30 * 60_000;
+// базовая пауза; в тестах её обнуляют переменной, чтобы отказ хранилища не ждал двадцать минут
+const retryBaseMs = () => Number(process.env.BACKUP_RETRY_BASE_MS ?? 5_000);
 
 export async function withStorageRetry<T>(label: string, fn: () => Promise<T>,
                                           sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms))): Promise<T> {
+  const startedAt = Date.now();
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (attempt >= RETRY_ATTEMPTS || !TRANSIENT.test(message)) throw err;
       const wait = retryBaseMs() * 2 ** (attempt - 1);
-      logger.warn("Backup: storage asked to retry", { label, attempt, wait, message });
+      const outOfTime = Date.now() - startedAt + wait > RETRY_LIMIT_MS;
+      if (attempt >= RETRY_ATTEMPTS || outOfTime || !isTransient(err)) throw err;
+      logger.warn("Backup: storage asked to retry", { label, attempt, wait, message: errorText(err) });
       await sleep(wait);
     }
   }
@@ -127,9 +148,6 @@ export async function runBackup(): Promise<{ success: boolean; message: string }
     }
 
     const { PutObjectCommand } = await import("@aws-sdk/client-s3");
-    // Клиент общий на всё приложение: он же умеет чужой адрес входа, если
-    // хранилище не амазоновское.
-    const s3 = await s3Client();
     const put = () => new PutObjectCommand({
       Bucket: targetBucket,
       Key: backupKey,
@@ -149,19 +167,31 @@ export async function runBackup(): Promise<{ success: boolean; message: string }
       ...serverSideEncryption(),
       Metadata: { tableCounts: JSON.stringify(counts) },
     });
-    await withStorageRetry("primary", () => s3.send(put()));
+    /*
+      Предел на загрузку обрывает её по-настоящему (lib/s3.ts), а копия растёт
+      вместе с базой. Поэтому к двум минутам — ещё по секунде на мегабайт: иначе
+      однажды копия перестала бы в них укладываться, и уже каждую ночь.
+    */
+    const requestTimeout = 120_000 + Math.ceil(gzipped.length / 1024 / 1024) * 1_000;
 
     /*
       Зеркало вне площадки. Обе загрузки обязательны, если зеркало настроено:
       копия, которая есть только на той же площадке, что и база, — это не
-      копия на случай потери площадки. Отказ зеркала = отказ работы, и он
+      копия на случай потери площадки. Отказ любого места = отказ работы, и он
       уходит суперадмину тем же путём, что и любой провал крона.
+
+      Но места не ждут друг друга. Отказ основного хранилища обрывал работу до
+      зеркала, и ночь оставалась вовсе без копии — при исправном зеркале.
     */
-    let mirrored = false;
-    if (isOffsiteBackupConfigured()) {
-      const offsite = await offsiteBackupClient();
-      await withStorageRetry("offsite", () => offsite.send(put()));
-      mirrored = true;
+    const mirrored = isOffsiteBackupConfigured();
+    const places = [{ label: "primary", name: "основное хранилище", client: await s3Client() }];
+    if (mirrored) places.push({ label: "offsite", name: "зеркало", client: await offsiteBackupClient() });
+    const uploads = await Promise.allSettled(places.map(({ label, client }) =>
+      withStorageRetry(label, () => client.send(put(), { requestTimeout }))));
+    if (uploads.some(u => u.status === "rejected")) {
+      throw new Error(uploads
+        .map((u, i) => `${places[i].name}: ${u.status === "rejected" ? errorText(u.reason) : "копия сохранена"}`)
+        .join("; "));
     }
 
     backupLastSuccessTimestamp.set(Math.floor(Date.now() / 1000));
@@ -170,8 +200,9 @@ export async function runBackup(): Promise<{ success: boolean; message: string }
     logger.info("Backup dump uploaded to S3", { bucket: targetBucket, key: backupKey, gzippedBytes: gzipped.length, counts, mirrored });
     return { success: true, message: `Backup saved: ${backupKey} (${(gzipped.length / 1024 / 1024).toFixed(1)} MB gzipped)${mirrored ? ", mirrored offsite" : ""}` };
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+    const error = errorText(err);
     logger.error("Backup failed", { error });
-    return { success: false, message: `Backup failed: ${error}` };
+    // Эти слова владелец читает в Telegram и на экране «Система».
+    return { success: false, message: `Копия базы не удалась — ${error}` };
   }
 }

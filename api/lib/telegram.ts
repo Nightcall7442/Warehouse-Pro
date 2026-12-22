@@ -281,7 +281,11 @@ export const tgMessages = {
 
   cronFailed: (job: string, error: string, willRetry = false) =>
     `🟠 <b>Крон упал</b>\n⚙️ ${tgEscape(job)}\n${tgEscape(error.slice(0, 300))}` +
-    (willRetry ? "\n🔁 Попробую снова через час; о повторных провалах молчу, об удаче — тоже" : ""),
+    (willRetry ? "\n🔁 Попробую снова через час; о повторных провалах молчу, об удаче напишу" : ""),
+
+  /** Только после «Крон упал»: сама по себе удача ночной работы — не новость. */
+  cronRecovered: (job: string) =>
+    `🟢 <b>Крон снова работает</b>\n⚙️ ${tgEscape(job)}\nРабота, которая падала, выполнена`,
 
   serverUp: (version: string, caughtUp: string[]) =>
     `🚀 <b>Сервер запущен</b>\n🏷 ${tgEscape(version.slice(0, 12))}` +
