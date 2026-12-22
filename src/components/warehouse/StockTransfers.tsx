@@ -227,7 +227,7 @@ export function StockTransfers({ warehouses, canTransfer = true }: { warehouses:
                 <tr key={r.id} style={{ borderTop: `1px solid ${COLORS.border}` }}>
                   <td style={tdStyle}>{r.productName}</td>
                   <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums" }}>{formatQty(r.quantity)}</td>
-                  <td style={tdStyle}>{nameOf.get(r.fromWarehouseId) ?? r.fromWarehouseId} → {nameOf.get(r.toWarehouseId) ?? r.toWarehouseId}</td>
+                  <td style={tdStyle}>{nameOf.get(r.fromWarehouseId) ?? r.fromName ?? r.fromWarehouseId} → {nameOf.get(r.toWarehouseId) ?? r.toName ?? r.toWarehouseId}</td>
                   <td style={{ ...tdStyle, textAlign: "right" }}>
                     {canTransfer && (
                       <button className="neo-btn tap flex items-center gap-1.5 ml-auto" onClick={() => complete.mutate({ transferId: r.id })} disabled={complete.isPending}>
@@ -263,7 +263,7 @@ export function StockTransfers({ warehouses, canTransfer = true }: { warehouses:
                   <tr key={r.id} style={{ borderTop: `1px solid ${COLORS.border}` }}>
                     <td style={{ ...tdStyle, whiteSpace: "nowrap", color: COLORS.textSecondary }}>{r.completedAt || r.createdAt ? format(new Date(r.completedAt ?? r.createdAt), "dd.MM.yyyy HH:mm") : ""}</td>
                     <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-                      {nameOf.get(r.fromWarehouseId) ?? r.fromWarehouseId} <ArrowRight size={12} style={{ display: "inline", verticalAlign: "middle", color: COLORS.textTertiary }} /> {nameOf.get(r.toWarehouseId) ?? r.toWarehouseId}
+                      {nameOf.get(r.fromWarehouseId) ?? r.fromName ?? r.fromWarehouseId} <ArrowRight size={12} style={{ display: "inline", verticalAlign: "middle", color: COLORS.textTertiary }} /> {nameOf.get(r.toWarehouseId) ?? r.toName ?? r.toWarehouseId}
                     </td>
                     <td style={{ ...tdStyle, fontFamily: F.display, fontWeight: 600, color: COLORS.textPrimary }}>{r.productName}</td>
                     <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatQty(r.quantity)}</td>

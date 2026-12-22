@@ -200,6 +200,9 @@ function rawSqlCondition(cond: Row, row: Row): boolean {
     return row[key];
   };
 
+  // «Не в машине» (services/reorder.ts, notInVan): машин у стенда нет — все строки со склада.
+  if (strings.join("?").includes("NOT IN (SELECT id FROM ? WHERE ? = ? AND ? = 'van')")) return true;
+
   let ok = true;
   let handled = false;
   for (let i = 0; i < values.length; i += 2) {

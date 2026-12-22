@@ -65,6 +65,11 @@ export interface CloseInput {
   debtDueDate?: string;
   note?: string;
   /**
+   * Закрывают внутри чужой сделки (вечерний расчёт машины, services/van-settlement.ts):
+   * сброс отчётов и сообщение о недостаче — дело вызывающего, после его коммита.
+   */
+  quiet?: boolean;
+  /**
    * «Принять по заявленному» (вечерняя сдача пачкой, services/order-close-batch.ts):
    * наличные = заявленному, и только если заявленное закрывает остаток ТОЧНО.
    * `claimed` — то, что оператор видел в итоге до нажатия; разошлось — отказ.
@@ -343,9 +348,9 @@ export const OrderCloseService = {
       заказ в очереди, событие для живых экранов не уходило вовсе, а списки
       магазинов (lib/cache: withTenantDataCache) держали долг ещё три минуты.
     */
-    await invalidateReports(tenantId, "order.close");
+    if (!input.quiet) await invalidateReports(tenantId, "order.close");
 
-    if (result.shortage > 0) {
+    if (result.shortage > 0 && !input.quiet) {
       inBackground(notifyTenantRole(tenantId, "ceo",
         `⚠️ <b>Недостача ${tgEscape(fmtMoney(result.shortage))}</b>\nЗаказ ${tgEscape(info.number)} · ${tgEscape(info.shopName)}\n` +
         `Заявлено ${tgEscape(fmtMoney(result.claimed))}, сдано ${tgEscape(fmtMoney(input.cashReceived))}${info.courierName ? ` · ${tgEscape(info.courierName)}` : ""}\nПринял: ${tgEscape(actor.name)}`,

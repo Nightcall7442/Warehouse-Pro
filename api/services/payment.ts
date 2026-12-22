@@ -130,7 +130,7 @@ export const PaymentService = {
    */
   async reverse(
     db: DrizzleInstance, tenantId: number,
-    input: { paymentId: number; reason: string; actor: { id: number; name?: string; role: string } },
+    input: { paymentId: number; reason: string; actor: { id?: number; name?: string; role?: string } },
   ): Promise<{ success: true; reversalId: number }> {
     const reason = sanitizeString(input.reason);
     if (!reason) throw new Error("Укажите причину сторно");

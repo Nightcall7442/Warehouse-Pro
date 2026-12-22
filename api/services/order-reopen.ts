@@ -57,7 +57,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
-import { orders, orderItems, returns } from "@db/schema";
+import { orders, orderItems, returns, warehouses } from "@db/schema";
 import { holdsStock } from "../lib/order-status";
 
 type Tx = Parameters<Parameters<ReturnType<typeof import("../queries/connection").getDb>["transaction"]>[0]>[0];
@@ -123,6 +123,19 @@ export async function assertReopenable(
       `проведение засчитает то же самое дважды. Оформите новый заказ на то, ` +
       `что действительно повезёте.`,
     );
+  }
+
+  /*
+    Продажа с машины родилась доставленной и в резерве не лежала. Второй круг
+    поставил бы товар в резерв машины, которая вечером сдаёт всё до нуля.
+    Ошиблись — заказ отменяют: товар возвращается в машину, а после
+    вечернего расчёта — на основной склад (orderWarehouseId).
+  */
+  const [van] = await tx.select({ id: warehouses.id, kind: warehouses.kind })
+    .from(orders).innerJoin(warehouses, eq(warehouses.id, orders.warehouseId))
+    .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId))).limit(1);
+  if (van?.kind === "van") {
+    throw blocked(`Заказ ${orderNumber} — продажа с машины, вернуть его в работу нельзя. Если продажа записана ошибочно, отмените заказ: товар вернётся в машину, а после вечернего расчёта — на склад.`);
   }
 
   /*

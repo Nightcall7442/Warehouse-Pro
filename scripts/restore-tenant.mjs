@@ -64,6 +64,8 @@ export const OFFBOARD_ORDER = [
   "order_adjustments",
   "order_comments",
   "order_shortages",
+  "courier_debts",
+  "van_settlements",
   { table: "order_items", via: { column: "order_id", parent: "orders" } },
   { table: "password_reset_tokens", via: { column: "user_id", parent: "users" } },
   "payments",

@@ -175,9 +175,9 @@ async function shiftStock(
   rows: Array<{ productId: number; onHand: number; held: number }>,
   /** Списывать ли с просроченных партий. Отгрузка — нет, списание — да и первым. */
   expiredToo = false,
-): Promise<void> {
-  if (rows.length === 0) return;
-  if (rows.every(r => r.onHand === 0 && r.held === 0)) return;
+): Promise<TakenBatch[]> {
+  if (rows.length === 0) return [];
+  if (rows.every(r => r.onHand === 0 && r.held === 0)) return [];
 
   const ids = sql.join(rows.map(r => sql`${r.productId}`), sql`, `);
   const onHand = sql.join(rows.map(r => sql`WHEN product_id = ${r.productId} THEN ${r.onHand}`), sql` `);
@@ -203,11 +203,13 @@ async function shiftStock(
 
     Резерв партий не касается: товар никуда не уехал.
   */
+  const taken: TakenBatch[] = [];
   for (const row of rows) {
     if (row.onHand < 0) {
-      await consumeBatches(tx, tenantId, warehouseId, row.productId, -row.onHand, expiredToo);
+      taken.push(...await consumeBatches(tx, tenantId, warehouseId, row.productId, -row.onHand, expiredToo));
     }
   }
+  return taken;
 }
 
 /**
@@ -277,6 +279,9 @@ export interface BatchRef {
   costPrice?: string | null;
 }
 
+/** Сколько списано с какой партии — чтобы при перемещении срок уехал вместе с товаром. */
+export interface TakenBatch { quantity: number; batch: BatchRef }
+
 /**
  * Списать количество с партий этого товара — сперва с того, что раньше портится.
  *
@@ -303,8 +308,8 @@ export interface BatchRef {
 async function consumeBatches(
   tx: LedgerWriter, tenantId: number, warehouseId: number, productId: number, quantity: number,
   expiredToo = false,
-): Promise<void> {
-  if (!(quantity > 0)) return;
+): Promise<TakenBatch[]> {
+  if (!(quantity > 0)) return [];
 
   /*
     Блокировка строк на чтении обязательна.
@@ -327,7 +332,9 @@ async function consumeBatches(
     (expiredByProduct), поэтому отгрузке годных партий хватает.
   */
   const rows = await tx.execute(expiredToo ? sql`
-    SELECT id, quantity FROM stock_batches
+    SELECT id, quantity, batch_number AS batchNumber, DATE_FORMAT(expires_at, '%Y-%m-%d') AS expiresAt,
+           arrival_item_id AS arrivalItemId, cost_price AS costPrice
+    FROM stock_batches
     WHERE tenant_id = ${tenantId}
       AND warehouse_id = ${warehouseId}
       AND product_id = ${productId}
@@ -335,7 +342,9 @@ async function consumeBatches(
     ORDER BY expires_at IS NULL, expires_at, received_at, id
     FOR UPDATE
   ` : sql`
-    SELECT id, quantity FROM stock_batches
+    SELECT id, quantity, batch_number AS batchNumber, DATE_FORMAT(expires_at, '%Y-%m-%d') AS expiresAt,
+           arrival_item_id AS arrivalItemId, cost_price AS costPrice
+    FROM stock_batches
     WHERE tenant_id = ${tenantId}
       AND warehouse_id = ${warehouseId}
       AND product_id = ${productId}
@@ -344,14 +353,18 @@ async function consumeBatches(
     ORDER BY expires_at IS NULL, expires_at, received_at, id
     FOR UPDATE
   `);
-  const list = resultRows<{ id: number; quantity: string }>(rows);
+  const list = resultRows<{ id: number; quantity: string } & BatchRef>(rows);
 
+  const taken: TakenBatch[] = [];
   let left = quantity;
   for (const batch of list) {
     if (left <= 0) break;
     const take = Math.min(Number(batch.quantity), left);
     if (!(take > 0)) continue;
     left -= take;
+    if (batch.batchNumber || batch.expiresAt) {
+      taken.push({ quantity: take, batch: { batchNumber: batch.batchNumber, expiresAt: batch.expiresAt, arrivalItemId: batch.arrivalItemId, costPrice: batch.costPrice } });
+    }
     await tx.execute(sql`
       UPDATE stock_batches
       SET quantity = GREATEST(0, quantity - ${take})
@@ -386,6 +399,7 @@ async function consumeBatches(
       AND product_id = ${productId}
       AND quantity <= 0
   `);
+  return taken;
 }
 
 /**
@@ -457,10 +471,19 @@ export async function receiveStock(
       «что сгорает». Такой товар ложится в остаток без партии.
     */
     batch?: BatchRef | null;
+    /** Партии, приехавшие с другого склада: каждая со своим количеством. */
+    batches?: TakenBatch[];
   },
 ): Promise<void> {
   const [item] = normalize([{ productId: entry.productId, quantity: entry.quantity }], "приход");
   if (!item) return;
+
+  for (const b of entry.batches ?? []) {
+    await receiveBatch(tx, {
+      tenantId: entry.tenantId, warehouseId: entry.warehouseId,
+      productId: item.productId, quantity: b.quantity, batch: b.batch,
+    });
+  }
 
   if (entry.batch) {
     await receiveBatch(tx, {
@@ -609,15 +632,17 @@ export async function applyStockEffect(
     reason: StockMovementReason;
     referenceId?: number | null;
     notes?: string | null;
+    /** Брать и просроченное: машина вечером сдаёт всё, что в ней лежит. */
+    expiredToo?: boolean;
   },
-): Promise<void> {
+): Promise<TakenBatch[]> {
   const items = normalize(entry.items, "смена статуса");
   // Списание руками и возврат поставщику — пути, которым просрочка нужна первой.
-  await shiftStock(tx, entry.tenantId, entry.warehouseId, uniform(items, entry.shift), entry.reason === "manual_adjustment" || entry.reason === "supplier_return");
+  const taken = await shiftStock(tx, entry.tenantId, entry.warehouseId, uniform(items, entry.shift), entry.expiredToo ?? (entry.reason === "manual_adjustment" || entry.reason === "supplier_return"));
 
   // Движение — только когда товар правда двигался. Статус, который лишь
   // откладывает или освобождает, перекладывает два числа и в журнал не идёт.
-  if (entry.shift.onHand === 0) return;
+  if (entry.shift.onHand === 0) return taken;
   for (const item of items) {
     await recordStockMovement(tx, {
       tenantId: entry.tenantId,
@@ -630,6 +655,7 @@ export async function applyStockEffect(
       notes: entry.notes ?? null,
     });
   }
+  return taken;
 }
 
 /**

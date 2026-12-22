@@ -5,11 +5,12 @@ import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { ROLES } from "@contracts/types";
 import {
-  User, Bell, Building2, SunMoon, Database, Warehouse, Palette, ShieldCheck, Tags, KeyRound, FileText,
+  User, Bell, Building2, SunMoon, Database, Warehouse, Palette, ShieldCheck, Tags, KeyRound, FileText, Truck,
 } from "lucide-react";
 import { ProfileSettings } from "@/components/settings/ProfileSettings";
 import { CompanySettings } from "@/components/settings/CompanySettings";
 import { WarehouseSettings } from "@/components/settings/WarehouseSettings";
+import { VanSettings } from "@/components/settings/VanSettings";
 import { ControlSettings } from "@/components/settings/ControlSettings";
 import { InvoiceSettings } from "@/components/settings/InvoiceSettings";
 import { PriceListSettings } from "@/components/settings/PriceListSettings";
@@ -97,6 +98,13 @@ const SECTIONS: Section[] = [
     descRu: "Склады организации и тот, который подставляется по умолчанию.",
     descUz: "Tashkilot omborxonalari va sukut bo'yicha tanlanadigani.",
     Comp: WarehouseSettings,
+  },
+  {
+    key: "van", Icon: Truck, roles: ["ceo"],
+    titleRu: "Ван-селлинг", titleUz: "Van-selling",
+    descRu: "Продажа с машины: курьер берёт товар со склада, продаёт магазинам и вечером рассчитывается.",
+    descUz: "Mashinadan sotuv: kuryer ombordan tovar oladi, do'konlarga sotadi va kechqurun hisob-kitob qiladi.",
+    Comp: VanSettings,
   },
   {
     key: "control", Icon: ShieldCheck, roles: ["ceo"],

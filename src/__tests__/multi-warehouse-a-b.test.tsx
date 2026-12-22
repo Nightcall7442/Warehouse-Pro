@@ -91,7 +91,7 @@ describe("A — один склад: ничего лишнего", () => {
   it("страница склада: фишки, «Сравнение» и «Перемещения» — только при multi", () => {
     const page = read("src/pages/Warehouse.tsx");
     // «Сроки» тоже без фишек: продают только с основного, раздел сам говорит, где лежит партия.
-    expect(page).toContain("{multi && activeTab !== \"compare\" && activeTab !== \"transfers\" && activeTab !== \"reports\" && activeTab !== \"expiry\" && (");
+    expect(page).toContain("{multi && activeTab !== \"compare\" && activeTab !== \"transfers\" && activeTab !== \"reports\" && activeTab !== \"expiry\" && activeTab !== \"vans\" && (");
     expect(page).toContain("...(multi ? [");
     expect(page).toContain('{ key: "compare" as const');
     expect(page).toContain('{activeTab === "transfers" && multi && (');

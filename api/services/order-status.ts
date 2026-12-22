@@ -1,14 +1,35 @@
 import { inBackground } from "../lib/graceful-shutdown";
-import { eq, and, sql, isNull, isNotNull, inArray } from "drizzle-orm";
+import { eq, and, ne, sql, isNull, isNotNull, inArray } from "drizzle-orm";
 import { applyStockEffect, releaseStock, reserveStock } from "./stock-ledger";
-import { orders, orderItems, warehouseStock, shops, users } from "@db/schema";
+import { orders, orderItems, warehouseStock, shops, users, payments } from "@db/schema";
+import { PaymentService } from "./payment";
 import { ORDER_STATUS_LABELS, holdsStock } from "../lib/order-status";
 import { isReopen, reversesRevenue, assertReopenable, clearDeliveryTrace, dateSecondLife } from "./order-reopen";
 import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
 import { affectedRows } from "../lib/db-rows";
-import type { Db, AuditActor } from "./order-shared";
-import { orderWarehouseId, settleShopDebt, returnedQuantitiesByProduct, heldQuantity, stockEffect, productNames, productLabel, canCancelAnyOrder, orderAccessError, traceOrderChange, traceDebtChange } from "./order-shared";
+import type { Db, Tx, AuditActor } from "./order-shared";
+import { orderWarehouseId, isVanOrder, releasesStock, settleShopDebt, returnedQuantitiesByProduct, heldQuantity, stockEffect, productNames, productLabel, canCancelAnyOrder, orderAccessError, traceOrderChange, traceDebtChange } from "./order-shared";
+
+/*
+  Отменили продажу с машины — наличные за неё у курьера уже не лежат: либо их
+  не было (записали по ошибке), либо он вернул их магазину вместе с товаром.
+  Раньше платёж оставался «на руках» и требовал с курьера чужих денег, а
+  вечерний расчёт про отменённый заказ не спрашивал — закрыть их было негде.
+
+  Только наличные и только не сданные: принятое офисом возвращает офис, карту
+  и перевод — банк; там решает человек сторнированием платежа.
+*/
+async function reverseVanCash(tx: Tx, tenantId: number, order: { id: number; warehouseId: number | null }, actor?: { id: number; role: string }): Promise<void> {
+  if (!(await isVanOrder(tx, tenantId, order))) return;
+  const held = await tx.select({ id: payments.id }).from(payments).where(and(
+    eq(payments.tenantId, tenantId), eq(payments.orderId, order.id), eq(payments.type, "payment"), eq(payments.paymentMethod, "cash"),
+    isNull(payments.receivedAt), isNull(payments.reversalOf), ne(payments.status, "reversed"),
+  ));
+  for (const p of held) {
+    await PaymentService.reverse(tx as unknown as Db, tenantId, { paymentId: p.id, reason: "продажа с машины отменена", actor: { id: actor?.id, role: actor?.role } });
+  }
+}
 
 export async function cancel(db: Db, tenantId: number, orderId: number, opts: { userId: number; userRole: string }) {
   /*
@@ -349,6 +370,7 @@ export async function updateStatus(
       */
       await dateSecondLife(tx, tenantId, orderId);
     }
+    if (order.status === "delivered" && releasesStock(newStatus)) await reverseVanCash(tx, tenantId, order, actor);
 
     await settleShopDebt(tx, tenantId, order.shopId);
   });
@@ -422,6 +444,11 @@ export async function deleteOrder(db: Db, tenantId: number, orderId: number, act
       warehouseId: orders.warehouseId,
     }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt))).for("update").limit(1);
     if (!order) throw new Error("Заказ не найден или уже удалён");
+    // Удаление не возвращает товар доставленного заказа и прячет его из вечернего
+    // расчёта вместе с наличными. Отмена делает и то и другое правильно.
+    if (order.status === "delivered" && await isVanOrder(tx, tenantId, order)) {
+      throw new Error("Продажу с машины не удаляют — отмените заказ: товар и деньги вернутся в учёт");
+    }
     deletedMeta = { status: order.status, total: order.total, paymentMethod: order.paymentMethod, shopId: order.shopId };
 
     // Release reserved stock if order is new or processing

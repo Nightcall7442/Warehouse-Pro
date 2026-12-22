@@ -8,6 +8,7 @@ import { eq, and, sql, gte, lt, inArray } from "drizzle-orm";
 import { revenueOrderConditions } from "../lib/order-status";
 import { withCache } from "../lib/cache";
 import type { DemandPoint } from "./forecast-engine";
+import { notInVan } from "./reorder";
 import { bizClock } from "../lib/date-range";
 import { businessDay, businessDayStart } from "@contracts/business-time";
 
@@ -141,6 +142,7 @@ async function computeStockouts(
     .innerJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, tenantId)))
     .where(and(
       eq(warehouseStock.tenantId, tenantId),
+      notInVan(tenantId),
       eq(products.status, "active"),
     ));
 

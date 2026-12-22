@@ -65,6 +65,9 @@ export const OFFBOARD_ORDER: readonly OffboardStep[] = [
   "order_adjustments",
   "order_comments",
   "order_shortages",
+  // Долг курьера ссылается на расчёт машины, расчёт — на машину и людей.
+  "courier_debts",
+  "van_settlements",
   { table: "order_items", via: { column: "order_id", parent: "orders" } },
   { table: "password_reset_tokens", via: { column: "user_id", parent: "users" } },
   "payments",

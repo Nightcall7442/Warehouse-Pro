@@ -1,7 +1,7 @@
-import { eq, and, sql, isNull, inArray } from "drizzle-orm";
+import { eq, and, sql, isNull, inArray, gte } from "drizzle-orm";
 import { applyStockEffect, releaseStock, reserveStock, shipStock } from "./stock-ledger";
 import { alias } from "drizzle-orm/mysql-core";
-import { orders, orderItems, warehouseStock, users, products, warehouses, payments, debtReminders, orderAdjustments, returns, returnItems, shops, settings } from "@db/schema";
+import { orders, orderItems, warehouseStock, users, products, warehouses, payments, debtReminders, orderAdjustments, returns, returnItems, shops, settings, vanSettlements } from "@db/schema";
 import { businessToday } from "@contracts/business-time";
 import { recalcShopDebt } from "./shop-debt";
 import { ORDER_STATUS_LABELS, holdsStock, deductsStock } from "../lib/order-status";
@@ -136,9 +136,25 @@ export async function resolveOrderWarehouse(tx: Tx, tenantId: number, requested?
  * смена склада по умолчанию между оформлением и доставкой снимала резерв с
  * одного склада, а списывала с другого. Пусто только у заказов до этой
  * колонки — им остаётся склад по умолчанию, как и было.
+ *
+ * Продажа с машины живёт с машиной только до вечернего расчёта. После него
+ * машина пуста и сдана: товар отменённой продажи принимает офис, и лечь он
+ * должен на основной склад. В машине он стал бы недостачей курьера в
+ * ближайший вечер — долгом за товар, который магазин вернул.
  */
-export async function orderWarehouseId(tx: Tx, tenantId: number, order: { warehouseId: number | null }): Promise<number> {
-  return order.warehouseId ?? resolveOrderWarehouse(tx, tenantId);
+export async function orderWarehouseId(tx: Tx, tenantId: number, order: { id: number; warehouseId: number | null }): Promise<number> {
+  if (order.warehouseId == null) return resolveOrderWarehouse(tx, tenantId);
+  const [settled] = await tx.select({ id: vanSettlements.id }).from(vanSettlements)
+    .where(and(eq(vanSettlements.tenantId, tenantId), eq(vanSettlements.vanId, order.warehouseId), gte(vanSettlements.lastOrderId, order.id))).limit(1);
+  return settled ? resolveOrderWarehouse(tx, tenantId) : order.warehouseId;
+}
+
+/** Продан ли заказ с машины (services/van.ts). */
+export async function isVanOrder(tx: Tx, tenantId: number, order: { warehouseId: number | null }): Promise<boolean> {
+  if (order.warehouseId == null) return false;
+  const [wh] = await tx.select({ kind: warehouses.kind }).from(warehouses)
+    .where(and(eq(warehouses.id, order.warehouseId), eq(warehouses.tenantId, tenantId))).limit(1);
+  return wh?.kind === "van";
 }
 
 /**

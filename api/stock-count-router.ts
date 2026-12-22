@@ -60,9 +60,10 @@ export const stockCountRouter = createRouter({
     .input(z.object({ warehouseId: z.number().int().positive(), notes: z.string().max(500).optional() }))
     .mutation(async ({ input, ctx }) => {
       const db = ctx.db;
-      const [wh] = await db.select({ id: warehouses.id }).from(warehouses)
+      const [wh] = await db.select({ id: warehouses.id, kind: warehouses.kind }).from(warehouses)
         .where(and(eq(warehouses.id, input.warehouseId), eq(warehouses.tenantId, ctx.tenant.id))).limit(1);
       if (!wh) throw new TRPCError({ code: "NOT_FOUND", message: "Склад не найден" });
+      if (wh.kind === "van") throw new TRPCError({ code: "BAD_REQUEST", message: "Машину считают вечерним расчётом, а не инвентаризацией" });
 
       const [{ n }] = await db.select({ n: sql<number>`COUNT(*)`.mapWith(Number) }).from(stockCounts)
         .where(eq(stockCounts.tenantId, ctx.tenant.id));

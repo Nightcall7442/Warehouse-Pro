@@ -57,6 +57,8 @@ const stub = vi.hoisted(() => {
       // Счётчик раздела «Сроки» на ленте разделов.
       warehouseReports: { expiringSummary: { useQuery: q(() => ({ riskCost: 0, riskSale: 0, expiredCost: 0, expiredSale: 0, sellsCount: 0, markedDown: 0, ...state.expiry })) } },
       product: { delete: { useMutation: m(() => {}) } },
+      // Вкладка «Машины» — только при включённом ван-селлинге; здесь он выключен.
+      van: { status: { useQuery: q(() => ({ enabled: false, planAllows: true })) } },
       useUtils: () => ({ warehouseMulti: { getStock: { invalidate: vi.fn() } } }),
     },
   };

@@ -4,7 +4,7 @@ import { warehouseStock, products, stockMovements, settings, orderItems, orders,
 import { eq, like, and, sql, desc } from "drizzle-orm";
 import { movementReferenceNumber } from "./lib/movement-reference";
 import { StockService } from "./services/stock";
-import { lowStockCondition } from "./services/reorder";
+import { lowStockCondition, notInVan } from "./services/reorder";
 
 export const warehouseRouter = createRouter({
   list: operatorQuery
@@ -131,7 +131,7 @@ export const warehouseRouter = createRouter({
     }),
 
   // ── Stock Valuation ─────────────────────────────────────────────────────────
-  // warehouseId — по одному складу; без него — по всем. Экран передаёт склад
+  // warehouseId — по одному складу; без него — по всем, кроме машин. Экран передаёт склад
   // явно, когда складов больше одного: сумма «по всем» без подписи — вторая
   // правда рядом с каталогом, который считает только основной.
   valuation: operatorQuery
@@ -147,7 +147,7 @@ export const warehouseRouter = createRouter({
       })
         .from(warehouseStock)
         .leftJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, ctx.tenant.id)))
-        .where(and(eq(warehouseStock.tenantId, tenantId), ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [])));
+        .where(and(eq(warehouseStock.tenantId, tenantId), ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [notInVan(tenantId)])));
 
       return summary ?? { totalCostValue: "0", totalRetailValue: "0", totalUnits: "0" };
     }),
@@ -180,7 +180,7 @@ export const warehouseRouter = createRouter({
         .leftJoin(orders, eq(orderItems.orderId, orders.id))
         .where(and(
           eq(warehouseStock.tenantId, tenantId),
-          ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : []),
+          ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [notInVan(tenantId)]),
           sql`${warehouseStock.currentStock} > 0`,
           sql`(${orders.tenantId} IS NULL OR ${orders.tenantId} = ${tenantId})`,
         ))
@@ -213,7 +213,7 @@ export const warehouseRouter = createRouter({
       .leftJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, ctx.tenant.id)))
       .where(and(
         eq(warehouseStock.tenantId, tenantId),
-        ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : []),
+        ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [notInVan(tenantId)]),
         lowStockCondition(),
       ))
       .orderBy(sql`${warehouseStock.available} / NULLIF(${products.reorderPoint}, 0)`);

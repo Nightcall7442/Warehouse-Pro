@@ -575,6 +575,20 @@
       "when": 1795770722056,
       "tag": "0081_reversal_received_like_original",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "5",
+      "when": 1797956638629,
+      "tag": "0082_van_selling",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "5",
+      "when": 1797965121033,
+      "tag": "0083_transfer_idempotency",
+      "breakpoints": true
     }
   ]
 }
