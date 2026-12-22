@@ -231,9 +231,9 @@ export const REPORTS: ReportDef[] = [
     needsPeriod: true,
     filters: ["agent", "territory"],
     useQuery: (p, opts) => trpc.shop.debtJournal.useQuery(
-      // Одна большая страница: файл со «страницы 1 из 40» ответом на вопрос
-      // «за всё время» не является.
-      { dateFrom: p.from, dateTo: p.to, agentId: p.agentId, territoryId: p.territoryId, page: 1, pageSize: 500 },
+      // Весь набор, а не лист: файл со «страницы 1 из 40» ответом на вопрос
+      // «за период» не является. Одна страница в 500 строк обрезала его молча.
+      { dateFrom: p.from, dateTo: p.to, agentId: p.agentId, territoryId: p.territoryId, all: true },
       { enabled: opts.enabled },
     ),
     /*

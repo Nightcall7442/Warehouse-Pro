@@ -7,7 +7,7 @@ import {
   stockBatches,
 } from "@db/schema";
 import { eq, and, sql, desc, gt } from "drizzle-orm";
-import { revenueOrderConditions } from "./lib/order-status";
+import { revenueOrderConditions, deliveredQty } from "./lib/order-status";
 import { dayKey } from "./lib/period";
 import { onDefaultWarehouse, notInVan } from "./services/reorder";
 import { reportCached, ReportTTL } from "./lib/report-cache";
@@ -50,11 +50,14 @@ import { bizClock } from "./lib/date-range";
  * Теперь: агрегат по товарам считается один раз и приджойнивается; строк в нём
  * не больше, чем товаров. Условия те же, что были в подзапросе — delivered,
  * не удалён, свой tenant, created_at >= cutoff, — так что числа не меняются.
+ *
+ * Считается доставленное, а не заказанное: при частичной доставке остальное
+ * вернулось на склад, и «продано» завышало оборачиваемость и подсказку закупки.
  */
 function soldByProductSince(db: ReturnType<typeof getDb>, tenantId: number, cutoff: Date) {
   return db.select({
     productId: orderItems.productId,
-    sold: sql<string>`SUM(${orderItems.quantity})`.as("sold"),
+    sold: sql<string>`SUM(${deliveredQty()})`.as("sold"),
   })
     .from(orderItems)
     .innerJoin(orders, eq(orderItems.orderId, orders.id))

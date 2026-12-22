@@ -2,6 +2,7 @@ import { and, eq, gte, lte, like, desc } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { shops, orders, payments, returns, users } from "@db/schema";
 import { getDb } from "../queries/connection";
+import { paymentCountsForDebt } from "./shop-debt";
 import { orderIsOwed, obligationDate, type StatementKind } from "./shop-statement";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -119,6 +120,14 @@ export async function debtJournal(tenantId: number, q: DebtJournalQuery = {}): P
   return paginateDebtJournal(await collectDebtJournal(tenantId, q), q.page, q.pageSize);
 }
 
+/** Весь собранный набор одним листом — для файла: «страница 1 из 40» архивом не является. */
+export function wholeDebtJournal(c: DebtJournalCollected): DebtJournalPage {
+  return {
+    rows: c.rows.map(r => ({ ...r, date: new Date(r.date) })),
+    total: c.rows.length, page: 1, pageSize: Math.max(1, c.rows.length), totals: c.totals, truncated: c.truncated,
+  };
+}
+
 export function paginateDebtJournal(c: DebtJournalCollected, page?: number, pageSize?: number): DebtJournalPage {
   const p = Math.max(1, page ?? 1);
   const size = Math.min(MAX_PAGE_SIZE, Math.max(1, pageSize ?? 50));
@@ -184,7 +193,8 @@ export async function collectDebtJournal(
     (wantKind("payment") || wantKind("debt"))
       ? db.select({ ...shopCols, createdAt: payments.createdAt, type: payments.type,
                     amount: payments.amount, note: payments.notes, orderId: payments.orderId,
-                    orderDeletedAt: orders.deletedAt })
+                    orderDeletedAt: orders.deletedAt,
+                    method: payments.paymentMethod, receivedAt: payments.receivedAt })
           .from(payments)
           .innerJoin(shops, and(and(eq(payments.shopId, shops.id), ...shopScope), eq(shops.tenantId, tenantId)))
           .leftJoin(users, and(eq(shops.agentId, users.id), eq(users.tenantId, tenantId)))
@@ -242,7 +252,8 @@ export async function collectDebtJournal(
       .filter(p => p.orderId === null || p.orderDeletedAt === null)
       // Ручное начисление — только без привязки к заказу: с заказом
       // обязательство уже учтено самим заказом.
-      .filter(p => p.type === "payment" || p.orderId === null)
+      // Наличные у курьера долг ещё не гасят: гасит приём офисом (shop-debt.ts).
+      .filter(p => p.type === "payment" ? paymentCountsForDebt(p) : p.orderId === null)
       .filter(p => wantKind(p.type === "payment" ? "payment" : "debt"))
       .map(p => ({
         ...base(p),

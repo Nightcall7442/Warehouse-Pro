@@ -80,7 +80,9 @@ async function daySummary(db: Db | Tx, tenantId: number, vanId: number) {
   const claim = new Map(claims.rows.map(r => [r.id, r]));
   const totals = { count: sales.length, total: 0, cash: 0, nonCash: 0, credit: 0, received: 0 };
   const rows = sales.map(s => {
-    const c = claim.get(s.id), total = Number(s.total);
+    const c = claim.get(s.id);
+    // Возвращённое из продажи вычитается: иначе «безнал» прирос бы на возврат.
+    const total = Math.max(0, round2(Number(s.total) - (c?.returned ?? 0)));
     const cash = s.closedAt ? 0 : c?.claimed ?? 0;
     const credit = Math.max(0, round2((c?.due ?? total) - (c?.claimed ?? 0)));
     const rest = Math.max(0, round2(total - cash - credit));

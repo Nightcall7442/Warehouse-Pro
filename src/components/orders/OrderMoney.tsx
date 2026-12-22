@@ -88,8 +88,9 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
     const got = Number(cash || 0), add = Number(extra || 0);
     const shortage = Math.max(0, m.claimed - got);
     const added = Math.max(0, got - m.claimed) + add;
-    const over = m.paid + added > m.total + 0.005;
-    const remainder = Math.max(0, m.total - m.paid - added);
+    const owed = Math.max(0, m.total - m.returned);
+    const over = added > 0 && m.paid + added > owed + 0.005;
+    const remainder = Math.max(0, owed - m.paid - added);
     return { shortage, added, over, remainder, valid: Number.isFinite(got) && got >= 0 && Number.isFinite(add) && add >= 0 && !over && (remainder <= 0.005 || acceptDebt) };
   }, [m, cash, extra, acceptDebt]);
 
@@ -117,6 +118,7 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
 
       <div className="space-y-1.5">
         <Row label={t("Итого по заказу", "Buyurtma jami")} value={money(m.total)} strong />
+        {m.returned > 0 && <Row label={t("Возвращено товаром", "Mahsulot qaytarilgan")} value={`−${money(m.returned)}`} tone={COLORS.textSecondary} />}
         <Row label={t("Получено", "Olindi")} value={money(m.received)} tone={COLORS.successText} />
         {m.claimed > 0 && <Row label={`${t("На руках", "Qo'lda")}${m.holders.length ? ` · ${m.holders.map(h => h.name).join(", ")}` : ""}`} value={money(m.claimed)} tone={COLORS.warningText} />}
         {m.excessPending > 0 && m.closedAt && canClose && (

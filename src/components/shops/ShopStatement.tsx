@@ -305,6 +305,13 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
         {closingText}
       </p>
 
+      {data.cashOnHands > 0 && (
+        <p data-testid="statement-cash-on-hands" style={{ marginTop: "8px", fontSize: "12px", color: "var(--color-text-secondary)" }}>
+          {t(`Ещё ${fmt(data.cashOnHands)} наличными отданы сотруднику, но офис их пока не принял. Долг уменьшится после приёма.`,
+             `Yana ${fmt(data.cashOnHands)} naqd pul xodimga berilgan, lekin ofis hali qabul qilmagan. Qarz qabul qilingandan keyin kamayadi.`)}
+        </p>
+      )}
+
       {/* Ноль здесь — «бумага сходится с системой». Молчать о ненулевом нельзя:
           именно этим числом закончится спор с магазином, если он случится. */}
       {data.discrepancy !== 0 && (

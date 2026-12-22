@@ -106,6 +106,16 @@ describe("акт сверки сходится с числом долга", () =
     expect(st!.discrepancy, "акт разошёлся с shops.debt").toBe(0);
   });
 
+  it("наличные у курьера: долг прежний, сумма названа отдельно", async () => {
+    // Нарочная поломка: убери paymentCountsForDebt — расхождение станет 300.
+    vi.mocked(getDb).mockReturnValue(fakeDb({
+      shop: { ...SHOP, debt: "1000.00" },
+      orders: [{ createdAt: d("2026-01-10"), deliveredAt: null, paymentMethod: "debt", number: "З-1", total: "1000.00" }],
+      payments: [{ createdAt: d("2026-01-15"), type: "payment", amount: "300.00", notes: null, orderId: null, method: "cash", receivedAt: null }],
+    }) as never);
+    expect(await shopStatement(1, 1)).toMatchObject({ closing: 1000, discrepancy: 0, cashOnHands: 300 });
+  });
+
   it("движения идут по дате, а не по тому, из какой таблицы пришли", async () => {
     vi.mocked(getDb).mockReturnValue(fakeDb({
       shop: { ...SHOP, debt: "50000.00" },

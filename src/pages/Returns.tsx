@@ -161,7 +161,19 @@ export default function Returns() {
 
   /* Выгрузка по-русски всегда: это бумага, а не экран. */
   const handleExport = async () => {
-    if (rows.length === 0) {
+    // Весь список под фильтром, а не лист в 25 строк, который сейчас на экране.
+    const all: typeof rows = [];
+    try {
+      for (let p = 1; ; p++) {
+        const r = await utils.returns.list.fetch({ ...(status === "all" ? {} : { status }), page: p, pageSize: 5000 });
+        all.push(...r.data);
+        if (r.data.length === 0 || all.length >= r.total) break;
+      }
+    } catch (e) {
+      notify.error(errorText(e));
+      return;
+    }
+    if (all.length === 0) {
       notify.info(t("Нечего выгружать", "Yuklab olish uchun hech narsa yo'q"));
       return;
     }
@@ -175,7 +187,7 @@ export default function Returns() {
     };
     await exportToExcel([{
       name: "Возвраты",
-      data: rows.map(r => ({
+      data: all.map(r => ({
         number: r.returnNumber,
         date: r.createdAt ? format(new Date(r.createdAt), "dd.MM.yyyy") : "",
         shop: r.shopName ?? "",
