@@ -9,7 +9,7 @@ import { useLang, useTranslate } from "@/i18n";
 import { format } from "@/lib/business-time";
 import {
   AlertTriangle, Package, FileDown, Trash2, Loader2, Boxes, Banknote, Clock,
-  ShoppingCart, Layers, TrendingUp, Columns3, ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, CalendarClock,
+  ShoppingCart, Layers, TrendingUp, Columns3, ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, CalendarClock, Truck,
 } from "lucide-react";
 import { exportToExcel, formatWarehouseForExport, formatStockValuationForExport, formatDeadStockForExport, formatReorderForExport } from "@/lib/excel";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -25,6 +25,7 @@ import { KpiCard } from "@/components/reports/ReportKpiCards";
 // Те же токены, что у страницы заказов: у отчётов нет warningText/onPrimary.
 import { F, COLORS, SHADOW } from "@/components/orders/theme-tokens";
 import { StockTransfers } from "@/components/warehouse/StockTransfers";
+import { VansTab } from "@/components/van/VansTab";
 import { WarehouseCompare } from "@/components/warehouse/WarehouseCompare";
 import { StockCounts } from "@/components/warehouse/StockCounts";
 import { DemandForecast } from "@/components/warehouse/DemandForecast";
@@ -58,8 +59,8 @@ type StockSummary = {
   lowStockCount: number;
 };
 
-type Tab = "stock" | "reorder" | "expiry" | "deadstock" | "forecast" | "reports" | "compare" | "transfers" | "counts";
-const TABS: readonly Tab[] = ["stock", "reorder", "expiry", "deadstock", "forecast", "reports", "compare", "transfers", "counts"];
+type Tab = "stock" | "reorder" | "expiry" | "deadstock" | "forecast" | "reports" | "compare" | "transfers" | "counts" | "vans";
+const TABS: readonly Tab[] = ["stock", "reorder", "expiry", "deadstock", "forecast", "reports", "compare", "transfers", "counts", "vans"];
 
 /** Порог — тот же, что у сервера (lowStockCondition): свободный остаток не выше порога, порог задан. */
 const isLow = (r: StockRow) => Number(r.reorderPoint ?? 0) > 0 && Number(r.available ?? 0) <= Number(r.reorderPoint ?? 0);
@@ -132,6 +133,7 @@ export default function Warehouse() {
     заголовком, и они же управляют показателями, списком и правкой остатка.
   */
   const { selectedId: warehouseId, setSelectedId, warehouses, multi } = useWarehouse();
+  const vanOn = trpc.van.status.useQuery().data?.enabled === true;
 
   // Строка живёт в SearchInput: страница на 700+ строк не должна
   // перерисовываться на каждую набранную букву.
@@ -311,7 +313,9 @@ export default function Warehouse() {
     ] : []),
     // Инвентаризация — документ: снимок, счёт (в т. ч. сканером), применение разом.
     ...(canAdjust ? [{ key: "counts" as const, label: t("Инвентаризация", "Inventarizatsiya"), icon: <ClipboardCheck size={15} />, count: 0, warn: false }] : []),
-  ], [deadCount, reorderSuggestions, expiryCount, pendingTransfers, multi, canAdjust, t]);
+    // Машины ван-селлинга — только когда он включён в настройках.
+    ...(vanOn ? [{ key: "vans" as const, label: t("Машины", "Mashinalar"), icon: <Truck size={15} />, count: 0, warn: false }] : []),
+  ], [deadCount, reorderSuggestions, expiryCount, pendingTransfers, multi, canAdjust, t, vanOn]);
 
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
@@ -381,7 +385,7 @@ export default function Warehouse() {
           <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
             {t("Остатки, дозаказ и движение товара", "Qoldiqlar, qayta buyurtma va tovar harakati")}
           </p>
-          {multi && activeTab !== "compare" && activeTab !== "transfers" && activeTab !== "reports" && activeTab !== "expiry" && (
+          {multi && activeTab !== "compare" && activeTab !== "transfers" && activeTab !== "reports" && activeTab !== "expiry" && activeTab !== "vans" && (
             <div className="flex flex-wrap gap-2 mt-3" role="tablist" aria-label={t("Склад", "Ombor")} data-testid="warehouse-chips">
               {warehouses.map(w => {
                 const active = w.id === warehouseId;
@@ -634,6 +638,8 @@ export default function Warehouse() {
       {activeTab === "transfers" && multi && (
         <StockTransfers warehouses={warehouses} canTransfer={canAdjust} />
       )}
+
+      {activeTab === "vans" && vanOn && <VansTab />}
 
       {activeTab === "compare" && multi && (
         <WarehouseCompare warehouses={warehouses} />

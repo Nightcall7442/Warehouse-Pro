@@ -480,6 +480,41 @@
     "kind": "mutation"
   },
   {
+    "fn": "getVanDay",
+    "path": "van.day",
+    "kind": "query"
+  },
+  {
+    "fn": "getVanDebts",
+    "path": "van.debts",
+    "kind": "query"
+  },
+  {
+    "fn": "getMyVans",
+    "path": "van.list",
+    "kind": "query"
+  },
+  {
+    "fn": "getVanQuote",
+    "path": "van.quote",
+    "kind": "query"
+  },
+  {
+    "fn": "vanSale",
+    "path": "van.sale",
+    "kind": "mutation"
+  },
+  {
+    "fn": "getVanShops",
+    "path": "van.shops",
+    "kind": "query"
+  },
+  {
+    "fn": "getVanStatus",
+    "path": "van.status",
+    "kind": "query"
+  },
+  {
     "fn": "getReorderAlerts",
     "path": "warehouseReports.reorderAlerts",
     "kind": "query"

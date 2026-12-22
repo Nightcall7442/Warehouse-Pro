@@ -387,9 +387,12 @@ export const returnsRouter = createRouter({
           */
           let whId: number | undefined;
           if (ret.orderId) {
-            const [o] = await tx.select({ warehouseId: orders.warehouseId }).from(orders)
+            const [o] = await tx.select({ warehouseId: orders.warehouseId, kind: warehouses.kind }).from(orders)
+              .leftJoin(warehouses, eq(warehouses.id, orders.warehouseId))
               .where(and(eq(orders.id, ret.orderId), eq(orders.tenantId, tenantId))).limit(1);
-            whId = o?.warehouseId ?? undefined;
+            // Продажа с машины: возврат принимает офис, товар ложится на основной
+            // склад. В машине он стал бы недостачей курьера в ближайший вечер.
+            whId = o?.kind === "van" ? undefined : o?.warehouseId ?? undefined;
           }
           if (!whId) {
             const [defaultWh] = await tx.select({ id: warehouses.id }).from(warehouses)

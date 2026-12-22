@@ -2,7 +2,8 @@ import { z } from "zod";
 import { createRouter, adminQuery, authedQuery, operatorQuery, can } from "./middleware";
 import { getDb } from "./queries/connection";
 import { warehouses, warehouseStock, stockTransfers, products, orders } from "@db/schema";
-import { eq, and, sql, desc, isNull, inArray, gt } from "drizzle-orm";
+import { eq, and, ne, sql, desc, isNull, inArray, gt } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { TRPCError } from "@trpc/server";
 import { OPEN_ORDER_STATUSES } from "./lib/order-status";
 import { applyStockEffect, receiveStock } from "./services/stock-ledger";
@@ -10,13 +11,16 @@ import { transferStock } from "./services/stock-transfer";
 import { recordAudit, auditActor } from "./services/audit-log";
 import { invalidateReports } from "./lib/report-cache";
 
+const fromWh = alias(warehouses, "from_wh");
+const toWh = alias(warehouses, "to_wh");
+
 export const warehouseMultiRouter = createRouter({
-  /** List all warehouses for current tenant */
+  /** Склады организации. Машин ван-селлинга здесь нет: у них свой список (van.list). */
   list: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
     return db.select()
       .from(warehouses)
-      .where(eq(warehouses.tenantId, ctx.tenant.id))
+      .where(and(eq(warehouses.tenantId, ctx.tenant.id), ne(warehouses.kind, "van")))
       .orderBy(desc(warehouses.isDefault), warehouses.name);
   }),
 
@@ -58,7 +62,7 @@ export const warehouseMultiRouter = createRouter({
       const { id, ...data } = input;
       await db.update(warehouses)
         .set(data)
-        .where(and(eq(warehouses.id, id), eq(warehouses.tenantId, ctx.tenant.id)));
+        .where(and(eq(warehouses.id, id), eq(warehouses.tenantId, ctx.tenant.id), ne(warehouses.kind, "van")));
       return { success: true };
     }),
 
@@ -70,12 +74,12 @@ export const warehouseMultiRouter = createRouter({
 
       await db.transaction(async (tx) => {
         // Lock target row inside transaction to prevent race condition
-        const [target] = await tx.select({ id: warehouses.id })
+        const [target] = await tx.select({ id: warehouses.id, kind: warehouses.kind })
           .from(warehouses)
           .where(and(eq(warehouses.id, input.id), eq(warehouses.tenantId, ctx.tenant.id)))
           .for("update")
           .limit(1);
-        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Склад не найден" });
+        if (!target || target.kind === "van") throw new TRPCError({ code: "NOT_FOUND", message: "Склад не найден" });
 
         /*
           Пока есть открытые заказы (те, что держат резерв — holdsStock) или
@@ -301,6 +305,9 @@ export const warehouseMultiRouter = createRouter({
         id: stockTransfers.id,
         fromWarehouseId: stockTransfers.fromWarehouseId,
         toWarehouseId: stockTransfers.toWarehouseId,
+        // Имена — здесь: машин в списке складов нет, и экран показал бы номер вместо названия.
+        fromName: fromWh.name,
+        toName: toWh.name,
         productId: stockTransfers.productId,
         quantity: stockTransfers.quantity,
         status: stockTransfers.status,
@@ -311,6 +318,8 @@ export const warehouseMultiRouter = createRouter({
       })
         .from(stockTransfers)
         .innerJoin(products, and(eq(stockTransfers.productId, products.id), eq(products.tenantId, ctx.tenant.id)))
+        .leftJoin(fromWh, eq(fromWh.id, stockTransfers.fromWarehouseId))
+        .leftJoin(toWh, eq(toWh.id, stockTransfers.toWarehouseId))
         .where(and(...conditions))
         .orderBy(desc(stockTransfers.createdAt))
         .limit(input?.limit ?? 20);

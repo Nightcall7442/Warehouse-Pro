@@ -137,6 +137,16 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   // Склад
   "stock.adjusted":                  { icon: Package, gradient: WARNING },
   "stock.transfer_completed":        { icon: Boxes, gradient: PRIMARY },
+  // Ван-селлинг
+  "van.enabled":                     { icon: Truck, gradient: SUCCESS },
+  "van.disabled":                    { icon: Truck, gradient: WARNING },
+  "van.created":                     { icon: Truck, gradient: PRIMARY },
+  "van.updated":                     { icon: Truck, gradient: PRIMARY },
+  "van.loaded":                      { icon: Truck, gradient: SUCCESS },
+  "van.unloaded":                    { icon: Truck, gradient: PRIMARY },
+  "van.sale":                        { icon: Truck, gradient: SUCCESS },
+  "van.settled":                     { icon: Truck, gradient: SUCCESS },
+  "van.debt_repaid":                 { icon: Truck, gradient: SUCCESS },
   "control.enabled":                 { icon: ShieldCheck, gradient: SUCCESS },
   "control.disabled":                { icon: ShieldCheck, gradient: WARNING },
   "control.shop_confirmed":          { icon: ShieldCheck, gradient: SUCCESS },

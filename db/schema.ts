@@ -649,6 +649,15 @@ export const warehouses = mysqlTable("warehouses", {
   city:        varchar("city", { length: 100 }),
   isDefault:   boolean("is_default").default(false).notNull(),
   status:      varchar("status", { length: 20 }).default("active").notNull(),
+  /*
+    Машина ван-селлинга — тоже склад: товар в кузове лежит на своём остатке, и
+    загрузка, продажа и возврат идут теми же дверями, что у любого склада.
+    В списках складов машин нет: ими распоряжается только services/van.ts.
+  */
+  kind:        mysqlEnum("kind", ["warehouse", "van"]).default("warehouse").notNull(),
+  /** Кто продаёт с машины и отвечает за товар в ней. Только у машин. */
+  driverId:    bigint("driver_id", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+  plate:       varchar("plate", { length: 20 }),
   createdAt:   timestamp("created_at").defaultNow().notNull(),
   updatedAt:   timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({
@@ -1626,6 +1635,8 @@ export const settings = mysqlTable("settings", {
     успевает продать товар и заплатить на следующем или через один визит.
   */
   overdueGraceDays:    int("overdue_grace_days").default(14).notNull(),
+  /** Ван-селлинг: курьер берёт товар со склада и продаёт с машины (services/van.ts). Выключен, пока директор не включит. */
+  vanSellingEnabled:   boolean("van_selling_enabled").default(false).notNull(),
   createdAt:           timestamp("created_at").defaultNow().notNull(),
   updatedAt:           timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
 });
@@ -2202,6 +2213,74 @@ export const orderShortages = mysqlTable("order_shortages", {
   tenantAtIdx: index("idx_order_shortages_tenant_at").on(t.tenantId, t.createdAt),
   userAtIdx:   index("idx_order_shortages_user_at").on(t.tenantId, t.userId, t.createdAt),
   orderIdx:    index("idx_order_shortages_order").on(t.orderId),
+}));
+
+// ============================================
+// VAN SELLING — вечерний расчёт машины и долг курьера
+// ============================================
+/** Что стало с товаром за выезд — строка на товар. */
+export type VanSettlementLine = {
+  productId: number; name: string; unit: string | null; unitPrice: number;
+  /** Должно было лежать в машине. */
+  expected: number;
+  /** Вернулось на склад. */
+  returned: number;
+  shortage: number;
+  /** Нашлось сверх учёта: приходуется на склад, долг не уменьшает. */
+  surplus: number;
+};
+
+/*
+  Вечерний расчёт — документ. Остаток машины после него всегда ноль: всё либо
+  вернулось на склад, либо стало недостачей. Числа записаны, а не считаются
+  заново: цена товара и состав заказов завтра другие, а спросят про сегодня.
+*/
+export const vanSettlements = mysqlTable("van_settlements", {
+  id:            serial("id").primaryKey(),
+  tenantId:      bigint("tenant_id", { mode: "number", unsigned: true }).notNull().references(() => tenants.id, { onDelete: "restrict" }),
+  vanId:         bigint("van_id", { mode: "number", unsigned: true }).notNull().references(() => warehouses.id, { onDelete: "restrict" }),
+  driverId:      bigint("driver_id", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+  salesCount:    int("sales_count").default(0).notNull(),
+  salesTotal:    decimal("sales_total", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  /** Наличные: сколько записано продажами и сколько курьер отдал. */
+  cashClaimed:   decimal("cash_claimed", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  cashReceived:  decimal("cash_received", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  /** Недостача товара по цене продажи — она же строка courier_debts. */
+  goodsShortage: decimal("goods_shortage", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  lines:         json("lines").$type<VanSettlementLine[]>().notNull(),
+  /*
+    Где кончился этот выезд: последние перемещение и продажа машины. Следующий
+    считается от них, а не от времени: у TIMESTAMP точность до секунды, и сдача
+    остатка, записанная самим расчётом, попадала бы в новый выезд.
+  */
+  lastTransferId: bigint("last_transfer_id", { mode: "number", unsigned: true }).default(0).notNull(),
+  lastOrderId:    bigint("last_order_id", { mode: "number", unsigned: true }).default(0).notNull(),
+  note:          varchar("note", { length: 300 }),
+  createdBy:     bigint("created_by", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+  createdAt:     timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  tenantAtIdx: index("idx_van_settlements_tenant_at").on(t.tenantId, t.createdAt),
+  vanAtIdx:    index("idx_van_settlements_van_at").on(t.vanId, t.createdAt),
+}));
+
+/*
+  Долг курьера за недостачу товара: начисление и погашение — отдельными
+  строками, остаток — их разность. Недостача НАЛИЧНЫХ сюда не пишется: у неё
+  своя таблица (order_shortages) и свой путь — удержание из зарплаты. Записать
+  её в оба места значило бы взять с человека дважды.
+*/
+export const courierDebts = mysqlTable("courier_debts", {
+  id:           serial("id").primaryKey(),
+  tenantId:     bigint("tenant_id", { mode: "number", unsigned: true }).notNull().references(() => tenants.id, { onDelete: "restrict" }),
+  userId:       bigint("user_id", { mode: "number", unsigned: true }).notNull().references(() => users.id, { onDelete: "restrict" }),
+  type:         mysqlEnum("type", ["shortage", "repayment"]).notNull(),
+  amount:       decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  settlementId: bigint("settlement_id", { mode: "number", unsigned: true }).references(() => vanSettlements.id, { onDelete: "set null" }),
+  note:         varchar("note", { length: 300 }),
+  createdBy:    bigint("created_by", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "set null" }),
+  createdAt:    timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  userAtIdx: index("idx_courier_debts_user_at").on(t.tenantId, t.userId, t.createdAt),
 }));
 
 export const debtReminders = mysqlTable("debt_reminders", {

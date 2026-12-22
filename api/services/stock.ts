@@ -78,9 +78,11 @@ export const StockService = {
     // организации, а явно переданный warehouseId раньше не проверялся вовсе —
     // и остаток можно было записать на чужой склад.
     if (warehouseId !== undefined) {
-      const [wh] = await db.select({ id: warehouses.id }).from(warehouses)
+      const [wh] = await db.select({ id: warehouses.id, kind: warehouses.kind }).from(warehouses)
         .where(and(eq(warehouses.id, warehouseId), eq(warehouses.tenantId, tenantId))).limit(1);
       if (!wh) throw new Error("Склад не найден в вашей организации");
+      // Остаток машины правит только вечерний расчёт: иначе недостача исчезла бы без долга.
+      if (wh.kind === "van") throw new Error("Остаток машины правится вечерним расчётом, а не вручную");
     }
 
     const whId = warehouseId ?? await getDefaultWarehouseId(db, tenantId);

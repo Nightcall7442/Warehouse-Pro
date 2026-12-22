@@ -35,6 +35,7 @@ import { territoryRouter } from "./territory-router";
 import { salesTargetRouter } from "./sales-target-router";
 import { commissionRouter } from "./commission-router";
 import { returnsRouter } from "./returns-router";
+import { vanRouter } from "./van-router";
 import { controlRouter } from "./control-router";
 import { priceListRouter } from "./price-list-router";
 import { kpiRouter } from "./kpi-router";
@@ -88,6 +89,7 @@ export const appRouter = createRouter({
   salesTarget:  salesTargetRouter,
   commission:   commissionRouter,
   returns:      returnsRouter,
+  van:          vanRouter,
   control:      controlRouter,
   priceList:    priceListRouter,
   kpi:          kpiRouter,

@@ -13,6 +13,12 @@ export interface TransferInput {
   toWarehouseId: number;
   items: Array<{ productId: number; quantity: number }>;
   notes?: string | null;
+  /**
+   * Машина ван-селлинга: load — загрузка, unload — сдача. Без этой отметки
+   * склад-машина в перемещении — отказ: товар попал бы в машину или ушёл из
+   * неё мимо учёта курьера.
+   */
+  van?: "load" | "unload";
 }
 
 /**
@@ -37,10 +43,11 @@ export async function transferStock(db: Db, tenantId: number, actor: Actor, inpu
 
   // Оба склада — свои. Чужой склад-получатель раньше не проверялся вовсе,
   // и строка остатка заводилась с номером чужого склада.
-  const owned = await db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses)
+  const owned = await db.select({ id: warehouses.id, name: warehouses.name, kind: warehouses.kind }).from(warehouses)
     .where(and(eq(warehouses.tenantId, tenantId), inArray(warehouses.id, [input.fromWarehouseId, input.toWarehouseId])));
   const byId = new Map(owned.map(w => [w.id, w.name]));
   if (!byId.has(input.fromWarehouseId) || !byId.has(input.toWarehouseId)) throw badRequest("Склад не найден");
+  if (!input.van && owned.some(w => w.kind === "van")) throw badRequest("Это машина: загрузка и сдача — во вкладке «Машины»");
   const fromName = byId.get(input.fromWarehouseId)!, toName = byId.get(input.toWarehouseId)!;
 
   const done = await db.transaction(async (tx) => {
@@ -70,22 +77,23 @@ export async function transferStock(db: Db, tenantId: number, actor: Actor, inpu
 
       /*
         Одно физическое перемещение — две записи через дверь: ушло с одного
-        склада (с партий по FEFO), пришло на другой.
-        ponytail: партия на приёмной стороне не переносится — товар ложится
-        без срока; переносить партии, когда склады начнут отчитываться по
-        срокам порознь.
+        склада (с партий по FEFO), пришло на другой — теми же партиями. Без
+        этого остаток машины каждый вечер возвращался бы на склад без срока
+        годности, и просроченное снова продавалось бы как годное.
       */
-      await applyStockEffect(tx, {
+      const batches = await applyStockEffect(tx, {
         tenantId, warehouseId: input.fromWarehouseId,
         items: [{ productId: it.productId, quantity: String(it.quantity) }],
         shift: { onHand: -1, held: 0 }, reason: "transfer_out", referenceId: transferId,
         notes: `Перемещение на склад «${toName}»`,
+        ...(input.van === "unload" ? { expiredToo: true } : {}),
       });
       await receiveStock(tx, {
         tenantId, warehouseId: input.toWarehouseId,
         productId: it.productId, quantity: String(it.quantity),
         reason: "transfer_in", referenceId: transferId,
         notes: `Перемещение со склада «${fromName}»`,
+        batches,
       });
     }
 
