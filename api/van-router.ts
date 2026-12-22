@@ -49,7 +49,7 @@ export const vanRouter = createRouter({
     .query(({ input, ctx }) => VanSettlement.day(getDb(), ctx.tenant.id, actorOf(ctx), input.vanId)),
 
   move: stockQuery
-    .input(z.object({ vanId: id, direction: z.enum(["load", "unload"]), items, note: z.string().max(300).optional() }))
+    .input(z.object({ vanId: id, direction: z.enum(["load", "unload"]), items, note: z.string().max(300).optional(), idempotencyKey: z.string().min(8).max(64).optional() }))
     .mutation(async ({ input, ctx }) => {
       await assertVanSelling(getDb(), ctx.tenant.id, ctx.tenant.plan);
       return VanService.move(getDb(), ctx.tenant.id, actorOf(ctx), input);

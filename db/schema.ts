@@ -682,7 +682,10 @@ export const stockTransfers = mysqlTable("stock_transfers", {
   createdBy:     bigint("created_by", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "restrict" }),
   createdAt:     timestamp("created_at").defaultNow().notNull(),
   completedAt:   timestamp("completed_at"),
+  // Загрузка машины: повтор после потерянного ответа не должен грузить второй раз (services/van.ts).
+  idempotencyKey: varchar("idempotency_key", { length: 64 }),
 }, (t) => ({
+  idempotencyUq: uniqueIndex("uq_transfers_idempotency").on(t.tenantId, t.idempotencyKey, t.productId),
   tenantIdx:   index("idx_transfers_tenant").on(t.tenantId),
   fromIdx:     index("idx_transfers_from").on(t.fromWarehouseId),
   toIdx:       index("idx_transfers_to").on(t.toWarehouseId),

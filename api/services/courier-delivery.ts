@@ -345,6 +345,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     // loudly here instead of deducting stock and recording a payment a
     // second time for goods and cash that only moved once.
     const [locked] = await tx.select({
+      id: orders.id,
       total: orders.total, subtotal: orders.subtotal, discount: orders.discount,
       deliveryStatus: orders.deliveryStatus, warehouseId: orders.warehouseId, status: orders.status,
     }).from(orders)

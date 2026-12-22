@@ -60,6 +60,16 @@ export function onDefaultWarehouse(tenantId: number) {
   return sql`${warehouseStock.warehouseId} IN (SELECT id FROM ${warehouses} WHERE ${warehouses.tenantId} = ${tenantId} AND ${warehouses.isDefault} = 1)`;
 }
 
+/**
+ * Условие «не в машине» — для строк warehouse_stock.
+ *
+ * Машина — тоже склад (services/van.ts), но дозаказывают не в неё: пять
+ * коробок в кузове при пороге десять — не «заканчивается», а обычный выезд.
+ */
+export function notInVan(tenantId: number) {
+  return sql`(${warehouseStock.warehouseId} IS NULL OR ${warehouseStock.warehouseId} NOT IN (SELECT id FROM ${warehouses} WHERE ${warehouses.tenantId} = ${tenantId} AND ${warehouses.kind} = 'van'))`;
+}
+
 export interface LowStockRow {
   tenantId: number;
   stockId: number;

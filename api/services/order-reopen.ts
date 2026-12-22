@@ -128,13 +128,14 @@ export async function assertReopenable(
   /*
     Продажа с машины родилась доставленной и в резерве не лежала. Второй круг
     поставил бы товар в резерв машины, которая вечером сдаёт всё до нуля.
-    Ошиблись — заказ отменяют, товар возвращается в машину.
+    Ошиблись — заказ отменяют: товар возвращается в машину, а после
+    вечернего расчёта — на основной склад (orderWarehouseId).
   */
   const [van] = await tx.select({ id: warehouses.id, kind: warehouses.kind })
     .from(orders).innerJoin(warehouses, eq(warehouses.id, orders.warehouseId))
     .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId))).limit(1);
   if (van?.kind === "van") {
-    throw blocked(`Заказ ${orderNumber} — продажа с машины, вернуть его в работу нельзя. Если продажа записана ошибочно, отмените заказ: товар вернётся в машину.`);
+    throw blocked(`Заказ ${orderNumber} — продажа с машины, вернуть его в работу нельзя. Если продажа записана ошибочно, отмените заказ: товар вернётся в машину, а после вечернего расчёта — на склад.`);
   }
 
   /*

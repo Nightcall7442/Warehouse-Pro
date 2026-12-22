@@ -1,0 +1,2 @@
+ALTER TABLE `stock_transfers` ADD `idempotency_key` varchar(64);--> statement-breakpoint
+ALTER TABLE `stock_transfers` ADD CONSTRAINT `uq_transfers_idempotency` UNIQUE(`tenant_id`,`idempotency_key`,`product_id`);

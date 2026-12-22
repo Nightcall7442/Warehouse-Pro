@@ -449,6 +449,10 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Товар повторяется в документе": { uz: "Hujjatda tovar takrorlangan" },
   "Недостаточно товара на складе отправителе: {0}": { uz: "Jo'natuvchi omborda mahsulot yetarli emas: {0}" },
   "Остаток машины правится вечерним расчётом, а не вручную": { uz: "Mashina qoldig'i qo'lda emas, kechki hisob-kitob bilan to'g'rilanadi" },
+  "Эта загрузка уже проведена с другим количеством — закройте окно и проверьте остаток машины": { uz: "Bu yuklash boshqa miqdor bilan allaqachon o'tkazilgan — oynani yopib, mashina qoldig'ini tekshiring" },
+  "Эта продажа уже записана: заказ {0} на {1}. Изменения в него не попали — проверьте заказ и оформите остальное новой продажей": { uz: "Bu sotuv allaqachon yozilgan: buyurtma {0}, summa {1}. O'zgarishlar unga kirmadi — buyurtmani tekshiring va qolganini yangi sotuv bilan rasmiylashtiring" },
+  "По продаже с машины уже принято {0}, а новая сумма {1}. Сначала сторнируйте платёж, потом меняйте заказ": { uz: "Mashinadan sotuv bo'yicha {0} allaqachon qabul qilingan, yangi summa esa {1}. Avval to'lovni storno qiling, keyin buyurtmani o'zgartiring" },
+  "Продажу с машины не удаляют — отмените заказ: товар и деньги вернутся в учёт": { uz: "Mashinadan sotuv o'chirilmaydi — buyurtmani bekor qiling: tovar va pul hisobga qaytadi" },
   "Машину считают вечерним расчётом, а не инвентаризацией": { uz: "Mashina inventarizatsiya bilan emas, kechki hisob-kitob bilan sanaladi" },
 
   // ── Погрузочные листы ─────────────────────────────────────────────────────

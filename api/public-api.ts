@@ -270,12 +270,15 @@ app.get("/stock", async (c) => {
   const limit = pageLimit(c.req.query("limit"));
   const offset = Number(c.req.query("offset") ?? 0);
 
+  // Без машин: их товар уже уехал с курьером, внешней системе его не продать.
+  const { notInVan } = await import("./services/reorder");
+  const where = and(eq(warehouseStock.tenantId, tenantId), notInVan(tenantId));
   const rows = await db.select().from(warehouseStock)
-    .where(eq(warehouseStock.tenantId, tenantId))
+    .where(where)
     .limit(limit).offset(offset);
 
   const [{ count }] = await db.select({ count: sql<number>`count(*)` })
-    .from(warehouseStock).where(eq(warehouseStock.tenantId, tenantId));
+    .from(warehouseStock).where(where);
 
   return c.json({ data: rows, total: count, limit, offset });
 });

@@ -13,7 +13,9 @@ import * as schema from "@db/schema";
  *
  * Нарочная поломка: убери expiredToo у сдачи — просрочка останется в машине;
  * считай выезд по времени, а не по lastTransferId — «загружено» нового выезда
- * уменьшится на вчерашний возврат.
+ * уменьшится на вчерашний возврат; верни orderWarehouseId просто
+ * order.warehouseId — отменённая после расчёта продажа ляжет в машину и станет
+ * долгом курьера; убери проверку ключа в move — повтор загрузит вдвое.
  */
 let current: ServiceDb;
 vi.mock("../../queries/connection", () => ({ getDb: () => current, getPool: () => null }));
@@ -149,6 +151,83 @@ describe.skipIf(!hasRealDb)("ван-селлинг: загрузка, прода
     expect(await onHand(vanId)).toBe(3);
     await expect(VanService.save(db as any, s.tenantId, ceo(), { id: vanId, name: "Газель 1", driverId: s.agentId })).rejects.toThrow(/Сначала рассчитайте/);
     await expect(VanService.setEnabled(db as any, s.tenantId, "pro", ceo(), false)).rejects.toThrow(/Сначала рассчитайте/);
+  });
+
+  const cancel = async (id: number, to: "cancelled" | "delivered" = "cancelled") =>
+    (await import("../../services/order")).OrderService.updateStatus(db as any, s.tenantId, id, to, { id: ceoId, role: "ceo" });
+
+  it("отмена после расчёта: товар — на основной склад, машина пуста, долга у курьера нет", async () => {
+    const { VanSettlement } = await services();
+    await load(6);
+    const sale = await sell(2, "cash");
+    await VanSettlement.settle(db as any, s.tenantId, ceo(), { vanId, lines: [{ productId: s.productId, expected: 4, returned: 4 }], cashExpected: 200, cashReceived: 200 });
+    expect([await onHand(s.warehouseId), await onHand(vanId)]).toEqual([8, 0]);
+
+    await cancel(sale.id);
+    expect([await onHand(s.warehouseId), await onHand(vanId)]).toEqual([10, 0]);
+    // Деньги уже в офисе — их возвращает человек, а не программа.
+    const pays = await (db as any).select().from(schema.payments);
+    expect(pays).toMatchObject([{ status: "paid" }]);
+    // Передумали: товар уходит оттуда же, куда вернулся.
+    await cancel(sale.id, "delivered");
+    expect([await onHand(s.warehouseId), await onHand(vanId)]).toEqual([8, 0]);
+    expect((await VanSettlement.debts(db as any, s.tenantId, ceo())).people).toEqual([]);
+  });
+
+  it("отмена до расчёта: товар в машине, наличные с курьера сняты сторно", async () => {
+    const { VanSettlement } = await services();
+    await load(6);
+    const sale = await sell(2, "cash");
+    await cancel(sale.id);
+    expect(await onHand(vanId)).toBe(6);
+    const pays = await (db as any).select().from(schema.payments).where(eq(schema.payments.orderId, sale.id));
+    expect(pays.map((p: { amount: string; status: string }) => [Number(p.amount), p.status])).toEqual([[200, "reversed"], [-200, "reversal"]]);
+    expect((await VanSettlement.day(db as any, s.tenantId, ceo(), vanId)).totals).toMatchObject({ count: 0, cash: 0 });
+  });
+
+  it("оплаченную продажу не уценить ниже принятого и не удалить — расчёт машины не встаёт", async () => {
+    const { VanSettlement } = await services();
+    const { OrderService } = await import("../../services/order");
+    await load(6);
+    const sale = await sell(2, "cash");
+    await expect(OrderService.update(db as any, s.tenantId, sale.id, { discount: "10" })).rejects.toThrow(/уже принято 200/);
+    const [item] = await (db as any).select().from(schema.orderItems).where(eq(schema.orderItems.orderId, sale.id));
+    await expect(OrderService.updateItems(db as any, s.tenantId, sale.id, { items: [{ itemId: item.id, quantity: 1 }] })).rejects.toThrow(/уже принято 200/);
+    await expect(OrderService.delete(db as any, s.tenantId, sale.id)).rejects.toThrow(/не удаляют/);
+    expect(await onHand(vanId)).toBe(4);
+    // В долг ничего не заплачено — скидка можно.
+    const credit = await sell(1, "debt");
+    await OrderService.update(db as any, s.tenantId, credit.id, { discount: "10" });
+    expect(await VanSettlement.settle(db as any, s.tenantId, ceo(), { vanId, lines: [{ productId: s.productId, expected: 3, returned: 3 }], cashExpected: 200, cashReceived: 200 })).toMatchObject({ closed: 2, cashShortage: 0 });
+  });
+
+  it("повтор: загрузка с тем же ключом не грузит дважды, другая под тем же ключом — отказ", async () => {
+    const { VanService } = await services();
+    const move = (quantity: number) => VanService.move(db as any, s.tenantId, ceo(), { vanId, direction: "load", items: [{ productId: s.productId, quantity }], idempotencyKey: "van-move-key-1" });
+    expect(await move(4)).toEqual({ count: 1, idempotent: false });
+    expect(await move(4)).toEqual({ count: 1, idempotent: true });
+    await expect(move(5)).rejects.toThrow(/уже проведена/);
+    expect([await onHand(s.warehouseId), await onHand(vanId)]).toEqual([6, 4]);
+
+    await sell(1, "cash", { idempotencyKey: "same-key-2" });
+    await expect(sell(2, "cash", { idempotencyKey: "same-key-2" })).rejects.toThrow(/уже записана/);
+    await expect(sell(1, "debt", { idempotencyKey: "same-key-2" })).rejects.toThrow(/уже записана/);
+    expect(await onHand(vanId)).toBe(3);
+  });
+
+  it("товар в машине — не «дозаказ», не залежалый и не вторая строка склада", async () => {
+    const { warehouseRouter } = await import("../../warehouse-router");
+    const { warehouseMultiRouter } = await import("../../warehouse-multi-router");
+    const { predictStockouts } = await import("../../services/stock-predictor");
+    await (db as any).update(schema.products).set({ reorderPoint: "3" }).where(eq(schema.products.id, s.productId));
+    await load(2);
+    const api = warehouseRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo"));
+    expect(await api.reorderSuggestions()).toEqual([]);
+    expect((await api.deadStock({ days: 30 })).map(r => Number(r.currentStock))).toEqual([8]);
+    expect(Number((await api.valuation()).totalUnits)).toBe(8);
+    const stock = await warehouseMultiRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo")).getStock({ pageSize: 100 });
+    expect((stock.data as unknown as { productId: number; available: string }[]).filter(r => Number(r.productId) === s.productId).map(r => Number(r.available))).toEqual([8]);
+    expect((await predictStockouts(s.tenantId)).filter(p => p.productId === s.productId)).toHaveLength(1);
   });
 
   it("роутер: выключено — отказ; курьеру чужая машина и касса закрыты", async () => {

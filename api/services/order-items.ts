@@ -2,8 +2,9 @@ import { eq, and, isNull, inArray, ne } from "drizzle-orm";
 import { orders, orderItems, warehouseStock, products, shops, returns, settings } from "@db/schema";
 import { resolvePrices } from "./price-resolver";
 import { invalidateReports } from "../lib/report-cache";
+import { paidForOrder, tiyin } from "./payment";
 import type { Db, AuditActor } from "./order-shared";
-import { orderWarehouseId, settleShopDebt, stockModeFor, productLabel, applyStockDelta, traceOrderChange } from "./order-shared";
+import { orderWarehouseId, isVanOrder, settleShopDebt, stockModeFor, productLabel, applyStockDelta, traceOrderChange } from "./order-shared";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -35,6 +36,24 @@ async function settleWithinCreditLimit(tx: Tx, tenantId: number, shopId: number)
     throw new Error(
       `Кредитный лимит магазина «${before.name}» ${limit.toFixed(0)} превышен: после правки долг ${now.toFixed(0)}. Примите оплату или попросите офис поднять лимит.`,
     );
+  }
+}
+
+/*
+  Продажу с машины нельзя сделать дешевле, чем за неё уже заплатили.
+
+  Вечерний расчёт закрывает все продажи машины одной сделкой, а закрытие
+  заказа отказывает, когда по нему записано больше его суммы. Скидка на одну
+  оплаченную продажу останавливала расчёт всей машины. Деньги правят первыми:
+  сторно платежа, скидка, новая оплата.
+*/
+async function assertVanPaidFits(
+  tx: Tx, tenantId: number, order: { id: number; warehouseId: number | null; closedAt: Date | null; total: string }, newTotal: number,
+): Promise<void> {
+  if (order.closedAt || tiyin(newTotal) >= tiyin(Number(order.total)) || !(await isVanOrder(tx, tenantId, order))) return;
+  const paid = await paidForOrder(tx, tenantId, order.id);
+  if (tiyin(paid) > tiyin(newTotal)) {
+    throw new Error(`По продаже с машины уже принято ${paid.toFixed(0)}, а новая сумма ${newTotal.toFixed(0)}. Сначала сторнируйте платёж, потом меняйте заказ`);
   }
 }
 
@@ -71,6 +90,8 @@ export async function update(
       shopId: orders.shopId,
       paymentMethod: orders.paymentMethod,
       deletedAt: orders.deletedAt,
+      warehouseId: orders.warehouseId,
+      closedAt: orders.closedAt,
     }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt)))
       // Под замком: субтотал и статус читаются здесь, а пишутся ниже. Без
       // замка курьер, закрывающий этот же заказ в телефоне, успевал между
@@ -87,6 +108,7 @@ export async function update(
       const subtotal = Number(order.subtotal);
       const discount = subtotal * (Number(data.discount) / 100);
       newTotal = subtotal - discount;
+      await assertVanPaidFits(tx, tenantId, order, newTotal);
       updates.discount = discount.toFixed(2);
       updates.total = newTotal.toFixed(2);
     }
@@ -140,7 +162,7 @@ export async function updateItems(
     const [order] = await tx.select({
       id: orders.id, status: orders.status, shopId: orders.shopId, priceListId: orders.priceListId,
       subtotal: orders.subtotal, total: orders.total, discount: orders.discount,
-      paymentMethod: orders.paymentMethod, deletedAt: orders.deletedAt, warehouseId: orders.warehouseId,
+      paymentMethod: orders.paymentMethod, deletedAt: orders.deletedAt, warehouseId: orders.warehouseId, closedAt: orders.closedAt,
     }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt)))
       // Под замком до выбора режима склада. Без него: T1 (правка состава)
       // читает status=new, T2 (updateStatus new→delivered) блокирует заказ,
@@ -366,6 +388,7 @@ export async function updateItems(
     }
     const newDiscount = newSubtotal * (discountPct / 100);
     const newTotal = newSubtotal - newDiscount;
+    await assertVanPaidFits(tx, tenantId, order, newTotal);
     totals.before = String(order.total); totals.after = newTotal.toFixed(2);
 
     await tx.update(orders).set({

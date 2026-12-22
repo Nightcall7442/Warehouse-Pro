@@ -124,7 +124,9 @@ export const warehouseMultiRouter = createRouter({
 
       // Use parameterized Drizzle sql templates to prevent SQL injection
       const searchCondition = search ? sql`AND p.name LIKE ${"%" + search + "%"}` : sql``;
-      const warehouseCondition = input?.warehouseId ? sql`AND ws.warehouse_id = ${input.warehouseId}` : sql``;
+      const warehouseCondition = input?.warehouseId ? sql`AND ws.warehouse_id = ${input.warehouseId}`
+        // Без склада — по всем складам, но не по машинам: иначе товар двоится строкой из кузова.
+        : sql`AND ws.warehouse_id NOT IN (SELECT id FROM warehouses WHERE tenant_id = ${tenantId} AND kind = 'van')`;
 
       const dataQuery = sql`
         SELECT COALESCE(ws.id, 0) AS id, p.id AS productId, ws.warehouse_id AS warehouseId,

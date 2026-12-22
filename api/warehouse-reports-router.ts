@@ -9,7 +9,7 @@ import {
 import { eq, and, sql, desc, gt } from "drizzle-orm";
 import { revenueOrderConditions } from "./lib/order-status";
 import { dayKey } from "./lib/period";
-import { onDefaultWarehouse } from "./services/reorder";
+import { onDefaultWarehouse, notInVan } from "./services/reorder";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { expiryPlan, forViewer } from "./services/expiry-plan";
 import { summarizeExpiry } from "@contracts/expiry";
@@ -89,7 +89,7 @@ export const warehouseReportsRouter = createRouter({
       totalUnits: sql<number>`COALESCE(SUM(${warehouseStock.currentStock}), 0)`,
       totalValue: sql<number>`COALESCE(SUM(${warehouseStock.currentStock} * COALESCE(${products.costPrice}, 0)), 0)`,
       totalRetail: sql<number>`COALESCE(SUM(${warehouseStock.currentStock} * COALESCE(${products.unitPrice}, 0)), 0)`,
-      lowStockCount: sql<number>`COUNT(CASE WHEN ${products.reorderPoint} > 0 AND ${warehouseStock.available} <= ${products.reorderPoint} THEN 1 END)`,
+      lowStockCount: sql<number>`COUNT(CASE WHEN ${products.reorderPoint} > 0 AND ${warehouseStock.available} <= ${products.reorderPoint} AND ${notInVan(tenantId)} THEN 1 END)`,
     })
       .from(warehouseStock)
       .leftJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, ctx.tenant.id)))

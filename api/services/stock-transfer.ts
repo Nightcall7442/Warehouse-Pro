@@ -19,6 +19,8 @@ export interface TransferInput {
    * неё мимо учёта курьера.
    */
   van?: "load" | "unload";
+  /** Метка одной попытки: на каждой строке документа, уникальна вместе с товаром. */
+  idempotencyKey?: string;
 }
 
 /**
@@ -69,7 +71,7 @@ export async function transferStock(db: Db, tenantId: number, actor: Actor, inpu
       const [result] = await tx.insert(stockTransfers).values({
         tenantId, fromWarehouseId: input.fromWarehouseId, toWarehouseId: input.toWarehouseId,
         productId: it.productId, quantity: String(it.quantity),
-        status: "completed", completedAt: new Date(), notes: input.notes ?? null, createdBy: actor.id,
+        status: "completed", completedAt: new Date(), notes: input.notes ?? null, createdBy: actor.id, idempotencyKey: input.idempotencyKey ?? null,
       });
       const transferId = Number(result.insertId);
       ids.push(transferId);

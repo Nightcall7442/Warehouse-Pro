@@ -29,7 +29,13 @@ export function VanMoveModal({ direction, van, onClose }: { direction: "load" | 
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
 
-  const main = trpc.warehouseMulti.getStock.useQuery({ search: search.trim(), pageSize: 20 }, { enabled: load && search.trim().length >= 2 });
+  // Одна попытка — один ключ: повтор после обрыва связи не загрузит второй раз.
+  const [idempotencyKey] = useState(() => `van-move-${van.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
+  // Грузят только с основного склада — его остаток и показываем, а не сумму всех.
+  const houses = trpc.warehouseMulti.list.useQuery(undefined, { enabled: load });
+  const mainId = houses.data?.find(w => w.isDefault)?.id;
+  const main = trpc.warehouseMulti.getStock.useQuery({ warehouseId: mainId, search: search.trim(), pageSize: 20 }, { enabled: load && mainId != null && search.trim().length >= 2 });
   const day = trpc.van.day.useQuery({ vanId: van.id }, { enabled: !load });
   const found = (main.data?.data ?? []) as StockRow[];
   const lines: Line[] = load ? added : (day.data?.lines ?? []).filter(l => l.onHand > 0).map(l => ({ productId: l.productId, name: l.name, available: l.onHand }));
@@ -43,7 +49,7 @@ export function VanMoveModal({ direction, van, onClose }: { direction: "load" | 
   const submit = () => {
     if (!filled.length) return notify.error(t("Укажите количество хотя бы одного товара", "Kamida bitta tovar miqdorini kiriting"));
     if (over) return notify.error(t(`«${over.name}»: доступно только ${formatQty(over.available)}`, `«${over.name}»: faqat ${formatQty(over.available)} mavjud`));
-    move.mutate({ vanId: van.id, direction, items: filled.map(l => ({ productId: l.productId, quantity: Number(qty[l.productId]) })), note: note.trim() || undefined });
+    move.mutate({ vanId: van.id, direction, items: filled.map(l => ({ productId: l.productId, quantity: Number(qty[l.productId]) })), note: note.trim() || undefined, idempotencyKey });
   };
 
   return (
@@ -62,7 +68,7 @@ export function VanMoveModal({ direction, van, onClose }: { direction: "load" | 
             <input className="neo-input w-full" value={search} onChange={e => setSearch(e.target.value)} data-testid="van-search" placeholder={t("Добавить товар со склада — введите название", "Ombordan tovar qo'shish — nomini kiriting")} />
             {search.trim().length >= 2 && (
               <div className="mt-2 rounded-xl overflow-hidden" style={{ border: `1px solid ${COLORS.border}` }}>
-                {!found.length ? <div className="px-4 py-3 text-sm" style={{ color: COLORS.textTertiary }}>{main.isLoading ? t("Ищем…", "Qidirilmoqda…") : main.isError ? errorText(main.error) : t("Ничего не найдено", "Hech narsa topilmadi")}</div>
+                {!found.length ? <div className="px-4 py-3 text-sm" style={{ color: COLORS.textTertiary }}>{houses.isError ? errorText(houses.error) : main.isLoading || houses.isLoading ? t("Ищем…", "Qidirilmoqda…") : main.isError ? errorText(main.error) : t("Ничего не найдено", "Hech narsa topilmadi")}</div>
                   : found.slice(0, 10).map(p => {
                     const available = Number(p.available ?? 0);
                     return (

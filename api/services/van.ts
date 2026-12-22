@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { warehouses, warehouseStock, products, users, settings, orders, orderItems, payments, shops } from "@db/schema";
+import { warehouses, warehouseStock, products, users, settings, orders, orderItems, payments, shops, stockTransfers } from "@db/schema";
 import { planHasProTools } from "../../contracts/constants";
 import { badRequest } from "../lib/errors";
 import { sanitizeString } from "../lib/sanitize";
@@ -157,28 +157,40 @@ export const VanService = {
     });
   },
 
-  /** Загрузка (склад → машина) или сдача части днём (машина → склад). Проводит склад. */
-  async move(db: Db, tenantId: number, actor: Actor, input: { vanId: number; direction: "load" | "unload"; items: VanItem[]; note?: string }) {
+  /**
+   * Загрузка (склад → машина) или сдача части днём (машина → склад). Проводит склад.
+   * Повтор с тем же ключом второй раз не грузит: ответ мог потеряться по дороге.
+   */
+  async move(db: Db, tenantId: number, actor: Actor, input: { vanId: number; direction: "load" | "unload"; items: VanItem[]; note?: string; idempotencyKey?: string }) {
     const load = input.direction === "load";
-    const count = await db.transaction(async (tx) => {
+    const { count, idempotent } = await db.transaction(async (tx) => {
       const van = await vanOf(tx, tenantId, input.vanId, true);
+      if (input.idempotencyKey) {
+        // Под замком машины: два одинаковых запроса разом встают в очередь.
+        const done = await tx.select({ productId: stockTransfers.productId, quantity: stockTransfers.quantity, to: stockTransfers.toWarehouseId }).from(stockTransfers)
+          .where(and(eq(stockTransfers.tenantId, tenantId), eq(stockTransfers.idempotencyKey, input.idempotencyKey)));
+        if (done.length) {
+          if (!sameItems(done, input.items) || done.some(d => (d.to === van.id) !== load)) throw badRequest("Эта загрузка уже проведена с другим количеством — закройте окно и проверьте остаток машины");
+          return { count: done.length, idempotent: true };
+        }
+      }
       if (load && van.status !== "active") throw badRequest(`Машина «${van.name}» выключена`);
       if (load && !van.driverId) throw badRequest("У машины нет водителя — назначьте его в Настройках");
       const main = await mainWarehouse(tx, tenantId);
       if (load) await assertFresh(tx, tenantId, main.id, input.items);
       const note = input.note ? ` · ${sanitizeString(input.note)}` : "";
       const r = await transferStock(tx as unknown as Db, tenantId, actor, {
-        fromWarehouseId: load ? main.id : van.id, toWarehouseId: load ? van.id : main.id, items: input.items, van: input.direction,
+        fromWarehouseId: load ? main.id : van.id, toWarehouseId: load ? van.id : main.id, items: input.items, van: input.direction, idempotencyKey: input.idempotencyKey,
         notes: `${load ? "Загрузка машины" : "Сдача с машины"} «${van.name}»${note}`,
       });
       await recordAudit(tx as unknown as Db, {
         tenantId, actorId: actor.id, actorName: actor.name, action: load ? "van.loaded" : "van.unloaded", targetType: "warehouse", targetId: van.id, targetLabel: van.name,
         meta: { items: input.items.length, quantity: round2(input.items.reduce((s, i) => s + i.quantity, 0)), driverId: van.driverId },
       }, { strict: true });
-      return r.count;
+      return { count: r.count, idempotent: false };
     });
     await invalidateReports(tenantId, "stock.transfer");
-    return { count };
+    return { count, idempotent };
   },
 
   /** Магазины для продажи с машины: справочник агента курьеру закрыт, а продавать ему кому-то надо. */
@@ -212,9 +224,24 @@ export const VanService = {
     notes?: string; idempotencyKey: string;
   }) {
     const repeat = async () => {
-      const [o] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total }).from(orders)
+      const [o] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, shopId: orders.shopId, warehouseId: orders.warehouseId, paymentMethod: orders.paymentMethod }).from(orders)
         .where(and(eq(orders.tenantId, tenantId), eq(orders.idempotencyKey, input.idempotencyKey))).limit(1);
-      return o ? { id: o.id, orderNumber: o.orderNumber, total: Number(o.total), idempotent: true } : null;
+      if (!o) return null;
+      /*
+        Ключ тот же, а продажа другая: ответ потерялся, курьер поправил
+        количество и нажал ещё раз. Молча вернуть прежний заказ — значит
+        сказать «продано» про то, чего в учёте нет.
+      */
+      const [rows, [pay]] = await Promise.all([
+        db.select({ productId: orderItems.productId, quantity: orderItems.quantity }).from(orderItems).where(eq(orderItems.orderId, o.id)),
+        db.select({ amount: payments.amount }).from(payments)
+          .where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, o.id), eq(payments.type, "payment"), isNull(payments.reversalOf))).orderBy(payments.id).limit(1),
+      ]);
+      const paid = round2(input.paidAmount ?? (input.paymentMethod === "debt" ? 0 : input.expectedTotal));
+      if (o.shopId !== input.shopId || o.warehouseId !== input.vanId || o.paymentMethod !== input.paymentMethod || !sameItems(rows, input.items) || Math.abs(Number(pay?.amount ?? 0) - paid) >= 0.01) {
+        throw badRequest(`Эта продажа уже записана: заказ ${o.orderNumber} на ${Number(o.total).toFixed(0)}. Изменения в него не попали — проверьте заказ и оформите остальное новой продажей`);
+      }
+      return { id: o.id, orderNumber: o.orderNumber, total: Number(o.total), idempotent: true };
     };
     const done = await repeat();
     if (done) return done;
@@ -295,6 +322,17 @@ export const VanService = {
     return { ...result, idempotent: false };
   },
 };
+
+/** Тот же ли товар в том же количестве — порядок и повтор строк не важны. */
+function sameItems(done: Array<{ productId: number; quantity: string | number }>, asked: VanItem[]): boolean {
+  const sum = (rows: Array<{ productId: number; quantity: string | number }>) => {
+    const m = new Map<number, number>();
+    for (const r of rows) m.set(r.productId, round2((m.get(r.productId) ?? 0) + Number(r.quantity)));
+    return m;
+  };
+  const a = sum(done), b = sum(asked);
+  return a.size === b.size && [...a].every(([id, q]) => b.get(id) === q);
+}
 
 /** Цена строк для магазина: прайс-лист поверх карточки, считает сервер. */
 async function priceItems(db: Db | Tx, tenantId: number, shopId: number, input: VanItem[]) {

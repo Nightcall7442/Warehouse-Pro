@@ -23,15 +23,20 @@ describe("orderWarehouseId", () => {
     const { orderWarehouseId } = await import("../services/order-shared");
     const select = vi.fn();
     const tx = { select } as never;
-    // Записанный склад — база не опрашивается вовсе.
-    expect(await orderWarehouseId(tx, 1, { warehouseId: 7 })).toBe(7);
-    expect(select).not.toHaveBeenCalled();
-    // Пусто — склад по умолчанию.
     const chain = (rows: unknown[]) => ({ from: () => ({ where: () => ({ limit: async () => rows }) }) });
-    select.mockReturnValueOnce(chain([{ id: 3 }]));
-    expect(await orderWarehouseId(tx, 1, { warehouseId: null })).toBe(3);
+    // Записанный склад — он и есть; умолчание не читается.
     select.mockReturnValueOnce(chain([]));
-    await expect(orderWarehouseId(tx, 1, { warehouseId: null })).rejects.toThrow("Склад по умолчанию не найден");
+    expect(await orderWarehouseId(tx, 1, { id: 5, warehouseId: 7 })).toBe(7);
+    expect(select).toHaveBeenCalledTimes(1);
+    // Продажа с машины, по которой прошёл вечерний расчёт, — основной склад:
+    // в сданной машине товар стал бы недостачей курьера.
+    select.mockReturnValueOnce(chain([{ id: 1 }])).mockReturnValueOnce(chain([{ id: 3 }]));
+    expect(await orderWarehouseId(tx, 1, { id: 5, warehouseId: 7 })).toBe(3);
+    // Пусто — склад по умолчанию.
+    select.mockReturnValueOnce(chain([{ id: 3 }]));
+    expect(await orderWarehouseId(tx, 1, { id: 5, warehouseId: null })).toBe(3);
+    select.mockReturnValueOnce(chain([]));
+    await expect(orderWarehouseId(tx, 1, { id: 5, warehouseId: null })).rejects.toThrow("Склад по умолчанию не найден");
   });
 });
 
