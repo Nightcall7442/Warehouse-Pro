@@ -83,8 +83,8 @@ describe("кто может выдавать", () => {
   it("список сужен организацией и периодом", () => {
     const body = proc("payouts: financeQuery", "recordPayout: adminQuery");
     expect(body).toContain("eq(salaryPayouts.tenantId, ctx.tenant.id)");
-    expect(body).toContain("gte(salaryPayouts.paidAt, periodStart)");
-    expect(body).toContain("lte(salaryPayouts.paidAt, periodEnd)");
+    // По дню, ЗА который выдано, а не по дате выдачи: см. salary-paid-for-period.
+    expect(body).toContain("paidForPeriod(periodStart, periodEnd)");
   });
 });
 

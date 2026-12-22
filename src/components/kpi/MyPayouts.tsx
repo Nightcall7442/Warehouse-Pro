@@ -49,7 +49,8 @@ export function MyPayouts({ t }: { t: (ru: string, uz: string) => string }) {
   const rows = q.data ?? [];
   if (q.isLoading || rows.length === 0) return null;
 
-  const total = rows.reduce((s, r) => s + Number(r.amount ?? 0), 0);
+  // Выданное в этом месяце за прошлый видно и подтверждается здесь, но в сумму месяца не входит.
+  const total = rows.filter(r => r.inPeriod).reduce((s, r) => s + Number(r.amount ?? 0), 0);
 
   return (
     <div className="neo-card p-5">
@@ -80,6 +81,7 @@ export function MyPayouts({ t }: { t: (ru: string, uz: string) => string }) {
                     конца месяца. Показать их одинаково значило бы выдать аванс
                     за полный расчёт.
                   */}
+                  {!p.inPeriod && p.forDay ? ` · ${t("за период по", "davr oxiri")} ${p.forDay.split("-").reverse().join(".")}` : ""}
                   {p.kind === "advance" ? ` · ${t("аванс", "avans")}` : ""}
                   {p.note ? ` · ${p.note}` : ""}
                 </span>
