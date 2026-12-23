@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { Calendar, Check, Loader2, Play, Plus } from "lucide-react";
+import { Check, Loader2, Play, Plus, Search } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { COLORS, SHADOW, F } from "./constants";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { useShopSearch } from "@/hooks/useShopSearch";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { errorText } from "@/lib/error-text";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { shiftDay } from "@/lib/date-range";
@@ -12,6 +12,8 @@ import { bizToday } from "@/lib/business-time";
 
 const DAY_NAMES_RU = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"];
 const DAY_NAMES_UZ = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
+/** Неделя с понедельника, как в «Месяце»; число — день недели на сервере, воскресенье — ноль. */
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
 /** Строк в таблице расписания: дальше — уточнять поиск. */
 const SHOPS_SHOWN = 50;
 
@@ -19,6 +21,7 @@ export function ScheduleManager({ lang }: { lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const dayNames = lang === "uz" ? DAY_NAMES_UZ : DAY_NAMES_RU;
   const utils = trpc.useUtils();
+  const phone = useIsMobile();
 
   const [selectedAgent, setSelectedAgent] = useState<number | undefined>(undefined);
   const [startDate, setStartDate] = useState(() => bizToday());
@@ -118,90 +121,71 @@ export function ScheduleManager({ lang }: { lang: string }) {
     }
   };
 
+  const isOn = (shopId: number, day: number) => schedules.some((s: { shopId: number; dayOfWeek: number }) => s.shopId === shopId && s.dayOfWeek === day);
+  const dayButton = (shop: { id: number; name: string }, day: number, word: boolean) => {
+    const on = isOn(shop.id, day);
+    return (
+      <button key={day} type="button" onClick={() => toggleSchedule(shop.id, day)} aria-pressed={on} aria-label={`${shop.name}, ${dayNames[day]}`}
+        data-testid={`schedule-${shop.id}-${day}`} className="day-toggle">
+        {word ? dayNames[day] : on ? <Check size={16} strokeWidth={3} /> : <Plus size={15} />}
+      </button>
+    );
+  };
+
   return (
-    <div style={{ background: COLORS.surface, borderRadius: "16px", padding: "20px", boxShadow: SHADOW }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}>
-        <Calendar size={18} style={{ color: COLORS.primaryText }} />
-        <h3 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-          {t("Расписание визитов", "Tashrif jadvali")}
-        </h3>
-      </div>
+    <div className="flex flex-col" style={{ gap: 14 }}>
+      <PremiumSelect
+        value={selectedAgent != null ? String(selectedAgent) : ""}
+        onChange={v => setSelectedAgent(v ? Number(v) : undefined)}
+        width="100%"
+        placeholder={t("Выберите агента", "Agent tanlang")}
+        aria-label={t("Агент", "Agent")}
+        options={agents.map((a: { id: number; name: string }) => ({ value: String(a.id), label: a.name }))}
+      />
 
-      {/* Agent selector */}
-      <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
-        <PremiumSelect
-          value={selectedAgent != null ? String(selectedAgent) : ""}
-          onChange={v => setSelectedAgent(v ? Number(v) : undefined)}
-          width="100%"
-          placeholder={t("Выберите агента", "Agent tanlang")}
-          aria-label={t("Агент", "Agent")}
-          options={agents.map((a: { id: number; name: string }) => ({ value: String(a.id), label: a.name }))}
-        />
-      </div>
-
-      {selectedAgent && (
+      {!selectedAgent ? (
+        <p className="quiet-line">{t("Выберите агента для настройки расписания", "Jadvalni sozlash uchun agent tanlang")}</p>
+      ) : (
         <>
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "10px", flexWrap: "wrap" }}>
-            <input
-              className="neo-input"
-              style={{ flex: 1, minWidth: "180px", fontSize: "12px", padding: "6px 8px" }}
-              placeholder={t("Поиск магазина…", "Do'kon qidirish…")} data-hotkey-search=""
-              value={shopQuery}
-              onChange={e => setShopQuery(e.target.value)}
-            />
-            <span style={{ fontSize: "11px", color: COLORS.textTertiary, whiteSpace: "nowrap" }}>
+          <div className="flex items-center flex-wrap" style={{ gap: "8px 14px" }}>
+            <div className="relative" style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <Search size={17} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+              <input className="tool-search" placeholder={t("Поиск магазина…", "Do'kon qidirish…")} data-hotkey-search=""
+                aria-label={t("Поиск магазина", "Do'kon qidirish")} value={shopQuery} onChange={e => setShopQuery(e.target.value)} />
+            </div>
+            <span className="quiet-line">
               {more
                 ? t(`Показаны первые ${SHOPS_SHOWN} — уточните поиск`, `Dastlabki ${SHOPS_SHOWN} tasi ko'rsatildi — qidiruvni aniqlashtiring`)
                 : t(`Магазинов: ${shops.length}`, `Do'konlar: ${shops.length}`)}
             </span>
           </div>
 
-          {/* Schedule grid */}
           {isLoading ? (
-            <div style={{ padding: "24px", textAlign: "center" }}>
-              <Loader2 size={20} className="animate-spin" style={{ color: COLORS.primaryText }} />
+            <div className="flex justify-center" style={{ padding: 24 }}><Loader2 size={22} className="animate-spin" style={{ color: "var(--color-primary-text)" }} /></div>
+          ) : phone ? (
+            /* Семь колонок рядом с именем на телефон не входят: имя — строкой, под ним неделя во всю ширину. */
+            <div>
+              {shops.map((shop: { id: number; name: string }) => (
+                <div key={shop.id} className="week-row">
+                  <b>{shop.name}</b>
+                  <div>{WEEK.map(day => dayButton(shop, day, true))}</div>
+                </div>
+              ))}
             </div>
           ) : (
-            <div style={{ overflowX: "auto", marginBottom: "16px" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+            <div className="inner-table">
+              <table className="orders-table" data-tight="">
                 <thead>
                   <tr>
-                    <th style={{ textAlign: "left", padding: "6px 8px", color: COLORS.textSecondary, fontWeight: 500 }}>
-                      {t("Магазин", "Do'kon")}
-                    </th>
-                    {dayNames.map((name, i) => (
-                      <th key={i} style={{ padding: "6px 4px", color: COLORS.textSecondary, fontWeight: 500, textAlign: "center", width: "40px" }}>
-                        {name}
-                      </th>
-                    ))}
+                    <th>{t("Магазин", "Do'kon")}</th>
+                    {WEEK.map(day => <th key={day} style={{ textAlign: "center" }}>{dayNames[day]}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {shops.map((shop: { id: number; name: string }) => (
-                    <tr key={shop.id} style={{ borderTop: `1px solid ${COLORS.border}` }}>
-                      <td style={{ padding: "6px 8px", color: COLORS.textPrimary, maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {shop.name}
-                      </td>
-                      {[0, 1, 2, 3, 4, 5, 6].map(day => {
-                        const hasSchedule = schedules.some((s: { shopId: number; dayOfWeek: number }) => s.shopId === shop.id && s.dayOfWeek === day);
-                        return (
-                          <td key={day} style={{ padding: "4px", textAlign: "center" }}>
-                            <button
-                              onClick={() => toggleSchedule(shop.id, day)}
-                              aria-pressed={hasSchedule}
-                              data-testid={`schedule-${shop.id}-${day}`}
-                              style={{
-                                width: "28px", height: "28px", borderRadius: "6px", border: "none", cursor: "pointer",
-                                background: hasSchedule ? COLORS.primary : COLORS.surfaceHover,
-                                color: hasSchedule ? "#fff" : COLORS.textTertiary,
-                                fontSize: "10px", fontWeight: 600, transition: "all 0.15s",
-                              }}
-                            >
-                              {hasSchedule ? <Check size={14} strokeWidth={3} style={{ margin: "0 auto" }} /> : <Plus size={13} style={{ margin: "0 auto" }} />}
-                            </button>
-                          </td>
-                        );
-                      })}
+                    <tr key={shop.id} style={{ cursor: "default" }}>
+                      <td data-col="shopName"><b className="cell-name">{shop.name}</b></td>
+                      {WEEK.map(day => <td key={day} className="day-cell">{dayButton(shop, day, false)}</td>)}
                     </tr>
                   ))}
                 </tbody>
@@ -209,8 +193,8 @@ export function ScheduleManager({ lang }: { lang: string }) {
             </div>
           )}
 
-          {/* Generate plans */}
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", padding: "12px", borderRadius: "10px", background: COLORS.surfaceHover }}>
+          <div className="recalc">
+            <p>{t("Развернуть расписание в планы визитов за период", "Jadvalni davr uchun tashrif rejalariga yoyish")}</p>
             {/* Планы строятся и на будущее — потолка у календаря здесь нет. */}
             <DateRangePicker
               from={startDate}
@@ -220,23 +204,13 @@ export function ScheduleManager({ lang }: { lang: string }) {
               aria-label={t("Период", "Davr")}
               testId="schedule-range"
             />
-            <button
-              onClick={() => generateMutation.mutate({ startDate, endDate, agentId: selectedAgent })}
-              disabled={generateMutation.isPending}
-              className="neo-btn-primary"
-              style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "12px", padding: "6px 12px", whiteSpace: "nowrap" }}
-            >
-              {generateMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+            <button type="button" onClick={() => generateMutation.mutate({ startDate, endDate, agentId: selectedAgent })} disabled={generateMutation.isPending}
+              className="neo-btn-primary flex items-center justify-center gap-2">
+              {generateMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
               {t("Сгенерировать", "Yaratish")}
             </button>
           </div>
         </>
-      )}
-
-      {!selectedAgent && (
-        <div style={{ padding: "32px", textAlign: "center", color: COLORS.textSecondary, fontSize: "13px" }}>
-          {t("Выберите агента для настройки расписания", "Jadvalni sozlash uchun agent tanlang")}
-        </div>
       )}
     </div>
   );

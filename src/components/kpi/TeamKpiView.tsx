@@ -8,6 +8,7 @@ import { Amount } from "@/components/Amount";
 import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { SectionCard } from "@/components/SectionCard";
+import { plural } from "@/lib/plural";
 import { StatTile } from "@/components/StatTile";
 import { useForecastByUser } from "@/components/plans/forecast-data";
 import { AgentKpiTable } from "./AgentKpiTable";
@@ -91,7 +92,7 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
 
   const settingsLabel = t("Настройка ЗП", "Oylik sozlash");
   const tabs = (
-    <div role="group" aria-label={t("Кого смотрим", "Kimni ko'ramiz")} className="seg" data-fill={phone || undefined}>
+    <div role="group" aria-label={t("Кого смотрим", "Kimni ko'ramiz")} className={`seg${phone ? " seg-wide" : ""}`}>
       {([["agents", t("Агенты", "Agentlar")], ["couriers", t("Курьеры", "Kuryerlar")]] as const).map(([key, label]) => (
         <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
       ))}
@@ -160,7 +161,7 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
           <StatTile icon={MapPin} color="orange" label={t("Визиты", "Tashrif")} value={totalVisits} />
           {/* Настоящий анти-фрод считает только карточка агента; список знает лишь, у кого нет следов. Так и пишем. */}
           <StatTile icon={MapPinOff} color={noGpsCount > 0 ? "red" : "gray"} label={t("Без GPS", "GPS yo'q")} value={noGpsCount}
-            note={noGpsCount > 0 ? t("агентов без следов", "izsiz agentlar") : undefined} noteTone="warning" />
+            note={noGpsCount > 0 ? t(`${plural(noGpsCount, "агент", "агента", "агентов")} без следов`, "izsiz agentlar") : undefined} noteTone="warning" />
         </div>
       )}
 

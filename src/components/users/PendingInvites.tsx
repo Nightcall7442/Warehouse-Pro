@@ -57,7 +57,7 @@ export function PendingInvites() {
         const accepted = Boolean(i.acceptedAt);
         const expired = !accepted && i.expiresAt != null && new Date(i.expiresAt).getTime() < now;
         return (
-          <div key={i.id} className="split-row">
+          <div key={i.id} className="split-row" data-stack="">
             <span className="min-w-0">
               <b>{i.email}</b>
               <small>{ROLE_LABELS[i.role]?.[lang === "uz" ? "uz" : "ru"] ?? i.role}</small>

@@ -49,3 +49,91 @@ export function loadYandexMaps(): Promise<YandexMaps> {
   });
   return loading;
 }
+
+/**
+ * Подписи в подсказках карты собираются строкой и уходят в innerHTML самой
+ * карты. Имя магазина и имя сотрудника вводит человек, и кавычка в названии
+ * («Магазин "Меркурий"») ломала бы разметку подсказки, а угловая скобка — не
+ * только её.
+ */
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"]/g, c =>
+    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;");
+}
+
+/** Описание Яндекс.Карт — только то, что приложение зовёт на самом деле. */
+declare global {
+  interface YandexPlacemark {
+    balloon: { open(): void };
+    options: { set(name: string, value: unknown): void };
+  }
+
+  /** Пересчёт координат в пиксели — из него и растёт разведение меток. */
+  interface YandexProjection {
+    toGlobalPixels(coords: number[], zoom: number): number[];
+  }
+
+  interface YandexMap {
+    geoObjects: {
+      add(object: YandexPlacemark | YandexPolyline): void;
+      remove(object: YandexPlacemark | YandexPolyline): void;
+      /** null, пока на карте нет ни одного объекта. Нужен CourierDeliveries:
+          описание карты здесь общее для всех страниц, и убирать из него метод,
+          которым пользуется соседняя, нельзя. */
+      getBounds(): number[][] | null;
+    };
+    controls: {
+      get(name: string): {
+        options: { set(options: { position: { left?: number; right?: number; top?: number; bottom?: number } }): void };
+      } | undefined;
+    };
+    setBounds(bounds: number[][], options?: { checkZoomRange?: boolean; zoomMargin?: number }): void;
+    setCenter(center: number[], zoom?: number): void;
+    getZoom(): number;
+    container: { getSize(): number[] };
+    converter: { globalToPage(globalPixels: number[]): number[] };
+    options: { get(name: "projection"): YandexProjection };
+    events: {
+      add(type: string, handler: () => void): void;
+      remove(type: string, handler: () => void): void;
+    };
+  }
+
+  /** Ломаная маршрута: геометрия перестраивается по мере прорисовки. */
+  interface YandexPolyline {
+    geometry: { setCoordinates(coords: number[][]): void };
+  }
+
+  interface YandexMaps {
+    ready(callback: () => void): void;
+    Map: new (element: HTMLElement, options: { center: number[]; zoom: number; controls?: string[] }) => YandexMap;
+    Placemark: new (
+      geometry: number[],
+      properties: { balloonContentHeader?: string; balloonContentBody?: string; hintContent?: string },
+      options: {
+        iconLayout?: string;
+        iconImageHref?: string;
+        iconImageSize?: number[];
+        iconImageOffset?: number[];
+        balloonPanelMaxMapArea?: number;
+        /** Метки магазинов уводятся под метки агентов: люди важнее точек. */
+        zIndex?: number;
+      },
+    ) => YandexPlacemark;
+    Polyline: new (
+      geometry: number[][],
+      properties: Record<string, unknown>,
+      options: {
+        strokeColor?: string;
+        strokeWidth?: number;
+        strokeOpacity?: number;
+        zIndex?: number;
+      },
+    ) => YandexPolyline;
+  }
+
+  interface Window {
+    // Absent until the api-maps.yandex.ru script has loaded.
+    ymaps?: YandexMaps;
+  }
+}

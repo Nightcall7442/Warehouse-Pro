@@ -29,7 +29,7 @@ import {
 */
 
 type Fmt = (n: number) => string;
-const pctText = (v: number | null) => (v == null ? "—" : `${v}%`);
+const pctText = (v: number | null) => (v == null ? "—" : `${String(v).replace(".", ",")}%`);
 
 /** Прогноз одной строкой: «41,2 млн · 96%» цветом тона, «рано судить» — серым. */
 export function ForecastCell({ line, lang, fmt }: { line: ForecastLine; lang: string; fmt: Fmt }) {

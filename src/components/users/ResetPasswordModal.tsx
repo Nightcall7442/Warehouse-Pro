@@ -30,11 +30,11 @@ export function ResetPasswordModal({ userId, userName, onClose }: { userId: numb
         </button>
       </>}
     >
-      <div>
-        <label htmlFor="reset-password" className="field-label">{t("Новый пароль (мин. 8 символов)", "Yangi parol (kamida 8 ta belgi)")}</label>
-        <input id="reset-password" type="password" className="neo-input w-full" placeholder="••••••••" value={pw} autoComplete="new-password"
+      <label className="field">
+        <span>{t("Новый пароль (мин. 8 символов)", "Yangi parol (kamida 8 ta belgi)")}</span>
+        <input type="password" className="neo-input w-full" placeholder="••••••••" value={pw} autoComplete="new-password"
           onChange={e => setPw(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && ok) reset.mutate({ id: userId, newPassword: pw }); }} autoFocus />
-      </div>
+      </label>
     </AppModal>
   );
 }

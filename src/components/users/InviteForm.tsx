@@ -44,22 +44,22 @@ export function InviteForm({ onDone, onClose, lang }: { onDone: () => void; onCl
       note={t("Пользователь сможет войти сразу с указанным паролем", "Foydalanuvchi darhol kiritilgan parol bilan kirishi mumkin")}
       actions={<button type="button" onClick={onClose} className="tool-btn" aria-label={t("Закрыть", "Yopish")}><X size={18} /></button>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="invite-name" className="field-label">{t("Имя", "Ism")} *</label>
-          <input id="invite-name" type="text" className="neo-input w-full" placeholder={t("Иван Иванов", "Ism Familiya")}
+        <label className="field">
+          <span>{t("Имя", "Ism")} *</span>
+          <input type="text" className="neo-input w-full" placeholder={t("Иван Иванов", "Ism Familiya")}
             value={d.name} onChange={e => setD(p => ({ ...p, name: e.target.value }))} autoFocus />
-        </div>
-        <div>
-          <label htmlFor="invite-email" className="field-label">Email *</label>
-          <input id="invite-email" type="email" className="neo-input w-full" placeholder="agent@company.com"
+        </label>
+        <label className="field">
+          <span>Email *</span>
+          <input type="email" className="neo-input w-full" placeholder="agent@company.com"
             value={d.email} onChange={e => setD(p => ({ ...p, email: e.target.value }))} />
-        </div>
-        <div>
-          <label htmlFor="invite-password" className="field-label">{t("Пароль", "Parol")} *</label>
+        </label>
+        <div className="field">
+          <span><label htmlFor="invite-password">{t("Пароль", "Parol")} *</label></span>
           <PasswordField id="invite-password" value={d.password} onChange={password => setD(p => ({ ...p, password }))} />
         </div>
-        <div>
-          <span className="field-label">{t("Должность", "Lavozim")} *</span>
+        <div className="field">
+          <span>{t("Должность", "Lavozim")} *</span>
           <PremiumSelect value={d.role}
             onChange={v => setD(p => ({ ...p, role: v }))}
             aria-label={t("Должность", "Lavozim")}

@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
-import { Loader2, Save, Wand2 } from "lucide-react";
+import { Loader2, Save, Target, Wand2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { plural } from "@/lib/plural";
+import { SectionCard } from "@/components/SectionCard";
 import { monthEnd, monthLabel } from "./month";
 import { ForecastCell } from "@/components/plans/PlanForecast";
 import { useForecastByUser } from "@/components/plans/forecast-data";
@@ -45,33 +49,18 @@ const num = (v: string) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-function Cell({ value, onChange, suffix, width = "104px" }: {
-  value: string; onChange: (v: string) => void; suffix?: string; width?: string;
+function Cell({ value, onChange, label, suffix, width = 104 }: {
+  value: string; onChange: (v: string) => void; label: string; suffix?: string; width?: number | string;
 }) {
+  // «150 000 000» читается, «150000000» — нет. Пока поле правят, пробелов нет:
+  // вставленный под рукой пробел сбивал бы курсор.
+  const [editing, setEditing] = useState(false);
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-      <input
-        className="neo-input font-data"
-        inputMode="numeric"
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        style={{ width, textAlign: "right", fontSize: "12px", padding: "6px 8px" }}
-      />
-      {suffix && <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{suffix}</span>}
-    </span>
-  );
-}
-
-function Fact({ label, value, ok }: { label: string; value: string; ok: boolean }) {
-  return (
-    <span style={{ display: "inline-flex", flexDirection: "column", lineHeight: 1.2 }}>
-      <span className="font-data" style={{
-        fontSize: "12px", fontWeight: 700,
-        color: ok ? "var(--color-text-primary)" : "var(--color-text-secondary)",
-      }}>
-        {value}
-      </span>
-      <span style={{ fontSize: "10px", color: "var(--color-text-tertiary)" }}>{label}</span>
+    <span className="norm-cell">
+      <input className="rate-input" inputMode="numeric" aria-label={label} style={{ width }}
+        value={editing ? value : value.replace(/\B(?=(\d{3})+(?!\d))/g, " ")}
+        onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} onChange={e => onChange(e.target.value)} />
+      {suffix && <small>{suffix}</small>}
     </span>
   );
 }
@@ -79,6 +68,8 @@ function Fact({ label, value, ok }: { label: string; value: string; ok: boolean 
 export function MonthNorms({ month, lang }: { month: string; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const { fmt } = useCurrency();
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
   const utils = trpc.useUtils();
 
   const monthStart = `${month}-01`;
@@ -188,100 +179,94 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
     ));
   };
 
+  const amountPct = (r: Row) => {
+    const target = num(r.amount);
+    return target > 0 ? Math.round((r.factAmount / target) * 100) : null;
+  };
+  const factRest = (r: Row) => `${r.factOrders} ${t(plural(r.factOrders, "заказ", "заказа", "заказов"), "buyurtma")} · ${t("визиты", "tashrif")} ${Math.round(r.factVisitPct)}%`;
+  const inputs = (r: Row, full: boolean) => ({
+    amount: <Cell value={r.amount} onChange={v => setEdit(r.userId, { amount: v })} label={`${t("Сумма продаж", "Savdo summasi")}: ${r.userName}`} width={full ? "100%" : 142} />,
+    orders: <Cell value={r.orders} onChange={v => setEdit(r.userId, { orders: v })} label={`${t("Заказов", "Buyurtma")}: ${r.userName}`} width={full ? "100%" : 76} />,
+    visits: <Cell value={r.visitPct} onChange={v => setEdit(r.userId, { visitPct: v })} label={`${t("Визиты", "Tashrif")}, %: ${r.userName}`} suffix={full ? undefined : "%"} width={full ? "100%" : 64} />,
+  });
+
+  const right = { textAlign: "right" as const };
   return (
-    <div className="neo-card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-        <div>
-          <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>
-            {t("Нормы на", "Norma")} {monthLabel(month, lang).toLowerCase()}
-          </h3>
-          <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: "4px 0 0" }}>
-            {t("Сумма продаж, число заказов и доля закрытых визитов. Пустое поле — нормы нет.",
-               "Savdo summasi, buyurtmalar soni va yopilgan tashriflar ulushi.")}
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button
-            onClick={applySuggestions}
-            disabled={suggest.isFetching}
-            className="neo-btn flex items-center gap-2"
-            style={{ fontSize: "12px", padding: "8px 14px" }}
-          >
-            {suggest.isFetching ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Wand2 size={13} />}
+    <SectionCard icon={Target} title={`${t("Нормы на", "Norma:")} ${monthLabel(month, lang).toLowerCase()}`}
+      note={t("Сумма продаж, число заказов и доля закрытых визитов. Пустое поле — нормы нет.",
+              "Savdo summasi, buyurtmalar soni va yopilgan tashriflar ulushi. Bo'sh maydon — norma yo'q.")}
+      actions={
+        <div className="head-actions">
+          <button type="button" onClick={applySuggestions} disabled={suggest.isFetching} className="tool-btn tool-btn-wide">
+            {suggest.isFetching ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
             {t("Подсказать по истории", "Tarix bo'yicha taklif")}
           </button>
-          <button
-            onClick={save}
-            disabled={bulk.isPending || !dirty}
-            className="neo-btn-primary flex items-center gap-2"
-            style={{ fontSize: "12px", padding: "8px 16px", opacity: dirty && !bulk.isPending ? 1 : 0.5 }}
-          >
-            {bulk.isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Save size={13} />}
+          <button type="button" onClick={save} disabled={bulk.isPending || !dirty} className="neo-btn-primary flex items-center justify-center gap-2">
+            {bulk.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
             {t("Сохранить нормы", "Normalarni saqlash")}
           </button>
         </div>
-      </div>
-
+      }>
       {isLoading ? (
-        <div style={{ padding: "32px", textAlign: "center" }}>
-          <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
-        </div>
+        <div className="flex justify-center" style={{ padding: 32 }}><Loader2 size={22} className="animate-spin" style={{ color: "var(--color-primary-text)" }} /></div>
       ) : rows.length === 0 ? (
-        <p style={{ fontSize: "13px", color: "var(--color-text-secondary)", margin: 0, padding: "24px 0", textAlign: "center" }}>
-          {t("В организации нет активных агентов.", "Tashkilotda faol agentlar yo'q.")}
-        </p>
+        <p className="quiet-line">{t("В организации нет активных агентов.", "Tashkilotda faol agentlar yo'q.")}</p>
+      ) : phone || tablet ? (
+        <div className="norm-cards">
+          {rows.map(r => {
+            const cell = inputs(r, true);
+            const line = showForecast ? forecastBy.get(r.userId) : undefined;
+            return (
+              <div key={r.userId} className="zone-card">
+                <div className="row-card-top">
+                  <b className="row-card-title">{r.userName}</b>
+                  {!r.saved && <span className="state-pill" data-plain="">{t("нормы нет", "norma yo'q")}</span>}
+                </div>
+                <p className="quiet-line">
+                  {t("Продано", "Sotilgan")} <b style={{ color: (amountPct(r) ?? 0) >= 100 ? "var(--color-success-text)" : "var(--color-text-primary)" }}>{fmt(r.factAmount, true)}</b> · {factRest(r)}
+                  {" · "}{t("в плане", "rejada")} {r.plannedVisits} {t(plural(r.plannedVisits, "визит", "визита", "визитов"), "tashrif")}
+                </p>
+                <div className="norm-fields">
+                  <label className="field"><span>{t("Сумма продаж", "Savdo summasi")}</span>{cell.amount}</label>
+                  <label className="field"><span>{t("Заказов", "Buyurtma")}</span>{cell.orders}</label>
+                  <label className="field"><span>{t("Визиты, %", "Tashrif, %")}</span>{cell.visits}</label>
+                </div>
+                {line && <div className="list-line"><span>{t("Прогноз", "Prognoz")}</span><ForecastCell line={line} lang={lang} fmt={v => fmt(v, true)} /></div>}
+              </div>
+            );
+          })}
+        </div>
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="data-table" style={{ minWidth: showForecast ? "900px" : "760px" }}>
+        <div className="inner-table">
+          <table className="orders-table">
             <thead>
               <tr>
-                <th style={{ textAlign: "left" }}>{t("Сотрудник", "Xodim")}</th>
-                <th style={{ textAlign: "right" }}>{t("Визитов в плане", "Rejadagi tashrif")}</th>
-                <th style={{ textAlign: "right" }}>{t("Сумма продаж", "Savdo summasi")}</th>
-                <th style={{ textAlign: "right" }}>{t("Заказов", "Buyurtma")}</th>
-                <th style={{ textAlign: "right" }}>{t("Визиты", "Tashrif")}</th>
-                <th style={{ textAlign: "right" }}>{t("Факт за месяц", "Oylik fakt")}</th>
-                {showForecast && <th style={{ textAlign: "right" }}>{t("Прогноз", "Prognoz")}</th>}
+                <th>{t("Сотрудник", "Xodim")}</th>
+                <th style={right}>{t("Визитов в плане", "Rejadagi tashrif")}</th>
+                <th style={right}>{t("Сумма продаж", "Savdo summasi")}</th>
+                <th style={right}>{t("Заказов", "Buyurtma")}</th>
+                <th style={right}>{t("Визиты", "Tashrif")}</th>
+                <th style={right}>{t("Факт за месяц", "Oylik fakt")}</th>
+                {showForecast && <th style={right}>{t("Прогноз", "Prognoz")}</th>}
               </tr>
             </thead>
             <tbody>
               {rows.map(r => {
-                const amountTarget = num(r.amount);
-                const pct = amountTarget > 0 ? Math.round((r.factAmount / amountTarget) * 100) : null;
+                const cell = inputs(r, false);
                 return (
-                  <tr key={r.userId} className="row-hover">
-                    <td style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>
-                      {r.userName}
-                      {!r.saved && (
-                        <span style={{ display: "block", fontSize: "10px", fontWeight: 500, color: "var(--color-text-tertiary)" }}>
-                          {t("нормы нет", "norma yo'q")}
-                        </span>
-                      )}
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <span className="font-data" style={{ fontSize: "12px", color: r.plannedVisits > 0 ? "var(--color-text-primary)" : "var(--color-text-tertiary)" }}>
-                        {r.plannedVisits || "—"}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <Cell value={r.amount} onChange={v => setEdit(r.userId, { amount: v })} width="128px" />
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <Cell value={r.orders} onChange={v => setEdit(r.userId, { orders: v })} width="72px" />
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <Cell value={r.visitPct} onChange={v => setEdit(r.userId, { visitPct: v })} suffix="%" width="64px" />
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      <span style={{ display: "inline-flex", gap: "14px", alignItems: "flex-start" }}>
-                        <Fact label={t("продано", "sotilgan")} value={fmt(r.factAmount)} ok={pct != null && pct >= 100} />
-                        <Fact label={t("заказов", "buyurtma")} value={String(r.factOrders)} ok={r.factOrders > 0} />
-                        <Fact label={t("визитов", "tashrif")} value={`${Math.round(r.factVisitPct)}%`} ok={r.factVisitPct >= num(r.visitPct) && num(r.visitPct) > 0} />
-                      </span>
+                  <tr key={r.userId} style={{ cursor: "default" }}>
+                    <td><b className="cell-name">{r.userName}</b>{!r.saved && <span className="cell-sub">{t("нормы нет", "norma yo'q")}</span>}</td>
+                    <td className="cell-num">{r.plannedVisits || "—"}</td>
+                    <td className="cell-num">{cell.amount}</td>
+                    <td className="cell-num">{cell.orders}</td>
+                    <td className="cell-num">{cell.visits}</td>
+                    <td className="cell-num">
+                      <b className="cell-name" style={(amountPct(r) ?? 0) >= 100 ? { color: "var(--color-success-text)" } : undefined}>{fmt(r.factAmount)}</b>
+                      <span className="cell-sub">{factRest(r)}</span>
                     </td>
                     {showForecast && (
-                      <td style={{ textAlign: "right" }}>
-                        {forecastBy.get(r.userId) ? <ForecastCell line={forecastBy.get(r.userId)!} lang={lang} fmt={n => fmt(n)} /> : "—"}
+                      <td className="cell-num">
+                        {forecastBy.get(r.userId) ? <ForecastCell line={forecastBy.get(r.userId)!} lang={lang} fmt={v => fmt(v)} /> : "—"}
                       </td>
                     )}
                   </tr>
@@ -292,12 +277,12 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
         </div>
       )}
 
-      <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: 0 }}>
+      <p className="quiet-line" style={{ marginTop: 14, fontSize: 12.5 }}>
         {t(
           "«Визиты» — какую долю расставленных визитов сотрудник обязан закрыть. Сам список визитов задаётся на вкладке «Месяц».",
           "«Tashrif» — joylashtirilgan tashriflarning qancha ulushi yopilishi kerak. Ro'yxatning o'zi «Oy» bo'limida.",
         )}
       </p>
-    </div>
+    </SectionCard>
   );
 }

@@ -156,7 +156,8 @@ describe("разбор дня", () => {
       агента на вкладке «День» — там же, где видно, что он сам отметил.
     */
     const page = read("src/pages/SupervisorPlans.tsx");
-    expect(page).toContain("<GeoDay");
+    expect(page).toContain("<AgentDay");
+    expect(read("src/components/plans/AgentDay.tsx")).toContain("<GeoDay");
     expect(read("src/components/plans/GeoDay.tsx")).toContain("trpc.geo.day.useQuery");
   });
 

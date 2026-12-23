@@ -38,7 +38,7 @@ describe("Яндекс.Карты: один тег скрипта", () => {
   });
 
   it("экраны с картой зовут общий загрузчик и не добавляют тег сами", () => {
-    for (const file of ["src/pages/SupervisorTracking.tsx", "src/components/reports/SalesMapView.tsx"]) {
+    for (const file of ["src/components/tracking/use-tracking-map.ts", "src/components/reports/SalesMapView.tsx"]) {
       const src = read(file);
       expect(src, file).toContain("loadYandexMaps()");
       expect(src, file).not.toContain('document.createElement("script")');

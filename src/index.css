@@ -3271,15 +3271,18 @@ select:autofill {
     .tile-grid .stat-head { min-height: 32px; }
   }
 
-  /* Переключатель на всю ширину телефона: доли равные. */
-  .seg[data-fill], .range-pills[data-fill] { display: flex; flex: 1; min-width: 0; }
-  .seg[data-fill] > button, .range-pills[data-fill] > button { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
+  /* Период на всю ширину телефона: доли равные. */
+  .range-pills[data-fill] { display: flex; flex: 1; min-width: 0; }
+  .range-pills[data-fill] > button { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
   .page-head-actions .range-pill { font-size: 13px; }
 
   /* Главная сумма раздела — в строке заголовка. */
   .card-figure { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .section-card[data-alert] { box-shadow: inset 4px 0 0 var(--color-danger), var(--shadow-raised); }
   .detail-title { margin: 4px 0 14px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--color-text-primary); }
+  .detail-title[data-small] { margin: 0; font-size: 15.5px; }
+  /* Крестик окна лежит на фирменной шапке: серый цвет круглых кнопок на золоте не виден. */
+  .app-modal-shell [role="dialog"] > :first-child .neo-btn-icon { color: var(--color-on-primary) !important; box-shadow: none; }
   .group-label { margin: 18px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--color-text-tertiary); }
   .quiet-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-tertiary); }
   .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
@@ -3310,7 +3313,7 @@ select:autofill {
   .pay-row[data-tone="muted"] b { font-weight: 600; color: var(--color-text-tertiary); }
   .pay-row[data-total] { padding: 13px 0 0; font-weight: 700; color: var(--color-text-primary); border-bottom: none; }
   .pay-row[data-total] b { font-size: 17px; font-weight: 800; color: var(--color-success-text); }
-  .section-card-body > .pay-row:first-child { padding-top: 0; }
+  .section-card-body > .pay-row:first-child { padding-top: 4px; }
 
   /* Строка раздела: что — слева, в каком состоянии или что сделать — справа. */
   .split-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--color-border-subtle); }
@@ -3322,8 +3325,7 @@ select:autofill {
   .split-row-note[data-tone="success"] { color: var(--color-success-text); }
   .split-row-note[data-tone="danger"] { color: var(--color-danger-text); }
 
-  /* Поля формы: подпись над полем, пояснение и согласие. */
-  .field-label { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary); }
+  /* Поля формы: глаз у пароля, пояснение и согласие. */
   .field-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; color: var(--color-text-tertiary); }
   .field-eye:hover { color: var(--color-text-secondary); }
   .form-stack { display: flex; flex-direction: column; gap: 16px; }
@@ -3348,6 +3350,8 @@ select:autofill {
   .row-place[data-quiet], .row-letter[data-quiet] { color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
 
   /* Таблицы: имя — главным, число — строкой без переноса. */
+  .cell-who, .orders-table[data-tight] td[data-col="shopName"] > .cell-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .cell-who > span:last-child { min-width: 0; }
   .cell-name { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
   .orders-table td.cell-sum { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
   .orders-table[data-tight] td[data-col="shopName"] > .cell-sub { white-space: normal; }
@@ -3390,6 +3394,211 @@ select:autofill {
   .empty-card p { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
   .empty-card small { font-size: 13px; line-height: 1.45; }
 
+  /* Планы: листание дня и месяца, итог дня, визиты агента. */
+  .plan-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .plan-top .range-pills { display: inline-flex; }
+  .plan-top .date-step { width: 316px; }
+  .date-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 4px; border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-sm); }
+  .date-step p { flex: 1; min-width: 0; margin: 0; text-align: center; line-height: 1.25; }
+  .date-step b { display: block; font-size: 14.5px; font-weight: 700; color: var(--color-text-primary); }
+  .date-step small { display: block; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .date-step .neo-btn-icon { width: 40px; height: 40px; flex-shrink: 0; }
+  .day-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .day-progress { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; min-width: 0; font-size: 13px; white-space: nowrap; color: var(--color-text-secondary); }
+  .day-progress .meter { flex: 1; }
+  .day-progress b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .meter-edge { height: 4px; margin-top: 14px; border-radius: 0; box-shadow: none; }
+  .row-letter[data-tone="success"] { color: var(--color-success-text); background: var(--color-success-subtle); }
+  .visit-row { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 20px; border-top: 1px solid var(--color-border-subtle); }
+  .visit-row:first-child { border-top: none; }
+  .visit-row-main { flex: 1; min-width: 0; }
+  .visit-row-main b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .visit-row-main small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .visit-row-debt { white-space: nowrap; color: var(--color-danger-text); }
+  .visit-row-actions { display: flex; gap: 8px; }
+  .visit-photo { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; overflow: hidden; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface-light); }
+
+  /* Как прошёл день — по координатам. */
+  .geo-day { padding: 16px 20px; border-bottom: 1px solid var(--color-border-subtle); }
+  .mini-stats[data-flow] { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
+  .mini-stat span > svg { display: inline-block; vertical-align: -2px; margin-right: 2px; }
+  .mini-stat[data-tone="danger"] b { color: var(--color-danger-text); }
+  .geo-step { padding: 11px 14px; border-radius: 4px 14px 14px 4px; background: color-mix(in srgb, var(--color-bg) 45%, transparent); border-left: 3px solid var(--color-border); }
+  .geo-step[data-tone="danger"] { border-left-color: var(--color-danger); }
+  .geo-step[data-tone="success"] { border-left-color: var(--color-success); }
+  .geo-step-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  .geo-step-head b { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .geo-step-proof { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .geo-step-proof span { display: inline-flex; align-items: center; gap: 5px; }
+  .geo-step p { margin: 5px 0 0; font-size: 12.5px; color: var(--color-danger-text); }
+
+  /* Форма плана и расписание. */
+  .tick-list { display: grid; gap: 4px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); max-height: 264px; overflow-y: auto; }
+  .tick-list label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-radius: 13px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--color-text-primary); }
+  .tick-list label:hover { background: var(--color-surface-hover); }
+  .tick-list input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
+  .schedule-panel summary { display: flex; align-items: center; gap: 12px; padding: 14px 20px; cursor: pointer; list-style: none; }
+  .schedule-panel summary::-webkit-details-marker, .month-card summary::-webkit-details-marker { display: none; }
+  .schedule-panel-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-primary-text); }
+  .week-row { padding: 12px 0; border-bottom: 1px solid var(--color-border-subtle); }
+  .week-row b { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .week-row > div, .day-toggles { display: grid; gap: 6px; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .day-toggles { max-width: 480px; }
+  .day-toggle { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 44px; border-radius: 12px; font: 700 13px var(--font-sans, inherit); color: var(--color-text-secondary); background: var(--color-surface-light); border: 1px solid var(--color-border); }
+  .day-toggle[aria-pressed="true"] { color: var(--color-on-primary); background: var(--color-primary); border-color: transparent; }
+  .orders-table td.day-cell { padding: 5px 4px; }
+  .day-cell .day-toggle { max-width: 56px; height: 40px; color: var(--color-text-tertiary); }
+  .day-cell .day-toggle[aria-pressed="true"] { color: var(--color-on-primary); }
+  .form-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
+  .form-end .quiet-line { flex: 1 1 240px; }
+  .form-end .form-submit { margin-top: 0; }
+
+  /* Месяц: листок календаря на человека, на компьютере — одна строка. */
+  .month-cards { display: grid; gap: 12px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+  .month-card { border-radius: 18px; background: color-mix(in srgb, var(--color-bg) 45%, transparent); border: 1px solid var(--color-border-subtle); }
+  .month-card summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 14px; cursor: pointer; list-style: none; color: var(--color-text-tertiary); }
+  .month-card summary > span:first-child { flex: 1; }
+  .month-card summary > span:first-child b { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .month-card summary small, .month-table small { display: block; font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
+  .month-card summary svg { flex-shrink: 0; transition: transform .15s; }
+  .month-card[open] summary svg { transform: rotate(180deg); }
+  .month-sum { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .month-sum b { font-weight: 700; color: var(--color-text-primary); }
+  .month-card .month-sum small, .month-table .month-sum small { display: inline; margin-left: 7px; }
+  .month-sheet { display: grid; gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 14px 14px; }
+  .month-sheet i { padding-bottom: 2px; font-style: normal; font-size: 12px; font-weight: 600; text-align: center; color: var(--color-text-tertiary); }
+  .month-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 42px; border-radius: 10px; font-size: 14px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); background: color-mix(in srgb, var(--color-text-primary) 4%, transparent); }
+  .month-cell small { font-size: 11.5px; font-weight: 500; opacity: .75; }
+  .month-cell[data-state="planned"] { color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .month-cell[data-state="done"] { color: var(--color-success-text); background: var(--color-success-subtle); }
+  .month-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+  .month-table th { padding: 4px 0; font-size: 12px; font-weight: 600; text-align: center; color: var(--color-text-secondary); }
+  .month-table th[data-rest] { color: var(--color-text-tertiary); }
+  .month-table td { padding: 0; }
+  .month-table [data-col="name"] { width: 160px; padding: 4px 10px 4px 0; text-align: left; }
+  .month-table td[data-col="name"] b { font-size: 13.5px; font-weight: 600; color: var(--color-text-primary); }
+  .month-table [data-col="sum"] { width: 128px; padding: 4px 0 4px 10px; text-align: right; }
+  .month-table .month-cell { min-height: 32px; border-radius: 8px; font-size: 12.5px; }
+
+  /* Нормы. */
+  .norm-cell { display: inline-flex; align-items: center; gap: 6px; }
+  .norm-cell small { font-size: 12.5px; color: var(--color-text-tertiary); }
+  .orders-table .norm-cell .rate-input { text-align: right; }
+  .norm-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+  .norm-fields { display: grid; gap: 10px; grid-template-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, .8fr); }
+  .norm-fields .norm-cell { display: flex; }
+  .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .head-actions .neo-btn-primary { min-height: 44px; padding: 0 16px; }
+  .head-select { width: 220px; }
+
+  /* Отчёты о визитах. */
+  .report-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+  .report-card, .report-line { width: 100%; text-align: left; font: inherit; cursor: pointer; background: color-mix(in srgb, var(--color-bg) 45%, transparent); border: 1px solid var(--color-border-subtle); }
+  .report-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; }
+  .report-line { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border-radius: 16px; }
+  .report-card:hover, .report-line:hover { border-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
+  .report-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .report-card b, .report-line b { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-text-primary); }
+  .report-card small, .report-line small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .report-card-pct { font-size: 17px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .report-card-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--color-text-secondary); }
+  .report-card-facts span { display: inline-flex; align-items: center; gap: 5px; }
+  .shot-row { display: flex; gap: 8px; }
+  .shot { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; flex-shrink: 0; overflow: hidden; border-radius: 12px; font-size: 13px; font-weight: 700; color: var(--color-text-tertiary); background: var(--color-surface-light); border: 1px solid var(--color-border-subtle); }
+  .report-line .shot { width: 44px; height: 44px; }
+  .shot-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .shot-grid .shot { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .shelf-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 9px 0; border-bottom: 1px solid var(--color-border-subtle); }
+  .shelf-list > div:last-child { border-bottom: none; }
+  .shelf-list b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .shelf-list small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .empty-inline { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 12px; text-align: center; color: var(--color-text-tertiary); }
+  .empty-inline p { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .empty-inline small { max-width: 420px; font-size: 13px; line-height: 1.45; }
+
+  /* Карта слежения: на широком экране списки лежат на карте, на узком — под ней. */
+  .live-line { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--color-text-secondary); }
+  .live-line > :first-child { flex: 1; min-width: 0; }
+  .state-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+  .state-line > .status-strip { min-width: 0; max-width: 100%; }
+  .map-card { overflow: hidden; }
+  .map-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 14px; font-size: 12.5px; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); }
+  .map-tools-buttons { display: flex; gap: 8px; }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .map-legend span, .map-note > span { display: inline-flex; align-items: center; gap: 6px; }
+  .map-legend i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .map-legend b { color: var(--color-text-primary); }
+  .map-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; color: var(--color-text-tertiary); }
+  .map-stage { position: relative; }
+  /* Карта во всю доступную высоту; под ней на узком экране список, и его начало должно быть видно. */
+  .map-canvas { position: relative; z-index: 0; width: 100%; height: clamp(420px, calc(100vh - 296px), 820px); }
+  @media (max-width: 1023.98px) { .map-canvas { height: clamp(340px, 50vh, 620px); } }
+  .map-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: var(--color-text-tertiary); }
+  .map-empty p { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: var(--color-text-primary); }
+  .map-empty small { font-size: 13px; }
+  .map-panel { background: var(--color-surface); border-top: 1px solid var(--color-border-subtle); }
+  .map-rail { display: flex; flex-direction: column; }
+  .map-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; font: 700 14.5px 'Manrope', sans-serif; color: var(--color-text-primary); }
+  .map-rail-head > span:last-child { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-tertiary); }
+  .map-rail-list { display: flex; flex-direction: column; gap: 6px; padding: 3px 10px 10px; }
+  .map-rail-list[hidden] { display: none; }
+  .map-rail-foot { padding: 10px 14px; font-size: 12.5px; line-height: 1.45; color: var(--color-text-tertiary); border-top: 1px solid var(--color-border-subtle); }
+  .rail-row { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 60px; padding: 10px; text-align: left; font: inherit; border-radius: 14px; border: 1px solid var(--color-border-subtle); }
+  .rail-row:disabled { cursor: default; opacity: .8; }
+  .rail-row[data-on] { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+  .rail-row-top { display: flex; align-items: center; gap: 10px; }
+  .rail-letter { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; font: 700 14px 'Manrope', sans-serif; }
+  .rail-row-name { flex: 1; min-width: 0; }
+  .rail-row-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .rail-row small { display: block; font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); }
+  .rail-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+  .rail-row-day { display: flex; align-items: center; gap: 10px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .rail-row-day .meter { flex: 1; height: 5px; }
+  .rail-row-day b { font-weight: 700; }
+  .battery { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-text-tertiary); }
+  .battery[data-low] { color: var(--color-danger-text); }
+  .day-panel { display: flex; flex-direction: column; gap: 14px; padding: 14px; }
+  .day-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .day-panel-head b { display: block; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); }
+  .day-panel-head small { font-size: 12.5px; color: var(--color-text-tertiary); }
+  .day-panel-facts { display: flex; align-items: center; gap: 12px; flex-shrink: 0; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .day-panel-facts > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .day-ring-text { min-width: 0; }
+  .day-ring-text b { display: block; font-size: 13px; font-weight: 700; color: var(--color-text-primary); }
+  .day-ring-text small { display: block; font-size: 12px; line-height: 1.3; color: var(--color-text-tertiary); }
+  .day-count { margin: 0; font-size: 13px; color: var(--color-text-secondary); }
+  .day-count b { font-size: 16px; font-weight: 800; color: var(--color-text-primary); }
+  .day-photos-title { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+  .day-photos-title b { color: var(--color-text-primary); }
+  @media (min-width: 1024px) {
+    .map-panel { position: absolute; z-index: 10; overflow: hidden; border: 1px solid var(--color-border); border-radius: 18px; box-shadow: var(--shadow-raised); }
+    .map-rail { left: 12px; top: 12px; width: 296px; }
+    .map-rail[data-open] { bottom: 12px; }
+    .map-rail-list { flex: 1; min-height: 0; overflow-y: auto; }
+    .map-day { right: 12px; bottom: 12px; width: 316px; }
+  }
+
+  @media (max-width: 767.98px) {
+    .state-line .status-chip { flex-shrink: 0; }
+    .map-tools-buttons { width: 100%; }
+    .map-tools-buttons > button { flex: 1; justify-content: center; }
+    .map-note { margin-left: 0; }
+    .plan-top { gap: 10px; }
+    .plan-top .tabs-strip { flex: 1 0 100%; margin: 0; padding: 0; }
+    .plan-top .range-pills { display: flex; }
+    .plan-top .date-step { flex: 1; min-width: 0; width: auto; }
+    .day-bar { gap: 10px; }
+    .day-bar > * { flex: 1 0 100%; }
+    .mini-stats[data-flow] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .visit-row { flex-wrap: wrap; padding: 12px 14px; }
+    .visit-row-actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .geo-toggle { width: 100%; justify-content: center; }
+    .geo-day { padding: 14px; }
+    .schedule-panel summary { padding: 14px; }
+    .head-actions, .head-select { width: 100%; }
+    .head-actions > * { flex: 1 1 100%; justify-content: center; }
+  }
+
   @media (max-width: 767.98px) {
     .mini-stats, .mini-stats[data-n="4"] { gap: 8px; }
     .mini-stats[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -3397,6 +3606,12 @@ select:autofill {
     .mini-stat b { font-size: 17px; }
     .card-figure { font-size: 18px; }
     .rate-row { flex-wrap: wrap; }
+    /* Почта — строкой, должность и состояние — под ней: иначе одни строки в два ряда, другие в один. */
+    .split-row[data-stack] > span:first-child { display: contents; }
+    .split-row[data-stack] b { flex: 1 0 100%; }
+    .split-row[data-stack] small { margin: 0; }
+    /* Имя раздела на телефоне пишет шапка — пустая строка над действиями не нужна. */
+    .page-head[data-quiet] > :first-child:not(:has(.page-head-name > :not(h1))) { display: none; }
     .rate-row:not([data-slim]) .rate-row-field { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
     .recalc { padding: 14px; }
     .recalc .neo-btn-primary { width: 100%; }

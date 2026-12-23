@@ -31,7 +31,7 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
       {u.status === "active" ? t("Активен", "Faol") : t("Неактивен", "Faol emas")}
     </span>
   );
-  const cls = `row-btn${phone || tablet ? " row-btn-tall" : ""}`;
+  const cls = `row-btn${tablet ? " row-btn-tall" : ""}`;
   const action = (label: string, icon: React.ReactNode, onClick: () => void, extra = "", style?: CSSProperties) => (
     <button type="button" className={`${cls}${extra}`} title={label} aria-label={label} onClick={onClick} style={style}>{icon}</button>
   );
@@ -53,9 +53,9 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
   if (phone) return (
     <div className="list-stack">
       {isLoading ? [1, 2, 3, 4].map(i => <div key={i} className="row-card animate-pulse" style={{ height: 128 }} />) : users.map(u => (
-        <RowCard key={u.id} testId="user-card" lead={letter(u)} dim={u.status !== "active"} title={u.name} value={<RoleBadge role={u.role} lang={lang} />}
+        <RowCard key={u.id} testId="user-card" lead={letter(u)} dim={u.status !== "active"} title={u.name} value={state(u)}
           note={<><span style={{ overflowWrap: "anywhere" }}>{u.email}</span><br />{t("Вход", "Kirish")}: {lastSeen(u).toLowerCase()}</>}>
-          {state(u)}<span className="flex-1" />{actions(u)}
+          <RoleBadge role={u.role} lang={lang} /><span className="row-card-actions">{actions(u)}</span>
         </RowCard>
       ))}
     </div>
@@ -80,7 +80,7 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
           )) : users.map(u => (
             <tr key={u.id} style={{ cursor: "default" }}>
               <td data-col={tablet ? "shopName" : undefined}>
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="cell-who">
                   {letter(u)}
                   <span className="min-w-0">
                     <b className="cell-name">{u.name}</b>
@@ -92,7 +92,7 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
               <td><RoleBadge role={u.role} lang={lang} /></td>
               <td>{state(u)}{tablet && <span className="cell-sub" style={{ whiteSpace: "nowrap" }}>{lastSeen(u)}</span>}</td>
               {!tablet && <td className="tabular-nums" style={{ whiteSpace: "nowrap" }}>{lastSeen(u)}</td>}
-              <td><div className="flex items-center justify-end" style={{ gap: 6 }}>{actions(u)}</div></td>
+              <td><div className="cell-actions">{actions(u)}</div></td>
             </tr>
           ))}
         </tbody>

@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
-import { Loader2, CalendarRange, Eraser } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronDown, Eraser, Loader2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SectionCard } from "@/components/SectionCard";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { plural } from "@/lib/plural";
 import { currentMonth, monthDays, monthLabel, weekdayOf } from "./month";
 import { errorText } from "@/lib/error-text";
 import { bizNow } from "@/lib/business-time";
@@ -34,6 +38,8 @@ const WEEKDAYS_RU = [
   { dow: 6, ru: "СБ", uz: "SH" },
   { dow: 0, ru: "ВС", uz: "YA" },
 ];
+
+const visitsWord = (n: number) => plural(n, "визит", "визита", "визитов");
 
 type Overview = {
   days: string[];
@@ -103,9 +109,9 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
       utils.agent.getPlans.invalidate();
       notify.success(
         r.created === 0
-          ? t(`Всё уже стояло: ${r.skipped} визитов`, `Hammasi allaqachon bor edi: ${r.skipped} tashrif`)
+          ? t(`Всё уже стояло: ${r.skipped} ${visitsWord(r.skipped)}`, `Hammasi allaqachon bor edi: ${r.skipped} tashrif`)
           : t(
-            `Поставлено ${r.created} визитов${r.skipped ? `, уже были ${r.skipped}` : ""}`,
+            `Поставлено ${r.created} ${visitsWord(r.created)}${r.skipped ? `, уже были ${r.skipped}` : ""}`,
             `${r.created} tashrif qo'yildi${r.skipped ? `, ${r.skipped} tasi bor edi` : ""}`,
           ),
       );
@@ -120,113 +126,101 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
   const canRun = agentId > 0 && (byTemplate || (weekdays.length > 0 && shopCount > 0));
 
   return (
-    <div className="neo-card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        <CalendarRange size={16} style={{ color: "var(--color-primary-text)" }} />
-        <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>
-          {t("Расставить визиты на месяц", "Oyga tashriflarni joylashtirish")}
-        </h3>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
-        <label style={{ display: "block" }}>
-          <span className="font-label" style={{ fontSize: "11px", color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "6px" }}>
-            {t("Сотрудник", "Xodim")}
-          </span>
-          <PremiumSelect
-            value={String(agentId)}
-            onChange={v => setAgentId(Number(v))}
-            width="100%"
-            options={[
-              { value: "0", label: t("Выберите…", "Tanlang…") },
-              ...agents.map(a => ({ value: String(a.id), label: a.name })),
-            ]}
-          />
-        </label>
-
-        <label style={{ display: "block" }}>
-          <span className="font-label" style={{ fontSize: "11px", color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "6px" }}>
-            {t("Что ставим", "Nima qo'yamiz")}
-          </span>
-          <PremiumSelect
-            value={String(territoryId)}
-            onChange={v => setTerritoryId(Number(v))}
-            width="100%"
-            options={[
-              { value: "0", label: t("По расписанию сотрудника", "Xodim jadvali bo'yicha") },
-              ...territories.map(tr => ({
-                value: String(tr.id),
-                label: `${tr.name} — ${tr.shopCount} ${t("точек", "nuqta")}`,
-              })),
-            ]}
-          />
-        </label>
-      </div>
-
-      {/*
-        При работе по расписанию дни недели не спрашиваются: у каждой точки в
-        нём свои дни, и общий переключатель здесь означал бы не то, что
-        показывает. Вместо него — прямая подсказка, откуда возьмутся дни.
-      */}
-      {byTemplate ? (
-        <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: 0 }}>
-          {t(
-            "Дни возьмутся из расписания сотрудника — у каждой точки свои. Расписание настраивается ниже, в разделе «Расписание визитов».",
-            "Kunlar xodim jadvalidan olinadi — har bir nuqtaning o'z kuni bor. Jadval quyida sozlanadi.",
-          )}
-        </p>
-      ) : (
-        <div>
-          <span className="font-label" style={{ fontSize: "11px", color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
-            {t("Дни недели", "Hafta kunlari")}
-          </span>
-          <div role="group" aria-label={t("Дни недели", "Hafta kunlari")} style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            {WEEKDAYS_RU.map(d => {
-              const on = weekdays.includes(d.dow);
-              return (
-                <button
-                  key={d.dow}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleDay(d.dow)}
-                  className="tap"
-                  style={{
-                    minWidth: "44px", height: "36px", borderRadius: "10px", cursor: "pointer",
-                    fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em",
-                    border: `1px solid ${on ? "transparent" : "var(--color-border)"}`,
-                    background: on ? "var(--color-primary)" : "var(--color-surface-light)",
-                    color: on ? "var(--color-on-primary)" : "var(--color-text-secondary)",
-                    boxShadow: on ? "var(--shadow-sm)" : "none",
-                    transition: "all 0.15s",
-                  }}
-                >
-                  {lang === "uz" ? d.uz : d.ru}
-                </button>
-              );
-            })}
+    <SectionCard icon={CalendarRange} title={t("Расставить визиты на месяц", "Oyga tashriflarni joylashtirish")}
+      note={t("Кто, по каким точкам и в какие дни", "Kim, qaysi nuqtalar va qaysi kunlar")}>
+      <div className="form-stack">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="field">
+            <span>{t("Сотрудник", "Xodim")}</span>
+            <PremiumSelect
+              value={String(agentId)}
+              onChange={v => setAgentId(Number(v))}
+              width="100%"
+              aria-label={t("Сотрудник", "Xodim")}
+              options={[
+                { value: "0", label: t("Выберите…", "Tanlang…") },
+                ...agents.map(a => ({ value: String(a.id), label: a.name })),
+              ]}
+            />
+          </div>
+          <div className="field">
+            <span>{t("Что ставим", "Nima qo'yamiz")}</span>
+            <PremiumSelect
+              value={String(territoryId)}
+              onChange={v => setTerritoryId(Number(v))}
+              width="100%"
+              aria-label={t("Что ставим", "Nima qo'yamiz")}
+              options={[
+                { value: "0", label: t("По расписанию сотрудника", "Xodim jadvali bo'yicha") },
+                ...territories.map(tr => ({
+                  value: String(tr.id),
+                  label: `${tr.name} — ${tr.shopCount} ${t(plural(Number(tr.shopCount), "точка", "точки", "точек"), "nuqta")}`,
+                })),
+              ]}
+            />
           </div>
         </div>
-      )}
 
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-        {!byTemplate && (
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "var(--color-text-secondary)", cursor: "pointer" }}>
-            <input type="checkbox" checked={saveTemplate} onChange={e => setSaveTemplate(e.target.checked)}
-              style={{ width: "16px", height: "16px" }} />
-            {t("Запомнить расписанием — следующий месяц одной кнопкой",
-               "Jadval sifatida eslab qolish — keyingi oy bir tugma bilan")}
-          </label>
+        {/*
+          При работе по расписанию дни недели не спрашиваются: у каждой точки в
+          нём свои дни, и общий переключатель здесь означал бы не то, что
+          показывает. Вместо него — прямая подсказка, откуда возьмутся дни.
+        */}
+        {byTemplate ? (
+          <p className="quiet-line">
+            {t(
+              "Дни возьмутся из расписания сотрудника — у каждой точки свои. Расписание настраивается на вкладке «День», в разделе «Расписание визитов».",
+              "Kunlar xodim jadvalidan olinadi — har bir nuqtaning o'z kuni bor. Jadval «Kun» bo'limida, «Tashrif jadvali»da sozlanadi.",
+            )}
+          </p>
+        ) : (
+          <div className="field">
+            <span>{t("Дни недели", "Hafta kunlari")}</span>
+            <div role="group" aria-label={t("Дни недели", "Hafta kunlari")} className="day-toggles">
+              {WEEKDAYS_RU.map(d => (
+                <button key={d.dow} type="button" aria-pressed={weekdays.includes(d.dow)} onClick={() => toggleDay(d.dow)} className="day-toggle">
+                  {lang === "uz" ? d.uz : d.ru}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
-        {isCurrentMonth && (
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "var(--color-text-secondary)", cursor: "pointer" }}>
-            <input type="checkbox" checked={skipPast} onChange={e => setSkipPast(e.target.checked)}
-              style={{ width: "16px", height: "16px" }} />
-            {t("Не заполнять прошедшие дни", "O'tgan kunlarni to'ldirmaslik")}
-          </label>
+        {(!byTemplate || isCurrentMonth) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {!byTemplate && (
+              <label className="check-line" data-on={saveTemplate || undefined}>
+                <input type="checkbox" checked={saveTemplate} onChange={e => setSaveTemplate(e.target.checked)} />
+                <span>
+                  {t("Запомнить расписанием", "Jadval sifatida eslab qolish")}
+                  <small>{t("Следующий месяц — одной кнопкой", "Keyingi oy bir tugma bilan")}</small>
+                </span>
+              </label>
+            )}
+            {isCurrentMonth && (
+              <label className="check-line" data-on={skipPast || undefined}>
+                <input type="checkbox" checked={skipPast} onChange={e => setSkipPast(e.target.checked)} />
+                <span>
+                  {t("Не заполнять прошедшие дни", "O'tgan kunlarni to'ldirmaslik")}
+                  <small>{t("Визит задним числом никто не закроет", "O'tgan kundagi tashrifni hech kim yopmaydi")}</small>
+                </span>
+              </label>
+            )}
+          </div>
         )}
+      </div>
 
+      <div className="form-end">
+        {estimate != null && estimate > 0 && (
+          <p className="quiet-line">
+            {t(
+              `${shopCount} ${plural(shopCount, "точка", "точки", "точек")} × ${workDays.length} ${plural(workDays.length, "день", "дня", "дней")}${fromDay ? `, начиная с ${fromDay}-го` : ` в месяце ${monthLabel(month, lang).toLowerCase()}`}`,
+              `${shopCount} nuqta × ${workDays.length} kun`,
+            )}
+          </p>
+        )}
         <button
+          type="button"
           onClick={() => planMonth.mutate({
             agentId, month,
             territoryId: byTemplate ? undefined : territoryId,
@@ -235,126 +229,93 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
             fromDay,
           })}
           disabled={!canRun || planMonth.isPending}
-          className="neo-btn-primary flex items-center gap-2"
-          style={{ marginLeft: "auto", opacity: canRun && !planMonth.isPending ? 1 : 0.5, padding: "10px 18px" }}
+          className="neo-btn-primary form-submit"
         >
-          {planMonth.isPending && <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />}
+          {planMonth.isPending && <Loader2 size={16} className="animate-spin" />}
           {estimate != null && estimate > 0
-            ? t(`Расставить — ${estimate} визитов`, `Joylashtirish — ${estimate} tashrif`)
+            ? t(`Расставить — ${estimate} ${visitsWord(estimate)}`, `Joylashtirish — ${estimate} tashrif`)
             : t("Расставить месяц", "Oyni joylashtirish")}
         </button>
       </div>
-
-      {estimate != null && estimate > 0 && (
-        <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: 0 }}>
-          {t(
-            `${shopCount} точек × ${workDays.length} дней${fromDay ? `, начиная с ${fromDay}-го` : ` в ${monthLabel(month, lang).toLowerCase()}`}`,
-            `${shopCount} nuqta × ${workDays.length} kun`,
-          )}
-        </p>
-      )}
-    </div>
+    </SectionCard>
   );
 }
 
 // ── Сетка месяца ──────────────────────────────────────────────────────────────
+type OverviewRow = Overview["rows"][number];
+
+/** Клетка дня: сколько визитов стоит и закрыт ли день. */
+function DayCell({ row, day, lang, dayNumber }: { row: OverviewRow; day: string; lang: string; dayNumber?: boolean }) {
+  const cell = row.byDay[day];
+  const planned = cell?.planned ?? 0;
+  const done = (cell?.visited ?? 0) + (cell?.skipped ?? 0);
+  const date = day.split("-").reverse().join(".");
+  const title = planned > 0
+    ? lang === "uz" ? `${date}: ${planned} tashrif, ${done} yopilgan` : `${date}: ${planned} ${visitsWord(planned)}, закрыто ${done}`
+    : date;
+  return (
+    <span className="month-cell" title={title} data-state={planned === 0 ? undefined : done >= planned ? "done" : "planned"}>
+      {dayNumber && <small>{Number(day.slice(-2))}</small>}{planned || ""}
+    </span>
+  );
+}
+
 function MonthGrid({ data, lang }: { data: Overview; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
+
+  const pctOf = (row: OverviewRow) => row.planned > 0 ? Math.round((row.visited / row.planned) * 100) : 0;
+  const empty = (row: OverviewRow) => row.planned > 0 ? null : row.templateShops > 0
+    ? t(`расписание есть (${row.templateShops})`, `jadval bor (${row.templateShops})`)
+    : t("месяц не расставлен", "oy joylashtirilmagan");
+  const sum = (row: OverviewRow) => <><b>{row.visited}</b> / {row.planned}{row.planned > 0 && <small>{pctOf(row)}%</small>}</>;
+
+  /*
+    Тридцать одна клетка в строку помещается только на компьютере. Уже —
+    каждому сотруднику свой листок календаря: неделя в строку, как на стене.
+  */
+  if (phone || tablet) {
+    const first = (weekdayOf(data.days[0]) + 6) % 7;
+    return (
+      <div className="month-cards">
+        {data.rows.map(row => (
+          <details key={row.agentId} className="month-card" open={!phone || data.rows.length === 1}>
+            <summary>
+              <span className="min-w-0"><b>{row.agentName}</b>{empty(row) && <small>{empty(row)}</small>}</span>
+              <span className="month-sum">{sum(row)}</span>
+              <ChevronDown size={18} />
+            </summary>
+            <div className="month-sheet">
+              {WEEKDAYS_RU.map(d => <i key={d.dow}>{lang === "uz" ? d.uz : d.ru}</i>)}
+              {Array.from({ length: first }, (_, i) => <span key={`pad${i}`} />)}
+              {data.days.map(day => <DayCell key={day} row={row} day={day} lang={lang} dayNumber />)}
+            </div>
+          </details>
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "separate", borderSpacing: "2px", fontSize: "11px" }}>
-        <thead>
-          <tr>
-            <th style={{ textAlign: "left", padding: "4px 8px", position: "sticky", left: 0, background: "var(--color-surface)", zIndex: 1, minWidth: "140px", color: "var(--color-text-tertiary)", fontWeight: 600 }}>
-              {t("Сотрудник", "Xodim")}
-            </th>
-            {data.days.map(day => {
-              const dow = weekdayOf(day);
-              const weekend = dow === 0;
-              return (
-                <th key={day} style={{
-                  width: "26px", padding: "2px", textAlign: "center", fontWeight: 600,
-                  color: weekend ? "var(--color-text-tertiary)" : "var(--color-text-secondary)",
-                  opacity: weekend ? 0.6 : 1,
-                }}>
-                  {Number(day.slice(-2))}
-                </th>
-              );
-            })}
-            <th style={{ padding: "4px 8px", textAlign: "right", color: "var(--color-text-tertiary)", fontWeight: 600, minWidth: "92px" }}>
-              {t("План / факт", "Reja / fakt")}
-            </th>
+    <table className="month-table">
+      <thead>
+        <tr>
+          <th data-col="name">{t("Сотрудник", "Xodim")}</th>
+          {data.days.map(day => <th key={day} data-rest={weekdayOf(day) === 0 || undefined}>{Number(day.slice(-2))}</th>)}
+          <th data-col="sum">{t("Факт / план", "Fakt / reja")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map(row => (
+          <tr key={row.agentId}>
+            <td data-col="name"><b>{row.agentName}</b>{empty(row) && <small>{empty(row)}</small>}</td>
+            {data.days.map(day => <td key={day}><DayCell row={row} day={day} lang={lang} /></td>)}
+            <td data-col="sum"><span className="month-sum">{sum(row)}</span></td>
           </tr>
-        </thead>
-        <tbody>
-          {data.rows.map(row => {
-            const pct = row.planned > 0 ? Math.round((row.visited / row.planned) * 100) : 0;
-            return (
-              <tr key={row.agentId}>
-                <td style={{
-                  padding: "4px 8px", position: "sticky", left: 0, background: "var(--color-surface)", zIndex: 1,
-                  color: "var(--color-text-primary)", fontWeight: 600, fontSize: "12px",
-                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "160px",
-                }}>
-                  {row.agentName}
-                  {row.planned === 0 && (
-                    <span style={{ display: "block", fontSize: "10px", fontWeight: 500, color: "var(--color-text-tertiary)" }}>
-                      {row.templateShops > 0
-                        ? t(`расписание есть (${row.templateShops})`, `jadval bor (${row.templateShops})`)
-                        : t("месяц не расставлен", "oy joylashtirilmagan")}
-                    </span>
-                  )}
-                </td>
-                {data.days.map(day => {
-                  const cell = row.byDay[day];
-                  const planned = cell?.planned ?? 0;
-                  const done = (cell?.visited ?? 0) + (cell?.skipped ?? 0);
-                  const full = planned > 0 && done >= planned;
-                  return (
-                    <td key={day} style={{ padding: 0 }}>
-                      <div
-                        title={planned > 0
-                          ? t(`${day}: ${planned} визитов, закрыто ${done}`, `${day}: ${planned} tashrif, ${done} yopilgan`)
-                          : day}
-                        style={{
-                          width: "26px", height: "26px", borderRadius: "6px",
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: "10px", fontWeight: 700,
-                          background: planned === 0
-                            ? "var(--color-surface-light)"
-                            : full ? "var(--color-success-subtle)" : "var(--color-primary-subtle)",
-                          color: planned === 0
-                            ? "var(--color-text-tertiary)"
-                            : full ? "var(--color-success-text)" : "var(--color-primary-text)",
-                          opacity: planned === 0 ? 0.45 : 1,
-                        }}
-                      >
-                        {planned || ""}
-                      </div>
-                    </td>
-                  );
-                })}
-                <td style={{ padding: "4px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                  <span className="font-data" style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-text-primary)" }}>
-                    {row.planned}
-                  </span>
-                  <span style={{ color: "var(--color-text-tertiary)" }}> / </span>
-                  <span className="font-data" style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-                    {row.visited}
-                  </span>
-                  {row.planned > 0 && (
-                    <span className="font-data" style={{ marginLeft: "6px", fontSize: "11px", color: "var(--color-text-tertiary)" }}>
-                      {pct}%
-                    </span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -395,50 +356,33 @@ export function MonthPlanner({ month, lang }: { month: string; lang: string }) {
   const pct = totals && totals.planned > 0 ? Math.round((totals.visited / totals.planned) * 100) : 0;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+    <>
       {dialog}
 
       <SetupPanel month={month} lang={lang} onDone={() => utils.schedule.monthOverview.invalidate()} />
 
-      <div className="neo-card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: "14px", flexWrap: "wrap" }}>
-            <h3 style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>
-              {monthLabel(month, lang)}
-            </h3>
-            {totals && (
-              <span style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-                <span className="font-data" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{totals.planned}</span>
-                {" "}{t("визитов", "tashrif")} · {t("закрыто", "yopilgan")}{" "}
-                <span className="font-data" style={{ fontWeight: 700 }}>{totals.visited}</span>
-                {totals.planned > 0 && <span className="font-data"> · {pct}%</span>}
-              </span>
-            )}
-          </div>
-          <button
-            onClick={askClear}
-            disabled={clearMonth.isPending || !totals?.planned}
-            className="neo-btn flex items-center gap-2"
-            style={{ fontSize: "12px", padding: "8px 14px", opacity: totals?.planned ? 1 : 0.5 }}
-          >
-            {clearMonth.isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Eraser size={13} />}
+      <SectionCard icon={CalendarDays} color="blue" title={monthLabel(month, lang)}
+        note={totals && t(
+          `${totals.planned} ${visitsWord(totals.planned)}, закрыто ${totals.visited}${totals.planned > 0 ? ` · ${pct}%` : ""}`,
+          `${totals.planned} tashrif, ${totals.visited} yopilgan${totals.planned > 0 ? ` · ${pct}%` : ""}`,
+        )}
+        actions={
+          <button type="button" onClick={askClear} disabled={clearMonth.isPending || !totals?.planned} className="tool-btn tool-btn-wide">
+            {clearMonth.isPending ? <Loader2 size={16} className="animate-spin" /> : <Eraser size={16} />}
             {t("Убрать незакрытые", "Yopilmaganlarni olib tashlash")}
           </button>
-        </div>
-
+        }>
         {isLoading ? (
-          <div style={{ padding: "32px", textAlign: "center" }}>
-            <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
-          </div>
+          <div className="flex justify-center" style={{ padding: 32 }}><Loader2 size={22} className="animate-spin" style={{ color: "var(--color-primary-text)" }} /></div>
         ) : !data || data.rows.length === 0 ? (
-          <p style={{ fontSize: "13px", color: "var(--color-text-secondary)", margin: 0, padding: "24px 0", textAlign: "center" }}>
+          <p className="quiet-line">
             {t("В организации нет активных агентов — планировать не для кого.",
-               "Tashkilotda faol agentlar yo'q.")}
+               "Tashkilotda faol agentlar yo'q — reja tuzish uchun hech kim yo'q.")}
           </p>
         ) : (
           <MonthGrid data={data} lang={lang} />
         )}
-      </div>
-    </div>
+      </SectionCard>
+    </>
   );
 }

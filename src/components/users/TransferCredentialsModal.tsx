@@ -63,12 +63,12 @@ export function TransferCredentialsModal({ userId, userName, userEmail, onClose,
             "Xodim ishdan ketganda login va parolni o'zgartirish mumkin, shunda yangi xodim uning mijozlari va qarzlarini meros qilib oladi. Tarix va ma'lumotlar saqlanadi.",
           )}
         </p>
-        <div>
-          <label htmlFor="transfer-email" className="field-label">{t("Новый логин (email)", "Yangi login (email)")}</label>
-          <input id="transfer-email" type="email" className="neo-input w-full" placeholder="new-agent@company.com" value={newEmail} onChange={e => setNewEmail(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="transfer-password" className="field-label">{t("Новый пароль", "Yangi parol")}</label>
+        <label className="field">
+          <span>{t("Новый логин (email)", "Yangi login (email)")}</span>
+          <input type="email" className="neo-input w-full" placeholder="new-agent@company.com" value={newEmail} onChange={e => setNewEmail(e.target.value)} />
+        </label>
+        <div className="field">
+          <span><label htmlFor="transfer-password">{t("Новый пароль", "Yangi parol")}</label></span>
           <PasswordField id="transfer-password" value={newPassword} onChange={setNewPassword} />
         </div>
         <label className="check-line" data-on={deactivateAfter || undefined}>

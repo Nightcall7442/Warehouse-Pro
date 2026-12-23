@@ -105,7 +105,7 @@ export function CourierKpiView({ stats, salary, fmt, t }: {
         нечем.
       */}
       {salary && (
-        <SectionCard icon={Wallet} color="green" title={t("Зарплата за период", "Davr uchun oylik")} note={t("Из чего сложилась сумма", "Summa nimadan tashkil topgan")}
+        <SectionCard icon={Wallet} color="green" title={t("Зарплата", "Oylik")} note={t("За период: из чего сложилась сумма", "Davr uchun: summa nimadan tashkil topgan")}
           actions={<b className="card-figure" style={{ color: "var(--color-success-text)" }}>{fmt(salary.totalSalary)}</b>}>
           <PayRow label={t("Оклад", "Oylik")} value={fmt(salary.baseSalary)} />
           {rateSet ? (

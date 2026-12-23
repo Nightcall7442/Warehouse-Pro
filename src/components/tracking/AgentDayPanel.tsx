@@ -3,6 +3,8 @@ import { Camera, Clock, Route, ImageOff } from "lucide-react";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import { countTo, sweepRing, revealRows, pulse } from "@/lib/tracking-motion";
 import { bizTimeText } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
+import { Battery } from "./Battery";
 
 /**
  * День выбранного агента: что сделано, насколько это норма и чем подтверждено.
@@ -85,16 +87,13 @@ function Ring({
           />
         </svg>
         <span
-          className="absolute inset-0 flex items-center justify-center text-[13px] font-bold font-data"
-          style={{ color: "var(--color-text-primary)" }}
+          className="absolute inset-0 flex items-center justify-center"
+          style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text-primary)" }}
         >
           {valueText}
         </span>
       </div>
-      <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-primary">{label}</div>
-        <div className="text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>{caption}</div>
-      </div>
+      <div className="day-ring-text"><b>{label}</b><small>{caption}</small></div>
     </div>
   );
 }
@@ -129,64 +128,21 @@ export function AgentDayPanel({
     revealRows(Array.from(stripRef.current.children));
   }, [day.photos.length]);
 
-  /*
-    Заряд телефона — не любопытство. Агент с севшим телефоном перестанет
-    присылать точки и не сможет снять фотоотчёт, и увидеть это надо ДО того,
-    как он пропал, а не после. Порог в двадцать процентов — тот, после
-    которого телефон живёт меньше часа под GPS.
-  */
-  const lowBattery = day.battery != null && day.battery < 20;
-
   return (
-    <div
-      ref={rootRef}
-      className="flex flex-col gap-3 p-3"
-      style={{
-        background: "var(--color-surface)",
-        border: "1px solid var(--color-border)",
-        borderRadius: 16,
-        boxShadow: "var(--shadow-raised)",
-      }}
-    >
-      <div className="flex items-center justify-between gap-2">
+    <div ref={rootRef} className="day-panel">
+      <div className="day-panel-head">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-primary truncate">{name}</div>
-          <div className="text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>
-            {t("Сегодня", "Bugun")}
-          </div>
+          <b>{name}</b>
+          <small>{t("Сегодня", "Bugun")}</small>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {day.distanceKm != null && (
-            <span className="flex items-center gap-1 text-[11px] font-data"
-                  style={{ color: "var(--color-text-tertiary)" }}>
-              <Route size={12} />{day.distanceKm.toFixed(1)} {t("км", "km")}
-            </span>
-          )}
-          {day.battery != null && (
-            <span
-              className="flex items-center gap-1 text-[11px] font-data px-1.5 py-0.5 rounded-md"
-              style={{
-                color: lowBattery ? "var(--color-danger-text)" : "var(--color-text-tertiary)",
-                background: lowBattery ? "var(--color-danger-subtle)" : "transparent",
-              }}
-              title={lowBattery
-                ? t("Телефон скоро сядет — точки и фотоотчёты прекратятся",
-                     "Telefon tez orada o'chadi — nuqtalar va foto hisobotlar to'xtaydi")
-                : t("Заряд телефона", "Telefon quvvati")}
-            >
-              {/*
-                Значок рисуется здесь, а не берётся эмодзи. Эмодзи «🔋» на
-                Android отрисовывается зелёной картинкой независимо от заряда,
-                и садящийся телефон выглядел бодрым.
-              */}
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <rect x="2" y="7" width="17" height="10" rx="2.5" stroke="currentColor" strokeWidth="2" />
-                <rect x="4" y="9" width={Math.max(1, Math.round(13 * (day.battery / 100)))} height="6" rx="1" fill="currentColor" />
-                <path d="M21 10.5v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-              {day.battery}%
-            </span>
-          )}
+        <div className="day-panel-facts">
+          {day.distanceKm != null && <span><Route size={14} />{day.distanceKm.toFixed(1).replace(".", ",")} {t("км", "km")}</span>}
+          {/*
+            Заряд телефона — не любопытство. Агент с севшим телефоном перестанет
+            присылать точки и не сможет снять фотоотчёт, и увидеть это надо ДО того,
+            как он пропал, а не после.
+          */}
+          {day.battery != null && <Battery level={day.battery} t={t} />}
         </div>
       </div>
 
@@ -196,7 +152,7 @@ export function AgentDayPanel({
           tint={visitPct >= 100 ? "var(--color-success)" : "var(--color-primary)"}
           label={t("Обход", "Aylanma")}
           caption={day.planned > 0
-            ? t(`из ${day.planned} точек`, `${day.planned} nuqtadan`)
+            ? t(`из ${day.planned} ${plural(day.planned, "точки", "точек", "точек")}`, `${day.planned} nuqtadan`)
             : t("плана на день нет", "kunlik reja yo'q")}
           valueText={day.planned > 0 ? `${visitPct}%` : "—"}
         />
@@ -212,12 +168,9 @@ export function AgentDayPanel({
         />
       </div>
 
-      <div className="flex items-baseline gap-1.5 text-[11px]" style={{ color: "var(--color-text-secondary)" }}>
-        <span ref={visitedRef} className="text-sm font-bold font-data text-primary">0</span>
-        <span>{t("из", "dan")}</span>
-        <span className="font-data">{day.planned}</span>
-        <span>{t("точек обойдено", "nuqta aylanildi")}</span>
-      </div>
+      <p className="day-count">
+        <b ref={visitedRef}>0</b> {t("из", "dan")} {day.planned} {t(`${plural(day.planned, "точки", "точек", "точек")} обойдено`, "nuqta aylanildi")}
+      </p>
 
       {/*
         Фотоотчёты — доказательство обхода, и место им рядом с его долей.
@@ -227,23 +180,11 @@ export function AgentDayPanel({
         он открывается в один щелчок — от точки на карте до фотографии витрины.
       */}
       <div>
-        <div className="flex items-center gap-1.5 mb-1.5">
-          <Camera size={12} style={{ color: "var(--color-text-tertiary)" }} />
-          <span className="text-[10px] font-semibold tracking-wide uppercase"
-                style={{ color: "var(--color-text-tertiary)" }}>
-            {t("Фотоотчёты", "Foto hisobotlar")}
-          </span>
-          <span className="text-[10px] font-data" style={{ color: "var(--color-text-tertiary)" }}>
-            {day.photos.length}
-          </span>
-        </div>
+        <p className="day-photos-title"><Camera size={15} />{t("Фотоотчёты", "Foto hisobotlar")} <b>{day.photos.length}</b></p>
 
         {loading ? (
-          <div className="flex gap-1.5">
-            {[0, 1, 2].map(i => (
-              <div key={i} className="rounded-lg animate-pulse"
-                   style={{ width: 44, height: 44, background: "var(--color-surface-light)" }} />
-            ))}
+          <div className="shot-row">
+            {[0, 1, 2].map(i => <div key={i} className="shot animate-pulse" />)}
           </div>
         ) : day.photos.length === 0 ? (
           /*
@@ -251,26 +192,25 @@ export function AgentDayPanel({
             снимка. Строка объясняет именно это, иначе директор считает, что
             фотографии не грузятся.
           */
-          <p className="text-[11px] m-0" style={{ color: "var(--color-text-tertiary)" }}>
+          <p className="quiet-line">
             {day.visited === 0
               ? t("Сегодня визитов ещё не было", "Bugun hali tashriflar bo'lmadi")
               : t("Визиты отмечены без снимков", "Tashriflar rasmsiz belgilangan")}
           </p>
         ) : (
-          <div ref={stripRef} className="flex gap-1.5 overflow-x-auto pb-1">
+          <div ref={stripRef} className="shot-row" style={{ overflowX: "auto", paddingBottom: 4 }}>
             {day.photos.map(photo => (
               <button
                 key={photo.planId}
                 type="button"
                 onClick={() => onPhotoOpen(photo.url)}
-                className="tap flex-shrink-0 rounded-lg overflow-hidden"
-                style={{ width: 44, height: 44, border: "1px solid var(--color-border)" }}
+                className="shot"
                 title={photo.at
                   ? `${photo.shopName} · ${bizTimeText(photo.at, "ru-RU", { hour: "2-digit", minute: "2-digit" })}`
                   : photo.shopName}
               >
                 <PhotoOrIcon src={photo.url} alt={photo.shopName}
-                  fallback={<ImageOff size={16} style={{ color: "var(--color-text-tertiary)" }} />} />
+                  fallback={<ImageOff size={18} style={{ color: "var(--color-text-tertiary)" }} />} />
               </button>
             ))}
           </div>
@@ -278,11 +218,11 @@ export function AgentDayPanel({
       </div>
 
       {day.visited > 0 && day.photos.length < day.visited && (
-        <div className="flex items-center gap-1.5 text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>
-          <Clock size={11} />
+        <p className="quiet-line" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Clock size={14} />
           {t(`Без снимка: ${day.visited - day.photos.length}`,
              `Rasmsiz: ${day.visited - day.photos.length}`)}
-        </div>
+        </p>
       )}
     </div>
   );
