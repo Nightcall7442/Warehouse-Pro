@@ -4247,7 +4247,7 @@ select:autofill {
 
   /* Разговор с поддержкой: окно по высоте экрана, поле ввода всегда под рукой. */
   .talk-page { width: 100%; max-width: 900px; margin: 0 auto; }
-  .talk { display: flex; flex-direction: column; min-height: 420px; height: calc(100dvh - 124px); padding: 0; overflow: hidden; }
+  .talk-box { display: flex; flex-direction: column; min-height: 420px; height: calc(100dvh - 124px); padding: 0; overflow: hidden; }
   .talk-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--color-border-subtle); }
   .talk-head > p { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--color-text-primary); }
   .talk-head .chat-waiting-dot { display: inline-block; margin-right: 8px; vertical-align: 1px; }
@@ -4291,8 +4291,8 @@ select:autofill {
   .talk-none > small { font-size: 13px; color: var(--color-text-secondary); }
   .talk-none > a { display: inline-flex; min-height: 46px; padding: 0 24px; }
   @media (max-width: 767.98px) {
-    .talk { min-height: 340px; height: calc(100dvh - 158px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px; }
-    .keyboard-open .talk { height: calc(100dvh - 92px - env(safe-area-inset-top, 0px) - var(--keyboard-inset, 0px)); min-height: 240px; }
+    .talk-box { min-height: 340px; height: calc(100dvh - 158px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px; }
+    .keyboard-open .talk-box { height: calc(100dvh - 92px - env(safe-area-inset-top, 0px) - var(--keyboard-inset, 0px)); min-height: 240px; }
     .talk-head { padding: 10px 12px; gap: 10px; }
     .talk-well { padding: 14px 12px; }
     .talk-well .chat-stack { max-width: 88%; }

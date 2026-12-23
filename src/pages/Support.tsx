@@ -144,7 +144,7 @@ export default function Support() {
     <div className="page-stack talk-page">
       <PageHead quiet title={title} subtitle={<>{own}{user?.name ? ` · ${user.name}` : ""}</>} />
 
-      <section className="neo-card neo-card-static talk">
+      <section className="neo-card neo-card-static talk-box">
         {/* ── Состояние разговора ─────────────────────────────────────────── */}
         <div className="talk-head">
           <SupportFace size={36} />
