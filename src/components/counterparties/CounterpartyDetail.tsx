@@ -165,14 +165,7 @@ export function CounterpartyDetail({ supplierId, lang, onClose, onEdit, onPay, o
       title={name || t("Контрагент", "Kontragent")}
       subtitle={t("Расчёты и задолженность", "Hisob-kitob va qarzdorlik")}
       headerActions={
-        <button
-          onClick={onEdit}
-          className="neo-btn-icon"
-          aria-label={t("Изменить", "O'zgartirish")}
-          style={{ width: "40px", height: "40px", background: "color-mix(in srgb, var(--color-on-primary, #ffffff) 18%, transparent)", color: "var(--color-on-primary, #ffffff)", borderRadius: "12px" }}
-        >
-          <Pencil size={17} />
-        </button>
+        <button type="button" onClick={onEdit} className="app-modal-close" aria-label={t("Изменить", "O'zgartirish")}><Pencil size={17} /></button>
       }
     >
       {/* Сводка долга — всегда наверху, независимо от вкладки: это главный

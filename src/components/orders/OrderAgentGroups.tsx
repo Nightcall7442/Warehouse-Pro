@@ -1,6 +1,7 @@
 import { ChevronRight, User, AlertCircle, CheckSquare, Square, Package } from "lucide-react";
 import { F, COLORS, SHADOW, STATUS, PAYMENT } from "./theme-tokens";
 import { colorMix } from "@/lib/color-mix";
+import { plural } from "@/lib/plural";
 
 export interface AgentSummaryRow {
   agentId: number;
@@ -181,7 +182,7 @@ function AgentRow({
             {idle
               ? t("Нет заказов за период", "Davr uchun buyurtma yo'q")
               : t(
-                  `${agent.orderCount} заказ(ов) · доставлено ${agent.deliveredCount}`,
+                  `${agent.orderCount} ${plural(agent.orderCount, "заказ", "заказа", "заказов")} · доставлено ${agent.deliveredCount}`,
                   `${agent.orderCount} ta buyurtma · yetkazildi ${agent.deliveredCount}`,
                 )}
           </div>

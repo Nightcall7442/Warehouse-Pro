@@ -7,7 +7,7 @@ import { colorMix } from "@/lib/color-mix";
 import { PAYMENT_METHOD_LABEL } from "@contracts/entity-labels";
 import { resolveInvoiceOptions, type InvoiceOptions, type InvoiceTemplateId } from "@contracts/invoice-template";
 import type { VatRate } from "@contracts/tax-requisites";
-import { COPY_LABELS, debtBlock, renderInvoiceDocument, type InvoiceView } from "./invoice-templates";
+import { COPY_LABELS, debtBlock, invoicePreviewHtml, renderInvoiceDocument, type InvoiceView } from "./invoice-templates";
 import { bizDateText, bizDateTimeText } from "@/lib/business-time";
 export { COPY_LABELS };
 
@@ -1077,6 +1077,14 @@ function buildTTNInvoice(order: BatchOrderData, company: CompanyInfo, currency: 
         <div style="flex:1">Получатель: _______________</div>
         <div style="flex:1">Торговый представитель: _______________</div>
       </div>`;
+}
+
+/** Один заказ пачки таким, каким он выйдет на бумагу, — для предпросмотра в окне печати. */
+export function batchInvoicePreviewHtml(order: BatchOrderData, footerNote: string | undefined, company: CompanyInfo, currency: string, docType: "simple" | "ttn", template: InvoiceTemplateId, invoiceOptions?: Partial<InvoiceOptions> | null): string {
+  if (docType === "ttn") {
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${GRID_STYLES} body { padding: 8mm; }</style></head><body><div class="invoice-container">${twoCopies(buildTTNInvoice(order, company, currency))}</div></body></html>`;
+  }
+  return invoicePreviewHtml(invoiceViewFromBatch(order, company, currency, footerNote), template, resolveInvoiceOptions(template, invoiceOptions));
 }
 
 // Валюта — параметр без запасного значения: стояло «сум», и забытый аргумент

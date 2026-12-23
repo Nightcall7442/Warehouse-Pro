@@ -1,14 +1,15 @@
 import { useState, useMemo, useEffect } from "react";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
-import { Printer, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, AlertTriangle, Loader2, Wallet } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Printer, ZoomIn, ZoomOut } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { printBatchInvoices, type BatchOrderData, type BatchPrintOptions } from "@/lib/documents";
+import { batchInvoicePreviewHtml, printBatchInvoices, type BatchOrderData, type BatchPrintOptions } from "@/lib/documents";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
-import { useTranslate } from "@/i18n";
-import { StatusBadge } from "./theme";
-import { colorMix } from "@/lib/color-mix";
+import { useLang, useTranslate } from "@/i18n";
+import { InvoicePaper } from "@/components/InvoicePaper";
+import { resolveInvoiceOptions } from "@contracts/invoice-template";
 import { errorText } from "@/lib/error-text";
+import { StatusBadge } from "./theme";
 
 interface Props {
   open: boolean;
@@ -38,14 +39,17 @@ const PRINT_FORMAT = "a4" as const;
 
 export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Props) {
   const t = useTranslate();
+  const { lang } = useLang();
 
   const [docType, setDocType] = useState<"simple" | "ttn">("simple");
   const [previewIdx, setPreviewIdx] = useState(0);
-  const [zoom, setZoom] = useState(75);
+  /** Проценты от листа, вписанного в ширину окна. */
+  const [zoom, setZoom] = useState(100);
 
   const batchMutation = trpc.order.batchPrintInvoices.useMutation();
 
   const { company, currency, footerNote, isReady, invoice } = useSellerCompany();
+  const template = invoice.template ?? "detailed";
 
   const [result, setResult] = useState<{ orders: BatchOrderData[] } | null>(null);
 
@@ -87,8 +91,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
   // Problem detection
   const getProblems = (order: BatchOrderData): string[] => {
     const problems: string[] = [];
-    if (order.status === "cancelled") problems.push(t("Отменён", "Bekor qilingan"));
-    if (order.status === "new") problems.push(t("Новый", "Yangi"));
+    // «Отменён» и «Новый» здесь не повторяются: их говорит метка статуса рядом.
     if (order.invoicePrintedAt) problems.push(t("Уже печатался", "Allaqachon chop etilgan"));
     if ((order.items ?? []).length === 0) problems.push(t("Пустой заказ", "Bo'sh buyurtma"));
     return problems;
@@ -104,7 +107,22 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
     return result.orders.reduce((s, o) => s + (o.items ?? []).length, 0);
   }, [result]);
 
-  const currentPreview = result?.orders[previewIdx];
+  /*
+    Предпросмотр — сама накладная, а не пересказ заказа.
+
+    Здесь стоял белый прямоугольник с номером, магазином и итогом. А окно
+    печати Windows для программ, которые не из магазина Microsoft, пишет
+    «Предварительный просмотр недоступен» (снимок владельца 23.12.2026) — и
+    увидеть бумагу до печати было негде. Собирает лист та же печать, что и
+    бумагу, поэтому расходиться им не с чем.
+  */
+  const shown = result?.orders[previewIdx];
+  const paper = useMemo(
+    () => (shown && isReady ? batchInvoicePreviewHtml(shown, footerNote, company, currency, docType, template, invoice.options) : null),
+    [shown, isReady, footerNote, company, currency, docType, template, invoice.options],
+  );
+  const opts = resolveInvoiceOptions(template, invoice.options);
+  const side = docType === "simple" && opts.copies === 2 && opts.copiesLayout === "side";
 
   return (
     <AppModal
@@ -118,10 +136,10 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           {/* Пока реквизиты не прочитаны, печатать нельзя: в шапке накладной
               стояло бы «Warehouse Pro» — имя поставщика системы на бумаге,
               которую арендатор отдаёт своему покупателю. */}
-          <button type="button" onClick={handlePrint} disabled={!result || !isReady} className="neo-btn-primary flex-1 h-12 text-sm">
+          <button type="button" onClick={handlePrint} disabled={!result || !isReady} className="neo-btn-primary flex-1">
             <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
-          <button type="button" onClick={() => onOpenChange(false)} className="neo-btn flex-1 h-12 text-sm">
+          <button type="button" onClick={() => onOpenChange(false)} className="neo-btn flex-1">
             {t("Отмена", "Bekor qilish")}
           </button>
         </>
@@ -129,14 +147,9 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
     >
       <div>
         <p className={modalSectionLabel}>{t("Тип документа", "Hujjat turi")}</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="seg" data-fill="">
           {(["simple", "ttn"] as const).map(dt => (
-            <button
-              key={dt}
-              type="button"
-              onClick={() => setDocType(dt)}
-              className={docType === dt ? "neo-btn-primary h-11 text-sm" : "neo-btn h-11 text-sm"}
-            >
+            <button key={dt} type="button" aria-pressed={docType === dt} onClick={() => setDocType(dt)}>
               {dt === "simple" ? t("Простая", "Oddiy") : t("ТТН", "TTN")}
             </button>
           ))}
@@ -144,178 +157,61 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
       </div>
 
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <p className={modalSectionLabel} style={{ marginBottom: 0 }}>{t("Выбранные заказы", "Tanlangan buyurtmalar")}</p>
+        <div className="modal-line">
+          <p className={modalSectionLabel}>{t("Выбранные заказы", "Tanlangan buyurtmalar")}</p>
           {result && (
-            <span className="text-xs" style={{ color: "var(--color-text-tertiary)" }}>
-              {t("Всего", "Jami")}: <b style={{ color: "var(--color-text-primary)" }}>{result.orders.length}</b>{" "}
-              · {t("Сумма", "Summa")}: <b className="font-data" style={{ color: "var(--color-text-primary)" }}>{totalSum.toLocaleString("ru")} {currency}</b>{" "}
-              · {t("Позиций", "Pozitsiya")}: <b style={{ color: "var(--color-text-primary)" }}>{totalItems}</b>
-            </span>
+            <small>
+              {result.orders.length} · {t("позиций", "pozitsiya")}: {totalItems} · <b>{totalSum.toLocaleString("ru")} {currency}</b>
+            </small>
           )}
         </div>
-
-        <div
-          className="overflow-y-auto"
-          style={{ maxHeight: 220, borderRadius: "16px", border: "1px solid var(--color-border, #d8d5cd)" }}
-        >
-          <table className="w-full text-xs" style={{ borderCollapse: "collapse" }}>
-            <thead style={{ position: "sticky", top: 0, background: "var(--color-surface-light)" }}>
-              <tr>
-                {[
-                  ["#", "left"], [t("Заказ", "Buyurtma"), "left"], [t("Магазин", "Do'kon"), "left"],
-                  [t("Агент", "Agent"), "left"], [t("Сумма", "Summa"), "right"], [t("Статус", "Holat"), "center"],
-                  [t("Проблема", "Muammo"), "left"],
-                ].map(([label, align], i) => (
-                  <th
-                    key={i}
-                    className="font-semibold px-3 py-2.5"
-                    style={{
-                      textAlign: align as "left" | "right" | "center",
-                      fontSize: "10px", letterSpacing: "0.05em", textTransform: "uppercase",
-                      color: "var(--color-text-tertiary)",
-                    }}
-                  >
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result ? result.orders.map((o, i) => {
-                const problems = getProblems(o);
-                return (
-                  <tr key={o.id} style={{ borderTop: "1px solid var(--color-border, #d8d5cd)" }}>
-                    <td className="px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{i + 1}</td>
-                    <td className="px-3 py-2.5 font-semibold" style={{ color: "var(--color-text-primary)" }}>{o.orderNumber}</td>
-                    <td className="px-3 py-2.5" style={{ color: "var(--color-text-primary)" }}>{o.shopName ?? "—"}</td>
-                    <td className="px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{o.agentName ?? "—"}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums font-data" style={{ color: "var(--color-text-primary)" }}>
-                      {Number(o.total).toLocaleString("ru")} {currency}
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <StatusBadge status={o.status} lang="ru" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-col gap-0.5">
-                        {problems.length > 0 && (
-                          <span className="flex items-center gap-1" style={{ color: "var(--color-warning-text)", fontSize: "11px" }}>
-                            <AlertTriangle size={12} />
-                            {problems.join(", ")}
-                          </span>
-                        )}
-                        {o.shopDebtAmount > 0 && (
-                          <span className="flex items-center gap-1 font-semibold" style={{ color: "var(--color-danger-text)", fontSize: "11px" }}>
-                            <Wallet size={12} />
-                            {t("Долг", "Qarz")}: {o.shopDebtAmount.toLocaleString("ru")} {currency}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              }) : orderIds.map((id, i) => (
-                <tr key={id} style={{ borderTop: "1px solid var(--color-border, #d8d5cd)" }}>
-                  <td className="px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{i + 1}</td>
-                  <td className="px-3 py-2.5 flex items-center gap-1.5" colSpan={6} style={{ color: "var(--color-text-tertiary)" }}>
-                    <Loader2 size={12} className="animate-spin" />
-                    {t("Формируется...", "Tayyorlanmoqda...")}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="pick-box" data-h="short">
+          {result ? result.orders.map(o => {
+            const problems = getProblems(o);
+            return (
+              <div key={o.id} className="line-row bill-row">
+                <span>
+                  <b>{o.shopName ?? "—"}</b>
+                  <small>{o.orderNumber} · {o.agentName ?? "—"}</small>
+                  {problems.length > 0 && <small data-tone="warning"><AlertTriangle size={13} />{problems.join(", ")}</small>}
+                </span>
+                <StatusBadge status={o.status} lang={lang} />
+                <strong>
+                  {Number(o.total).toLocaleString("ru")} {currency}
+                  {o.shopDebtAmount > 0 && <small data-tone="danger">{t("долг", "qarz")} {o.shopDebtAmount.toLocaleString("ru")}</small>}
+                </strong>
+              </div>
+            );
+          }) : <p className="pick-empty"><Loader2 size={15} className="animate-spin" /> {t("Формируется…", "Tayyorlanmoqda…")}</p>}
         </div>
       </div>
 
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <p className={modalSectionLabel} style={{ marginBottom: 0 }}>
+        <div className="modal-line">
+          <p className={modalSectionLabel}>
             {t("Предпросмотр", "Oldindan ko'rish")}{result ? ` (${previewIdx + 1}/${result.orders.length})` : ""}
           </p>
           {result && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPreviewIdx(Math.max(0, previewIdx - 1))}
-                disabled={previewIdx === 0}
-                aria-label={t("Предыдущий", "Oldingi")}
-                className="neo-btn-icon"
-                style={{ width: "28px", height: "28px", borderRadius: "8px" }}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewIdx(Math.min(result.orders.length - 1, previewIdx + 1))}
-                disabled={previewIdx >= result.orders.length - 1}
-                aria-label={t("Следующий", "Keyingi")}
-                className="neo-btn-icon"
-                style={{ width: "28px", height: "28px", borderRadius: "8px" }}
-              >
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom(Math.max(25, zoom - 25))}
-                aria-label={t("Уменьшить", "Kichraytirish")}
-                className="neo-btn-icon"
-                style={{ width: "28px", height: "28px", borderRadius: "8px" }}
-              >
-                <ZoomOut size={14} />
-              </button>
-              <span className="text-[11px] w-10 text-center font-data" style={{ color: "var(--color-text-tertiary)" }}>{zoom}%</span>
-              <button
-                type="button"
-                onClick={() => setZoom(Math.min(150, zoom + 25))}
-                aria-label={t("Увеличить", "Kattalashtirish")}
-                className="neo-btn-icon"
-                style={{ width: "28px", height: "28px", borderRadius: "8px" }}
-              >
-                <ZoomIn size={14} />
-              </button>
-            </div>
+            <span className="paper-tools">
+              {result.orders.length > 1 && (
+                <>
+                  <button type="button" className="row-btn" aria-label={t("Предыдущий", "Oldingi")} disabled={previewIdx === 0} onClick={() => setPreviewIdx(previewIdx - 1)}><ChevronLeft size={17} /></button>
+                  <button type="button" className="row-btn" aria-label={t("Следующий", "Keyingi")} disabled={previewIdx >= result.orders.length - 1} onClick={() => setPreviewIdx(previewIdx + 1)}><ChevronRight size={17} /></button>
+                </>
+              )}
+              <button type="button" className="row-btn" aria-label={t("Уменьшить", "Kichraytirish")} disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><ZoomOut size={16} /></button>
+              <small>{zoom}%</small>
+              <button type="button" className="row-btn" aria-label={t("Увеличить", "Kattalashtirish")} disabled={zoom >= 250} onClick={() => setZoom(zoom + 25)}><ZoomIn size={16} /></button>
+            </span>
           )}
         </div>
 
-        {!result ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm" style={{ color: "var(--color-text-tertiary)" }}>
-            <Loader2 size={15} className="animate-spin" />
-            {t("Формируется…", "Tayyorlanmoqda…")}
+        {paper ? (
+          <div className="paper-box">
+            <InvoicePaper title={t("Предпросмотр накладной", "Yuk xatini oldindan ko'rish")} html={paper} docWidth={side ? 1000 : 760} docHeight={320} zoom={zoom / 100} grow />
           </div>
         ) : (
-          <div className="neo-card-sm" style={{ padding: "12px" }}>
-            {/* The preview simulates a printed page, so it intentionally keeps a
-                fixed white "paper" ground regardless of app theme. */}
-            <div
-              className="overflow-auto"
-              style={{
-                background: "#fff", borderRadius: "8px", border: "1px solid var(--color-border, #d8d5cd)",
-                height: 300, transform: `scale(${zoom / 100})`, transformOrigin: "top left",
-              }}
-            >
-              <div style={{ padding: "16px", fontSize: "12px" }}>
-                <div style={{ fontWeight: 700, fontSize: "13px", marginBottom: "4px", color: "#1a1a1a" }}>{currentPreview?.orderNumber}</div>
-                <div style={{ color: "#666" }}>{currentPreview?.shopName}</div>
-                {(currentPreview?.shopDebtAmount ?? 0) > 0 && (
-                  <div
-                    className="flex items-center gap-1 font-bold w-fit"
-                    style={{
-                      marginTop: "6px", padding: "4px 8px", borderRadius: "6px",
-                      background: colorMix("var(--color-danger)", 10),
-                      border: `1px solid ${colorMix("var(--color-danger)", 40)}`,
-                      color: "var(--color-danger-text)",
-                    }}
-                  >
-                    <Wallet size={12} />
-                    {t("Долг", "Qarz")}: {currentPreview!.shopDebtAmount.toLocaleString("ru")} {currency}
-                  </div>
-                )}
-                <div style={{ marginTop: "8px", color: "#1a1a1a" }}>{t("Товаров", "Tovar")}: {currentPreview?.items.length}</div>
-                <div style={{ color: "#1a1a1a" }}>{t("Итого", "Jami")}: {Number(currentPreview?.total).toLocaleString("ru")} {currency}</div>
-              </div>
-            </div>
-          </div>
+          <p className="pick-empty"><Loader2 size={15} className="animate-spin" /> {t("Формируется…", "Tayyorlanmoqda…")}</p>
         )}
 
         {/*
@@ -327,7 +223,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           PDF», и он даёт настоящий PDF с текстом, который ищется и
           выделяется. Об этом нигде не было сказано, поэтому сказано здесь.
         */}
-        <p className="text-xs" style={{ color: "var(--color-text-tertiary)" }}>
+        <p className="modal-note">
           {t("Чтобы получить файл, выберите в окне печати принтер «Сохранить как PDF».",
              "Fayl olish uchun chop etish oynasida «PDF sifatida saqlash» printerini tanlang.")}
         </p>

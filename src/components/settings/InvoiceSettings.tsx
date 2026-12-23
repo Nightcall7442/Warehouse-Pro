@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { FieldGroup, Segmented, SaveBar } from "./ui";
+import { InvoicePaper } from "@/components/InvoicePaper";
 import { FileText, Rows3, Columns2, Printer } from "lucide-react";
 import {
   INVOICE_TEMPLATES, INVOICE_TEMPLATE_LABELS, INVOICE_DEFAULTS, resolveInvoiceOptions,
@@ -178,7 +179,7 @@ export function InvoiceSettings() {
           <h3 className="text-sm font-semibold text-primary mb-4 flex items-center gap-2"><Printer size={15} /> {t("Предпросмотр", "Oldindan ko'rish")}</h3>
           <div className="rounded-2xl overflow-hidden" style={{ background: "var(--color-surface-light)", boxShadow: "var(--shadow-pressed)", padding: "12px" }}>
             {/* Вымышленный заказ, не данные арендатора. */}
-            <PreviewFrame
+            <InvoicePaper
               title={t("Предпросмотр накладной", "Yuk xatini oldindan ko'rish")}
               html={preview}
               docWidth={opts.copies === 2 && opts.copiesLayout === "side" ? 1000 : 760}
@@ -199,35 +200,3 @@ export function InvoiceSettings() {
   );
 }
 
-/*
-  Лист в колонке — масштабом по её ширине.
-
-  Стоял один масштаб 0,62: на узком окне колонка предпросмотра уже 470 px,
-  и правый край накладной («Кол-во», «Цена», «Сумма») уходил под обрез —
-  владелец прислал снимок (20.09.2026). Ширину меряет ResizeObserver, а
-  стили ставятся прямо на элементы: состояние React здесь не нужно.
-*/
-function PreviewFrame({ title, html, docWidth, docHeight }: { title: string; html: string; docWidth: number; docHeight: number }) {
-  const box = useRef<HTMLDivElement>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
-    const el = box.current, fr = frame.current;
-    if (!el || !fr) return;
-    const fit = () => {
-      if (!el.clientWidth) return; // раздел скрыт или ещё не разложен — мерить нечего
-      const scale = Math.min(1, el.clientWidth / docWidth);
-      fr.style.transform = `scale(${scale.toFixed(4)})`;
-      el.style.height = `${Math.round(docHeight * scale)}px`;
-    };
-    fit();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, [docWidth, docHeight]);
-  return (
-    <div ref={box} style={{ overflow: "hidden", borderRadius: "8px" }}>
-      <iframe ref={frame} title={title} srcDoc={html} data-testid="invoice-preview"
-        style={{ width: `${docWidth}px`, height: `${docHeight}px`, border: "none", background: "var(--color-surface)", transformOrigin: "top left", display: "block" }} />
-    </div>
-  );
-}

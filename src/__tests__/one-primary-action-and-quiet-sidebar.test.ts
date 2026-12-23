@@ -20,24 +20,17 @@ const ROOT = join(__dirname, "..", "..");
 const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[^\S\r\n]*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
 const read = (p: string) => strip(readFileSync(join(ROOT, p), "utf8"));
 
-/** Файл — на компоненты по объявлениям `function Name(`; считаем заливки в каждом. */
-function primaryByComponent(src: string): Record<string, number> {
-  const out: Record<string, number> = {};
-  const parts = src.split(/\n(?=(?:export default )?function [A-Z])/);
-  for (const part of parts) {
-    const m = part.match(/function ([A-Za-z]+)\(/);
-    if (!m) continue;
-    out[m[1]] = (part.match(/neo-btn-primary/g) ?? []).length;
-  }
-  return out;
-}
-
 describe("карточка заказа: одно главное действие", () => {
   it("заливка одна — «Закрыть расчёт» в блоке денег; шапка и состав без заливок", () => {
     // Две заливки в исходнике — одна на экране: «Завершить заказ» стоит только
     // на открытом заказе, «Закрыть расчёт» — только на доставленном.
-    const by = primaryByComponent(read("src/pages/OrderDetail.tsx"));
-    expect(by.OrderDetail, "экран заказа").toBe(1);
+    // Заливку кнопке шапки даёт ActionBar по признаку primary; пока открыта
+    // правка, главная — «Сохранить» в ней самой.
+    const page = read("src/pages/OrderDetail.tsx");
+    expect((page.match(/\bprimary:/g) ?? []).length, "экран заказа").toBe(1);
+    expect(page).toContain("primary: !editing");
+    expect(page, "заливка мимо шапки").not.toContain("neo-btn-primary");
+    expect((read("src/components/orders/OrderEditForm.tsx").match(/neo-btn-primary/g) ?? []).length, "правка заказа").toBe(1);
     expect((read("src/components/orders/OrderMoney.tsx").match(/neo-btn-primary/g) ?? []).length, "блок денег").toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { CirclePause } from "lucide-react";
 import { holdReasonText } from "@contracts/hold-reason";
 
 /**
@@ -18,9 +19,12 @@ export function HoldReasonBanner({ status, holdReason, lang, canConfirm }: {
 }) {
   if (status !== "pending" || !holdReason) return null;
   return (
-    <div className="neo-card neo-card-static" style={{ borderRadius: "16px", padding: "10px 14px", fontSize: "13px", color: "var(--color-warning-text)" }} data-testid="order-hold-reason">
-      <b>{lang === "uz" ? "Ofis tasdig'ini kutmoqda" : "Ждёт подтверждения офиса"}</b>: {holdReasonText(holdReason, lang)}
-      {canConfirm && (lang === "uz" ? " — tasdiqlash uchun holatni «yangi»ga o'tkazing" : " — чтобы подтвердить, переведите в «новый»")}
+    <div className="notice" data-tone="warning" data-testid="order-hold-reason">
+      <CirclePause size={18} />
+      <p>
+        <b>{lang === "uz" ? "Ofis tasdig'ini kutmoqda" : "Ждёт подтверждения офиса"}</b>: {holdReasonText(holdReason, lang)}
+        {canConfirm && (lang === "uz" ? " — tasdiqlash uchun holatni «yangi»ga o'tkazing" : " — чтобы подтвердить, переведите в «новый»")}
+      </p>
     </div>
   );
 }

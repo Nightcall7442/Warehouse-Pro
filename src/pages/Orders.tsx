@@ -49,6 +49,7 @@ import { QuickOrderModal } from "@/components/orders/QuickOrderModal";
 import { CompletionFlowModal } from "@/components/orders/CompletionFlowModal";
 import { BulkCompletionModal } from "@/components/orders/BulkCompletionModal";
 import { AcceptClaimedModal } from "@/components/orders/AcceptClaimedModal";
+import { plural } from "@/lib/plural";
 import type { BulkEntry } from "@/components/orders/BulkCompletionModal";
 import type { CompletionData, CompletionMode } from "@/components/orders/CompletionFlowModal";
 import { StatusBadge } from "@/components/orders/theme";
@@ -1294,7 +1295,7 @@ function OperatorOrders() {
         */
         const label = labelled(ORDER_STATUS_LABEL, newStatus, lang);
         const ok = await confirm({
-          title: t(`Перевести ${ids.length} заказ(ов) в «${label}»?`, `${ids.length} ta buyurtma «${label}» holatiga o'tkazilsinmi?`),
+          title: t(`Перевести ${ids.length} ${plural(ids.length, "заказ", "заказа", "заказов")} в «${label}»?`, `${ids.length} ta buyurtma «${label}» holatiga o'tkazilsinmi?`),
           message: t("Статус изменится у всех выбранных заказов.", "Holat barcha tanlangan buyurtmalarda o'zgaradi."),
           confirmText: t("Перевести", "O'tkazish"),
           danger: newStatus === "cancelled" || newStatus === "returned",
@@ -1326,7 +1327,7 @@ function OperatorOrders() {
           : "";
 
         const ok = await confirm({
-          title: t(`Выполнить ${ids.length} заказ(ов)?`, `${ids.length} ta buyurtma bajarilsinmi?`),
+          title: t(`Выполнить ${ids.length} ${plural(ids.length, "заказ", "заказа", "заказов")}?`, `${ids.length} ta buyurtma bajarilsinmi?`),
           message: baseMessage + debtWarning,
           confirmText: t("Выполнить", "Bajarish"),
         });
