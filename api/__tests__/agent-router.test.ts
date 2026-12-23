@@ -466,12 +466,17 @@ describe("agent.saveVisitPhoto", () => {
     await expect(caller.saveVisitPhoto({ planId: 1, photoUrl: "data:image/png;base64,test" }))
       .rejects.toThrow(/заблокирован.*эмулятор/i);
     expect(plansTable.find((p) => p.id === 1)!.status).toBe("planned");
+    // И кнопкой «Без фото» запрет не обойти: раньше он стоял только на снимке.
+    await expect(caller.updatePlanStatus({ planId: 1, status: "visited" })).rejects.toThrow(/заблокирован.*эмулятор/i);
+    expect(plansTable.find((p) => p.id === 1)!.status).toBe("planned");
+    // Отложить визит при этом можно — это не отметка о посещении.
+    await caller.updatePlanStatus({ planId: 1, status: "skipped" });
+    expect(plansTable.find((p) => p.id === 1)!.status).toBe("skipped");
     // Двойник базы отдаёт строку целиком, какой бы ни была проекция, — поэтому
     // проекция проверяется по исходнику: точки для проверки читаются с mocked.
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../agent-router.ts", import.meta.url), "utf8");
-    const photo = src.slice(src.indexOf("saveVisitPhoto:"), src.indexOf("verifyVisit(", src.indexOf("saveVisitPhoto:")));
-    expect(photo).toMatch(/mocked:\s*agentLocations\.mocked/);
+    const src = readFileSync(new URL("../services/anti-fraud.ts", import.meta.url), "utf8");
+    expect(src.slice(src.indexOf("const PING = {"), src.indexOf("};", src.indexOf("const PING = {")))).toMatch(/mocked:\s*agentLocations\.mocked/);
   });
 
   it("чужой план — отказ вслух, снимок не привязывается", async () => {

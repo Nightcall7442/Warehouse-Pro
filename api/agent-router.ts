@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { createRouter, fieldSalesQuery, merchVisitQuery, supervisorQuery, authedQuery, reportsQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { agentLocations, dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
-import { eq, and, sql, desc, gte, lte , inArray, isNull, type SQL } from "drizzle-orm";
+import { eq, and, sql, desc, gte, inArray, isNull, type SQL } from "drizzle-orm";
 import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
 import { sseBus } from "./lib/sse";
 import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
@@ -18,8 +18,7 @@ import { affectedRows } from "./lib/db-rows";
 import { recordedAtInput, eventTime } from "./lib/event-time";
 import { NO_ORDER_REASONS } from "@contracts/no-order-reason";
 import { visitHasOrderSql, noOrderFields } from "./services/no-order-visits";
-import { businessDayStart, businessDaysAgo, businessToday } from "@contracts/business-time";
-import { dateColumnDay } from "./lib/period";
+import { businessDaysAgo, businessToday } from "@contracts/business-time";
 
 
 /**
@@ -224,12 +223,25 @@ function resolvePlanAgentFilter(
 /** План по условиям доступа — или NOT_FOUND. Общая дверь для отметки визита. */
 async function requirePlan(conditions: SQL[]) {
   const [plan] = await getDb()
-    .select({ id: dailyPlans.id, agentId: dailyPlans.agentId, planDate: dailyPlans.planDate })
+    .select({ id: dailyPlans.id })
     .from(dailyPlans).where(and(...conditions)).limit(1);
   if (!plan) {
     throw new TRPCError({ code: "NOT_FOUND", message: "План не найден или назначен другому сотруднику" });
   }
-  return plan;
+}
+
+/**
+ * Отказать в отметке, если место на телефоне подменено.
+ *
+ * Стоял только на пути с фотоотчётом: та же отметка кнопкой «Без фото»
+ * проходила, и запрет обходился одним нажатием. Порог — 70: подмена координат
+ * и ещё что-то (далеко от магазина, третий визит за день). Плохим сигналом
+ * его не набрать — см. services/anti-fraud.
+ */
+async function refuseFakeVisit(db: ReturnType<typeof getDb>, planId: number, tenantId: number, photoUrl?: string) {
+  const check = await verifyVisit(db, planId, tenantId, undefined, photoUrl);
+  if (check.fraudScore < 70) return;
+  throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Визит заблокирован системой фрод-мониторинга: ${check.reasons.join("; ")}` });
 }
 
 /*
@@ -761,6 +773,7 @@ export const agentRouter = createRouter({
       }
       await requirePlan(conditions);
       const reason = await noOrderPatch(input.planId, input.status, input);
+      if (!isPrivileged && input.status === "visited") await refuseFakeVisit(getDb(), input.planId, ctx.tenant.id);
       // Stamped only on the way in to "visited", and cleared if the plan is
       // moved back — a stale timestamp on a plan that is no longer visited
       // would show up in the report as a visit that never happened.
@@ -798,38 +811,13 @@ export const agentRouter = createRouter({
         conditions.push(eq(dailyPlans.agentId, ctx.user.id));
       }
       const db = getDb();
-      const plan = await requirePlan(conditions);
+      await requirePlan(conditions);
       // Причину проверяем до снимка и подлога: «Другое» без текста — отказ сразу.
       const reason = await noOrderPatch(input.planId, "visited", input);
 
       // Run fraud check before saving visit
       if (!isPrivileged) {
-        // Сутки дня плана — по Ташкенту: точки GPS ночью и утром до пяти иначе
-        // приписывались соседнему дню.
-        const dayStart = businessDayStart(dateColumnDay(plan.planDate));
-        const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-        const gpsPings = await db.select({
-          lat: agentLocations.lat,
-          lng: agentLocations.lng,
-          createdAt: agentLocations.createdAt,
-          // Без этого поля проверка не видела подмены координат: +50 за
-          // эмулятор не начислялось никогда, и порог блокировки 70 был
-          // недостижим (максимум 40 за расстояние + 25 за повтор). «Фрод-
-          // мониторинг блокирует визит» не срабатывал ни для кого.
-          mocked: agentLocations.mocked,
-        }).from(agentLocations)
-          .where(and(
-            eq(agentLocations.tenantId, ctx.tenant.id),
-            eq(agentLocations.agentId, plan.agentId!),
-            gte(agentLocations.createdAt, dayStart),
-            lte(agentLocations.createdAt, dayEnd),
-          ))
-          .orderBy(agentLocations.createdAt);
-
-        const check = await verifyVisit(db, input.planId, ctx.tenant.id, gpsPings, input.photoUrl);
-        if (check.fraudScore >= 70) {
-          throw new Error(`Визит заблокирован системой фрод-мониторинга: ${check.reasons.join("; ")}`);
-        }
+        await refuseFakeVisit(db, input.planId, ctx.tenant.id, input.photoUrl);
       }
 
       await db.update(dailyPlans).set({

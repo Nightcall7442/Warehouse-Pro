@@ -71,11 +71,12 @@ describe("KPI: нет GPS — не фрод", () => {
 describe("подмена координат", () => {
   it("visitFlags: подменённая точка даёт одну строку у отмеченного визита", async () => {
     const { visitFlags } = await import("../services/visit-geo");
-    const honest = { visited: true, closestM: 40, arrived: true, minutes: 20, trackLength: 30, mockedPings: 0 };
+    const honest = { visited: true, closestM: 40, arrived: true, atMost: 20, silent: false, trackLength: 30, mockedPings: 0 };
     expect(visitFlags(honest)).toEqual([]);
     const flags = visitFlags({ ...honest, mockedPings: 3 });
     expect(flags).toHaveLength(1);
-    expect(flags[0]).toMatch(/подменены/);
+    expect(flags[0].ru).toMatch(/подменены/);
+    expect(flags[0].uz).toMatch(/soxta/);
     // У непосещённого — нечего подтверждать, нечего и оспаривать.
     expect(visitFlags({ ...honest, visited: false, mockedPings: 3 })).toEqual([]);
   });

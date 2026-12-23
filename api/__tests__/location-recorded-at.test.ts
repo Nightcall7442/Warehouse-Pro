@@ -81,10 +81,15 @@ describe("устройство в проверках безопасности н
     expect(body, "негодное время выбрасывает ошибку — точка потеряется").not.toMatch(/throw /);
   });
 
-  it("anti-fraud по-прежнему читает время получения", () => {
+  it("чей это день, проверка визита решает по времени получения", () => {
+    // Время съёмки в ней есть — для длительности: точки без связи приезжают
+    // пачкой, и час в магазине был «2 мин». Но отбирать точки дня по нему
+    // нельзя: задним числом «оказаться» у магазина не должно выходить.
+    // Поведение — в visit-honest-agent.test.ts.
     const antifraud = readFileSync(join(process.cwd(), "api", "services", "anti-fraud.ts"), "utf8");
-    expect(antifraud).toContain("agentLocations.createdAt");
-    expect(antifraud, "проверка геозоны перешла на время от устройства").not.toContain("recordedAt");
+    expect(antifraud).toMatch(/gte\(agentLocations\.createdAt, dayStart\)/);
+    expect(antifraud).toMatch(/gte\(agentLocations\.createdAt, r\.start\)/);
+    expect(antifraud, "отбор точек дня перешёл на время от устройства").not.toMatch(/(gte|lte|COALESCE)\([^)]*agentLocations\.recordedAt/);
   });
 });
 

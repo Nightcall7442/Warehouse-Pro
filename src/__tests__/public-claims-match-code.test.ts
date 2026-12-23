@@ -139,8 +139,9 @@ const RULES: Rule[] = [
     forbidden: /что взять на пробу|namuna uchun nima olish/,
   },
   {
-    name: "отметка визита без фото координаты не проверяет",
-    stillTrue: () => !/verifyVisit|haversine|distance/i.test(procedure(AGENT_ROUTER, "updatePlanStatus")),
+    // Подмену координат сервер отклоняет, но «был у магазина» отметка не доказывает.
+    name: "отметка визита координатами не подтверждается",
+    stillTrue: () => !/gpsVerified/.test(AGENT_ROUTER),
     forbidden: /координаты подтвердили|подтверждён по GPS|Отмечен по GPS|Отметка визита по GPS|подтверждает, что визит состоялся|koordinatalar tasdiqladi|GPS bo'yicha tasdiqlandi/,
   },
   {
