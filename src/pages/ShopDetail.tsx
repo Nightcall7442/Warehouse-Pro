@@ -3,7 +3,7 @@ import { useCan } from "@/hooks/useCan";
 import { ShopVisitReports } from "@/components/plans/VisitReports";
 import { normalizeDecimalInput } from "@/lib/decimal-input";
 import { useCurrency } from "@/hooks/useCurrency";
-import { useRef, useState, useMemo, useCallback } from "react";
+import { useRef, useState, useMemo, useCallback, type CSSProperties } from "react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { compressImage } from "@/lib/compress-image";
@@ -13,16 +13,18 @@ import { STATUS } from "@/components/orders/theme-tokens";
 import { labelled, ORDER_STATUS_LABEL } from "@/lib/entity-labels";
 import { format } from "@/lib/business-time";
 import {
-  ArrowLeft, Phone, MapPin, Edit2, Plus,
-  AlertCircle, Loader2, CheckCircle2, Trash2, ChevronRight, Camera, Archive, RotateCcw,
+  Phone, MapPin, Pencil, Plus, User, FileText, Images,
+  Loader2, Trash2, ChevronDown, ChevronRight, Camera, Archive, RotateCcw, ShoppingCart,
 } from "lucide-react";
+import { ActionBar } from "@/components/ActionBar";
+import { Amount } from "@/components/Amount";
+import { KpiIcon } from "@/components/KpiIcon";
+import { PageHead } from "@/components/PageHead";
+import { usePageTitle } from "@/lib/page-title";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import { ShopAvatar } from "@/components/shops/ShopAvatar";
-import { TaxRequisitesFields } from "@/components/shops/TaxRequisitesFields";
-import { isBadTaxId } from "@contracts/tax-requisites";
-import { parseLocationFromUrl } from "@contracts/parse-location";
+import { ShopEditForm } from "@/components/shops/ShopEditForm";
 import { ShopStatement } from "@/components/shops/ShopStatement";
-import { PremiumSelect } from "@/components/PremiumSelect";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { ShopMoney } from "@/components/shops/ShopMoney";
 import { ShopPriceList } from "@/components/shops/ShopPriceList";
@@ -163,14 +165,14 @@ export default function ShopDetail() {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
 
   // «Указать координаты» с карты продаж (?edit=gps) открывает карточку сразу в правке.
-  const [editing, setEditing]       = useState(() => new URLSearchParams(location.search).get("edit") === "gps");
-  const [gpsText, setGpsText]       = useState<string | null>(null);
+  const focusGps = new URLSearchParams(location.search).get("edit") === "gps";
+  const [editing, setEditing]       = useState(focusGps);
   const [showPayment, setShowPayment] = useState(false);
-  const [editData, setEditData]     = useState<Record<string, unknown>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
 
   const { data: shop, isLoading, isLoadingError, refetch } = trpc.shop.getById.useQuery({ id: Number(id) }, { enabled: !!id });
+  usePageTitle(shop?.name);
   // Правка, платежи и фото — operatorQuery. Супервайзер карточку смотрит:
     // долг, историю платежей, заказы точки.
   const { user } = useAuth();
@@ -202,10 +204,6 @@ export default function ShopDetail() {
     e.target.value = "";
   };
 
-  const updateShop = trpc.shop.update.useMutation({
-    onSuccess: () => { utils.shop.getById.invalidate({ id: Number(id) }); setEditing(false); notify.success(t("Магазин обновлён", "Do'kon yangilandi")); },
-    onError:   (e) => notify.error(errorText(e)),
-  });
   /*
     Что за точкой числится — спрашиваем до того, как предложить действие.
 
@@ -273,281 +271,113 @@ export default function ShopDetail() {
   if (!shop) return <div className="text-center py-20 text-secondary">{t("Магазин не найден", "Do'kon topilmadi")}</div>;
 
   const hasDebt = Number(shop.debt ?? 0) > 0;
+  const place = [shop.address, shop.city, shop.district].filter(Boolean).join(", ");
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 animate-fade-up">
-      <div key="confirm-dialog">{dialog}</div>
-      <div key="payment-modal">
-        {showPayment && <PaymentModal shopId={shop.id} shopName={shop.name} onClose={() => setShowPayment(false)} />}
-      </div>
+    <div className="page-stack">
+      {dialog}
+      {showPayment && <PaymentModal shopId={shop.id} shopName={shop.name} onClose={() => setShowPayment(false)} />}
 
-      {/* Навигация */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <button onClick={() => goBack()} className="neo-btn hidden md:flex items-center gap-2 py-1.5 px-3 text-sm">
-          <ArrowLeft size={18} /><span className="text-sm">{t("Магазины", "Do'konlar")}</span>
-        </button>
-        <div className="flex gap-2 flex-wrap">
-        {/* Заказ магазину — прямо отсюда; убранной в архив точке заказ не оформляют. */}
-        {usesQuickOrder(user?.role) && !isArchived && <ShopOrderButtons shop={{ id: shop.id, name: shop.name }} />}
-        {/* Магазин сдал товар после доставки: выбрать заказ → то же окно, что в карточке заказа. */}
-        <ShopReturnButton shopId={shop.id} shopName={shop.name} />
-        {canEdit && (
-        <div className="flex gap-2">
-          <button onClick={() => setEditing(v => !v)} className="neo-btn flex items-center gap-1.5 text-sm py-2">
-            <Edit2 size={13} />{t("Изменить", "O'zgartirish")}
-          </button>
-          {canRemoveShop && (isArchived ? (
-            <button onClick={() => restoreShopMutation.mutate({ id: Number(id) })}
-              className="neo-btn flex items-center gap-1.5 text-sm py-2">
-              <RotateCcw size={13} />{t("Вернуть в работу", "Ishga qaytarish")}
-            </button>
-          ) : (
-            <button onClick={handleArchive} className="neo-btn flex items-center gap-1.5 text-sm py-2"
-              title={t("Убрать из работы, сохранив историю", "Tarixni saqlab, ishdan olib qo'yish")}>
-              <Archive size={13} />{t("В архив", "Arxivga")}
-            </button>
-          ))}
-          {/* Стереть предлагаем, только когда стирать нечего. */}
-          {canDeleteForever && (
-            <button onClick={handleDeleteForever} className="btn-ghost flex items-center gap-1.5 text-sm text-danger"
-              title={t("За точкой ничего не числится — можно удалить", "Do'kon zimmasida hech narsa yo'q — o'chirish mumkin")}>
-              <Trash2 size={13} />
-            </button>
+      <PageHead quiet title={shop.name} back={{ label: t("Магазины", "Do'konlar"), onClick: goBack }}
+        badge={isArchived && <span className="state-pill" style={{ "--pill": "var(--color-text-secondary)" } as CSSProperties}>{t("В архиве", "Arxivda")}</span>}
+        actions={
+          <ActionBar actions={[
+            canEdit && { icon: Pencil, label: t("Изменить", "O'zgartirish"), onClick: () => setEditing(v => !v), pressed: editing },
+            canRemoveShop && (isArchived
+              ? { icon: RotateCcw, label: t("Вернуть в работу", "Ishga qaytarish"), short: t("Вернуть", "Qaytarish"), onClick: () => restoreShopMutation.mutate({ id: Number(id) }) }
+              : { icon: Archive, label: t("В архив", "Arxivga"), onClick: handleArchive, iconOnly: true, hint: t("В архив: убрать из работы, сохранив историю", "Arxivga: tarixni saqlab, ishdan olib qo'yish") }),
+            // Стереть предлагаем, только когда стирать нечего.
+            canEdit && canDeleteForever && { icon: Trash2, label: t("Удалить", "O'chirish"), onClick: handleDeleteForever, danger: true, iconOnly: true, hint: t("За точкой ничего не числится — можно удалить", "Do'kon zimmasida hech narsa yo'q — o'chirish mumkin") },
+          ]}>
+            {/* Заказ магазину — прямо отсюда; убранной в архив точке заказ не оформляют. */}
+            {usesQuickOrder(user?.role) && !isArchived && <ShopOrderButtons shop={{ id: shop.id, name: shop.name }} />}
+            {/* Магазин сдал товар после доставки: выбрать заказ → то же окно, что в карточке заказа. */}
+            <ShopReturnButton shopId={shop.id} shopName={shop.name} />
+          </ActionBar>
+        } />
+
+      {editing && canEdit && <ShopEditForm shop={shop} agents={agents} focusGps={focusGps} onDone={() => setEditing(false)} />}
+
+      {/* Кто это и сколько должен — одним взглядом: с этого начинается разговор с магазином. */}
+      <section className="section-card shop-hero">
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+        <div className="shop-hero-photo" data-edit={canEdit || undefined} role={canEdit ? "button" : undefined} aria-label={canEdit ? t("Сменить фото магазина", "Do'kon rasmini almashtirish") : undefined}
+          onClick={canEdit ? () => fileRef.current?.click() : undefined}>
+          {/* Та же плашка, что в списке: цвет выводится из номера точки, и
+              человек узнаёт карточку по ней, а не читает заголовок. */}
+          <span>
+            {uploadPhoto.isPending ? <Loader2 size={26} className="animate-spin" style={{ color: "var(--color-primary-text)" }} />
+              : <PhotoOrIcon src={shop.photoUrl} alt={shop.name} className="w-full h-full object-cover" fallback={<ShopAvatar id={shop.id} name={shop.name} size={96} />} />}
+          </span>
+          {canEdit && <i><Camera size={14} /></i>}
+        </div>
+        <ul className="shop-hero-facts">
+          <li><User size={15} />{shop.ownerName ?? t("Владелец не указан", "Egasi ko'rsatilmagan")}</li>
+          {shop.phone && <li><a href={`tel:${shop.phone}`}><Phone size={15} />{shop.phone}</a></li>}
+          {place && <li><MapPin size={15} />{place}</li>}
+          {shop.taxId && (
+            <li data-testid="shop-tax-view"><FileText size={15} />
+              {shop.taxId.length === 14 ? t("ПИНФЛ", "JShShIR") : t("ИНН", "STIR")} {shop.taxId}{shop.vatPayer ? ` · ${t("плательщик НДС", "QQS to'lovchisi")}` : ""}
+            </li>
           )}
-        </div>
-        )}
-        </div>
-      </div>
-
-      {/* Карточка магазина */}
-      <div className="neo-card p-5">
-        {editing && canEdit ? (
-          <div className="space-y-3">
-            <p className="font-label text-[10px] text-primary tracking-wider">{t("РЕДАКТИРОВАНИЕ", "TAHRIRLASH")}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                { key: "name",      ru: "Название",  uz: "Nomi"      },
-                { key: "ownerName", ru: "Владелец",  uz: "Egasi"     },
-                { key: "phone",     ru: "Телефон",   uz: "Telefon"   },
-                { key: "address",   ru: "Адрес",     uz: "Manzil"    },
-                { key: "city",      ru: "Город",     uz: "Shahar"    },
-                { key: "district",  ru: "Район",     uz: "Tuman"     },
-                // Пусто — без лимита: заказ «в долг» сверх лимита отказывается у прилавка.
-                { key: "creditLimit", ru: "Кредитный лимит (пусто — без лимита)", uz: "Kredit limiti (bo'sh — limitsiz)" },
-                // Своя отсрочка: крупной сети — 30 дней, ларьку — 7. Пусто — как в
-                // настройках организации; по ней долг становится просрочкой.
-                { key: "paymentGraceDays", ru: "Отсрочка оплаты, дней (пусто — как у организации)", uz: "To'lov muddati, kun (bo'sh — tashkilotdagidek)" },
-              ].map(f => (
-                <input key={f.key} className="neo-input"
-                  aria-label={lang === "uz" ? f.uz : f.ru}
-                  placeholder={lang === "uz" ? f.uz : f.ru}
-                  defaultValue={(shop as Record<string, unknown>)[f.key] as string ?? ""}
-                  onChange={e => setEditData((d: Record<string, unknown>) => ({ ...d, [f.key]: e.target.value }))} />
-              ))}
-            </div>
-            {/*
-              Координаты — точкой «41.55, 60.63» или ссылкой на карту (Яндекс,
-              Google, Telegram). Без них магазина нет на карте продаж, и
-              поставить их, кроме как при создании, было негде.
-            */}
-            <label className="block">
-              <span className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("КООРДИНАТЫ", "KOORDINATALAR")}</span>
-              <input className="neo-input w-full" data-testid="shop-gps-input"
-                aria-label={t("Координаты", "Koordinatalar")}
-                placeholder={t("41.5530, 60.6318 или ссылка на карту", "41.5530, 60.6318 yoki xarita havolasi")}
-                defaultValue={shop.gpsLat && shop.gpsLng ? `${Number(shop.gpsLat)}, ${Number(shop.gpsLng)}` : ""}
-                autoFocus={new URLSearchParams(location.search).get("edit") === "gps"}
-                onChange={e => {
-                  const raw = e.target.value;
-                  setGpsText(raw);
-                  const at = parseLocationFromUrl(raw);
-                  setEditData((d: Record<string, unknown>) => {
-                    const rest = { ...d };
-                    delete rest.gpsLat;
-                    delete rest.gpsLng;
-                    return at ? { ...rest, gpsLat: at.lat.toFixed(8), gpsLng: at.lng.toFixed(8) } : rest;
-                  });
-                }} />
-              {gpsText != null && gpsText.trim() !== "" && (
-                <span style={{ display: "block", fontSize: 12, marginTop: 4, color: editData.gpsLat ? "var(--color-success-text)" : "var(--color-danger-text)" }}>
-                  {editData.gpsLat
-                    ? t(`Точка: ${Number(editData.gpsLat).toFixed(5)}, ${Number(editData.gpsLng).toFixed(5)}`, `Nuqta: ${Number(editData.gpsLat).toFixed(5)}, ${Number(editData.gpsLng).toFixed(5)}`)
-                    : t("Не похоже на координаты — нужна точка «широта, долгота» или ссылка на карту", "Koordinataga o'xshamaydi — «kenglik, uzunlik» yoki xarita havolasi kerak")}
-                </span>
-              )}
-            </label>
-            <TaxRequisitesFields lang={lang}
-              taxId={String(editData.taxId ?? shop.taxId ?? "")}
-              vatPayer={Boolean(editData.vatPayer ?? shop.vatPayer)}
-              onTaxId={v => setEditData((d: Record<string, unknown>) => ({ ...d, taxId: v }))}
-              onVatPayer={v => setEditData((d: Record<string, unknown>) => ({ ...d, vatPayer: v }))} />
-            {agents.length > 0 && (
-              <div>
-                <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">
-                  {t("АГЕНТ", "AGENT")}
-                </label>
-                <PremiumSelect
-                  value={String((shop as Record<string, unknown>).agentId ?? "")}
-                  onChange={v => setEditData((d: Record<string, unknown>) => ({ ...d, agentId: v ? Number(v) : null }))}
-                  options={[
-                    { value: "", label: t("Без агента", "Agentsiz") },
-                    ...agents.map((a: { id: number; name: string }) => ({ value: String(a.id), label: a.name })),
-                  ]}
-                  width="100%"
-                />
-              </div>
-            )}
-            <div className="flex gap-2">
-              <button onClick={() => updateShop.mutate({ id: shop.id, ...editData })}
-                disabled={updateShop.isPending || isBadTaxId(String(editData.taxId ?? "")) || (gpsText != null && gpsText.trim() !== "" && !editData.gpsLat)}
-                className="neo-btn-primary flex items-center gap-2 disabled:opacity-40">
-                {updateShop.isPending && <Loader2 size={14} className="animate-spin" />}
-                {t("Сохранить", "Saqlash")}
-              </button>
-              <button onClick={() => setEditing(false)} className="neo-btn">{t("Отмена", "Bekor")}</button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-start gap-4">
-            {/* Photo with upload */}
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload}/>
-            <div className={`relative group flex-shrink-0 ${canEdit ? "cursor-pointer" : ""}`}
-                 onClick={canEdit ? () => fileRef.current?.click() : undefined}>
-              {/* Та же плашка, что в списке: цвет выводится из номера точки, и
-                  человек узнаёт карточку по ней, а не читает заголовок. Раньше
-                  здесь стоял общий серый значок лавки — тот самый, от которого
-                  список и рябил. */}
-              <div className="w-24 h-24 overflow-hidden flex items-center justify-center"
-                style={{ borderRadius: "26px", boxShadow: "var(--shadow-sm)", background: "var(--color-surface-light)" }}>
-                {uploadPhoto.isPending ? <Loader2 size={28} className="animate-spin" style={{ color: "var(--color-primary-text)" }}/>
-                  : <PhotoOrIcon src={shop.photoUrl} alt={shop.name} className="w-full h-full object-cover"
-                      fallback={<ShopAvatar id={shop.id} name={shop.name} size={96} />} />}
-              </div>
-              {canEdit && (
-              <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1" style={{ borderRadius: "26px" }}>
-                <Camera size={18} color="#fff"/><span className="text-white text-[9px]">{t("Фото","Rasm")}</span>
-              </div>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="font-display text-xl font-bold text-primary tracking-tight">{shop.name}</h1>
-              <p className="text-secondary text-sm mt-0.5">{shop.ownerName ?? t("Владелец не указан", "Egasi ko'rsatilmagan")}</p>
-              <div className="flex flex-wrap gap-4 mt-3">
-                {shop.phone && (
-                  <a href={`tel:${shop.phone}`} className="flex items-center gap-1.5 text-sm text-primary">
-                    <Phone size={13} />{shop.phone}
-                  </a>
-                )}
-                {(shop.city || shop.address) && (
-                  <span className="flex items-center gap-1.5 text-sm text-secondary">
-                    <MapPin size={13} />{[shop.address, shop.city, shop.district].filter(Boolean).join(", ")}
-                  </span>
-                )}
-                {shop.taxId && (
-                  <span className="text-sm text-secondary font-data" data-testid="shop-tax-view">
-                    {shop.taxId.length === 14 ? t("ПИНФЛ", "JShShIR") : t("ИНН", "STIR")} {shop.taxId}
-                    {shop.vatPayer ? ` · ${t("плательщик НДС", "QQS to'lovchisi")}` : ""}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Блок долга */}
-      <div className="neo-card p-5"
-        style={hasDebt ? { borderColor: "color-mix(in srgb, #d45050 35%, transparent)" } : undefined}>
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <p className="font-label text-[10px] tracking-wider mb-1"
-              style={{ color: hasDebt ? "var(--color-danger-text)" : "var(--color-text-tertiary, #6b6760)" }}>
-              {t("ТЕКУЩИЙ ДОЛГ", "JORIY QARZ")}
-            </p>
-            <div className="flex items-center gap-2">
-              {hasDebt
-                ? <AlertCircle size={18} className="text-danger" />
-                : <CheckCircle2 size={18} className="text-success" />}
-              <span className={`font-data text-3xl font-bold ${hasDebt ? "text-danger" : "text-success"}`}>
-                {fmt(shop.debt ?? "0.00")}
-              </span>
-            </div>
-            {!hasDebt && (
-              <p className="text-xs mt-1 text-success">{t("Задолженности нет", "Qarz yo'q")}</p>
-            )}
-          </div>
+        </ul>
+        <div className="shop-hero-debt">
+          <p>{t("Текущий долг", "Joriy qarz")}</p>
+          <b data-tone={hasDebt ? "danger" : "success"}>{hasDebt ? <Amount value={Number(shop.debt)} /> : t("Долга нет", "Qarz yo'q")}</b>
           {/* shop.addPayment — operatorQuery. Долг супервайзер видит, но
               деньги в кассу принимает не он. */}
           {canTakeMoney && (
-          <button data-testid="payment-open" onClick={() => setShowPayment(true)} className="neo-btn-primary flex items-center gap-2">
-            <Plus size={15} />{t("Добавить платёж", "To'lov qo'shish")}
-          </button>
+            <button type="button" data-testid="payment-open" onClick={() => setShowPayment(true)} className={editing ? "neo-btn" : "neo-btn-primary"}>
+              <Plus size={16} />{t("Добавить платёж", "To'lov qo'shish")}
+            </button>
           )}
         </div>
+      </section>
 
-      </div>
-
-      {/*
-        Акт сверки вместо прежней «Истории платежей».
-
-        Там показывались пять записей таблицы платежей — .slice(0, 5) от
-        запроса, который и сам брал только двадцать последних, так что дальше
-        пятой строки истории попросту не существовало. Отгрузок и возвратов в
-        ней не было вовсе, а без них ряд платежей ничего не объясняет: долг
-        растёт не от них. Здесь те же платежи, но с отгрузками, возвратами и
-        остатком после каждой строки — и с бумагой, которую подписывают обе
-        стороны.
-      */}
-      {/*
-        Откуда долг и как идут продажи — рядом с выпиской и перед списком
-        заказов: разговор с магазином начинается с «вы должны столько-то», а
-        карточка показывала это одним числом без объяснения.
-      */}
       {/*
         Светофор — сразу под долгом: «можно ли грузить» — первый вопрос,
         с которым открывают карточку, и ответ на него складывается из долга,
         просрочки, лимита и ритма заказов (components/shops/ShopLight).
+        Долг крупно — блоком выше; в цифрах светофора его не повторяем.
       */}
-      {/* Долг крупно — блоком выше; в цифрах светофора его не повторяем. */}
       <ShopLightPanel shopId={Number(id)} hideDebt />
 
-      <ShopPriceList shopId={Number(id)} />
+      {/*
+        Откуда долг и как идут продажи — рядом с последними заказами и перед
+        актом: разговор с магазином начинается с «вы должны столько-то», а
+        карточка показывала это одним числом без объяснения.
+      */}
+      <div className="shop-columns">
+        <ShopMoney shopId={Number(id)} />
+        <div className="shop-side">
+          <ShopPriceList shopId={Number(id)} />
+          {shop.recentOrders && shop.recentOrders.length > 0 && (
+            <section className="section-card">
+              <div className="section-card-head">
+                <div className="card-title"><KpiIcon icon={ShoppingCart} color="blue" size={38} /><h2>{t("Заказы магазина", "Do'kon buyurtmalari")}</h2></div>
+              </div>
+              <div className="line-list">
+                {shop.recentOrders.slice(0, 10).map((o: { id: number; orderNumber: string; status: string; total: string; createdAt: string | Date }) => (
+                  <button key={o.id} type="button" className="line-row" onClick={() => navigate(`/orders/${o.id}`)}>
+                    <i className="line-dot" style={{ background: STATUS[o.status ?? ""]?.dot ?? "var(--color-border)" }} />
+                    <span><b>{o.orderNumber}</b><small>{[labelled(ORDER_STATUS_LABEL, o.status, lang), o.createdAt && format(new Date(o.createdAt), "dd.MM.yyyy")].filter(Boolean).join(" · ")}</small></span>
+                    <b>{fmt(o.total)}</b>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
 
-      <ShopMoney shopId={Number(id)} />
-
+      {/*
+        Акт сверки — вместо прежней «Истории платежей» из пяти записей: те же
+        платежи, но с отгрузками, возвратами и остатком после каждой строки —
+        и с бумагой, которую подписывают обе стороны.
+      */}
       <ShopStatement shopId={Number(id)} />
 
-      {/* История заказов */}
-      {shop.recentOrders && shop.recentOrders.length > 0 && (
-        <div className="neo-card overflow-hidden">
-          <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-            <p className="font-label text-[10px] text-primary tracking-wider">
-              {t("ЗАКАЗЫ МАГАЗИНА", "DO'KON BUYURTMALARI")}
-            </p>
-          </div>
-          <div className="divide-y" style={{ borderColor: "var(--color-border, #d8d5cd)" }}>
-            {shop.recentOrders.slice(0, 10).map((o: { id: number; orderNumber: string; status: string; total: string; createdAt: string | Date }) => (
-              <div key={o.id}
-                className="flex items-center gap-3 px-5 py-3.5 cursor-pointer hover:bg-surface-light/40 transition-colors"
-                onClick={() => navigate(`/orders/${o.id}`)}>
-                <span className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ background: STATUS[o.status ?? ""]?.dot ?? "var(--color-border, #d8d5cd)" }} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-data font-semibold text-primary">{o.orderNumber}</p>
-                  <p className="text-xs text-secondary mt-0.5">
-                    {labelled(ORDER_STATUS_LABEL, o.status, lang)} ·{" "}
-                    {o.createdAt ? format(new Date(o.createdAt), "dd.MM.yyyy") : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-data text-sm font-bold text-primary">{fmt(o.total)}</span>
-                  <ChevronRight size={14} className="text-secondary" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       {/*
         Что привозили с визитов в эту точку.
 
@@ -555,14 +385,14 @@ export default function ShopDetail() {
         него на полке» задают не каждый раз. Отчёты собирал мерчандайзер, и до
         сих пор их не показывал ни один экран.
       */}
-      <details className="neo-card" style={{ padding: 0 }}>
-        <summary style={{
-          cursor: "pointer", padding: "16px 20px", fontSize: "13px", fontWeight: 600,
-          color: "var(--color-text-primary)", listStyle: "none",
-        }}>
-          {t("Отчёты о визитах — фото полки и чек-лист", "Tashrif hisobotlari — javon surati va ro'yxat")}
+      <details className="section-card fold-card">
+        <summary>
+          <div className="card-title"><KpiIcon icon={Images} color="purple" size={38} />
+            <div><h2>{t("Отчёты о визитах", "Tashrif hisobotlari")}</h2><p>{t("Фото полки и чек-лист", "Javon surati va ro'yxat")}</p></div>
+          </div>
+          <ChevronDown size={18} />
         </summary>
-        <div style={{ padding: "0 20px 20px" }}>
+        <div className="section-card-body">
           <ShopVisitReports shopId={Number(id)} lang={lang} />
         </div>
       </details>

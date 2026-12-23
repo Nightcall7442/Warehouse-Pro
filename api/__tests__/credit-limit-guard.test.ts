@@ -41,6 +41,6 @@ describe("кредитный контроль при оформлении", () =
 
   it("лимит редактируется в карточке магазина и принимается роутером", () => {
     expect(readFileSync(resolve(__dirname, "../shop-router.ts"), "utf-8")).toMatch(/creditLimit: z\.preprocess/);
-    expect(readFileSync(resolve(__dirname, "../../src/pages/ShopDetail.tsx"), "utf-8")).toContain('key: "creditLimit"');
+    expect(readFileSync(resolve(__dirname, "../../src/components/shops/ShopEditForm.tsx"), "utf-8")).toContain('key: "creditLimit"');
   });
 });

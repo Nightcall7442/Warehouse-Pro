@@ -1,4 +1,5 @@
-import { Loader2, Plus, Repeat2 } from "lucide-react";
+import { Plus, Repeat2 } from "lucide-react";
+import { ActionButton } from "@/components/ActionBar";
 import { useTranslate } from "@/i18n";
 import { openQuickOrder } from "@/lib/quick-order";
 import { useRepeatOrder } from "@/hooks/useRepeatOrder";
@@ -13,12 +14,8 @@ export function RepeatOrderButton({ orderId }: { orderId: number }) {
   const t = useTranslate();
   const { repeat, pending } = useRepeatOrder();
   return (
-    <button type="button" onClick={() => repeat({ orderId })} disabled={pending}
-      className="neo-btn tap text-sm" data-testid="order-repeat"
-      title={t("Новый заказ этому магазину с тем же составом", "Shu do'konga xuddi shu tarkib bilan yangi buyurtma")}>
-      {pending ? <Loader2 size={15} className="animate-spin" /> : <Repeat2 size={15} />}
-      {t("Повторить", "Takrorlash")}
-    </button>
+    <ActionButton icon={Repeat2} label={t("Повторить", "Takrorlash")} onClick={() => repeat({ orderId })} busy={pending} testId="order-repeat"
+      hint={t("Новый заказ этому магазину с тем же составом", "Shu do'konga xuddi shu tarkib bilan yangi buyurtma")} />
   );
 }
 
@@ -33,17 +30,10 @@ export function ShopOrderButtons({ shop }: { shop: { id: number; name: string } 
   const t = useTranslate();
   const { repeat, pending } = useRepeatOrder();
   return (
-    <div className="flex gap-2 flex-wrap">
-      <button type="button" onClick={() => openQuickOrder({ shop })}
-        className="neo-btn tap text-sm" data-testid="shop-new-order">
-        <Plus size={15} />{t("Новый заказ", "Yangi buyurtma")}
-      </button>
-      <button type="button" onClick={() => repeat({ shopId: shop.id })} disabled={pending}
-        className="neo-btn tap text-sm" data-testid="shop-repeat-last"
-        title={t("Состав последнего заказа магазина по сегодняшним ценам", "Do'konning oxirgi buyurtmasi tarkibi bugungi narxlarda")}>
-        {pending ? <Loader2 size={15} className="animate-spin" /> : <Repeat2 size={15} />}
-        {t("Повторить последний", "Oxirgisini takrorlash")}
-      </button>
-    </div>
+    <>
+      <ActionButton icon={Plus} label={t("Новый заказ", "Yangi buyurtma")} short={t("Заказ", "Buyurtma")} onClick={() => openQuickOrder({ shop })} testId="shop-new-order" />
+      <ActionButton icon={Repeat2} label={t("Повторить последний", "Oxirgisini takrorlash")} short={t("Повтор", "Takror")} onClick={() => repeat({ shopId: shop.id })} busy={pending} testId="shop-repeat-last"
+        hint={t("Состав последнего заказа магазина по сегодняшним ценам", "Do'konning oxirgi buyurtmasi tarkibi bugungi narxlarda")} />
+    </>
   );
 }
