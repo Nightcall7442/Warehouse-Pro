@@ -6,20 +6,14 @@ import {
   Server, Database, Layers, TrendingUp, Banknote, ShoppingCart, PackagePlus, Users, Store,
 } from "lucide-react";
 import {
-  COLORS, F,
-  ObservabilityPanel,
+  Badge, ErrorDetailModal, ErrorLogViewer, Facts, ObservabilityPanel, PerformanceCharts,
+  RawErrorLog, RealTimeMetrics, Section, SystemStatusBanner,
 } from "@/components/monitoring";
 import { StatTile } from "@/components/StatTile";
-import { Section } from "@/components/monitoring/Section";
-import { Badge } from "@/components/monitoring/Badge";
-import { ErrorDetailModal } from "@/components/monitoring/ErrorDetailModal";
-import { SystemStatusBanner } from "@/components/monitoring/SystemStatusBanner";
-import { PerformanceCharts } from "@/components/monitoring/PerformanceCharts";
-import { ErrorLogViewer } from "@/components/monitoring/ErrorLogViewer";
-import { RealTimeMetrics } from "@/components/monitoring/RealTimeMetrics";
-import { RawErrorLog } from "@/components/monitoring/RawErrorLog";
+import { Loading } from "@/components/superadmin/console/ui";
 import { buildMetricGrid } from "@/lib/metric-grid";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/plural";
 
 const REFRESH_INTERVAL = 3_000;
 
@@ -31,25 +25,10 @@ const REFRESH_INTERVAL = 3_000;
 */
 const SPAN_SECONDS = 120;
 
-// ── Keyframes ─────────────────────────────────────────────────────────────────
-const slideUpKeyframe = `
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-`;
-if (typeof document !== "undefined" && !document.getElementById("monitoring-keyframes")) {
-  const style = document.createElement("style");
-  style.id = "monitoring-keyframes";
-  style.textContent = slideUpKeyframe;
-  document.head.appendChild(style);
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// MAIN MONITORING COMPONENT
-// ═════════════════════════════════════════════════════════════════════════════
 /** Сервер отдаёт «3.4» — в русском экране дробь через запятую. */
 const comma = (v: string | number) => String(v).replace(".", ",");
+
+const SERVER_STATE: Record<string, string> = { ok: "Работает", degraded: "С перебоями" };
 
 export default function Monitoring() {
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -86,7 +65,11 @@ export default function Monitoring() {
   });
 
   const purgeErrorsMutation = trpc.system.purgeErrors.useMutation({
-    onSuccess: (data) => notify.success(`Очищено ${data.purged} ошибок, осталось ${data.remaining}`),
+    onSuccess: (data) => {
+      notify.success(`Очищено ошибок: ${data.purged}, осталось: ${data.remaining}`);
+      // На паузе список сам не обновится, и очистка выглядела бы несработавшей.
+      refetchErrors();
+    },
   });
 
   // checkAlerts is a query on the server, so it is fetched on demand rather than
@@ -98,12 +81,12 @@ export default function Monitoring() {
     try {
       const result = await utils.system.checkAlerts.fetch(undefined, { staleTime: 0 });
       if (result.alerts.length > 0) {
-        notify.error(`Алерты: ${result.alerts.join(", ")}`);
+        notify.error(`Тревоги: ${result.alerts.join("; ")}`);
       } else {
-        notify.success("Все нормально — алертов нет");
+        notify.success("Всё в порядке — тревог нет");
       }
     } catch (e) {
-      notify.error(errorText(e, "Не удалось проверить алерты"));
+      notify.error(errorText(e, "Не удалось проверить тревоги"));
     } finally {
       setCheckingAlerts(false);
     }
@@ -129,51 +112,34 @@ export default function Monitoring() {
     [data?.series],
   );
 
-  if (isLoading) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "50vh" }}>
-        <div style={{ width: "32px", height: "32px", borderRadius: "50%", border: `3px solid ${COLORS.border}`, borderTopColor: COLORS.primary, animation: "spin 1s linear infinite" }} />
-      </div>
-    );
-  }
+  if (isLoading) return <Loading />;
 
-  const dbOk = data?.database.connected;
+  const server = data?.server;
+  const db = data?.database;
+  const dbOk = db?.connected;
+  const dbMs = db?.responseTimeMs ?? 0;
+  const active = db?.connections?.active ?? 0;
+  const cached = Number(data?.cache.size ?? 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.5; }
-        }
-      `}</style>
-
-      {/* Error detail modal */}
+    <div className="page-stack">
       {selectedErrorId && <ErrorDetailModal errorId={selectedErrorId} onClose={() => setSelectedErrorId(null)} />}
 
       {/*
         Шапка — строка состояния и действия. Заголовок «Мониторинг системы»
         ушёл в раздел «Система» консоли платформы (/super-admin/system), где
-        это вкладка «Состояние»; кнопки — на общих классах .neo-btn, без своих
-        рамок в одну точку, высотой 44.
+        это вкладка «Состояние».
       */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <p className="hidden xl:block" style={{ fontSize: "13px", margin: 0, color: COLORS.textSecondary }}>
-          Node {data?.server.nodeVersion} &middot; PID {data?.server.pid} &middot; v{data?.server.version}
-        </p>
+      <div className="mon-top">
+        <p>Node {server?.nodeVersion} &middot; PID {server?.pid} &middot; v{server?.version}</p>
         {/* На телефоне — четыре кнопки в ряд, значок над словом: раньше они шли в две строки разной длины. */}
         <div className="console-actions">
-          <button type="button" onClick={() => setAutoRefresh(!autoRefresh)} className="neo-btn" data-testid="monitoring-live"
-            style={{ color: autoRefresh ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
-            <span className="console-live"><span style={{ background: autoRefresh ? "var(--color-success)" : "var(--color-text-tertiary)", animation: autoRefresh ? "pulse 2s infinite" : undefined }} /></span>
+          <button type="button" onClick={() => setAutoRefresh(!autoRefresh)} aria-pressed={autoRefresh} className="neo-btn" data-testid="monitoring-live">
+            <span className="console-live"><span className={autoRefresh ? "animate-pulse" : undefined} /></span>
             {autoRefresh ? "Обновляется" : "На паузе"}
           </button>
           <button type="button" onClick={() => { refetch(); refetchErrors(); }} disabled={isRefetching} className="neo-btn">
-            <RefreshCw size={16} style={{ animation: isRefetching ? "spin 1s linear infinite" : undefined }} /> Обновить
+            <RefreshCw size={16} className={isRefetching ? "animate-spin" : undefined} /> Обновить
           </button>
           <button type="button" onClick={runAlertCheck} disabled={checkingAlerts} className="neo-btn">
             <BellRing size={16} /> <span><span className="hidden md:inline">Проверить </span>тревоги</span>
@@ -184,127 +150,81 @@ export default function Monitoring() {
         </div>
       </div>
 
-      {/* Status Banner */}
-      <SystemStatusBanner
-        server={data?.server ?? {}}
-        database={data?.database ?? {}}
-        timestamp={data?.timestamp}
-      />
+      <SystemStatusBanner server={server ?? {}} database={db ?? {}} timestamp={data?.timestamp} />
 
-      {/* KPI Row */}
       <div className="grid gap-3 md:gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <StatTile icon={Zap} color="amber" label="Запросов в секунду" value={comma(data?.requests.rps ?? "0.0")} />
         <StatTile icon={Timer} color="green" label="Средний ответ" value={data?.requests.avgResponseTime ?? 0} suffix="мс" />
         <StatTile icon={Gauge} color="blue" label="Медленный ответ" value={data?.requests.p95 ?? 0} suffix="мс" note="95 из 100 быстрее" />
         <StatTile icon={Hourglass} color="orange" label="Самый медленный" value={data?.requests.p99 ?? 0} suffix="мс" note="99 из 100 быстрее" />
         <StatTile icon={AlertCircle} color={parseFloat(data?.requests.errorRate ?? "0") > 5 ? "red" : "green"} label="Ошибки" value={comma(data?.requests.errorRate ?? "0.0%")} note={`${data?.requests.windowErrors ?? 0} за минуту`} />
-        <StatTile icon={Clock} color="purple" label="Без остановки" value={data?.server.uptimeFormatted ?? "—"} />
+        <StatTile icon={Clock} color="purple" label="Без остановки" value={server?.uptimeFormatted ?? "—"} />
       </div>
 
-      {/* Charts */}
       <PerformanceCharts chartData={chartData} />
 
       <ObservabilityPanel />
 
-      {/* Detail Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "16px" }}>
-        <Section title="Сервер" icon={Server} delay={0.1}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            {[
-              ["Статус", <Badge status={data?.server.status ?? "ok"} label={data?.server.status ?? "ok"} />],
-              ["Версия", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.server.version}</span>],
-              ["Node.js", <span style={{ fontFamily: "monospace", fontSize: "12px", color: COLORS.textSecondary }}>{data?.server.nodeVersion}</span>],
-              ["PID", <span style={{ fontFamily: "monospace", fontSize: "12px", color: COLORS.textSecondary }}>{data?.server.pid}</span>],
-              ["Окружение", <span style={{
-                fontFamily: F.body, fontSize: "11px", fontWeight: 600, padding: "2px 8px", borderRadius: "12px",
-                background: data?.server.environment === "production" ? "rgba(232,80,80,.10)" : "rgba(96,165,250,.10)",
-                color: data?.server.environment === "production" ? COLORS.danger : COLORS.info,
-              }}>{data?.server.environment}</span>],
-            ].map(([label, val], i) => (
-              <div key={i} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 0",
-                borderTop: i > 0 ? `1px solid ${COLORS.border}` : undefined,
-              }}>
-                <span style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textSecondary }}>{label as string}</span>{val}
-              </div>
-            ))}
-          </div>
+      <div className="mon-trio">
+        <Section title="Сервер" icon={Server} color="blue">
+          <Facts rows={[
+            ["Состояние", <Badge status={server?.status ?? "error"} label={SERVER_STATE[server?.status ?? ""] ?? server?.status ?? "нет ответа"} />],
+            ["Версия", server?.version],
+            ["Node.js", server?.nodeVersion],
+            ["PID", server?.pid],
+            // Боевая среда — обычное состояние консоли; красным она читалась как поломка.
+            ["Окружение", <span className="state-pill" data-plain="" data-tone={server?.environment === "production" ? undefined : "warning"}>{server?.environment ?? "—"}</span>],
+          ]} />
         </Section>
-        <Section title="База данных" icon={Database} delay={0.2}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            {[
-              ["Статус", <Badge status={dbOk ? "connected" : "disconnected"} label={dbOk ? "Подключена" : "Отключена"} />],
-              ["Отклик", <span style={{
-                fontFamily: F.display, fontSize: "14px", fontWeight: 600,
-                color: (data?.database.responseTimeMs ?? 0) > 200 ? COLORS.warning : COLORS.success,
-              }}>{data?.database.responseTimeMs ?? 0} мс</span>],
-              ["Соединения", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.database.connections?.total ?? 0}</span>],
-              ["Активные", <span style={{
-                fontFamily: F.display, fontSize: "14px", fontWeight: 600,
-                color: (data?.database.connections?.active ?? 0) > 10 ? COLORS.warning : COLORS.success,
-              }}>{data?.database.connections?.active ?? 0}</span>],
-              ["Ожидание", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.database.connections?.idle ?? 0}</span>],
-            ].map(([label, val], i) => (
-              <div key={i} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 0",
-                borderTop: i > 0 ? `1px solid ${COLORS.border}` : undefined,
-              }}>
-                <span style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textSecondary }}>{label as string}</span>{val}
-              </div>
-            ))}
-          </div>
+        <Section title="База данных" icon={Database} color="teal">
+          <Facts rows={[
+            ["Состояние", <Badge status={dbOk ? "connected" : "disconnected"} label={dbOk ? "Подключена" : "Отключена"} />],
+            ["Отклик", <span data-tone={dbMs > 200 ? "warning" : "success"}>{dbMs} мс</span>],
+            ["Соединения", db?.connections?.total ?? 0],
+            ["Активные", <span data-tone={active > 10 ? "warning" : "success"}>{active}</span>],
+            ["Ожидание", db?.connections?.idle ?? 0],
+          ]} />
         </Section>
-        <Section title="Кэш и обновления" icon={Layers} delay={0.3}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            {[
-              ["Попадания в кэш", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.cache.hitRate}</span>],
-              ["Размер кэша", <span style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary }}>{data?.cache.size} записей</span>],
-              ["Каналы обновлений", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.primaryText }}>{data?.sse.channels}</span>],
-              ["Открытых экранов", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.success }}>{data?.sse.totalListeners}</span>],
-            ].map(([label, val], i) => (
-              <div key={i} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 0",
-                borderTop: i > 0 ? `1px solid ${COLORS.border}` : undefined,
-              }}>
-                <span style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textSecondary }}>{label as string}</span>{val}
-              </div>
-            ))}
-          </div>
+        <Section title="Кэш и обновления" icon={Layers} color="purple">
+          <Facts rows={[
+            ["Попадания в кэш", data?.cache.hitRate],
+            ["Размер кэша", `${cached.toLocaleString("ru")} ${plural(cached, "запись", "записи", "записей")}`],
+            ["Каналы обновлений", data?.sse.channels],
+            ["Открытых экранов", data?.sse.totalListeners],
+          ]} />
         </Section>
       </div>
 
-      {/* Business Metrics */}
       {data?.business && (
-        <Section title="Бизнес за сутки" icon={TrendingUp} delay={0.1}>
-          <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+        <Section title="Бизнес за сутки" note="По всем организациям" icon={TrendingUp} color="green">
+          <div className="mon-business">
             <StatTile wide icon={Banknote} color="green" label="Выручка" value={Number(data.business.revenue24h).toLocaleString("ru")} suffix="сум" />
-            <StatTile icon={ShoppingCart} color="amber" label="Заказы" value={data.business.orders24h} />
-            <StatTile icon={PackagePlus} color="blue" label="Новых товаров" value={data.business.newProducts} />
-            <StatTile icon={Users} color="purple" label="Активных людей" value={data.business.activeUsers} />
-            <StatTile icon={Store} color="teal" label="Магазинов" value={data.business.totalShops} />
+            <StatTile icon={ShoppingCart} color="amber" label="Заказы" value={data.business.orders24h.toLocaleString("ru")} />
+            <StatTile icon={PackagePlus} color="blue" label="Новых товаров" value={data.business.newProducts.toLocaleString("ru")} />
+            <StatTile icon={Users} color="purple" label="Активных людей" value={data.business.activeUsers.toLocaleString("ru")} />
+            <StatTile icon={Store} color="teal" label="Магазинов" value={data.business.totalShops.toLocaleString("ru")} />
           </div>
         </Section>
       )}
 
-      {/* Error Log */}
       <ErrorLogViewer
         groupedErrors={groupedErrors ?? []}
         errorStats={errorStats}
         errorTrend={errorTrend}
         onSelectError={setSelectedErrorId}
         onPurgeErrors={() => purgeErrorsMutation.mutate()}
+        purging={purgeErrorsMutation.isPending}
       />
 
       {/* Сырой журнал — для разбора происшествия, когда группы не отвечают. */}
       <RawErrorLog onSelectError={setSelectedErrorId} />
 
-      {/* Metrics */}
       <RealTimeMetrics metrics={data?.metrics ?? {}} />
 
-      <div style={{ textAlign: "center", fontSize: "12px", padding: "12px 0", color: COLORS.textTertiary, fontFamily: F.body }}>
-        Обновление: {REFRESH_INTERVAL / 1000}с &middot; История: 120 точек &middot; Ошибки: 200 макс &middot;{" "}
-        <kbd style={{ padding: "2px 6px", borderRadius: "4px", fontSize: "10px", fontFamily: "monospace", background: COLORS.surfaceLight, border: `1px solid ${COLORS.border}`, color: COLORS.textSecondary }}>R</kbd> обновить
-      </div>
+      <p className="mon-foot">
+        Обновление раз в {REFRESH_INTERVAL / 1000} с &middot; на графиках последние {SPAN_SECONDS / 60} минуты &middot; хранится до 200 ошибок
+        <span> &middot; <kbd>R</kbd> — обновить</span>
+      </p>
     </div>
   );
 }

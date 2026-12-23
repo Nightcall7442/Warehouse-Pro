@@ -40,6 +40,13 @@ export const dayOf = (iso: string | null | undefined) => {
   return `${d}.${m}.${y}`;
 };
 
+const MONTH = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+/** «2026-10» → «окт 2026». */
+export const monthOf = (ym: string) => {
+  const [y, m] = ym.split("-");
+  return MONTH[Number(m) - 1] ? `${MONTH[Number(m) - 1]} ${y}` : ym;
+};
+
 /** «12.10.2026 14:05» — когда в журнале. */
 export const dayTime = (d: Date | string | null | undefined) =>
   d ? `${day(d)} ${bizTimeText(d, "ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "—";

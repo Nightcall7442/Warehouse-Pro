@@ -2,7 +2,6 @@ import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { FlaskConical, Copy, Loader2, Check } from "lucide-react";
-import { F, COLORS } from "./types";
 import { Section, Input, BtnPrimary } from "./ui";
 import { errorText } from "@/lib/error-text";
 
@@ -50,10 +49,10 @@ export function SandboxSection() {
   };
 
   return (
-    <Section title="Песочница для интеграторов" icon={FlaskConical}>
-      <p style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary, marginBottom: "16px", maxWidth: "62ch" }}>
+    <Section title="Песочница для интеграторов" icon={FlaskConical} color="purple">
+      <p className="set-note">
         Отдельная организация с выдуманными данными: {" "}
-        <strong style={{ color: COLORS.textPrimary }}>320 заказов</strong> за три месяца, магазины,
+        <b>320 заказов</b> за три месяца, магазины,
         товары, агенты и курьеры. Партнёр проверяет на ней выгрузку и отказы, не касаясь боевых
         данных. Ключ выдаётся с приметой <code>wp_test_</code>, и каждый ответ помечен средой.
       </p>
@@ -64,46 +63,38 @@ export function SandboxSection() {
         <Input label="Пароль" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="минимум 8 символов" />
       </div>
 
-      <label style={{ display: "flex", alignItems: "flex-start", gap: "10px", marginTop: "14px", fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary, maxWidth: "62ch", cursor: "pointer" }}>
-        <input type="checkbox" checked={forPitch} onChange={e => setForPitch(e.target.checked)} data-testid="sandbox-for-pitch" style={{ marginTop: "3px" }} />
+      <label className="set-text flex items-start gap-3 cursor-pointer" style={{ padding: "14px 0" }}>
+        <input type="checkbox" checked={forPitch} onChange={e => setForPitch(e.target.checked)} data-testid="sandbox-for-pitch" className="flex-shrink-0" style={{ width: 20, height: 20, accentColor: "var(--color-primary)" }} />
         <span>
-          <strong style={{ color: COLORS.textPrimary }}>Для показа жюри (/demo)</strong> — положить остатки на склад,
+          <b style={{ color: "var(--color-text-primary)" }}>Для показа жюри (/demo)</b> — положить остатки на склад,
           проставить себестоимость и добавить супервайзера, чтобы заказ можно было оформить руками.
         </span>
       </label>
 
-      <BtnPrimary onClick={submit} disabled={create.isPending} style={{ marginTop: "16px" }}>
+      <BtnPrimary onClick={submit} disabled={create.isPending}>
         {create.isPending
-          ? <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Заполняем данными…</>
-          : <><FlaskConical size={14} /> Создать песочницу</>}
+          ? <><Loader2 size={16} className="animate-spin" /> Заполняем данными…</>
+          : <><FlaskConical size={16} /> Создать песочницу</>}
       </BtnPrimary>
 
       {issued && (
-        <div className="neo-card-sm" style={{ marginTop: "20px", padding: "16px" }}>
-          <p style={{ fontFamily: F.body, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary, marginBottom: "8px" }}>
-            {issued.name} · №{issued.tenantId} · {issued.orders} заказов
-          </p>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <code style={{ fontFamily: "var(--font-data, monospace)", fontSize: "12px", color: COLORS.textPrimary, wordBreak: "break-all", flex: "1 1 320px" }}>
-              {issued.key}
-            </code>
-            <BtnPrimary
-              onClick={() => {
-                navigator.clipboard.writeText(issued.key)
-                  .then(() => { setCopied(true); notify.success("Ключ скопирован"); })
-                  .catch(() => notify.error("Скопируйте вручную"));
-              }}
-              style={{ padding: "8px 14px", fontSize: "12px" }}
-            >
-              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Скопирован" : "Скопировать"}
-            </BtnPrimary>
-          </div>
-          <p style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textSecondary, marginTop: "10px" }}>
+        <div className="set-group">
+          <p className="set-note"><b>{issued.name}</b> · № {issued.tenantId} · {issued.orders} заказов</p>
+          <p className="set-secret">{issued.key}</p>
+          <button type="button" className="neo-btn" style={{ minHeight: 44, marginTop: 12 }}
+            onClick={() => {
+              navigator.clipboard.writeText(issued.key)
+                .then(() => { setCopied(true); notify.success("Ключ скопирован"); })
+                .catch(() => notify.error("Скопируйте вручную"));
+            }}>
+            {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Скопирован" : "Скопировать"}
+          </button>
+          <p className="set-hint">
             Ключ показывается один раз — храним только его отпечаток. Передайте его партнёру
             защищённым каналом, не письмом и не в переписке.
           </p>
           {issued.forPitch && (
-            <p data-testid="sandbox-pitch-env" style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textSecondary, marginTop: "10px", lineHeight: 1.6 }}>
+            <p data-testid="sandbox-pitch-env" className="set-hint">
               Для страницы /demo впишите в Railway (сервис warehouse-pro → Variables):{" "}
               <code>PITCH_DEMO_TENANT_ID={issued.tenantId}</code> и <code>PITCH_DEMO_API_KEY</code> = ключ выше.
               Ключ только на чтение и только к этой песочнице — его покажут жюри на /pitch.

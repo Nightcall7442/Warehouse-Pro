@@ -140,8 +140,8 @@ export default function Orgs() {
             options={[{ value: "", label: "Все тарифы" }, { value: "trial", label: "Пробный" }, { value: "standard", label: "Стандарт" }, { value: "basic", label: "Базовый" }, { value: "pro", label: "Про" }, { value: "exclusive", label: "Эксклюзив" }]} />
         </div>
         </div>
-        {/* На телефоне чипы переносятся, а не уезжают за край: обрезанный «Истека…» не читается как фильтр. */}
-        <div className="flex flex-wrap md:flex-nowrap gap-2 md:overflow-x-auto" style={{ padding: "4px 2px 6px", margin: "0 -2px", scrollbarWidth: "none" }} data-testid="orgs-filters">
+        {/* Чипы переносятся, а не уезжают за край: обрезанный «Молча…» не читается как фильтр. */}
+        <div className="flex flex-wrap gap-2" style={{ padding: "4px 0 6px" }} data-testid="orgs-filters">
           {FILTERS.map(f => (
             <Chip key={f.key} active={filter === f.key} count={counts[f.key]} onClick={() => set({ f: f.key === "all" ? null : f.key })} testId={`filter-${f.key}`}>
               {f.label}
@@ -297,7 +297,7 @@ function OrgCardRow({ o, over }: { o: OrgRow; over: boolean }) {
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <div style={{ fontSize: 11.5, color: "var(--color-text-tertiary)" }}>{label}</div>
+      <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{label}</div>
       <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.02em", color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</div>
     </div>
   );
@@ -306,7 +306,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 function Fact({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
     <div className="min-w-0">
-      <div style={{ color: "var(--color-text-tertiary)", fontSize: 11.5 }}>{label}</div>
+      <div style={{ color: "var(--color-text-tertiary)", fontSize: 12 }}>{label}</div>
       <div className="truncate" style={{ fontWeight: 600, color: warn ? "var(--color-warning-text)" : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{value}</div>
     </div>
   );

@@ -55,7 +55,7 @@ export default function Journal() {
 
   return (
     <div data-testid="console-journal">
-      <PageHead title="Журнал" subtitle="Что делалось в консоли: кто, когда, было → стало. Строки остаются и после удаления организации." />
+      <PageHead quiet title="Журнал" subtitle="Что делалось в консоли: кто, когда, было → стало. Строки остаются и после удаления организации." />
 
       <div className="flex flex-col gap-3" style={{ marginBottom: 14 }}>
         <div className="flex gap-2 items-center flex-wrap console-form">

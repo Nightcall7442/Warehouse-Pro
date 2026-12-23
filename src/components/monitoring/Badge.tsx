@@ -1,29 +1,11 @@
-import { CheckCircle2, XCircle } from "lucide-react";
-import { COLORS, F } from "./theme";
+import type { Level } from "./theme";
 
-interface BadgeProps {
-  status: string;
-  label: string;
-}
-
-const STATUS_MAP: Record<string, { fg: string; bg: string }> = {
-  ok: { fg: COLORS.success, bg: "rgba(74,222,128,.12)" },
-  connected: { fg: COLORS.success, bg: "rgba(74,222,128,.12)" },
-  degraded: { fg: COLORS.warning, bg: "rgba(251,191,36,.12)" },
-  error: { fg: COLORS.danger, bg: "rgba(232,80,80,.12)" },
-  disconnected: { fg: COLORS.danger, bg: "rgba(232,80,80,.12)" },
+const LEVEL: Record<string, Level> = {
+  ok: "success", connected: "success", degraded: "warning", error: "danger", disconnected: "danger",
 };
 
-export function Badge({ status, label }: BadgeProps) {
-  const s = STATUS_MAP[status] ?? STATUS_MAP.error;
-  const Icon = status === "ok" || status === "connected" ? CheckCircle2 : XCircle;
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center", gap: "6px", padding: "4px 10px",
-      borderRadius: "24px", fontSize: "11px", fontWeight: 600, fontFamily: F.body,
-      color: s.fg, background: s.bg,
-    }}>
-      <Icon size={12} /> {label}
-    </span>
-  );
+/** Состояние службы словом. Незнакомое состояние — тревога, а не «всё хорошо». */
+export function Badge({ status, label }: { status: string; label: string }) {
+  const level = LEVEL[status] ?? "danger";
+  return <span className="state-pill" data-ok={level === "success" || undefined} data-tone={level === "success" ? undefined : level}>{label}</span>;
 }

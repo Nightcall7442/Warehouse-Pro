@@ -60,7 +60,7 @@ export default function Announcements() {
 
   return (
     <div data-testid="console-announcements">
-      <PageHead title="Объявления" subtitle="Полоса вверху приложения у организаций — на их языке, пока не выйдет срок или человек её не закроет."
+      <PageHead quiet title="Объявления" subtitle="Полоса вверху приложения у организаций — на их языке, пока не выйдет срок или человек её не закроет."
         actions={!creating && (
           <button type="button" className="neo-btn-primary" style={{ minHeight: 44 }} onClick={() => setCreating(true)} data-testid="announcement-new">
             <Plus size={17} /> Новое объявление
