@@ -11,7 +11,8 @@ import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
 import { PaymentService } from "./services/payment";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "./lib/cache";
 import { parseLocationFromUrl } from "./lib/parse-location";
-import { haversineKm } from "./lib/geo";
+import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
+import { territoryAt } from "./services/territory-match";
 import { photoRef } from "./lib/photo-url";
 import { shopScores } from "./services/shop-scoring";
 import {
@@ -384,8 +385,8 @@ export const shopRouter = createRouter({
       city:     z.string().optional(),
       district: z.string().optional(),
       photoUrl: z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)").refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
-      gpsLat:   z.preprocess(v => (v === "" ? undefined : v), z.string().optional()),
-      gpsLng:   z.preprocess(v => (v === "" ? undefined : v), z.string().optional()),
+      gpsLat:   latitudeField,
+      gpsLng:   longitudeField,
       telegramLink: z.string().optional(),
       agentId:  z.number().optional(),
       territoryId: z.number().optional(),
@@ -396,6 +397,7 @@ export const shopRouter = createRouter({
     }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
+      assertWholePoint(input);
       await assertTenantOwnsRefs(db, ctx.tenant.id, { agentId: input.agentId, territoryId: input.territoryId });
 
       // Parse GPS from Telegram link if provided and no manual GPS
@@ -434,14 +436,8 @@ export const shopRouter = createRouter({
           radiusKm: territories.radiusKm,
         }).from(territories).where(eq(territories.tenantId, ctx.tenant.id));
 
-        for (const terr of allTerritories) {
-          if (!terr.centerLat || !terr.centerLng) continue;
-          const dist = haversineKm(Number(gpsLat), Number(gpsLng), Number(terr.centerLat), Number(terr.centerLng));
-          if (dist <= Number(terr.radiusKm ?? 10)) {
-            await db.update(shops).set({ territoryId: terr.id }).where(eq(shops.id, shopId));
-            break;
-          }
-        }
+        const territoryId = territoryAt(Number(gpsLat), Number(gpsLng), allTerritories);
+        if (territoryId != null) await db.update(shops).set({ territoryId }).where(eq(shops.id, shopId));
       }
 
       cache.invalidatePrefix(`shops:${ctx.tenant.id}`);
@@ -459,8 +455,8 @@ export const shopRouter = createRouter({
       city:     z.string().optional(),
       district: z.string().optional(),
       photoUrl: z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)").refine(isSafePhotoValue, PHOTO_VALUE_ERROR).nullable().optional(),
-      gpsLat:   z.preprocess(v => (v === "" ? undefined : v), z.string().optional()),
-      gpsLng:   z.preprocess(v => (v === "" ? undefined : v), z.string().optional()),
+      gpsLat:   latitudeField,
+      gpsLng:   longitudeField,
       agentId:  z.number().optional(),
       territoryId: z.number().nullable().optional(),
       notes:    z.string().optional(),
@@ -481,6 +477,7 @@ export const shopRouter = createRouter({
     }))
     .mutation(async ({ input, ctx }) => {
       const { id, ...data } = input;
+      assertWholePoint(data);
       const sanitized: Record<string, unknown> = { ...data };
       if (typeof data.name === "string") sanitized.name = sanitizeString(data.name);
       if (typeof data.ownerName === "string") sanitized.ownerName = sanitizeString(data.ownerName);

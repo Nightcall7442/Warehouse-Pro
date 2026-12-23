@@ -43,11 +43,6 @@ function nextDay(day: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Момент строкой в UTC — чтобы сравнить с выражением, у которого нет колонки. */
-export function momentUtc(at: Date): string {
-  return at.toISOString().slice(0, 19).replace("T", " ");
-}
-
 /**
  * Полночь дня по Ташкенту — строкой в UTC, как её сравнивает сессия MySQL:
  * «2026-10-13» → «2026-10-12 19:00:00».
@@ -63,6 +58,11 @@ export function dayStartUtc(day: string): string {
 /** То же для конца дня: полночь следующего дня по Ташкенту (граница не включается). */
 export function dayEndUtc(day: string): string {
   return dayStartUtc(nextDay(day));
+}
+
+/** Момент строкой в UTC — чтобы сравнить с выражением, у которого нет колонки. */
+export function momentUtc(at: Date): string {
+  return at.toISOString().slice(0, 19).replace("T", " ");
 }
 
 /** Equivalent of `DATE(col) = day` for a timestamp column — day by Tashkent. */

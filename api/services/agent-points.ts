@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { agentLocations, users } from "@db/schema";
+import { latitude, longitude } from "../lib/coords";
 import { cleanTrack, dayPoints } from "./visit-geo";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -14,12 +15,10 @@ import { cleanTrack, dayPoints } from "./visit-geo";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 
-const within = (limit: number) => (v: string) => v.trim() !== "" && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= limit;
-
 /** Одна точка от телефона или браузера. */
 export const pointInput = z.object({
-  lat: z.string().refine(within(90), "Широта должна быть от -90 до 90"),
-  lng: z.string().refine(within(180), "Долгота должна быть от -180 до 180"),
+  lat: latitude,
+  lng: longitude,
   accuracy: z.string().optional(),
   batteryLevel: z.number().optional(),
   /** Когда точка снята устройством: точки копятся, пока нет связи. */

@@ -291,6 +291,8 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Магазин «{0}» в архиве — заказ на него не оформляется. Верните магазин из архива или выберите другой": { uz: "«{0}» do'koni arxivda — unga buyurtma rasmiylashtirilmaydi. Do'konni arxivdan qaytaring yoki boshqasini tanlang" },
   "Отчёт — по магазину этого плана визита": { uz: "Hisobot — ushbu tashrif rejasining do'koni bo'yicha" },
   "Перенести магазин в другую территорию может офис": { uz: "Do'konni boshqa hududga ofis ko'chira oladi" },
+  "Координаты магазина уже записаны — изменить их может офис": { uz: "Do'kon koordinatalari allaqachon yozilgan — ularni ofis o'zgartira oladi" },
+  "Координаты магазина — широта и долгота вместе": { uz: "Do'kon koordinatalari — kenglik va uzunlik birga kiritiladi" },
   "У организации уже {0} ключей API — отзовите ненужный, чтобы выпустить новый": { uz: "Tashkilotda allaqachon {0} ta API kaliti bor — yangisini chiqarish uchun keraksizini bekor qiling" },
   // Правка состава заказа (services/order-items.ts).
   "Одна и та же позиция указана в правке дважды — пришлите каждую строку один раз": { uz: "Bitta pozitsiya tuzatishda ikki marta ko'rsatilgan — har bir qatorni bir marta yuboring" },

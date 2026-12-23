@@ -95,6 +95,8 @@ export async function list(db: Db, tenantId: number, filters: Record<string, unk
     agentName: users.name,
     paymentMethod: orders.paymentMethod,
     deletedAt: orders.deletedAt,
+    // Почему заказ ждёт офиса: решить «подтвердить» из списка, не открывая.
+    holdReason: orders.holdReason,
     territoryName: territories.name,
     // Fields the table can show as optional columns. All of them already sat
     // on the row — the list simply never selected them, so the Orders page

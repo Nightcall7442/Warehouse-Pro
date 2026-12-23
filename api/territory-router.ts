@@ -5,6 +5,7 @@ import { getDb } from "./queries/connection";
 import { territories, shops } from "@db/schema";
 import { eq, and, sql, isNull, inArray } from "drizzle-orm";
 import { haversineKm } from "./lib/geo";
+import { territoryAt } from "./services/territory-match";
 
 /**
  * Сколько идентификаторов кладём в один IN (...).
@@ -259,6 +260,10 @@ export const territoryRouter = createRouter({
             gpsLng: shops.gpsLng,
           }).from(shops).where(and(
             eq(shops.tenantId, ctx.tenant.id),
+            // Только ничьи — как при создании территории и в «Собрать из
+            // магазинов». Правка радиуса забирала и чужие: круг пошире — и
+            // магазины соседа молча переезжали со всеми планами.
+            isNull(shops.territoryId),
             eq(shops.status, "active"),
             sql`${shops.gpsLat} IS NOT NULL AND ${shops.gpsLng} IS NOT NULL`,
           ));
@@ -481,19 +486,10 @@ export const territoryRouter = createRouter({
       const byTerritory = new Map<number, number[]>();
       let assigned = 0;
       for (const shop of unassigned) {
-        const shopLat = Number(shop.gpsLat);
-        const shopLng = Number(shop.gpsLng);
-
-        for (const terr of terrs) {
-          const dist = haversineKm(shopLat, shopLng, Number(terr.centerLat), Number(terr.centerLng));
-          if (dist <= Number(terr.radiusKm)) {
-            const bucket = byTerritory.get(terr.id);
-            if (bucket) bucket.push(Number(shop.id));
-            else byTerritory.set(terr.id, [Number(shop.id)]);
-            assigned++;
-            break;
-          }
-        }
+        const territoryId = territoryAt(Number(shop.gpsLat), Number(shop.gpsLng), terrs);
+        if (territoryId == null) continue;
+        byTerritory.set(territoryId, [...(byTerritory.get(territoryId) ?? []), Number(shop.id)]);
+        assigned++;
       }
 
       for (const [territoryId, shopIds] of byTerritory) {

@@ -28,6 +28,7 @@ function toSqlite(q: string): string {
     .replace(/DATE_ADD\(([^,()]+), INTERVAL (\d+) DAY\)/g, "datetime($1, '+$2 days')")
     .replace(/\(([^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
     .replace(/(datetime\([^()]*\)|[\w`.]+) - INTERVAL 5 HOUR/g, "datetime($1, '-5 hours')")
+    .replace(/ for update$/i, "") // SQLite замков строк не знает
     // Вставка drizzle: default у номера — следующий номер, у времени — «сейчас».
     .replace(/\(default,/g, "(NULL,").replace(/, default(?=[,)])/g, ", CURRENT_TIMESTAMP");
 }

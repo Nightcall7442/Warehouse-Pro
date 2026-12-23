@@ -13,6 +13,7 @@ import { latestPoints, MAX_POINTS, pointInput, savePoints, sentAtInput, trailOf 
 import { haversineKm } from "./lib/geo";
 import { bizClock, onDate } from "./lib/date-range";
 import { photoRef } from "./lib/photo-url";
+import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { affectedRows } from "./lib/db-rows";
 import { recordedAtInput, eventTime } from "./lib/event-time";
@@ -188,6 +189,9 @@ function resolvePlanAgentFilter(
   }
   return ctx.user.id;
 }
+
+/** Кому можно переносить магазины: территории в вебе ведут они же. */
+const OFFICE = ["ceo", "operator", "supervisor"];
 
 /** План по условиям доступа — или NOT_FOUND. Общая дверь для отметки визита. */
 async function requirePlan(conditions: SQL[]) {
@@ -481,6 +485,10 @@ export const agentRouter = createRouter({
         notes: dailyPlans.notes, createdAt: dailyPlans.createdAt,
         shopName: shops.name, shopAddress: shops.address, shopDebt: shops.debt,
         shopCity: shops.city, agentName: users.name, shopId: dailyPlans.shopId,
+        // Позвонить, проложить маршрут, найти ближайший — прямо из плана: без
+        // них телефон тянул ради этого весь справочник магазинов.
+        shopPhone: shops.phone, shopGpsLat: shops.gpsLat, shopGpsLng: shops.gpsLng,
+        shopPhotoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt),
         // Без agentId экран супервайзера складывал планы ВСЕХ агентов в одну
         // группу: он группирует по p.agentId, а поле не приезжало, и
         // `p.agentId ?? 0` давало ноль для каждой строки. Заметить было нечем —
@@ -498,7 +506,10 @@ export const agentRouter = createRouter({
         .leftJoin(shops, and(eq(dailyPlans.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .leftJoin(users, and(eq(dailyPlans.agentId, users.id), eq(users.tenantId, ctx.tenant.id)))
         .where(and(...conditions))
-        .limit(100);
+        // Без предела: день всегда один. Стояло сто строк без порядка — у
+        // команды в десять человек визиты сверх сотни пропадали, и «обход 20
+        // из 24» считался по тем, что поместились.
+        .orderBy(dailyPlans.id);
     }),
 
   // Optimized route — sort plans by distance from current location
@@ -821,8 +832,8 @@ export const agentRouter = createRouter({
       district:  z.string().optional(),
       photoUrl:  z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)")
         .refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
-      gpsLat:    z.preprocess(v => (v === "" ? undefined : v), z.string().refine(v => { const n = Number(v); return Number.isFinite(n) && n >= -90 && n <= 90; }, "Широта должна быть от -90 до 90").optional()),
-      gpsLng:    z.preprocess(v => (v === "" ? undefined : v), z.string().refine(v => { const n = Number(v); return Number.isFinite(n) && n >= -180 && n <= 180; }, "Долгота должна быть от -180 до 180").optional()),
+      gpsLat:    latitudeField,
+      gpsLng:    longitudeField,
       notes:     z.string().optional(),
       territoryId: z.number().optional(),
       idempotencyKey: z.string().uuid().optional(),
@@ -831,6 +842,7 @@ export const agentRouter = createRouter({
       const db = getDb();
       const tenantId = ctx.tenant.id;
 
+      assertWholePoint(input);
       if (input.territoryId != null) {
         await assertTenantOwnsTerritories(db, tenantId, [input.territoryId]);
       }
@@ -967,27 +979,38 @@ export const agentRouter = createRouter({
       city:      z.string().optional(),
       district:  z.string().optional(),
       notes:     z.string().optional(),
-      territoryId: z.number().optional(),
+      territoryId: z.number().nullable().optional(),
+      gpsLat:    latitudeField,
+      gpsLng:    longitudeField,
     }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const { id, ...rest } = input;
 
-      if (rest.territoryId != null) {
-        await assertTenantOwnsTerritories(db, ctx.tenant.id, [rest.territoryId]);
-        /*
-          Территорию магазину полевой ставит, только если её ещё нет.
+      assertWholePoint(rest);
+      if (rest.territoryId != null) await assertTenantOwnsTerritories(db, ctx.tenant.id, [rest.territoryId]);
+      /*
+        Территорию и точку магазина полевой ставит, только если их ещё нет.
 
-          Карточку открыли всем полевым на всю организацию (решение владельца
-          27.09.2026) — ради названия, телефона и фото. Заодно агент мог
-          переложить любую точку в любую территорию и так забрать выгодные
-          магазины коллеги: маршруты, планы и отчёты по территориям менялись
-          молча (бизнес-аудит 19.11.2026). Перенос между территориями — офис.
-        */
-        const [cur] = await db.select({ territoryId: shops.territoryId }).from(shops)
+        Карточку открыли всем полевым на всю организацию (решение владельца
+        27.09.2026) — ради названия, телефона и фото. Заодно агент мог
+        переложить любую точку в любую территорию и так забрать выгодные
+        магазины коллеги: маршруты, планы и отчёты по территориям менялись
+        молча (бизнес-аудит 19.11.2026). С координатами то же: по ним
+        проверяется визит, и сдвинуть магазин к себе значило бы «быть» в нём.
+        Перенос — офис. Отказ доставался и самому офису: проверка не смотрела,
+        кто просит, а координаты с телефона не принимались вовсе — экран писал
+        «Сохранено», и они пропадали.
+      */
+      if (!OFFICE.includes(ctx.user.role) && (rest.territoryId !== undefined || rest.gpsLat !== undefined)) {
+        const [cur] = await db.select({ territoryId: shops.territoryId, gpsLat: shops.gpsLat, gpsLng: shops.gpsLng }).from(shops)
           .where(and(eq(shops.id, id), eq(shops.tenantId, ctx.tenant.id))).limit(1);
-        if (cur?.territoryId != null && cur.territoryId !== rest.territoryId) {
+        if (rest.territoryId !== undefined && cur?.territoryId != null && cur.territoryId !== rest.territoryId) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Перенести магазин в другую территорию может офис" });
+        }
+        if (rest.gpsLat !== undefined && cur?.gpsLat != null && cur.gpsLng != null
+          && (Number(cur.gpsLat) !== Number(rest.gpsLat) || Number(cur.gpsLng) !== Number(rest.gpsLng))) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Координаты магазина уже записаны — изменить их может офис" });
         }
       }
 
@@ -998,10 +1021,8 @@ export const agentRouter = createRouter({
       if (typeof rest.city === "string") sanitized.city = sanitizeString(rest.city);
       if (typeof rest.district === "string") sanitized.district = sanitizeString(rest.district);
       if (typeof rest.notes === "string") sanitized.notes = sanitizeString(rest.notes);
-      if (typeof rest.territoryId === "number") sanitized.territoryId = rest.territoryId;
-
       // Skip update if no fields to set
-      if (Object.keys(sanitized).length === 0) return { success: true };
+      if (Object.values(sanitized).every(v => v === undefined)) return { success: true };
 
       const res = await db.update(shops).set(sanitized)
         .where(and(eq(shops.id, id), eq(shops.tenantId, ctx.tenant.id)));
