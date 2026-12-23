@@ -48,6 +48,7 @@ export function PhotoOrIcon({ src, fallback, alt = "", lazy = true, className, s
       src={src}
       alt={alt}
       loading={lazy ? "lazy" : undefined}
+      decoding="async"
       onError={() => setFailedSrc(src)}
       className={className}
       style={style ?? (className ? undefined : { width: "100%", height: "100%", objectFit: "cover" })}
