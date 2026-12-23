@@ -21,25 +21,31 @@ export function ProductTaxFields({ lang, value, onChange }: {
   const ikpuLabel = t("ИКПУ (МХИК), 17 цифр", "MXIK (IKPU), 17 raqam");
   return (
     <>
-      <div>
-        <input className="neo-input w-full font-data" inputMode="numeric" autoComplete="off" data-testid="product-ikpu"
-          placeholder={ikpuLabel} aria-label={ikpuLabel} aria-invalid={bad}
+      <label className="field">
+        <span>{t("ИКПУ (МХИК)", "MXIK (IKPU)")}</span>
+        <input className="neo-input font-data" inputMode="numeric" autoComplete="off" data-testid="product-ikpu"
+          placeholder={t("17 цифр", "17 raqam")} aria-label={ikpuLabel} aria-invalid={bad}
           value={value.ikpu} onChange={e => onChange({ ikpu: e.target.value })} />
         {bad && (
-          <p role="alert" className="text-xs mt-1" style={{ color: "var(--color-danger-text)" }}>
+          <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--color-danger-text)" }}>
             {t("ИКПУ — 17 цифр", "MXIK — 17 raqam")}
           </p>
         )}
-      </div>
-      <input className="neo-input font-data" maxLength={PACKAGE_CODE_MAX} autoComplete="off" data-testid="product-package-code"
-        placeholder={t("Код упаковки", "Qadoq kodi")} aria-label={t("Код упаковки", "Qadoq kodi")}
-        value={value.packageCode} onChange={e => onChange({ packageCode: e.target.value })} />
-      <PremiumSelect aria-label={t("Ставка НДС", "QQS stavkasi")} value={value.vatRate} onChange={v => onChange({ vatRate: v })}
-        options={[
-          { value: "", label: t("Ставка НДС — не задана", "QQS stavkasi — belgilanmagan") },
-          ...VAT_RATES.map(r => ({ value: r, label: lang === "uz" ? VAT_RATE_LABEL[r].uz : VAT_RATE_LABEL[r].ru })),
-        ]}
-        width="100%" />
+      </label>
+      <label className="field">
+        <span>{t("Код упаковки", "Qadoq kodi")}</span>
+        <input className="neo-input font-data" maxLength={PACKAGE_CODE_MAX} autoComplete="off" data-testid="product-package-code"
+          value={value.packageCode} onChange={e => onChange({ packageCode: e.target.value })} />
+      </label>
+      <label className="field" data-row="">
+        <span>{t("Ставка НДС", "QQS stavkasi")}</span>
+        <PremiumSelect aria-label={t("Ставка НДС", "QQS stavkasi")} value={value.vatRate} onChange={v => onChange({ vatRate: v })}
+          options={[
+            { value: "", label: t("Не задана", "Belgilanmagan") },
+            ...VAT_RATES.map(r => ({ value: r, label: lang === "uz" ? VAT_RATE_LABEL[r].uz : VAT_RATE_LABEL[r].ru })),
+          ]}
+          width="100%" />
+      </label>
     </>
   );
 }

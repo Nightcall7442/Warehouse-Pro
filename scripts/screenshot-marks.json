@@ -622,7 +622,7 @@
    "returns": [
     [
      "filter",
-     "text=/на рассмотрении|ko'rib chiqilmoqda/"
+     "text=/На рассмотрении|Ko'rib chiqilmoqda/"
     ],
     [
      "excel",
@@ -630,7 +630,7 @@
     ],
     [
      "status",
-     "text=/^(на рассмотрении|ko'rib chiqilmoqda)$/ >> nth=0"
+     "text=/^(На рассмотрении|Ko'rib chiqilmoqda)$/ >> nth=1"
     ]
    ],
    "warehouse-reports": [

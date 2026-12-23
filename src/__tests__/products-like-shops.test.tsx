@@ -42,7 +42,7 @@ const trpcStub = vi.hoisted(() => {
     },
     auth: { me: { useQuery: query({ id: 1, name: "Оператор", role: "operator" }) } },
     warehouseReports: {
-      productBatches: { useQuery: query({ onHand: 8, inBatches: 8, untracked: 0, batches: [{ batchId: 1, batchNumber: "П-1", expiresAt: "2026-12-01", daysLeft: 77, quantity: "8.000" }] }) },
+      productBatches: { useQuery: query({ onHand: 8, inBatches: 8, untracked: 0, batches: [{ batchId: 1, batchNumber: "П-1", expiresAt: new Date("2026-12-01"), daysLeft: 77, quantity: "8.000" }] }) },
     },
     useUtils: () => ({ product: { getById: { invalidate: vi.fn() }, list: { invalidate: vi.fn() } } }),
   };
@@ -188,15 +188,15 @@ describe("карточка товара — как карточка магази
 
   it("остаток — отдельным блоком по образцу долга: подпись, большое число, красный ниже точки дозаказа", () => {
     page();
-    const label = screen.getByText("СВОБОДНЫЙ ОСТАТОК");
+    const label = screen.getByText("Свободный остаток");
     expect(label.style.color).toContain("--color-danger-text");
     expect(screen.getByText(/Ниже точки дозаказа/)).toBeTruthy();
-    expect(screen.getByText("РЕЗЕРВ")).toBeTruthy();
-    expect(screen.getByText("ВСЕГО")).toBeTruthy();
-    expect(screen.getByText("ВЕС НА СКЛАДЕ")).toBeTruthy();
-    // Партии живут внутри блока остатка, а не среди сведений.
+    expect(screen.getByText("Резерв")).toBeTruthy();
+    expect(screen.getByText("Всего")).toBeTruthy();
+    expect(screen.getByText("Вес на складе")).toBeTruthy();
+    // Партии идут за остатком, который они раскладывают, а не среди сведений.
     const src = read("src/pages/ProductDetail.tsx");
-    expect(src.indexOf("ПАРТИИ И СРОКИ")).toBeGreaterThan(src.indexOf("СВОБОДНЫЙ ОСТАТОК"));
+    expect(src.indexOf("Партии и сроки")).toBeGreaterThan(src.indexOf("Свободный остаток"));
   });
 
   it("штрих-код, упаковка и вес — строчкой со значками, не плашками", () => {

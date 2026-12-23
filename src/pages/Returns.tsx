@@ -1,21 +1,26 @@
-import { useState } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { PremiumSelect } from "@/components/PremiumSelect";
+import { ActionBar } from "@/components/ActionBar";
+import { KpiIcon } from "@/components/KpiIcon";
+import { PageHead } from "@/components/PageHead";
+import { Pager } from "@/components/Pager";
+import { ReturnItems } from "@/components/returns/ReturnItems";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { exportToExcel } from "@/lib/export";
+import { plural } from "@/lib/plural";
 import { notify } from "@/lib/toast";
-import { F, COLORS, thStyle, tdStyle } from "@/components/users/types";
 import { format } from "@/lib/business-time";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
-import {
-  RotateCcw, Check, X, PackageCheck, FileSpreadsheet, ChevronDown, ChevronRight,
-} from "lucide-react";
+import { RotateCcw, Check, X, PackageCheck, FileDown, ChevronDown, ChevronRight } from "lucide-react";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -50,11 +55,11 @@ type Disposition = "restock" | "write_off";
 const defaultDisposition = (reason: string | null | undefined): Disposition =>
   reason === "defect" || reason === "expired" || reason === "damaged" ? "write_off" : "restock";
 
-const STATUS_CHIP: Record<Status, string> = {
-  pending:   "bg-warning/15 text-warning border-warning/30",
-  approved:  "bg-info/15 text-info border-info/30",
-  rejected:  "bg-danger/15 text-danger border-danger/30",
-  completed: "bg-success/15 text-success border-success/30",
+const STATUS_TONE: Record<Status, string> = {
+  pending:   "var(--color-warning-text)",
+  approved:  "var(--color-info-text, var(--color-info))",
+  rejected:  "var(--color-danger-text)",
+  completed: "var(--color-success-text)",
 };
 
 /**
@@ -76,6 +81,7 @@ export default function Returns() {
   const { fmt } = useCurrency();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const { confirm, dialog } = useConfirm();
+  const phone = useIsMobile(), tablet = useIsTablet();
   const utils = trpc.useUtils();
 
   // ?open=<id> — ссылка из карточки заказа («Возврат №… — ждёт проведения»):
@@ -93,18 +99,18 @@ export default function Returns() {
     r.createdByName ? `${r.createdByName} · ${labelled(ROLE_LABEL, r.createdByRole, lang)}` : null;
 
   const STATUS_LABEL: Record<Status, string> = {
-    pending:   t("на рассмотрении", "ko'rib chiqilmoqda"),
-    approved:  t("одобрен", "tasdiqlangan"),
-    rejected:  t("отклонён", "rad etilgan"),
-    completed: t("проведён", "o'tkazilgan"),
+    pending:   t("На рассмотрении", "Ko'rib chiqilmoqda"),
+    approved:  t("Одобрен", "Tasdiqlangan"),
+    rejected:  t("Отклонён", "Rad etilgan"),
+    completed: t("Проведён", "O'tkazilgan"),
   };
 
   const REASON_LABEL: Record<string, string> = {
-    defect:     t("брак", "brak"),
-    wrong_item: t("не тот товар", "noto'g'ri mahsulot"),
-    expired:    t("истёк срок", "muddati o'tgan"),
-    damaged:    t("повреждён", "shikastlangan"),
-    other:      t("другое", "boshqa"),
+    defect:     t("Брак", "Brak"),
+    wrong_item: t("Не тот товар", "Noto'g'ri mahsulot"),
+    expired:    t("Истёк срок", "Muddati o'tgan"),
+    damaged:    t("Повреждён", "Shikastlangan"),
+    other:      t("Другое", "Boshqa"),
   };
 
   const listQ = trpc.returns.list.useQuery({
@@ -160,7 +166,12 @@ export default function Returns() {
   const total = listQ.data?.total ?? 0;
 
   /* Выгрузка по-русски всегда: это бумага, а не экран. */
+  const [exporting, setExporting] = useState(false);
   const handleExport = async () => {
+    setExporting(true);
+    try { await exportAll(); } finally { setExporting(false); }
+  };
+  const exportAll = async () => {
     // Весь список под фильтром, а не лист в 25 строк, который сейчас на экране.
     const all: typeof rows = [];
     try {
@@ -214,37 +225,27 @@ export default function Returns() {
 
   if (listQ.isLoadingError) return <QueryErrorFallback onRetry={() => listQ.refetch()} />;
 
-  return (
-    <div className="space-y-4">
-      {dialog}
+  type Row = (typeof rows)[number];
+  const toggle = (id: number) => setOpenId(openId === id ? null : id);
+  const reasonOf = (r: { reason?: string | null }) => REASON_LABEL[r.reason ?? ""] ?? r.reason ?? t("Без причины", "Sababsiz");
+  const dayOf = (r: Row) => [r.createdAt && format(new Date(r.createdAt), "dd.MM.yyyy"), r.orderId && `${t("заказ", "buyurtma")} №${r.orderId}`].filter(Boolean).join(" · ");
+  const pill = (st: Status) => <span className="state-pill" style={{ "--pill": STATUS_TONE[st] } as CSSProperties}>{STATUS_LABEL[st]}</span>;
+  const wroteBy = (r: Row) => author(r) && <span data-testid={`return-author-${r.id}`}>{t("завёл", "kiritdi")}: {author(r)}</span>;
+  const actions = (r: Row) => (
+    <Actions status={r.status as Status} pending={move.isPending} reason={r.reason} t={t}
+      onAct={(to, d) => act(r.id, to, r.returnNumber, d)} />
+  );
+  const contents = (
+    <ReturnItems items={detailQ.data?.items ?? []} notes={detailQ.data?.notes ?? null}
+      loading={detailQ.isLoading} failed={detailQ.isLoadingError} onRetry={() => detailQ.refetch()} t={t} fmt={fmt} />
+  );
+  const excel = { icon: FileDown, label: "Excel", onClick: () => { void handleExport(); }, busy: exporting };
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 style={{ fontFamily: F.display, fontSize: "22px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.02em" }}>
-            {t("Возвраты", "Qaytarishlar")}
-          </h1>
-          <p style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary }}>
-            {t("Агент заводит — офис проводит", "Agent yaratadi — ofis o'tkazadi")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <PremiumSelect
-            value={status}
-            onChange={v => { setStatus(v as Status | "all"); setPage(1); }}
-            options={[
-              { value: "pending", label: STATUS_LABEL.pending },
-              { value: "approved", label: STATUS_LABEL.approved },
-              { value: "completed", label: STATUS_LABEL.completed },
-              { value: "rejected", label: STATUS_LABEL.rejected },
-              { value: "all", label: t("все", "hammasi") },
-            ]}
-          />
-          <button className="neo-btn" onClick={handleExport} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <FileSpreadsheet size={15} />
-            <span className="hidden sm:inline">Excel</span>
-          </button>
-        </div>
-      </div>
+  return (
+    <div className="page-stack">
+      {dialog}
+      <PageHead quiet title={t("Возвраты", "Qaytarishlar")} subtitle={t("Агент заводит — офис проводит", "Agent yaratadi — ofis o'tkazadi")}
+        actions={!phone && <ActionBar actions={[excel]} />} />
 
       {/*
         Свод — по причинам, а не по состояниям: состояние видно в фильтре, а
@@ -252,181 +253,113 @@ export default function Returns() {
         считается только по проведённым: отклонённый возврат денег не двигал.
       */}
       {(summaryQ.data?.length ?? 0) > 0 && (
-        <div className="neo-card neo-card-static" style={{ borderRadius: "20px", padding: "18px" }}>
-          <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary, marginBottom: "12px" }}>
-            {t("Проведено за месяц — по причинам", "Oy davomida — sabablar bo'yicha")}
+        <section className="section-card">
+          <div className="section-card-head">
+            <div className="card-title">
+              <KpiIcon icon={RotateCcw} color="orange" size={38} iconSize={18} />
+              <div><h2>{t("Почему возвращают", "Nega qaytarishadi")}</h2><p>{t("Проведено за месяц — по причинам", "Oy davomida — sabablar bo'yicha")}</p></div>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-4">
+          <div className="wells">
             {summaryQ.data!.map(s => (
               <div key={s.reason ?? "none"}>
-                <div style={{ fontFamily: F.display, fontSize: "20px", fontWeight: 700, color: COLORS.textPrimary, lineHeight: 1 }}>
-                  {fmt(Number(s.totalAmount ?? 0))}
-                </div>
-                <div style={{ fontSize: "12px", color: COLORS.textSecondary, marginTop: "2px" }}>
-                  {REASON_LABEL[s.reason ?? ""] ?? s.reason ?? t("без причины", "sababsiz")} · {Number(s.count ?? 0)}
-                </div>
+                <span>{reasonOf(s)}</span>
+                <b>{fmt(Number(s.totalAmount ?? 0))}</b>
+                <small>{t(`${Number(s.count ?? 0)} ${plural(Number(s.count ?? 0), "возврат", "возврата", "возвратов")}`, `${Number(s.count ?? 0)} ta qaytarish`)}</small>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      <div className="neo-card neo-card-static" style={{ borderRadius: "20px", padding: "8px" }}>
-        {listQ.isLoading ? (
-          <div className="space-y-2 p-3">
-            {[1, 2, 3].map(i => <div key={i} className="h-12 bg-surface-light animate-pulse rounded-xl" />)}
-          </div>
-        ) : rows.length === 0 ? (
-          <SectionNotice
-            kind="empty"
-            message={status === "pending"
-              ? t("Нерассмотренных возвратов нет", "Ko'rib chiqilmagan qaytarishlar yo'q")
-              : t("Возвратов в этом состоянии нет", "Bu holatda qaytarishlar yo'q")}
-          />
-        ) : (
-          <>
-            {/* Широкий экран — таблица: возвраты разбирают пачкой. */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr>
-                    <th style={{ ...thStyle, width: "36px" }} />
-                    <th style={thStyle}>{t("Номер", "Raqam")}</th>
-                    <th style={thStyle}>{t("Магазин", "Do'kon")}</th>
-                    <th style={thStyle}>{t("Причина", "Sabab")}</th>
-                    <th style={{ ...thStyle, textAlign: "right" }}>{t("Сумма", "Summa")}</th>
-                    <th style={thStyle}>{t("Состояние", "Holat")}</th>
-                    <th style={{ ...thStyle, textAlign: "right" }}>{t("Действие", "Amal")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map(r => {
-                    const st = r.status as Status;
-                    const open = openId === r.id;
-                    return (
-                      <>
-                        <tr key={r.id}>
-                          <td style={{ ...tdStyle, paddingRight: 0 }}>
-                            <button
-                              onClick={() => setOpenId(open ? null : r.id)}
-                              aria-label={t("Состав возврата", "Qaytarish tarkibi")}
-                              className="text-secondary"
-                            >
-                              {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                            </button>
-                          </td>
-                          <td style={tdStyle}>
-                            <div style={{ fontWeight: 600 }}>{r.returnNumber}</div>
-                            <div style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                              {r.createdAt ? format(new Date(r.createdAt), "dd.MM.yyyy") : ""}
-                              {r.orderId ? ` · ${t("заказ", "buyurtma")} №${r.orderId}` : ""}
-                            </div>
-                          </td>
-                          <td style={tdStyle}>
-                            <div>{r.shopName ?? "—"}</div>
-                            {author(r) && (
-                              <div style={{ fontSize: "12px", color: COLORS.textTertiary }} data-testid={`return-author-${r.id}`}>
-                                {t("завёл", "kiritdi")}: {author(r)}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ ...tdStyle, color: COLORS.textSecondary }}>
-                            {REASON_LABEL[r.reason ?? ""] ?? r.reason ?? "—"}
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                            {fmt(Number(r.totalAmount ?? 0))}
-                          </td>
-                          <td style={tdStyle}>
-                            <span className={`inline-flex px-2 py-1 rounded-lg border text-xs font-semibold ${STATUS_CHIP[st]}`}>
-                              {STATUS_LABEL[st]}
-                            </span>
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: "right" }}>
-                            <Actions
-                              status={st} pending={move.isPending}
-                              onAct={(to, d) => act(r.id, to, r.returnNumber, d)} reason={r.reason}
-                              t={t}
-                            />
-                          </td>
-                        </tr>
-                        {open && (
-                          <tr key={`${r.id}-items`}>
-                            <td colSpan={7} style={{ ...tdStyle, background: COLORS.surfaceLight }}>
-                              <ReturnItems
-                                items={detailQ.data?.items ?? []}
-                                notes={detailQ.data?.notes ?? null}
-                                loading={detailQ.isLoading}
-                                failed={detailQ.isLoadingError}
-                                onRetry={() => detailQ.refetch()}
-                                t={t} fmt={fmt}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Телефон — те же данные карточками. */}
-            <div className="lg:hidden space-y-2 p-1">
-              {rows.map(r => {
-                const st = r.status as Status;
-                return (
-                  <div key={r.id} className="neo-card-sm" style={{ borderRadius: "16px", padding: "14px" }}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontFamily: F.display, fontWeight: 600, color: COLORS.textPrimary }}>
-                          {r.returnNumber}
-                        </div>
-                        <div style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                          {r.shopName ?? "—"} · {REASON_LABEL[r.reason ?? ""] ?? r.reason ?? "—"}
-                        </div>
-                        {author(r) && (
-                          <div style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                            {t("завёл", "kiritdi")}: {author(r)}
-                          </div>
-                        )}
-                      </div>
-                      <span className={`shrink-0 inline-flex px-2 py-1 rounded-lg border text-xs font-semibold ${STATUS_CHIP[st]}`}>
-                        {STATUS_LABEL[st]}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between mt-3">
-                      <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, color: COLORS.textPrimary }}>
-                        {fmt(Number(r.totalAmount ?? 0))}
-                      </span>
-                      <Actions
-                        status={st} pending={move.isPending}
-                        onAct={(to, d) => act(r.id, to, r.returnNumber, d)} reason={r.reason}
-                        t={t}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
+      <div className="status-strip status-strip-scroll">
+        {([
+          ["pending", STATUS_LABEL.pending], ["approved", t("Одобренные", "Tasdiqlanganlar")], ["completed", t("Проведённые", "O'tkazilganlar")],
+          ["rejected", t("Отклонённые", "Rad etilganlar")], ["all", t("Все", "Hammasi")],
+        ] as [Status | "all", string][]).map(([key, label]) => (
+          <button key={key} type="button" className="status-chip" aria-pressed={status === key} onClick={() => { setStatus(key); setPage(1); }}>{label}</button>
+        ))}
       </div>
 
-      {total > 25 && (
-        <div className="flex items-center justify-between">
-          <span style={{ fontSize: "13px", color: COLORS.textSecondary }}>
-            {t("Всего", "Jami")}: {total}
-          </span>
-          <div className="flex gap-2">
-            <button className="neo-btn" disabled={page === 1} onClick={() => setPage(p => p - 1)}>
-              {t("Назад", "Orqaga")}
-            </button>
-            <button className="neo-btn" disabled={page * 25 >= total} onClick={() => setPage(p => p + 1)}>
-              {t("Вперёд", "Oldinga")}
-            </button>
-          </div>
+      {phone && (
+        <div className="list-line" style={{ margin: "-4px 0 -6px" }}>
+          <span>{listQ.data && t(`${total} ${plural(total, "возврат", "возврата", "возвратов")}`, `${total} ta qaytarish`)}</span>
+          <button type="button" className="row-btn" onClick={excel.onClick} disabled={exporting}><FileDown size={15} />Excel</button>
         </div>
       )}
+
+      {listQ.isLoading ? (
+        <div className="list-stack animate-pulse">{[0, 1, 2, 3].map(i => <div key={i} style={{ height: phone ? 128 : 66, borderRadius: 18, background: "var(--color-surface-light)" }} />)}</div>
+      ) : rows.length === 0 ? (
+        <div className="table-card">
+          <SectionNotice kind="empty" message={status === "pending"
+            ? t("Нерассмотренных возвратов нет", "Ko'rib chiqilmagan qaytarishlar yo'q")
+            : t("Возвратов в этом состоянии нет", "Bu holatda qaytarishlar yo'q")} />
+        </div>
+      ) : phone || tablet ? (
+        /* На планшете таблице не хватает места: кнопки уходили за край. */
+        <div className="list-stack">
+          {rows.map(r => {
+            const st = r.status as Status, open = openId === r.id;
+            return (
+              <RowCard key={r.id} strip={STATUS_TONE[st]} title={r.shopName ?? "—"} value={fmt(Number(r.totalAmount ?? 0))}
+                note={<>{r.returnNumber} · {dayOf(r)}<br />{reasonOf(r)}{author(r) && <> · {wroteBy(r)}</>}</>}>
+                {pill(st)}
+                <button type="button" className="row-btn return-fold" onClick={() => toggle(r.id)} aria-expanded={open}>
+                  {t("Состав", "Tarkibi")}{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                </button>
+                {open && <div className="return-open">{contents}</div>}
+                {NEXT[st].length > 0 && <div className="return-duo">{actions(r)}</div>}
+              </RowCard>
+            );
+          })}
+        </div>
+      ) : (
+        /* Широкий экран — таблица: возвраты разбирают пачкой. */
+        <div className="table-card">
+          <table className="orders-table">
+            <thead>
+              <tr>
+                <th aria-label={t("Состав возврата", "Qaytarish tarkibi")} />
+                <th>{t("Номер", "Raqam")}</th>
+                <th>{t("Магазин", "Do'kon")}</th>
+                <th>{t("Причина", "Sabab")}</th>
+                <th className="cell-num">{t("Сумма", "Summa")}</th>
+                <th>{t("Состояние", "Holat")}</th>
+                <th className="cell-num">{t("Действие", "Amal")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => {
+                const st = r.status as Status, open = openId === r.id;
+                return (
+                  <Fragment key={r.id}>
+                    <tr onClick={() => toggle(r.id)} data-open={open || undefined}>
+                      <td>
+                        <button type="button" className="row-btn row-fold" aria-expanded={open} aria-label={t("Состав возврата", "Qaytarish tarkibi")} onClick={e => { e.stopPropagation(); toggle(r.id); }}>
+                          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </button>
+                      </td>
+                      <td style={{ whiteSpace: "nowrap", fontWeight: 600, color: "var(--color-text-primary)" }}>{r.returnNumber}<span className="cell-sub">{dayOf(r)}</span></td>
+                      <td style={{ width: "100%" }}>
+                        <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>{r.shopName ?? "—"}</span>
+                        {author(r) && <span className="cell-sub">{wroteBy(r)}</span>}
+                      </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{reasonOf(r)}</td>
+                      <td className="cell-num" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{fmt(Number(r.totalAmount ?? 0))}</td>
+                      <td>{pill(st)}</td>
+                      <td onClick={e => e.stopPropagation()}><span className="cell-actions">{actions(r)}</span></td>
+                    </tr>
+                    {open && <tr className="return-open-row"><td colSpan={7}>{contents}</td></tr>}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Pager page={page} pageSize={25} total={total} onPage={setPage} />
     </div>
   );
 }
@@ -439,114 +372,27 @@ function Actions({ status, pending, onAct, reason, t }: {
   t: (ru: string, uz: string) => string;
 }) {
   const next = NEXT[status];
-  if (next.length === 0) {
-    return <span style={{ fontSize: "12px", color: COLORS.textTertiary }}>—</span>;
-  }
+  if (next.length === 0) return <span style={{ color: "var(--color-text-tertiary)" }}>—</span>;
+  // Две кнопки вместо одной: куда девать товар — решение оператора.
+  // Главная — та, что подсказана причиной возврата.
+  const suggested = defaultDisposition(reason);
+  const put = (d: Disposition, label: string, testId: string) => (
+    <button type="button" className={suggested === d ? "row-btn row-btn-main" : "row-btn"} disabled={pending} onClick={() => onAct("completed", d)} data-testid={testId}>
+      <PackageCheck size={15} />{label}
+    </button>
+  );
   return (
-    <div className="flex items-center justify-end gap-2">
+    <>
       {next.includes("approved") && (
-        <button className="neo-btn" disabled={pending} onClick={() => onAct("approved")}
-          style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "13px" }}>
-          <Check size={14} />{t("Одобрить", "Tasdiqlash")}
-        </button>
+        <button type="button" className="row-btn row-btn-main" disabled={pending} onClick={() => onAct("approved")}><Check size={15} />{t("Одобрить", "Tasdiqlash")}</button>
       )}
       {next.includes("rejected") && (
-        <button className="neo-btn text-danger" disabled={pending} onClick={() => onAct("rejected")}
-          style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "13px" }}>
-          <X size={14} />{t("Отклонить", "Rad etish")}
-        </button>
+        <button type="button" className="row-btn row-btn-no" disabled={pending} onClick={() => onAct("rejected")}><X size={15} />{t("Отклонить", "Rad etish")}</button>
       )}
-      {/* Две кнопки вместо одной: куда девать товар — решение оператора.
-          Главная — та, что подсказана причиной возврата. */}
-      {next.includes("completed") && (() => {
-        const suggested = defaultDisposition(reason);
-        const btn = (d: Disposition, label: string, testId: string) => (
-          <button key={d} className={suggested === d ? "neo-btn-primary" : "neo-btn"} disabled={pending}
-            onClick={() => onAct("completed", d)} data-testid={testId}
-            style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "13px" }}>
-            <PackageCheck size={14} />{label}
-          </button>
-        );
-        return (
-          <>
-            {btn("restock", t("На склад", "Omborga"), "return-restock")}
-            {btn("write_off", t("Списать", "Hisobdan chiqarish"), "return-write-off")}
-          </>
-        );
-      })()}
-    </div>
+      {next.includes("completed") && <>
+        {put("restock", t("На склад", "Omborga"), "return-restock")}
+        {put("write_off", t("Списать", "Hisobdan chiqarish"), "return-write-off")}
+      </>}
+    </>
   );
 }
-
-/** Одна строка возврата — как её отдаёт returns.getById. */
-interface ReturnLine {
-  id: number;
-  productName: string | null;
-  productCode: string | null;
-  quantity: string;
-  unitPrice: string;
-  subtotal: string;
-  /** Цена, которую назвал агент, если разошлась с ценой сервера. */
-  requestedPrice?: string | null;
-}
-
-/**
- * Состав возврата — что именно вернулось.
- *
- * Строки и примечание приходят готовыми, а не через объект запроса: getById
- * отвечает `null`, когда возврата нет, и тип ответа становится объединением —
- * читать `.items` у него нельзя, не разобрав объединение прямо здесь. Разбор
- * делает вызывающий, у которого для этого есть всё.
- */
-function ReturnItems({ items, notes, loading, failed, onRetry, t, fmt }: {
-  items: ReturnLine[];
-  notes: string | null;
-  loading: boolean;
-  failed: boolean;
-  onRetry: () => void;
-  t: (ru: string, uz: string) => string;
-  fmt: (v: number) => string;
-}) {
-  if (failed) {
-    return <SectionNotice kind="error" message={t("Не удалось загрузить состав", "Tarkibni yuklab bo'lmadi")} onRetry={onRetry} />;
-  }
-  if (loading) return <div className="h-8 bg-surface animate-pulse rounded" />;
-
-  if (items.length === 0) {
-    /*
-      Возврат без позиций — не редкость и не поломка: курьер отмечает «магазин
-      вернул всё» одним движением, без разбора по товарам. Сказать об этом
-      прямо лучше, чем показать пустоту.
-    */
-    return (
-      <span style={{ fontSize: "13px", color: COLORS.textSecondary }}>
-        {t("Без разбивки по товарам", "Mahsulotlar bo'yicha taqsimlanmagan")}
-        {notes ? ` · ${notes}` : ""}
-      </span>
-    );
-  }
-  return (
-    <div className="space-y-1">
-      {items.map(i => (
-        <div key={i.id} className="flex items-center justify-between" style={{ fontSize: "13px" }}>
-          <span style={{ color: COLORS.textSecondary }}>
-            {i.productName ?? "—"}
-            {i.productCode ? <span style={{ color: COLORS.textTertiary }}> · {i.productCode}</span> : null}
-          </span>
-          <span style={{ fontVariantNumeric: "tabular-nums" }}>
-            {Number(i.quantity)} × {fmt(Number(i.unitPrice ?? 0))} = <b style={{ color: COLORS.textPrimary }}>{fmt(Number(i.subtotal ?? 0))}</b>
-            {i.requestedPrice != null && (
-              /* Агент назвал другую цену: в сумму не вошла, оператор решает при одобрении. */
-              <span data-testid="return-requested-price" style={{ marginLeft: "8px", fontSize: "12px", color: "var(--color-warning-text)" }}>
-                {t("агент указал", "agent ko'rsatdi")} {fmt(Number(i.requestedPrice))}
-              </span>
-            )}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* Значок раздела — чтобы меню не искало его в другом файле. */
-export const ReturnsIcon = RotateCcw;
