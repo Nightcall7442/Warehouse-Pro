@@ -51,6 +51,7 @@ const DOCUMENT_CALLERS = [
   "src/components/orders/InvoicePrintModal.tsx",
   "src/components/orders/LoadingListModal.tsx",
   "src/pages/OrderDetail.tsx",
+  "src/lib/order-doc.ts",
   "src/pages/PnL.tsx",
   "src/pages/Salaries.tsx",
 ];
@@ -89,8 +90,9 @@ describe("документы не подписаны именем системы
       поправить один — и остальные остались бы с прежней подстановкой.
     */
     for (const file of ["src/pages/OrderDetail.tsx", "src/components/orders/InvoicePrintModal.tsx"]) {
-      const src = read(file);
-      expect(src, `${file} должен брать продавца из useSellerCompany`).toContain("useSellerCompany");
+      // Заказ собирает документ в lib/order-doc.ts: продавца туда приносит страница.
+      const src = read(file) + (file.endsWith("OrderDetail.tsx") ? read("src/lib/order-doc.ts") : "");
+      expect(read(file), `${file} должен брать продавца из useSellerCompany`).toContain("useSellerCompany");
       expect(
         stripComments(src),
         `${file} снова собирает реквизиты сам`,

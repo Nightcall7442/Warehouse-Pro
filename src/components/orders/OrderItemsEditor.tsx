@@ -14,7 +14,7 @@ import {
 } from "@/lib/order-item-edit";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { priceAt } from "@contracts/price-tiers";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2 } from "lucide-react";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -147,8 +147,8 @@ export function OrderItemsEditor({ orderId, shopId, priceListId, items, onSaved 
 
   if (!open) {
     return (
-      <button onClick={start} className="neo-btn tap flex items-center gap-2 text-sm py-2">
-        <Plus size={15} /> {t("Изменить состав", "Tarkibni o'zgartirish")}
+      <button type="button" onClick={start} className="tool-btn tool-btn-wide">
+        <Pencil size={15} />{t("Изменить состав", "Tarkibni o'zgartirish")}
       </button>
     );
   }
@@ -164,55 +164,38 @@ export function OrderItemsEditor({ orderId, shopId, priceListId, items, onSaved 
   ]);
 
   return (
-    <div className="neo-card p-4 space-y-3">
-      <p className="font-label text-secondary text-xs tracking-wider">
-        {t("СОСТАВ ЗАКАЗА", "BUYURTMA TARKIBI")}
-      </p>
-
-      <div className="space-y-2">
-        {priced.map(l => (
-          <div key={l.key} className="flex items-center gap-2 flex-wrap">
-            <span className="flex-1 truncate text-sm text-primary" style={{ minWidth: "140px" }}>
-              {l.productName}
-            </span>
+    <div className="items-edit">
+      {priced.map(l => (
+        <div key={l.key} className="items-edit-row">
+          <b>{l.productName}</b>
+          <label>
             <DecimalInput
               value={l.quantity}
               onValueChange={v => patch(l.key, { quantity: v })}
               inputMode="decimal"
               aria-label={t(`Количество: ${l.productName}`, `Miqdor: ${l.productName}`)}
-              className="neo-input text-right"
-              style={{ width: "78px", fontVariantNumeric: "tabular-nums" }}
+              className="neo-input"
             />
             {/* Единица товара, а не «шт» всем подряд: у товара, который
                 продают литрами, это прямая ложь рядом с количеством. */}
-            <span className="text-xs text-tertiary shrink-0" style={{ width: "34px" }}>
-              {unitShort(unitOf.get(l.productId), lang)}
-            </span>
-            {canEditPrice ? (
-              <DecimalInput
-                value={l.unitPrice}
-                onValueChange={v => patch(l.key, { unitPrice: normalizeDecimalInput(v), auto: false })}
-                inputMode="decimal"
-                aria-label={t(`Цена: ${l.productName}`, `Narx: ${l.productName}`)}
-                className="neo-input text-right"
-                style={{ width: "112px", fontVariantNumeric: "tabular-nums" }}
-              />
-            ) : (
-              <span className="text-right text-sm text-secondary font-data" style={{ width: "112px", fontVariantNumeric: "tabular-nums" }} aria-label={t(`Цена: ${l.productName}`, `Narx: ${l.productName}`)}>
-                {fmt(l.unitPrice)}
-              </span>
-            )}
-            <button
-              onClick={() => drop(l.key)}
-              aria-label={t(`Убрать ${l.productName}`, `${l.productName} olib tashlash`)}
-              className="tap shrink-0 p-2 rounded-lg"
-              style={{ color: "var(--color-danger-text)" }}
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
-        ))}
-      </div>
+            <i>{unitShort(unitOf.get(l.productId), lang)}</i>
+          </label>
+          {canEditPrice ? (
+            <DecimalInput
+              value={l.unitPrice}
+              onValueChange={v => patch(l.key, { unitPrice: normalizeDecimalInput(v), auto: false })}
+              inputMode="decimal"
+              aria-label={t(`Цена: ${l.productName}`, `Narx: ${l.productName}`)}
+              className="neo-input"
+            />
+          ) : (
+            <span aria-label={t(`Цена: ${l.productName}`, `Narx: ${l.productName}`)}>{fmt(l.unitPrice)}</span>
+          )}
+          <button type="button" className="sheet-remove" onClick={() => drop(l.key)} aria-label={t(`Убрать ${l.productName}`, `${l.productName} olib tashlash`)}>
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
 
       {/* ── Добавить товар ─────────────────────────────────────────────── */}
       <PremiumSelect
@@ -230,24 +213,19 @@ export function OrderItemsEditor({ orderId, shopId, priceListId, items, onSaved 
         ]}
       />
 
-      <div className="flex items-center justify-between pt-2" style={{ borderTop: "1px solid var(--color-border)" }}>
-        <span className="text-xs text-secondary">{t("Сумма позиций", "Pozitsiyalar summasi")}</span>
-        <span className="text-sm font-semibold text-primary" style={{ fontVariantNumeric: "tabular-nums" }}>
-          {fmt(subtotal)}
-        </span>
-      </div>
       {/*
         Скидка не показана намеренно: сервер пересчитывает её пропорционально
         новому размеру заказа. Второе поле здесь означало бы два места, где её
         задают, и рано или поздно они разойдутся.
       */}
+      <div className="sums"><p data-total=""><span>{t("Сумма позиций", "Pozitsiyalar summasi")}</span><b>{fmt(subtotal)}</b></p></div>
 
-      <div className="flex gap-2">
-        <button onClick={submit} disabled={save.isPending} className="neo-btn-primary tap flex-1 flex items-center justify-center gap-2">
-          {save.isPending && <Loader2 size={14} className="animate-spin" />}
+      <div className="form-actions">
+        <button type="button" onClick={submit} disabled={save.isPending} className="neo-btn-primary">
+          {save.isPending && <Loader2 size={15} className="animate-spin" />}
           {t("Сохранить состав", "Tarkibni saqlash")}
         </button>
-        <button onClick={() => setOpen(false)} className="neo-btn tap">
+        <button type="button" onClick={() => setOpen(false)} disabled={save.isPending} className="neo-btn">
           {t("Отмена", "Bekor qilish")}
         </button>
       </div>

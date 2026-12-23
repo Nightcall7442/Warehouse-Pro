@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, AlertTriangle, Banknote, Repeat, CreditCard } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { AlertTriangle, Banknote, ChevronDown, CreditCard, Repeat } from "lucide-react";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
-import { colorMix } from "@/lib/color-mix";
+import { plural } from "@/lib/plural";
 
 /**
  * Массовое завершение заказов: у каждого своя оплата и свой возврат.
@@ -166,27 +166,18 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
   }
 
   const footer = (
-    <div className="flex flex-col gap-3 w-full">
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          { label: t("Принято", "Olindi"), value: sum.pay, color: "var(--color-success-text)" },
-          { label: t("В долг", "Qarzga"), value: sum.debt, color: "var(--color-warning-text)" },
-          { label: t("Возвращено", "Qaytarildi"), value: sum.returned, color: "var(--color-text-secondary)" },
-        ].map(box => (
-          <div key={box.label} className="rounded-xl text-center" style={{ padding: "8px", background: "var(--color-surface-light)" }}>
-            <p className="text-[11px]" style={{ color: "var(--color-text-secondary)" }}>{box.label}</p>
-            <p className="text-[15px] font-bold font-data" style={{ color: box.color }}>{money(box.value)}</p>
-          </div>
-        ))}
+    <div className="batch-foot">
+      <div>
+        <p><span>{t("Принято", "Olindi")}</span><b data-tone="success">{money(sum.pay)}</b></p>
+        <p><span>{t("В долг", "Qarzga")}</span><b data-tone="warning">{money(sum.debt)}</b></p>
+        <p><span>{t("Возвращено", "Qaytarildi")}</span><b>{money(sum.returned)}</b></p>
       </div>
-      <div className="flex gap-2">
-        <button type="button" className="neo-btn flex-1" onClick={onClose} disabled={saving}>
-          {t("Отмена", "Bekor qilish")}
-        </button>
-        <button type="button" className="neo-btn neo-btn-primary flex-1" onClick={handleSave} disabled={saving || rows.length === 0}>
-          {saving ? t("Записываю…", "Yozilmoqda…") : t(`Записать ${rows.length}`, `${rows.length} tasini yozish`)}
-        </button>
-      </div>
+      <button type="button" className="neo-btn-primary" onClick={handleSave} disabled={saving || rows.length === 0}>
+        {saving ? t("Записываю…", "Yozilmoqda…") : t(`Записать ${rows.length}`, `${rows.length} tasini yozish`)}
+      </button>
+      <button type="button" className="neo-btn" onClick={onClose} disabled={saving}>
+        {t("Отмена", "Bekor qilish")}
+      </button>
     </div>
   );
 
@@ -195,16 +186,13 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
       open={open}
       onClose={onClose}
       title={t("Завершение заказов", "Buyurtmalarni yakunlash")}
-      subtitle={t(`${orders.length} заказ(ов) на ${money(sum.total)}`, `${orders.length} ta buyurtma, ${money(sum.total)}`)}
+      subtitle={t(`${orders.length} ${plural(orders.length, "заказ", "заказа", "заказов")} на ${money(sum.total)}`, `${orders.length} ta buyurtma, ${money(sum.total)}`)}
       maxWidth={860}
       footer={footer}
     >
-      <div
-        className="flex items-start gap-2.5 rounded-xl mb-3"
-        style={{ padding: "12px", background: colorMix("var(--color-warning)", 7), border: `1px solid ${colorMix("var(--color-warning)", 19)}` }}
-      >
-        <AlertTriangle size={16} style={{ color: "var(--color-warning)" }} className="shrink-0 mt-0.5" />
-        <p className="text-[12px]" style={{ color: "var(--color-text-secondary)" }}>
+      <div className="notice" data-tone="warning">
+        <AlertTriangle size={17} aria-hidden />
+        <p>
           {t(
             "Заказы получат статус «Доставлен», товар спишется со склада. Отменить массовую запись нельзя — проверьте суммы внизу.",
             "Buyurtmalar «Yetkazildi» holatini oladi, tovar omboridan yechiladi. Ommaviy yozuvni bekor qilib bo'lmaydi — pastdagi summalarni tekshiring.",
@@ -212,110 +200,69 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
         </p>
       </div>
 
-      <p className={modalSectionLabel}>{t("СПОСОБ ОПЛАТЫ", "TO'LOV USULI")}</p>
-      <div className="grid grid-cols-3 gap-2 mb-3">
-        {PM_OPTIONS.map(pm => {
-          const Icon = pm.icon;
-          const active = method === pm.value;
-          return (
-            <button
-              key={pm.value}
-              type="button"
-              onClick={() => setMethod(pm.value)}
-              className="neo-btn flex items-center justify-center gap-1.5 text-[13px]"
-              style={active ? { borderColor: "var(--color-primary)", color: "var(--color-primary)" } : undefined}
-            >
-              <Icon size={14} /> {lang === "uz" ? pm.uz : pm.ru}
-            </button>
-          );
-        })}
+      <div>
+        <p className={modalSectionLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
+        <div className="pay-ways">
+          {PM_OPTIONS.map(pm => {
+            const Icon = pm.icon;
+            return (
+              <button key={pm.value} type="button" aria-pressed={method === pm.value} onClick={() => setMethod(pm.value)}>
+                <Icon size={18} /> {lang === "uz" ? pm.uz : pm.ru}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        {rows.map(({ order, total, already, maxPay, debt }) => {
+      <div className="batch-list">
+        {rows.map(({ order, total, already, debt }) => {
           const isOpen = !!expanded[order.id];
           const ret = returns[order.id] ?? {};
           const returnedCount = Object.values(ret).reduce((s, q) => s + q, 0);
           return (
-            <div key={order.id} className="neo-card-sm" style={{ padding: "10px 12px" }}>
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setExpanded(p => ({ ...p, [order.id]: !isOpen }))}
-                  className="flex items-center gap-1 text-left min-w-0 flex-1"
-                  aria-expanded={isOpen}
-                >
-                  {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span className="truncate">
-                    <span className="text-[13px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                      {order.shopName ?? "—"}
-                    </span>
-                    <span className="text-[11px] ml-1.5" style={{ color: "var(--color-text-secondary)" }}>
-                      {order.orderNumber}
-                      {returnedCount > 0 && ` · ${t("возврат", "qaytarish")} ${returnedCount}`}
-                    </span>
-                  </span>
-                </button>
-
-                <span className="text-[13px] font-data shrink-0" style={{ color: "var(--color-text-secondary)" }}>
-                  {money(total)}
+            <section key={order.id}>
+              <button type="button" className="batch-who" aria-expanded={isOpen} onClick={() => setExpanded(p => ({ ...p, [order.id]: !isOpen }))}>
+                <ChevronDown size={17} aria-hidden />
+                <span>
+                  <b>{order.shopName ?? "—"}</b>
+                  <small>{order.orderNumber}{returnedCount > 0 && ` · ${t("возврат", "qaytarish")} ${returnedCount}`}</small>
                 </span>
+                <strong>{money(total)}</strong>
+              </button>
 
-                <label className="sr-only" htmlFor={`pay-${order.id}`}>
-                  {t("Оплачено", "To'landi")} {order.orderNumber}
-                </label>
-                <Input
-                  id={`pay-${order.id}`}
-                  type="number"
-                  min={0}
-                  max={maxPay}
-                  value={paid[order.id] ?? ""}
-                  onChange={e => setPaid(p => ({ ...p, [order.id]: e.target.value }))}
-                  className="tap h-8 w-28 text-[13px] font-data shrink-0"
-                />
+              <label className="field">
+                <span>{t("Оплачено", "To'landi")}<i className="sr-only"> {order.orderNumber}</i></span>
+                <DecimalInput className="neo-input" value={paid[order.id] ?? ""} onValueChange={v => setPaid(p => ({ ...p, [order.id]: v }))} />
+              </label>
+              <p>
+                <span>{t("В долг", "Qarzga")}</span>
+                <b data-tone={debt > 0 ? "warning" : undefined}>{debt > 0 ? money(debt) : "—"}</b>
+              </p>
 
-                <span
-                  className="text-[13px] font-bold font-data shrink-0 w-28 text-right"
-                  style={{ color: debt > 0 ? "var(--color-warning-text)" : "var(--color-text-secondary)" }}
-                >
-                  {debt > 0 ? money(debt) : "—"}
-                </span>
-              </div>
-
-              {already > 0 && (
-                <p className="text-[11px] mt-1" style={{ color: "var(--color-text-secondary)" }}>
-                  {t("Ранее принято", "Avval olingan")}: {money(already)}
-                </p>
-              )}
+              {already > 0 && <small>{t("Ранее принято", "Avval olingan")}: {money(already)}</small>}
 
               {isOpen && (
-                <div className="mt-2 flex flex-col gap-1.5">
+                <div className="batch-lines">
                   {order.items.map(line => {
                     const ordered = Number(line.quantity);
                     return (
-                      <div key={line.id} className="flex items-center gap-2 text-[12px]">
-                        <span className="flex-1 truncate" style={{ color: "var(--color-text-secondary)" }}>
-                          {line.productName ?? "—"} · {ordered} {line.unit ?? ""} × {Number(line.unitPrice).toLocaleString("ru")}
+                      <label key={line.id}>
+                        <span>
+                          <b><i className="sr-only">{t("Вернули", "Qaytarildi")} </i>{line.productName ?? "—"}</b>
+                          <small>{ordered} {line.unit ?? ""} × {Number(line.unitPrice).toLocaleString("ru")}</small>
                         </span>
-                        <label className="sr-only" htmlFor={`ret-${order.id}-${line.id}`}>
-                          {t("Вернули", "Qaytarildi")} {line.productName ?? ""}
-                        </label>
-                        <Input
-                          id={`ret-${order.id}-${line.id}`}
-                          type="number"
-                          min={0}
-                          max={ordered}
+                        <input
+                          type="number" min={0} max={ordered} className="neo-input"
                           placeholder={t("вернули", "qaytarildi")}
                           value={ret[line.id] ?? ""}
                           onChange={e => setReturnedQty(order.id, line.id, Number(e.target.value) || 0, ordered)}
-                          className="tap h-7 w-20 text-[12px] font-data"
                         />
-                      </div>
+                      </label>
                     );
                   })}
                 </div>
               )}
-            </div>
+            </section>
           );
         })}
       </div>

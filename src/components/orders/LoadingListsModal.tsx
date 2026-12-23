@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ClipboardList, Loader2, Trash2, ChevronRight, PackageCheck, Truck, ListChecks, AlertTriangle, Printer } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, ListChecks, Loader2, PackageCheck, Printer, Trash2, Truck } from "lucide-react";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { unitShort } from "@/lib/units";
 import { PremiumSelect } from "@/components/PremiumSelect";
@@ -12,6 +12,10 @@ import { labelled, LOADING_LIST_STATUS_LABEL } from "@/lib/entity-labels";
 import { printLoadingList, type LoadingListData } from "@/lib/documents";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/plural";
+
+/** Оттенок состояния листа: ждёт — жёлтый, в пути — синий, отгружен — зелёный. */
+const TONE: Record<string, string> = { preparing: "var(--color-warning-text)", delivered: "var(--color-success-text)" };
 
 /** «12.00» → «12», «1.50» → «1.5»: кладовщику незачем видеть хвост decimal. */
 const qty = (v: string | number | null | undefined) => String(Number(v ?? 0));
@@ -49,7 +53,7 @@ function PickingPanel({ listId, onClose }: { listId: number; onClose: () => void
   const batchesText = (b: Array<{ batch: string | null; expires: string | null; qty: number }> | null) =>
     b && b.length > 0
       ? b.map(x => `${x.batch ?? t("б/н", "raqamsiz")}${x.expires ? ` ${t("до", "gacha")} ${dd(x.expires)}` : ""} ×${qty(x.qty)}`).join("; ")
-      : "—";
+      : null;
 
   const submit = () => confirmPicking.mutate({
     listId,
@@ -57,62 +61,40 @@ function PickingPanel({ listId, onClose }: { listId: number; onClose: () => void
   });
 
   return (
-    <div style={{ width: "100%", borderTop: "1px solid var(--color-border)", paddingTop: "10px", marginTop: "4px" }}>
+    <div className="gather">
       {isLoading ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--color-text-tertiary)", fontSize: "12.5px" }}>
-          <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> {t("Загрузка…", "Yuklanmoqda…")}
-        </div>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", fontSize: "12.5px", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ color: "var(--color-text-tertiary)", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                <th style={{ textAlign: "left", padding: "4px 6px" }}>{t("Товар", "Tovar")}</th>
-                <th style={{ textAlign: "right", padding: "4px 6px" }}>{t("Нужно", "Kerak")}</th>
-                <th style={{ textAlign: "left", padding: "4px 6px" }}>{t("Партии", "Partiyalar")}</th>
-                <th style={{ textAlign: "right", padding: "4px 6px" }}>{t("Собрано", "Yig'ildi")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map(l => {
-                const isShort = Number(valueOf(l)) < Number(l.requiredQty);
-                return (
-                  <tr key={l.productId} style={{ borderTop: "1px solid var(--color-border)" }}>
-                    <td style={{ padding: "6px", color: "var(--color-text-primary)" }}>
-                      {l.productName}
-                      {l.productCode ? <span style={{ color: "var(--color-text-tertiary)", marginLeft: "6px" }}>{l.productCode}</span> : null}
-                    </td>
-                    <td style={{ padding: "6px", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                      {qty(l.requiredQty)} {unitShort(l.unit, lang)}
-                    </td>
-                    <td style={{ padding: "6px", color: "var(--color-text-tertiary)", fontSize: "11.5px" }}>{batchesText(l.batches)}</td>
-                    <td style={{ padding: "6px", textAlign: "right" }}>
-                      <DecimalInput
-                        value={valueOf(l)}
-                        onValueChange={v => setPicks(p => ({ ...p, [l.productId]: v }))}
-                        aria-label={t(`Собрано: ${l.productName}`, `Yig'ildi: ${l.productName}`)}
-                        className="neo-input text-right"
-                        style={{ width: "84px", fontVariantNumeric: "tabular-nums", ...(isShort ? { borderColor: "var(--color-warning)" } : {}) }}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
-        <span style={{ fontSize: "12px", color: short > 0 ? "var(--color-warning-text)" : "var(--color-text-tertiary)", display: "flex", alignItems: "center", gap: "5px" }}>
-          {short > 0 ? <><AlertTriangle size={13} /> {t(`Недостача: ${short} поз.`, `Kamomad: ${short} ta qator`)}</> : t("Всё по списку", "Hammasi ro'yxat bo'yicha")}
-        </span>
-        <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
-          <button className="neo-btn" onClick={onClose} style={{ fontSize: "12px", padding: "8px 12px" }}>{t("Отмена", "Bekor")}</button>
-          <button className="neo-btn-primary" disabled={isLoading || lines.length === 0 || confirmPicking.isPending} onClick={submit} style={{ fontSize: "12px", padding: "8px 14px" }}>
-            {confirmPicking.isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <ListChecks size={13} />}
-            {t("Подтвердить сборку", "Yig'ishni tasdiqlash")}
-          </button>
-        </div>
+        <p className="pick-empty"><Loader2 size={15} className="animate-spin" /> {t("Загрузка…", "Yuklanmoqda…")}</p>
+      ) : lines.map(l => {
+        const batches = batchesText(l.batches);
+        return (
+          <div key={l.productId} className="gather-row">
+            <p>
+              <b>{l.productName}</b>
+              <small>{[l.productCode, batches && `${t("партии", "partiyalar")}: ${batches}`].filter(Boolean).join(" · ") || "—"}</small>
+            </p>
+            <p><small>{t("Нужно", "Kerak")}</small><b>{qty(l.requiredQty)} {unitShort(l.unit, lang)}</b></p>
+            <label>
+              <small>{t("Собрано", "Yig'ildi")}</small>
+              <DecimalInput
+                value={valueOf(l)}
+                onValueChange={v => setPicks(p => ({ ...p, [l.productId]: v }))}
+                aria-label={t(`Собрано: ${l.productName}`, `Yig'ildi: ${l.productName}`)}
+                className="neo-input"
+                data-short={Number(valueOf(l)) < Number(l.requiredQty) ? "" : undefined}
+              />
+            </label>
+          </div>
+        );
+      })}
+      <div className="gather-foot">
+        <p data-tone={short > 0 ? "warning" : "success"}>
+          {short > 0 ? <><AlertTriangle size={15} /> {t(`Недостача: ${short} поз.`, `Kamomad: ${short} ta qator`)}</> : <><CheckCircle2 size={15} /> {t("Всё по списку", "Hammasi ro'yxat bo'yicha")}</>}
+        </p>
+        <button type="button" className="neo-btn" onClick={onClose}>{t("Отмена", "Bekor")}</button>
+        <button type="button" className="neo-btn-primary" disabled={isLoading || lines.length === 0 || confirmPicking.isPending} onClick={submit}>
+          {confirmPicking.isPending ? <Loader2 size={16} className="animate-spin" /> : <ListChecks size={16} />}
+          {t("Подтвердить сборку", "Yig'ishni tasdiqlash")}
+        </button>
       </div>
     </div>
   );
@@ -221,7 +203,7 @@ export function LoadingListsModal({ open, onOpenChange }: { open: boolean; onOpe
     const ok = await confirm({
       title: t("Удалить погрузочный лист?", "Yuklash varaqasi o'chirilsinmi?"),
       message: t(
-        `Лист ${listNumber} будет удалён, а ${orders} заказ(ов) из него освободятся — их снова можно будет собрать. Сами заказы не тронутся.`,
+        `Лист ${listNumber} будет удалён, а ${orders} ${plural(orders, "заказ", "заказа", "заказов")} из него можно будет собрать снова. Сами заказы не тронутся.`,
         `${listNumber} o'chiriladi va undagi ${orders} ta buyurtma bo'shatiladi — ularni qaytadan yig'ish mumkin bo'ladi. Buyurtmalarning o'ziga tegilmaydi.`,
       ),
       confirmText: t("Удалить", "O'chirish"),
@@ -244,62 +226,34 @@ export function LoadingListsModal({ open, onOpenChange }: { open: boolean; onOpe
         maxWidth={720}
       >
         {isLoading ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "9px", padding: "40px", color: "var(--color-text-tertiary)" }}>
-            <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
-            {t("Загрузка…", "Yuklanmoqda…")}
-          </div>
+          <p className="pick-empty"><Loader2 size={16} className="animate-spin" /> {t("Загрузка…", "Yuklanmoqda…")}</p>
         ) : lists.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "40px 20px" }}>
-            <div style={{
-              width: "54px", height: "54px", borderRadius: "18px", margin: "0 auto 14px",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              background: "var(--color-surface-light)", color: "var(--color-text-tertiary)",
-              boxShadow: "var(--shadow-sm)",
-            }}>
-              <ClipboardList size={24} />
-            </div>
-            <p style={{ fontSize: "14px", fontWeight: 600, color: "var(--color-text-primary)", marginBottom: "4px" }}>
-              {t("Листов пока нет", "Hozircha varaqalar yo'q")}
-            </p>
-            <p style={{ fontSize: "12.5px", color: "var(--color-text-tertiary)" }}>
-              {t("Выберите заказы в списке и соберите лист", "Ro'yxatdan buyurtmalarni tanlab varaqa yarating")}
-            </p>
+          <div className="pick-empty" data-tall="">
+            <i className="icon-tile"><ClipboardList size={20} /></i>
+            <b>{t("Листов пока нет", "Hozircha varaqalar yo'q")}</b>
+            <span>{t("Выберите заказы в списке и соберите лист", "Ro'yxatdan buyurtmalarni tanlab varaqa yarating")}</span>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div className="load-list">
             {lists.map(l => {
               const next = nextStatus[l.status];
               const done = l.status === "delivered";
               const working = busy === l.id;
+              const tone = TONE[l.status] ?? "var(--color-info-text)";
               return (
-                <div
-                  key={l.id}
-                  className="neo-card neo-card-static"
-                  style={{ padding: "14px 16px", display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}
-                >
-                  <div style={{
-                    width: "40px", height: "40px", borderRadius: "14px", flexShrink: 0,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    background: done ? "var(--color-success-subtle)" : "var(--color-primary-subtle)",
-                    color: done ? "var(--color-success-text, var(--color-success))" : "var(--color-primary-text)",
-                  }}>
-                    {done ? <PackageCheck size={18} /> : <ClipboardList size={18} />}
+                <section key={l.id}>
+                  <div className="load-head">
+                    <i className="icon-tile" style={{ "--tile": tone } as React.CSSProperties}>{done ? <PackageCheck size={19} /> : <ClipboardList size={19} />}</i>
+                    <div>
+                      <b>{l.listNumber}</b>
+                      <small>{[t(`${l.totalOrders} ${plural(l.totalOrders, "заказ", "заказа", "заказов")}`, `${l.totalOrders} ta buyurtma`), l.agentName, done && l.courierName].filter(Boolean).join(" · ")}</small>
+                      {/* Недостача видна в списке, а не только внутри строк. */}
+                      {Number(l.shortLines) > 0 && <small data-tone="warning"><AlertTriangle size={13} />{t(`недостача: ${l.shortLines} поз.`, `kamomad: ${l.shortLines} ta`)}</small>}
+                    </div>
+                    <span className="state-pill" style={{ "--pill": tone } as React.CSSProperties}>{labelled(LOADING_LIST_STATUS_LABEL, l.status, lang)}</span>
                   </div>
 
-                  <div style={{ flex: 1, minWidth: "150px" }}>
-                    <p style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary)" }}>{l.listNumber}</p>
-                    <p style={{ fontSize: "11.5px", color: "var(--color-text-tertiary)", marginTop: "2px" }}>
-                      {t(`${l.totalOrders} заказ(ов)`, `${l.totalOrders} ta buyurtma`)}
-                      {" · "}
-                      {labelled(LOADING_LIST_STATUS_LABEL, l.status, lang)}
-                      {l.agentName ? ` · ${l.agentName}` : ""}
-                      {/* Недостача видна в списке, а не только внутри строк. */}
-                      {Number(l.shortLines) > 0 && (
-                        <span style={{ color: "var(--color-warning-text)", marginLeft: "6px" }}>
-                          · {t(`недостача: ${l.shortLines} поз.`, `kamomad: ${l.shortLines} ta`)}
-                        </span>
-                      )}
-                    </p>
+                  <div className="load-tools">
                     {/*
                       Кто везёт — на виду, а не в карточке каждого заказа.
 
@@ -308,8 +262,8 @@ export function LoadingListsModal({ open, onOpenChange }: { open: boolean; onOpe
                       очереди.
                     */}
                     {!done && (
-                      <div style={{ display: "flex", alignItems: "center", gap: "7px", marginTop: "7px", flexWrap: "wrap" }}>
-                        <Truck size={13} style={{ color: "var(--color-text-tertiary)", flexShrink: 0 }} />
+                      <div className="load-courier">
+                        {working && assignCourier.isPending ? <Loader2 size={16} className="animate-spin" /> : <Truck size={16} aria-hidden />}
                         <PremiumSelect
                           value={l.courierId ? String(l.courierId) : ""}
                           onChange={v => {
@@ -317,86 +271,47 @@ export function LoadingListsModal({ open, onOpenChange }: { open: boolean; onOpe
                             setBusy(l.id);
                             assignCourier.mutate({ listId: l.id, courierId: Number(v) });
                           }}
-                          width="190px"
+                          width="100%"
                           aria-label={t("Кому отдать рейс", "Reysni kimga berish")}
                           options={[
                             { value: "", label: t("Курьер не назначен", "Kuryer tayinlanmagan") },
                             ...courierOptions.map(c => ({ value: String(c.id), label: c.name })),
                           ]}
                         />
-                        {busy === l.id && assignCourier.isPending && (
-                          <Loader2 size={13} style={{ animation: "spin 1s linear infinite", color: "var(--color-text-tertiary)" }} />
-                        )}
                       </div>
                     )}
-                    {done && l.courierName && (
-                      <p style={{ fontSize: "11.5px", color: "var(--color-text-tertiary)", marginTop: "5px" }}>
-                        <Truck size={11} style={{ display: "inline", marginRight: "4px", verticalAlign: "-1px" }} />
-                        {l.courierName}
-                      </p>
-                    )}
-                  </div>
-
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
                     <button
-                      className="neo-btn"
-                      disabled={printing === l.id}
-                      onClick={() => void reprint(l.id)}
-                      aria-label={t("Печать листа", "Varaqani chop etish")}
-                      title={t("Напечатать лист ещё раз", "Varaqani qayta chop etish")}
+                      type="button" className="tool-btn" disabled={printing === l.id} onClick={() => void reprint(l.id)}
+                      aria-label={t("Печать листа", "Varaqani chop etish")} title={t("Напечатать лист ещё раз", "Varaqani qayta chop etish")}
                       data-testid={`list-print-${l.id}`}
-                      style={{ fontSize: "12px", padding: "8px 10px" }}
                     >
-                      {printing === l.id
-                        ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-                        : <Printer size={13} />}
+                      {printing === l.id ? <Loader2 size={17} className="animate-spin" /> : <Printer size={17} />}
                     </button>
-                    {/* «Готов» — только через сборку по строкам: кнопка статуса здесь уступает место сборке. */}
-                    {l.status === "preparing" ? (
-                      <button
-                        className="neo-btn"
-                        disabled={working}
-                        onClick={() => setPicking(picking === l.id ? null : l.id)}
-                        style={{ fontSize: "12px", padding: "8px 12px" }}
-                      >
-                        <ListChecks size={13} />
-                        {t("Собрать", "Yig'ish")}
-                      </button>
-                    ) : next && (
-                      <button
-                        className="neo-btn"
-                        disabled={working || advance.isPending}
-                        onClick={() => { setBusy(l.id); advance.mutate({ listId: l.id, status: next }); }}
-                        style={{ fontSize: "12px", padding: "8px 12px" }}
-                      >
-                        {working && advance.isPending
-                          ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-                          : <ChevronRight size={13} />}
-                        {labelled(LOADING_LIST_STATUS_LABEL, next, lang)}
-                      </button>
-                    )}
-
                     {/* Удалить можно только неотгруженный: отгруженный ничего
                         не держит и остаётся записью о факте. */}
                     {!done && (
                       <button
-                        className="neo-btn"
-                        disabled={working || remove.isPending}
+                        type="button" className="tool-btn" data-tone="danger" disabled={working || remove.isPending}
                         onClick={() => void askAndDelete(l.id, l.listNumber, l.totalOrders)}
-                        aria-label={t("Удалить лист", "Varaqani o'chirish")}
-                        title={t("Удалить лист и освободить заказы", "Varaqani o'chirib buyurtmalarni bo'shatish")}
-                        style={{ fontSize: "12px", padding: "8px 10px", color: "var(--color-danger-text)" }}
+                        aria-label={t("Удалить лист", "Varaqani o'chirish")} title={t("Удалить лист и освободить заказы", "Varaqani o'chirib buyurtmalarni bo'shatish")}
                       >
-                        {working && remove.isPending
-                          ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-                          : <Trash2 size={13} />}
+                        {working && remove.isPending ? <Loader2 size={17} className="animate-spin" /> : <Trash2 size={17} />}
+                      </button>
+                    )}
+                    {/* «Готов» — только через сборку по строкам: кнопка статуса здесь уступает место сборке. */}
+                    {l.status === "preparing" ? (
+                      <button type="button" className="tool-btn tool-btn-wide" data-tone="primary" disabled={working} aria-expanded={picking === l.id} onClick={() => setPicking(picking === l.id ? null : l.id)}>
+                        <ListChecks size={17} /> {t("Собрать", "Yig'ish")}
+                      </button>
+                    ) : next && (
+                      <button type="button" className="tool-btn tool-btn-wide" data-tone="primary" disabled={working || advance.isPending} onClick={() => { setBusy(l.id); advance.mutate({ listId: l.id, status: next }); }}>
+                        {working && advance.isPending ? <Loader2 size={17} className="animate-spin" /> : <ChevronRight size={17} />}
+                        {labelled(LOADING_LIST_STATUS_LABEL, next, lang)}
                       </button>
                     )}
                   </div>
-                  {picking === l.id && l.status === "preparing" && (
-                    <PickingPanel listId={l.id} onClose={() => setPicking(null)} />
-                  )}
-                </div>
+                  {picking === l.id && l.status === "preparing" && <PickingPanel listId={l.id} onClose={() => setPicking(null)} />}
+                </section>
               );
             })}
           </div>

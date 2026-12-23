@@ -4,7 +4,8 @@ import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { notify } from "@/lib/toast";
-import { Loader2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
+import { ActionButton } from "@/components/ActionBar";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -92,27 +93,10 @@ export function OneCExport({ orderId, orderNumber }: { orderId: number; orderNum
   return (
     <>
       {dialog}
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          onClick={() => sync.mutate({ orderId })}
-          disabled={sync.isPending}
-          className="neo-btn tap flex items-center gap-1.5"
-          style={{ padding: "8px 14px", fontSize: "13px" }}
-        >
-          {sync.isPending ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-          {t("Выгрузить в 1С", "1C ga yuklash")}
-        </button>
-        {needsNewDocument && (
-          <button
-            onClick={askNewDocument}
-            disabled={sync.isPending}
-            className="neo-btn tap flex items-center gap-1.5"
-            style={{ padding: "8px 14px", fontSize: "13px", color: "var(--color-danger-text)" }}
-          >
-            {t("Всё равно новым документом", "Baribir yangi hujjat bilan")}
-          </button>
-        )}
-      </div>
+      <ActionButton icon={Upload} label={t("Выгрузить в 1С", "1C ga yuklash")} short={t("В 1С", "1C ga")} onClick={() => sync.mutate({ orderId })} busy={sync.isPending} />
+      {needsNewDocument && (
+        <ActionButton icon={Upload} label={t("Всё равно новым документом", "Baribir yangi hujjat bilan")} short={t("Новым", "Yangi")} onClick={askNewDocument} disabled={sync.isPending} danger />
+      )}
     </>
   );
 }
