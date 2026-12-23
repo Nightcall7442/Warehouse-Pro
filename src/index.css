@@ -776,8 +776,8 @@
   .sheet-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
   .sheet-table th {
     position: sticky; top: 0; z-index: 2; background: var(--color-surface-light);
-    font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--color-text-tertiary); text-align: left; padding: 10px 8px; white-space: nowrap;
+    font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    color: var(--color-text-tertiary); text-align: left; padding: 11px 8px; white-space: nowrap;
     border-bottom: 1px solid var(--color-border);
   }
   .sheet-table th.num, .sheet-table td.num { text-align: right; }
@@ -2891,6 +2891,8 @@ select:autofill {
   .tool-btn:hover { color: var(--color-text-primary); border-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
   .tool-btn-wide { width: auto; padding: 0 14px; }
   .tool-btn[data-tone="danger"] { color: var(--color-danger-text); }
+  .tool-btn[data-tone="primary"] { color: var(--color-primary-text); background: var(--color-primary-subtle); border-color: color-mix(in srgb, var(--color-primary) 26%, transparent); box-shadow: none; }
+  .tool-btn:disabled { opacity: .45; cursor: default; }
   .tool-btn[aria-pressed="true"] { color: var(--color-on-primary); background: var(--color-primary); border-color: transparent; }
   /* Кнопка периода и списки в панели — той же высоты и того же вида, что соседи. */
   .tool-row .drp-trigger { min-height: 44px; padding: 0 14px; border-radius: 13px; font: 600 13px 'Manrope', sans-serif; color: var(--color-text-secondary); background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-xs); border: 1px solid color-mix(in srgb, var(--color-text-primary) 7%, transparent); }
@@ -2962,7 +2964,7 @@ select:autofill {
   .dark .table-card { border-color: rgba(255,255,255,.05); }
   .orders-table { width: 100%; border-collapse: collapse; }
   .orders-table th {
-    padding: 13px 14px; font: 700 11px 'Manrope', sans-serif; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
+    padding: 13px 14px; text-align: left; font: 700 11px 'Manrope', sans-serif; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
     color: var(--color-text-tertiary); background: color-mix(in srgb, var(--color-text-primary) 3%, transparent); border-bottom: 1px solid var(--color-border);
   }
   .orders-table th button { display: inline-flex; align-items: center; gap: 4px; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
@@ -2972,6 +2974,12 @@ select:autofill {
   .orders-table td small { display: block; margin-top: 2px; font-size: 12px; color: var(--color-text-tertiary); }
   .orders-table td[data-col="orderNumber"], .orders-table td[data-col="createdAt"], .orders-table td[data-col="total"] { white-space: nowrap; }
   .orders-table [data-col="check"] { width: 48px; padding: 0 0 0 8px; }
+  /* Числа — по правому краю и без переноса, действия строки — тоже справа. */
+  .orders-table .cell-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cell-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .row-card-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+  .row-card-actions .row-btn { height: 40px; min-width: 40px; padding: 0 14px; }
+  .row-card-actions .row-btn-danger { padding: 0; }
   /* Планшет: магазин берёт остаток ширины, длинная подпись под ним — с многоточием, а не третьей строкой. */
   .orders-table[data-tight] th, .orders-table[data-tight] td { padding-left: 9px; padding-right: 9px; }
   .orders-table[data-tight] [data-col="check"] { width: 40px; padding: 0; }
@@ -2996,6 +3004,7 @@ select:autofill {
   .row-btn:hover { background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); }
   .row-btn-main { color: var(--color-primary-text); background: color-mix(in srgb, var(--color-primary) 15%, transparent); }
   .row-btn-main:hover { background: color-mix(in srgb, var(--color-primary) 25%, transparent); }
+  .row-btn:disabled { opacity: .45; cursor: default; }
   .row-btn-danger { padding: 0; color: var(--color-danger-text); background: transparent; }
   .row-btn-danger:hover { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
 
@@ -3032,6 +3041,129 @@ select:autofill {
   /* Плитки показателей в ряд; data-fit — короткие числа, на телефоне помещаются все сразу. */
   .kpi-strip { align-items: stretch; }
 
+  /* ── Документ: шапка, цифры, лист, сохранение ── */
+  .page-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: -6px 0 2px -4px; padding: 0 10px 0 4px; border-radius: 10px; font: 600 13px 'Manrope', sans-serif; color: var(--color-text-secondary); cursor: pointer; transition: color .15s ease; }
+  .page-back:hover { color: var(--color-primary-text); }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field > span:first-child { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--color-text-secondary); }
+  .field[data-wide] { grid-column: 1 / -1; }
+  .doc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+  .doc-fields > hr { grid-column: 1 / -1; margin: 2px 0; border: 0; border-top: 1px solid var(--color-border-subtle); }
+  .doc-fields .neo-input, .doc-fields .premium-select-trigger { height: 46px; min-height: 46px; }
+  .doc-fields .neo-input:disabled { color: var(--color-text-primary); box-shadow: inset 0 0 0 1px var(--color-border); background: transparent; opacity: 1; -webkit-text-fill-color: currentColor; }
+  .doc-fields .tool-btn { height: auto; align-self: stretch; }
+  .doc-figures { grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.55fr)); }
+  .doc-wedge { position: relative; flex: 1 1 130px; min-width: 0; }
+  .doc-more { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin: -4px 0; text-align: left; font: 600 14px 'Manrope', sans-serif; color: var(--color-text-primary); cursor: pointer; }
+  .doc-more > span { min-width: 0; }
+  .doc-more small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: var(--color-text-secondary); }
+  .doc-more > svg { color: var(--color-text-tertiary); }
+  .doc-wedge > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--color-text-tertiary); pointer-events: none; }
+  .doc-bar {
+    position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 10px 10px 20px; border-radius: 20px;
+    background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-raised); border: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  }
+  .doc-bar > p { flex: 1 1 190px; margin: 0; font-size: 13px; line-height: 1.4; color: var(--color-text-secondary); }
+  .doc-bar > p[data-tone="warning"] { font-weight: 600; color: var(--color-warning-text); }
+  .doc-bar .neo-btn, .doc-bar .neo-btn-primary { min-height: 44px; padding: 0 18px; justify-content: center; }
+  .keyboard-open .doc-bar { position: static; }
+
+  /* Лист товаров: ячейка на широком экране, карточка с полями на телефоне. */
+  .sheet-name { padding: 7px 10px 7px 14px !important; min-width: 150px; }
+  .sheet-table td.sheet-name { display: table-cell; }
+  .sheet-name > span, .sheet-card-head > span { vertical-align: top; }
+  .sheet-no { display: inline-block; width: 24px; flex-shrink: 0; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .sheet-title { display: inline-block; max-width: calc(100% - 24px); min-width: 0; }
+  .sheet-title b { display: block; font-size: 13.5px; font-weight: 600; line-height: 18px; color: var(--color-text-primary); overflow-wrap: break-word; }
+  .sheet-title small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); }
+  .sheet-table td[data-w="qty"] { width: 76px; }
+  .sheet-table td[data-w="price"] { width: 92px; }
+  .sheet-table td[data-w="batch"] { width: 84px; }
+  .sheet-table td[data-w="date"] { width: 132px; }
+  .sheet-table td.sheet-name { width: auto; }
+  .sheet-table td[data-w="act"] { width: 44px; padding-right: 8px; }
+  .sheet-table[data-fold] td[data-w="qty"] { width: 62px; }
+  .sheet-table[data-fold] td[data-w="price"] { width: 76px; }
+  .sheet-table[data-fold] .sheet-input { min-width: 52px; padding: 9px 6px; }
+  .sheet-table[data-fold] :is(th, td):not(:first-child) { padding-inline: 3px; }
+  .sheet-table[data-fold] .sheet-sub { padding-inline: 6px; }
+  .sheet-table[data-fold] .sheet-remove { width: 32px; }
+  .sheet-total { padding: 0 8px !important; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .sheet-total[data-tone="quiet"] { font-weight: 500; color: var(--color-text-secondary); }
+  .sheet-total[data-tone="danger"] { color: var(--color-danger-text); }
+  .sheet-sub { display: block; padding: 0 8px 4px; font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .sheet-sub[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
+  .sheet-sub[data-tone="warning"] { font-weight: 600; color: var(--color-warning-text); }
+  .sheet-diff { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 34px; padding: 0 4px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .sheet-diff[data-tone="danger"] { color: var(--color-danger-text); }
+  .sheet-diff[data-tone="warning"] { color: var(--color-warning-text); }
+  .sheet-remove { width: 36px; height: 40px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; color: var(--color-text-tertiary); cursor: pointer; transition: color .15s ease; }
+  .sheet-remove:hover { color: var(--color-text-primary); }
+  .sheet-more td { padding: 4px 14px 14px 38px; }
+  .sheet-more td > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 420px; }
+  .sheet-more .sheet-input { height: 42px; border-color: var(--color-border); background: var(--color-canvas); }
+  tr[data-open] > td { border-bottom-color: transparent; }
+
+  .sheet-card { padding: 12px 14px 6px; }
+  .sheet-card-head { display: flex; align-items: flex-start; }
+  .sheet-card-head .sheet-title { flex: 1; }
+  .sheet-card-head .sheet-title b { font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .sheet-card-head .sheet-remove { width: 40px; margin: -8px -8px -8px 4px; }
+  .sheet-card-count { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; }
+  .sheet-card-count > .field { flex: 1 1 0; }
+  .sheet-card-count > .field[data-main] { flex-grow: 1.25; }
+  .sheet-card-count > .sheet-diff { height: 48px; min-width: 30px; padding: 0; font-size: 14px; }
+  .sheet-card .field > span:first-child { font-size: 12px; }
+  .sheet-card .sheet-input { height: 48px; padding: 0 12px; border-radius: 13px; font-size: 16px; font-weight: 600; background: var(--color-field, var(--color-canvas)); border-color: var(--color-border); }
+  .sheet-card .field[data-main] .sheet-input { font-size: 18px; font-weight: 800; border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+  .sheet-card-more { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 4px; text-align: left; font: 500 12.5px 'Manrope', sans-serif; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  .sheet-card-more > span:first-child { flex: 1; min-width: 0; }
+  .sheet-card-more small { display: block; font-size: 12px; color: var(--color-text-tertiary); }
+  .sheet-card-more > b { font-size: 14px; font-weight: 800; white-space: nowrap; color: var(--color-text-primary); }
+  .sheet-card-more .sheet-sub { padding: 0; }
+  .sheet-card-rest { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; padding: 2px 0 10px; }
+  .sheet-card-rest .sheet-input { height: 44px; font-size: 16px; font-weight: 500; }
+  .sheet-card-facts { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0 0 24px; font-size: 13px; color: var(--color-text-secondary); }
+  .sheet-card-facts b { font-size: 15px; font-weight: 800; color: var(--color-text-primary); }
+  .sheet-card-facts + .row-card-note { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0 8px 24px; }
+  .sheet-card-facts + .row-card-note .sheet-sub { display: inline; padding: 0; }
+  .sheet-card-sum { margin-left: auto; font-size: 14px; font-weight: 800; color: var(--color-text-primary); }
+
+  /* Долг по документу: остаток крупно, полоса оплаченного, платежи строками. */
+  .debt-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  .debt-line > b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; color: var(--color-text-primary); }
+  .debt-line > b[data-tone="danger"] { color: var(--color-danger-text); }
+  .debt-line > b[data-tone="success"] { font-size: 17px; letter-spacing: -0.01em; color: var(--color-success-text); }
+  .debt-bar { height: 8px; margin-top: 10px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); }
+  .debt-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--color-success); }
+  .debt-pays { list-style: none; margin: 12px 0 0; padding: 0; }
+  .debt-pays > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--color-border-subtle); font-size: 13px; color: var(--color-text-secondary); }
+  .debt-pays b { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+
+  @media (max-width: 1279.98px) {
+    .doc-figures { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .doc-figures > * { grid-column: span 2; }
+    .doc-figures > :nth-child(n+4) { grid-column: span 3; }
+  }
+  @media (max-width: 767.98px) {
+    .page-back { display: none; }
+    .kpi-strip.doc-figures { display: grid; gap: 10px; margin: 0; padding: 0; overflow: visible; }
+    .doc-figures > .stat { gap: 4px; padding: 12px 13px; border-radius: 18px; }
+    .doc-figures .icon-tile { display: none; }
+    .doc-figures .stat-head { min-height: 0; }
+    .doc-figures .stat-label { min-height: 0; font-size: 12px; }
+    .doc-figures .stat-value { font-size: 20px; }
+    .doc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+    .doc-fields .neo-input, .doc-fields .premium-select-trigger { height: 48px; min-height: 48px; padding: 0 13px; font-size: 15px; }
+    .doc-tools { display: flex; flex-wrap: wrap; gap: 10px; }
+    .doc-tools > .tool-btn { flex: 1 1 auto; }
+    .doc-tools > .doc-wedge { flex: 1 1 100%; }
+    .doc-bar { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; padding: 10px; }
+    .doc-bar[data-clean] { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+    .doc-bar > p { grid-column: 1 / -1; padding: 0 4px; font-size: 12.5px; text-align: center; }
+    .doc-bar .neo-btn, .doc-bar .neo-btn-primary { min-height: 48px; padding: 0 8px; font-size: 14px; }
+  }
+
   /* ── Отчёты, финансы, журнал ── */
 
 
@@ -3049,7 +3181,9 @@ select:autofill {
   .row-card-body { flex: 1; min-width: 0; }
   .row-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .row-card-title { min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); overflow-wrap: anywhere; }
-  .row-card-value { flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .row-card-value { flex-shrink: 0; text-align: right; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .row-card-value small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--color-text-tertiary); }
+  .row-card-value small[data-tone="danger"] { color: var(--color-danger-text); }
   .row-card-note { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--color-text-secondary); }
   .row-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row-letter {
@@ -3117,6 +3251,8 @@ select:autofill {
 
   @media (max-width: 767.98px) {
     .page-stack { gap: 14px; }
+    .seg-wide { display: flex; flex: 1; min-width: 0; }
+    .seg-wide > button { flex: 1 1 auto; min-height: 40px; padding: 0 8px; font-size: 13px; }
     .page-head h1, .page-head[data-quiet] p { display: none; }
     .page-head[data-quiet][data-bare] { display: none; }
     .page-head-actions { width: 100%; }

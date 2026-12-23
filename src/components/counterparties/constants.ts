@@ -1,3 +1,5 @@
+import { tt } from "@/i18n";
+
 /* ── Оформление раздела «Контрагенты и долги» ──────────────────────────────
  *
  * Те же значения, что в src/components/shops/constants.ts. Раздел живёт
@@ -34,7 +36,8 @@ export const SHADOW = "var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgb
  * везут на сверку.
  */
 export function money(amount: number, currency: string): string {
-  return `${Number(amount ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${currency}`;
+  // «сум», как во всей программе, а не код валюты: «144 000 UZS» в одной колонке со «144 000 сум» в плитке.
+  return `${Number(amount ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${currency === "UZS" ? tt("сум", "so'm") : currency}`;
 }
 
 /*

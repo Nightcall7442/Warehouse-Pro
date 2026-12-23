@@ -142,7 +142,8 @@ describe("данные доходят от формы до базы и обра�
     expect(ROUTER).toContain("ai.batch_number AS batchNumber");
     expect(ROUTER).toContain("DATE_FORMAT(ai.expires_at");
     expect(PAGE).toContain("batchNumber: i.batchNumber ?? \"\", expiresAt: i.expiresAt ?? \"\"");
-    expect(PAGE).toContain("r.expiresAt.split(\"-\").reverse().join(\".\")");
+    expect(PAGE).toContain("ro(day(rows[i].expiresAt))");
+    expect(PAGE).toContain('const day = (v: string) => v ? v.split("-").reverse().join(".") : "";');
   });
 
   it("форма отправляет отсутствие, а не пустую строку", () => {

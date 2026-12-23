@@ -7,7 +7,7 @@ import { useCurrency } from "@/hooks/useCurrency";
   строку, а на планшете число торчало за край карточки. Единица — подпись к
   числу, ей не нужен тот же размер. Полная сумма — в подсказке.
 */
-export function Amount({ value, short, unitSize = "0.5em", className }: {
+export function Amount({ value, short, unitSize = "max(12px, 0.5em)", className }: {
   value: number | string | null | undefined; short?: boolean; unitSize?: string; className?: string;
 }) {
   const { fmt } = useCurrency();

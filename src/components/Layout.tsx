@@ -19,6 +19,7 @@ import { useIsTablet } from "@/hooks/use-width";
 import { NavBadge } from "@/components/NavBadge";
 import type { RailEntry } from "@/components/NavRail";
 import { lazyWithRecovery } from "@/lib/stale-app-recovery";
+import { useShownPageTitle } from "@/lib/page-title";
 import { useLang } from "@/i18n";
 import { ROLE_LABEL } from "@contracts/entity-labels";
 import { trpc } from "@/providers/trpc";
@@ -61,21 +62,23 @@ const iconMap: Record<string, LucideIcon> = {
 */
 type PageTitle = { ru: string; uz: string };
 
-const PAGE_META: Record<string, { title: PageTitle; parent?: PageTitle; parentPath?: string }> = {
+// item — как зовётся один документ раздела, пока страница не назвала его по имени (lib/page-title).
+const PAGE_META: Record<string, { title: PageTitle; item?: PageTitle; parent?: PageTitle; parentPath?: string }> = {
   "/":                  { title: { ru: "Главная",       uz: "Bosh sahifa" } },
   "/dashboard":         { title: { ru: "Главная",       uz: "Bosh sahifa" } },
   "/courier":           { title: { ru: "Главная",       uz: "Bosh sahifa" } },
   "/reports":           { title: { ru: "Отчёты",        uz: "Hisobotlar" } },
-  "/shops":             { title: { ru: "Магазины",      uz: "Do'konlar" } },
-  "/products":          { title: { ru: "Товары",        uz: "Mahsulotlar" } },
+  "/shops":             { title: { ru: "Магазины",      uz: "Do'konlar" }, item: { ru: "Магазин", uz: "Do'kon" } },
+  "/products":          { title: { ru: "Товары",        uz: "Mahsulotlar" }, item: { ru: "Товар", uz: "Mahsulot" } },
   "/catalog":           { title: { ru: "Каталог",       uz: "Katalog" } },
-  "/orders":            { title: { ru: "Заказы",        uz: "Buyurtmalar" } },
+  "/orders":            { title: { ru: "Заказы",        uz: "Buyurtmalar" }, item: { ru: "Заказ", uz: "Buyurtma" } },
   "/orders/new":        { title: { ru: "Новый заказ",   uz: "Yangi buyurtma" }, parent: { ru: "Заказы", uz: "Buyurtmalar" }, parentPath: "/orders" },
   "/warehouse":         { title: { ru: "Склад",         uz: "Ombor" } },
   "/returns": { title: { ru: "Возвраты", uz: "Qaytarishlar" } },
   "/audit-log":         { title: { ru: "Журнал действий", uz: "Harakatlar jurnali" } },
   "/control":           { title: { ru: "Контроль", uz: "Nazorat" } },
-  "/arrivals":          { title: { ru: "Приходы",       uz: "Kirim" } },
+  "/arrivals":          { title: { ru: "Приходы",       uz: "Kirim" }, item: { ru: "Приход", uz: "Kirim" } },
+  "/price-lists":       { title: { ru: "Прайс-листы",   uz: "Narx ro'yxatlari" }, item: { ru: "Прайс-лист", uz: "Narx ro'yxati" }, parentPath: "/settings?section=prices" },
   "/pnl":               { title: { ru: "P&L",           uz: "P&L" } },
   "/reconciliation":    { title: { ru: "Акт сверки",    uz: "Solishtirma dalolatnoma" } },
   "/salaries":          { title: { ru: "Зарплаты",      uz: "Ish haqi" } },
@@ -83,7 +86,7 @@ const PAGE_META: Record<string, { title: PageTitle; parent?: PageTitle; parentPa
   "/billing":           { title: { ru: "Биллинг",       uz: "To'lov" } },
   "/settings":          { title: { ru: "Настройки",     uz: "Sozlamalar" } },
   "/agent":             { title: { ru: "Мой день",      uz: "Mening kunim" } },
-  "/agent/shops":       { title: { ru: "Магазины",      uz: "Do'konlar" } },
+  "/agent/shops":       { title: { ru: "Магазины",      uz: "Do'konlar" }, item: { ru: "Магазин", uz: "Do'kon" } },
   "/agent/gps":         { title: { ru: "GPS",           uz: "GPS" }, parent: { ru: "Мой день", uz: "Mening kunim" }, parentPath: "/agent" },
   "/agent/plans":       { title: { ru: "Визиты",        uz: "Tashriflar" } },
   "/agent/debts":       { title: { ru: "Мои долги",     uz: "Mening qarzlarim" }, parent: { ru: "Мой день", uz: "Mening kunim" }, parentPath: "/agent" },
@@ -128,7 +131,7 @@ function usePageMeta(): { title: string; parent?: string; parentPath?: string } 
     .sort((a, b) => b.length - a.length)[0];
   const detail = base ? PAGE_META[base] : undefined;
   // Шаг мастера (/orders/new/items) — тот же «Новый заказ» с его же родителем, а не «Новый заказ / Новый заказ».
-  if (base && detail) return { title: pick(detail.title), parent: pick(detail.parent ?? detail.title), parentPath: detail.parentPath ?? base };
+  if (base && detail) return { title: pick(detail.item ?? detail.title), parent: pick(detail.parent ?? detail.title), parentPath: detail.parentPath ?? base };
 
   // Заголовок неописанной страницы подставляет вызывающий — из вывески
   // арендатора, а не из названия системы.
@@ -391,6 +394,7 @@ const MobileHeader = memo(function MobileHeader({ onMenuClick, unreadCount }: { 
   const location = useLocation();
   const { lang }  = useLang();
   const meta     = usePageMeta();
+  const docName  = useShownPageTitle();
   const { name: appName } = useAppBrand();
   const hasParent = !!meta.parent;
   // Карточка заказа: стрелка ведёт к тому же списку, что и «Назад» в самой
@@ -444,10 +448,10 @@ const MobileHeader = memo(function MobileHeader({ onMenuClick, unreadCount }: { 
 
       <div className="flex-1 min-w-0">
         <p className="truncate" style={{ fontSize: "20px", fontWeight: 800, lineHeight: 1.2, letterSpacing: "-0.02em", color: "var(--color-text-primary)", margin: 0 }}>
-          {meta.title || appName}
+          {(hasParent && docName) || meta.title || appName}
         </p>
         {hasParent && (
-          <p className="truncate" style={{ fontSize: "11px", lineHeight: 1.3, color: "var(--color-text-tertiary)", margin: 0 }}>{meta.parent}</p>
+          <p className="truncate" style={{ fontSize: "11.5px", lineHeight: 1.3, color: "var(--color-text-tertiary)", margin: 0 }}>{meta.parent}</p>
         )}
       </div>
 

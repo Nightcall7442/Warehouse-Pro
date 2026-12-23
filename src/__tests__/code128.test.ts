@@ -55,7 +55,7 @@ describe("этикетки по приходу", () => {
     const docs = readFileSync("src/lib/documents.ts", "utf-8");
     expect(docs).toContain("export function printLabels(items: LabelItem[])");
     expect(docs).toContain("labels.length < MAX_LABELS");
-    expect(readFileSync("src/pages/ArrivalEditor.tsx", "utf-8")).toContain('data-testid="arrival-print-labels"');
+    expect(readFileSync("src/pages/ArrivalEditor.tsx", "utf-8")).toContain('testId: "arrival-print-labels"');
     expect(readFileSync("api/arrival-router.ts", "utf-8")).toContain("p.barcode AS barcode");
     // одна разметка этикетки на весь продукт: страница «Штрих-коды» печатает тем же
     const page = readFileSync("src/pages/Barcode.tsx", "utf-8");

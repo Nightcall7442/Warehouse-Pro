@@ -11,6 +11,10 @@ export interface PageAction {
   /** Главное действие экрана — оно одно, с заливкой. */
   primary?: boolean;
   danger?: boolean; disabled?: boolean; busy?: boolean; pressed?: boolean; testId?: string;
+  /** На большом экране — один значок: «Удалить» не должно спорить с «Сохранить». */
+  iconOnly?: boolean;
+  /** Почему кнопка выключена. */
+  hint?: string;
 }
 
 /**
@@ -30,10 +34,10 @@ export function ActionBar({ actions }: { actions: Array<PageAction | false | nul
       {list.map(a => {
         const Icon = a.busy ? Loader2 : a.icon;
         const cls = `${a.primary ? "neo-btn-primary" : "neo-btn"} page-action tap`;
-        const body = <><Icon size={phone ? 19 : 15} className={a.busy ? "animate-spin" : undefined} /><span>{phone ? a.short ?? a.label : a.label}</span></>;
+        const body = <><Icon size={phone ? 19 : 15} className={a.busy ? "animate-spin" : undefined} />{(phone || !a.iconOnly) && <span>{phone ? a.short ?? a.label : a.label}</span>}</>;
         return a.to
           ? <Link key={a.label} to={a.to} className={cls} aria-label={a.label} data-testid={a.testId}>{body}</Link>
-          : <button key={a.label} type="button" className={cls} data-tone={a.danger ? "danger" : undefined} aria-label={a.label} aria-pressed={a.pressed}
+          : <button key={a.label} type="button" className={cls} data-tone={a.danger ? "danger" : undefined} aria-label={a.label} title={a.hint ?? (a.iconOnly && !phone ? a.label : undefined)} aria-pressed={a.pressed}
               onClick={a.onClick} disabled={a.disabled || a.busy} data-testid={a.testId}>{body}</button>;
       })}
     </div>

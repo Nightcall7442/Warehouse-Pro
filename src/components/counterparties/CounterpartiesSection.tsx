@@ -3,6 +3,9 @@ import { useCan } from "@/hooks/useCan";
 import { Plus, Search } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
+import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { notify } from "@/lib/toast";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
@@ -16,7 +19,6 @@ import { PaymentForm } from "./PaymentForm";
 import { SupplierReturnForm } from "./SupplierReturnForm";
 import type { CounterpartyRow } from "./CounterpartyList";
 import type { PayableSupply } from "./PaymentForm";
-import { COLORS } from "./constants";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -35,6 +37,8 @@ export function CounterpartiesSection() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const utils = trpc.useUtils();
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -117,9 +121,25 @@ export function CounterpartiesSection() {
   if (listQuery.isError) return <QueryErrorFallback onRetry={listQuery.refetch} />;
 
   const rows = (listQuery.data ?? []) as CounterpartyRow[];
+  const openNew = () => { setEditing(null); setFormOpen(true); };
+  const filters: { value: typeof filter; label: string }[] = [
+    { value: "all",      label: t("Все", "Barchasi") },
+    { value: "debtors",  label: t("С долгом", "Qarzdor") },
+    { value: "overdue",  label: t("Просроченные", "Muddati o'tgan") },
+  ];
+  const sorts: { value: typeof sortBy; label: string }[] = [
+    { value: "name",     label: t("По названию", "Nomi bo'yicha") },
+    { value: "debtDesc", label: t("Сначала долг", "Avval qarz") },
+  ];
+  const searchField = (
+    <div style={{ position: "relative", flex: "1 1 180px", minWidth: 0 }}>
+      <Search size={17} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+      <input className="tool-search" data-testid="counterparty-search" data-hotkey-search="" placeholder={t("Поиск контрагента…", "Kontragent qidirish…")} value={search} onChange={e => setSearch(e.target.value)} />
+    </div>
+  );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div className="page-stack">
       {statsQuery.data && <CounterpartyStats stats={statsQuery.data} lang={lang} />}
 
       {/*
@@ -133,50 +153,28 @@ export function CounterpartiesSection() {
       */}
       <ReceivablesPanel />
 
-      {/* Фильтры и добавление */}
-      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-        <div style={{ position: "relative", flex: 1, minWidth: 180 }}>
-          <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: COLORS.textTertiary }} />
-          <input
-            data-testid="counterparty-search"
-            style={{
-              padding: "10px 14px 10px 36px", borderRadius: "12px", fontSize: "13px",
-              background: COLORS.surfaceLight, border: "none", color: COLORS.textPrimary,
-              outline: "none", width: "100%",
-            }}
-            placeholder={t("Поиск контрагента…", "Kontragent qidirish…")} data-hotkey-search=""
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+      {phone || tablet ? (
+        <div className={phone ? "flex items-center gap-2" : "tool-row"}>
+          {searchField}
+          <FiltersPanel phone={phone} count={(filter !== "all" ? 1 : 0) + (sortBy !== "name" ? 1 : 0)} label={t("Фильтры", "Filtrlar")} title={t("Фильтры", "Filtrlar")}
+            done={t(`Показать: ${rows.length}`, `Ko'rsatish: ${rows.length}`)} resetLabel={t("Сбросить", "Tozalash")} onReset={() => { setFilter("all"); setSortBy("name"); }}>
+            <FilterGroup label={t("Показать", "Ko'rsatish")}>
+              {filters.map(f => <button key={f.value} type="button" className="pick-chip" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>{f.label}</button>)}
+            </FilterGroup>
+            <FilterGroup label={t("Порядок", "Tartib")}>
+              {sorts.map(x => <button key={x.value} type="button" className="pick-chip" aria-pressed={sortBy === x.value} onClick={() => setSortBy(x.value)}>{x.label}</button>)}
+            </FilterGroup>
+          </FiltersPanel>
+          {canManageSuppliers && <button type="button" data-testid="counterparty-new" className="neo-btn-primary tool-btn-cta" onClick={openNew} aria-label={t("Новый контрагент", "Yangi kontragent")} style={tablet ? { width: "auto", height: 44, padding: "0 16px" } : undefined}><Plus size={phone ? 21 : 16} />{tablet && t("Контрагент", "Kontragent")}</button>}
         </div>
-        <PremiumSelect
-          value={filter}
-          onChange={v => setFilter(v as "all" | "debtors" | "overdue")}
-          options={[
-            { value: "all",      label: t("Все", "Barchasi") },
-            { value: "debtors",  label: t("С долгом", "Qarzdor") },
-            { value: "overdue",  label: t("Просроченные", "Muddati o'tgan") },
-          ]}
-          width="170px"
-        />
-        <PremiumSelect
-          value={sortBy}
-          onChange={v => setSortBy(v as "name" | "debtDesc")}
-          options={[
-            { value: "name",     label: t("По названию", "Nomi bo'yicha") },
-            { value: "debtDesc", label: t("Сначала долг", "Avval qarz") },
-          ]}
-          width="170px"
-        />
-        {canManageSuppliers && <button
-          data-testid="counterparty-new"
-          onClick={() => { setEditing(null); setFormOpen(true); }}
-          className="neo-btn-primary"
-          style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px" }}
-        >
-          <Plus size={15} /> {t("Контрагент", "Kontragent")}
-        </button>}
-      </div>
+      ) : (
+        <div className="tool-row">
+          {searchField}
+          <PremiumSelect value={filter} onChange={v => setFilter(v as typeof filter)} options={filters} width="165px" />
+          <PremiumSelect value={sortBy} onChange={v => setSortBy(v as typeof sortBy)} options={sorts} width="165px" />
+          {canManageSuppliers && <button type="button" data-testid="counterparty-new" className="neo-btn-primary" style={{ minHeight: 44, padding: "0 18px" }} onClick={openNew}><Plus size={16} />{t("Контрагент", "Kontragent")}</button>}
+        </div>
+      )}
 
       <CounterpartyList rows={rows} lang={lang} onOpen={setDetailId} />
 

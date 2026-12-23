@@ -1,7 +1,6 @@
-import { useMemo } from "react";
-import { X, Package, Check } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { X, Package, Check, ChevronDown } from "lucide-react";
 import { useLang } from "@/i18n";
-import { useCurrency } from "@/hooks/useCurrency";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { unitShort } from "@/lib/units";
 import { formatQty } from "@/lib/format";
@@ -9,6 +8,9 @@ import {
   type SheetRow, type EditableCol, diff, markupPct, pctText, boxesToQuantity, quantityToBoxes, pasteRange, problems, daysLeft,
 } from "@/lib/arrival-sheet";
 import { gridKey, pastedRange } from "@/lib/grid-nav";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useMedia } from "@/hooks/use-width";
+import { ArrivalRowCard } from "./ArrivalRowCard";
 
 const GRID = "arrival";
 
@@ -20,6 +22,11 @@ const GRID = "arrival";
  * списка и четыреста полей вразброс. Здесь товары выбираются сразу
  * пачкой, а количества вбиваются столбцом, как в Excel: Enter и стрелки
  * ходят по столбцу, столбец из Excel вставляется целиком.
+ *
+ * Тринадцать столбцов помещаются только на широком экране. Уже — сумма
+ * уходит под закупку, наценка под продажу; на планшете партия и срок
+ * раскрываются под строкой; на телефоне строка — карточка с крупным «Пришло»
+ * (ArrivalRowCard). Вбок не прокручивается нигде.
  */
 export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick }: {
   rows: SheetRow[];
@@ -29,8 +36,12 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
   onAddClick?: () => void;
 }) {
   const { lang } = useLang();
-  const { fmt } = useCurrency();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const phone = useIsMobile();
+  const wide = useMedia("(min-width: 1440px)");
+  const fold = useMedia("(max-width: 1099.98px)");
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (id: number) => setOpened(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   const withPacks = rows.some(r => r.packSize > 0);
   const bad = useMemo(() => {
     const m = new Map<string, string>();
@@ -76,7 +87,7 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
 
   if (rows.length === 0) {
     return (
-      <div className="neo-card" data-testid="arrival-sheet-empty" style={{ borderRadius: 20, padding: "40px 24px", textAlign: "center", border: "1px dashed var(--color-border-strong)" }}>
+      <div className="section-card" data-testid="arrival-sheet-empty" style={{ padding: "36px 20px", textAlign: "center", border: "1px dashed var(--color-border-strong)" }}>
         <Package size={28} style={{ color: "var(--color-text-tertiary)", margin: "0 auto 10px" }} />
         <p style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>
           {t("В приходе пока нет товаров", "Kelishda hali mahsulot yo'q")}
@@ -85,7 +96,7 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
           {t("Выберите сразу все позиции из накладной — количества впишете столбцом.", "Hujjatdagi barcha pozitsiyalarni birdaniga tanlang — miqdorlarni ustun bo'yicha yozasiz.")}
         </p>
         {!readOnly && onAddClick && (
-          <button className="neo-btn-primary" onClick={onAddClick} data-testid="arrival-add-empty">
+          <button type="button" className="neo-btn-primary" style={{ minHeight: 44, padding: "0 22px" }} onClick={onAddClick} data-testid="arrival-add-empty">
             {t("Выбрать товары", "Mahsulotlarni tanlash")}
           </button>
         )}
@@ -99,98 +110,130 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
     </span>
   );
 
+  const boxes = (i: number) => {
+    const r = rows[i];
+    return r.packSize > 0 && !readOnly ? (
+      <DecimalInput
+        data-grid={GRID} data-row={i} data-col="boxes"
+        className="sheet-input num"
+        title={`${r.packLabel || t("упаковка", "qadoq")} × ${formatQty(r.packSize)}`}
+        placeholder={`× ${formatQty(r.packSize)}`}
+        value={quantityToBoxes(r.quantity, r.packSize)}
+        onValueChange={v => set(i, { quantity: boxesToQuantity(v, r.packSize) })}
+        onKeyDown={e => onKeyDown(e, i, "boxes")}
+        onPaste={e => onPaste(e, i, "boxes")}
+        data-testid={`arrival-cell-boxes-${i}`}
+      />
+    ) : ro(r.packSize > 0 ? quantityToBoxes(r.quantity, r.packSize) : "", true);
+  };
+  const mark = (i: number) => {
+    const d = diff(rows[i]);
+    return (
+      <span className="sheet-diff" data-testid={`arrival-diff-${i}`} data-tone={d == null || d === 0 ? undefined : d < 0 ? "danger" : "warning"}>
+        {d == null ? "" : d === 0 ? <Check size={15} aria-label={t("Сошлось", "Mos keldi")} /> : `${d > 0 ? "+" : ""}${formatQty(d)}`}
+      </span>
+    );
+  };
+  /*
+    Просроченное и то, что горит на днях, — словом, а не только цветом:
+    кладовщик не станет вычитать дату из сегодняшнего числа в уме.
+  */
+  const expiry = (i: number) => {
+    const day = rows[i].expiresAt;
+    const left = day ? daysLeft(day) : null;
+    if (left == null || left > 30) return null;
+    return (
+      <span data-testid={`arrival-expiry-${i}`} className="sheet-sub" data-tone={left < 0 ? "danger" : "warning"}>
+        {left < 0 ? t("просрочен", "muddati o'tgan") : t(`${left} дн.`, `${left} kun`)}
+      </span>
+    );
+  };
+  const plain = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  const day = (v: string) => v ? v.split("-").reverse().join(".") : "";
+  const cost = (i: number) => readOnly ? ro(rows[i].costPrice ? plain(Number(rows[i].costPrice)) : "", true) : cell(i, "costPrice", { numeric: true });
+  const sale = (i: number) => readOnly ? ro(rows[i].sellingPrice ? plain(Number(rows[i].sellingPrice)) : "", true) : cell(i, "sellingPrice", { numeric: true });
+  const batch = (i: number) => readOnly ? ro(rows[i].batchNumber) : cell(i, "batchNumber", { placeholder: "—" });
+  const expires = (i: number) => <>{readOnly ? ro(day(rows[i].expiresAt)) : cell(i, "expiresAt", { type: "date", min: arrivalDate })}{expiry(i)}</>;
+  const sumOf = (r: SheetRow) => Number(r.quantity || 0) * Number(r.costPrice || 0);
+  const removeBtn = (i: number) => !readOnly && (
+    <button type="button" className="sheet-remove" onClick={() => remove(i)} aria-label={t("Убрать строку", "Qatorni olib tashlash")} data-testid={`arrival-remove-${i}`}><X size={16} /></button>
+  );
+  /** Свёрнутое с ошибкой раскрывается само: иначе «Строка 7: срок раньше прихода» не найти. */
+  const isOpen = (r: SheetRow, i: number, cols: EditableCol[]) => opened.has(r.productId) || cols.some(c => bad.has(`${i}:${c}`));
+
+  if (phone) return (
+    <div className="list-stack" data-testid="arrival-sheet">
+      {rows.map((r, i) => (
+        <ArrivalRowCard key={r.productId} index={i} row={r} readOnly={readOnly} sum={sumOf(r)} markup={pctText(markupPct(r.costPrice, r.sellingPrice))}
+          open={isOpen(r, i, ["costPrice", "sellingPrice", "batchNumber", "expiresAt"])} onToggle={() => toggle(r.productId)}
+          parts={{
+            expected: cell(i, "expected", { numeric: true }), quantity: cell(i, "quantity", { numeric: true, placeholder: r.expected || "0" }),
+            boxes: r.packSize > 0 ? boxes(i) : null, mark: mark(i), cost: cost(i), sale: sale(i), batch: batch(i), expires: expires(i), expiry: expiry(i), remove: removeBtn(i),
+          }} />
+      ))}
+    </div>
+  );
+
   return (
-    <div className="neo-card" style={{ borderRadius: 20, padding: 0, overflow: "hidden" }}>
-      <div style={{ overflowX: "auto", maxHeight: "min(70vh, 900px)", overflowY: "auto" }} data-testid="arrival-sheet">
-        <table className="sheet-table" style={{ minWidth: withPacks ? 1180 : 1080 }}>
+    <div className="table-card">
+      <div style={{ overflowX: "auto", maxHeight: fold ? undefined : "min(70vh, 900px)", overflowY: "auto" }} data-testid="arrival-sheet">
+        <table className="sheet-table" data-fold={fold || undefined}>
           <thead>
             <tr>
-              <th className="sticky-col" style={{ minWidth: 240 }}>{t("Товар", "Mahsulot")}</th>
-              <th>{t("Ед.", "O'lch.")}</th>
-              <th className="num">{t("По накладной", "Hujjat bo'yicha")}</th>
+              <th className="sticky-col">{t("Товар", "Mahsulot")}</th>
+              <th className="num">{fold ? t("Накл.", "Hujjat") : t("По накладной", "Hujjat bo'yicha")}</th>
               {withPacks && <th className="num">{t("Упак.", "Qadoq")}</th>}
               <th className="num">{t("Пришло", "Keldi")}</th>
               <th className="num">±</th>
               <th className="num">{t("Закупка", "Xarid")}</th>
-              <th className="num">{t("Сумма", "Summa")}</th>
+              {wide && <th className="num">{t("Сумма", "Summa")}</th>}
               <th className="num">{t("Продажа", "Sotuv")}</th>
-              <th className="num">{t("Наценка", "Ustama")}</th>
-              <th>{t("Партия", "Partiya")}</th>
-              <th>{t("Годен до", "Muddati")}</th>
-              {!readOnly && <th aria-label={t("Убрать", "Olib tashlash")} />}
+              {wide && <th className="num">{t("Наценка", "Ustama")}</th>}
+              {!fold && <th>{t("Партия", "Partiya")}</th>}
+              {!fold && <th>{t("Годен до", "Muddati")}</th>}
+              {(!readOnly || fold) && <th aria-label={t("Действия", "Amallar")} />}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => {
-              const d = diff(r);
               const m = markupPct(r.costPrice, r.sellingPrice);
-              const sum = Number(r.quantity || 0) * Number(r.costPrice || 0);
+              const sum = sumOf(r);
+              const open = fold && isOpen(r, i, ["batchNumber", "expiresAt"]);
               return (
-                <tr key={r.productId} data-testid={`arrival-row-${i}`}>
-                  <td className="sticky-col" style={{ padding: "6px 10px" }}>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                      <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", minWidth: 18, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, color: "var(--color-text-primary)", lineHeight: 1.3 }}>{r.name}</div>
-                        {r.code && <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", fontFamily: "'JetBrains Mono', monospace" }}>{r.code}</div>}
-                      </div>
-                    </div>
-                  </td>
-                  <td style={{ color: "var(--color-text-secondary)", padding: "0 8px" }}>{unitShort(r.unit)}</td>
-                  <td className="num" style={{ width: 110 }}>{readOnly ? ro(r.expected ? formatQty(r.expected) : "", true) : cell(i, "expected", { numeric: true })}</td>
-                  {withPacks && (
-                    <td className="num" style={{ width: 90 }}>
-                      {r.packSize > 0 && !readOnly ? (
-                        <DecimalInput
-                          data-grid={GRID} data-row={i} data-col="boxes"
-                          className="sheet-input num"
-                          title={`${r.packLabel || t("упаковка", "qadoq")} × ${formatQty(r.packSize)}`}
-                          placeholder={`× ${formatQty(r.packSize)}`}
-                          value={quantityToBoxes(r.quantity, r.packSize)}
-                          onValueChange={v => set(i, { quantity: boxesToQuantity(v, r.packSize) })}
-                          onKeyDown={e => onKeyDown(e, i, "boxes")}
-                          onPaste={e => onPaste(e, i, "boxes")}
-                          data-testid={`arrival-cell-boxes-${i}`}
-                        />
-                      ) : ro(r.packSize > 0 ? quantityToBoxes(r.quantity, r.packSize) : "", true)}
+                <Fragment key={r.productId}>
+                  <tr data-testid={`arrival-row-${i}`} data-open={open || undefined}>
+                    <td className="sticky-col sheet-name">
+                      <span className="sheet-no">{i + 1}</span>
+                      <span className="sheet-title"><b>{r.name}</b><small>{[r.code, unitShort(r.unit)].filter(Boolean).join(" · ")}</small></span>
                     </td>
-                  )}
-                  <td className="num" style={{ width: 110 }}>{readOnly ? ro(r.quantity ? formatQty(r.quantity) : "", true) : cell(i, "quantity", { numeric: true, placeholder: r.expected || "0" })}</td>
-                  <td className="num" data-testid={`arrival-diff-${i}`} style={{
-                    padding: "0 8px", fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums",
-                    color: d == null || d === 0 ? "var(--color-text-tertiary)" : d < 0 ? "var(--color-danger-text)" : "var(--color-warning-text)",
-                  }}>
-                    {d == null ? "" : d === 0 ? <Check size={14} style={{ marginLeft: "auto" }} aria-label={t("Сошлось", "Mos keldi")} /> : `${d > 0 ? "+" : ""}${formatQty(d)}`}
-                  </td>
-                  <td className="num" style={{ width: 120 }}>{readOnly ? ro(r.costPrice ? fmt(r.costPrice) : "", true) : cell(i, "costPrice", { numeric: true })}</td>
-                  <td className="num" style={{ padding: "0 8px", whiteSpace: "nowrap", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{sum > 0 ? fmt(sum) : ""}</td>
-                  <td className="num" style={{ width: 120 }}>{readOnly ? ro(r.sellingPrice ? fmt(r.sellingPrice) : "", true) : cell(i, "sellingPrice", { numeric: true })}</td>
-                  <td className="num" style={{ padding: "0 8px", whiteSpace: "nowrap", color: m != null && m < 0 ? "var(--color-danger-text)" : "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>
-                    {pctText(m)}
-                  </td>
-                  <td style={{ width: 120 }}>{readOnly ? ro(r.batchNumber) : cell(i, "batchNumber", { placeholder: t("—", "—") })}</td>
-                  <td style={{ width: 150 }}>
-                    {readOnly ? ro(r.expiresAt ? r.expiresAt.split("-").reverse().join(".") : "") : cell(i, "expiresAt", { type: "date", min: arrivalDate })}
-                    {/*
-                      Просроченное и то, что горит на днях, — словом, а не только
-                      цветом: кладовщик не станет вычитать дату из сегодняшнего
-                      числа в уме.
-                    */}
-                    {r.expiresAt && daysLeft(r.expiresAt) <= 30 && (
-                      <span data-testid={`arrival-expiry-${i}`} style={{ display: "block", padding: "0 8px 4px", fontSize: 10, fontWeight: 600, color: daysLeft(r.expiresAt) < 0 ? "var(--color-danger-text)" : "var(--color-warning-text)" }}>
-                        {daysLeft(r.expiresAt) < 0 ? t("просрочен", "muddati o'tgan") : t(`${daysLeft(r.expiresAt)} дн.`, `${daysLeft(r.expiresAt)} kun`)}
-                      </span>
+                    <td className="num" data-w="qty">{readOnly ? ro(r.expected ? formatQty(r.expected) : "", true) : cell(i, "expected", { numeric: true })}</td>
+                    {withPacks && <td className="num" data-w="qty">{boxes(i)}</td>}
+                    <td className="num" data-w="qty">{readOnly ? ro(r.quantity ? formatQty(r.quantity) : "", true) : cell(i, "quantity", { numeric: true, placeholder: r.expected || "0" })}</td>
+                    <td className="num">{mark(i)}</td>
+                    <td className="num" data-w="price">{cost(i)}{!wide && sum > 0 && <span className="sheet-sub">= {plain(sum)}</span>}</td>
+                    {wide && <td className="num sheet-total">{sum > 0 ? plain(sum) : ""}</td>}
+                    <td className="num" data-w="price">{sale(i)}{!wide && m != null && <span className="sheet-sub" data-tone={m < 0 ? "danger" : undefined}>{pctText(m)}</span>}</td>
+                    {wide && <td className="num sheet-total" data-tone={m != null && m < 0 ? "danger" : "quiet"}>{pctText(m)}</td>}
+                    {!fold && <td data-w="batch">{batch(i)}</td>}
+                    {!fold && <td data-w="date">{expires(i)}</td>}
+                    {(!readOnly || fold) && (
+                      <td data-w="act">
+                        <span className="cell-actions" style={{ gap: 0 }}>
+                          {fold && <button type="button" className="sheet-remove" onClick={() => toggle(r.productId)} aria-expanded={open} aria-label={t("Партия и срок", "Partiya va muddat")} data-testid={`arrival-more-${i}`}><ChevronDown size={17} style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform .15s ease" }} /></button>}
+                          {removeBtn(i)}
+                        </span>
+                      </td>
                     )}
-                  </td>
-                  {!readOnly && (
-                    <td style={{ width: 36, textAlign: "center" }}>
-                      <button onClick={() => remove(i)} aria-label={t("Убрать строку", "Qatorni olib tashlash")} data-testid={`arrival-remove-${i}`}
-                        style={{ border: "none", background: "transparent", color: "var(--color-text-tertiary)", cursor: "pointer", padding: 6, borderRadius: 8 }}>
-                        <X size={14} />
-                      </button>
-                    </td>
+                  </tr>
+                  {open && (
+                    <tr className="sheet-more"><td colSpan={withPacks ? 8 : 7}>
+                      <div>
+                        <label className="field"><span>{t("Партия", "Partiya")}</span>{batch(i)}</label>
+                        <label className="field"><span>{t("Годен до", "Muddati")}</span>{expires(i)}</label>
+                      </div>
+                    </td></tr>
                   )}
-                </tr>
+                </Fragment>
               );
             })}
           </tbody>
