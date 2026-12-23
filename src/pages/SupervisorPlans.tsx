@@ -383,7 +383,7 @@ export default function SupervisorPlans() {
           <ChevronLeft size={18} />
         </button>
         <div className="flex-1 panel p-3 text-center">
-          <p className="font-semibold text-primary capitalize">
+          <p className="font-semibold text-primary first-upper">
             {format(date, "EEEE", { locale: dateLocale(lang) })}
           </p>
           <p className="font-label text-[11px] tracking-wider mt-0.5" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>

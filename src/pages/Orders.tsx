@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { useUrlState, urlString, urlPage, urlEnum, type UrlCodec } from "@/hooks/useUrlState";
 import { FROM_ORDERS_LIST, rememberOrdersList } from "@/hooks/useBackToOrders";
@@ -6,24 +6,25 @@ import { ORDER_SORT_KEYS, ORDER_SORT_DIRS, ORDER_PAGE_SIZES, type OrderSortKey }
 import { useCan } from "@/hooks/useCan";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useCurrency } from "@/hooks/useCurrency";
+import { compactNumber } from "@/lib/compact-number";
 import { trpc } from "@/providers/trpc";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet, useMedia } from "@/hooks/use-width";
 import { useAuth } from "@/hooks/useAuth";
 import AgentOrders from "@/pages/AgentOrders";
 import {
-  Plus, FileDown, ChevronRight, Store, User,
-  ShoppingCart, Clock, CheckCircle2, XCircle, DollarSign, Wallet,
+  Plus, FileDown, Check, Sparkle,
+  ShoppingCart, Clock, CheckCircle2, XCircle, Wallet,
   Trash2, RotateCcw, Printer,
   CheckSquare, Square, LayoutGrid, Table as TableIcon, Eye, Users,
   RefreshCw, Truck, ClipboardList, ArrowUp, ArrowDown, ArrowUpDown,
 } from "lucide-react";
 import { format } from "@/lib/business-time";
 import { ordersQuery, exportTitle } from "@/lib/orders-query";
-import { dateLocale } from "@/lib/date-locale";
 import { exportToExcel, formatOrdersForExport } from "@/lib/excel";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { exportToPDF, escapeHtml } from "@/lib/export";
@@ -31,7 +32,9 @@ import { ORDER_STATUS_LABEL, DELIVERY_STATUS_LABEL, labelled } from "@/lib/entit
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { ColumnSettings } from "@/components/orders/ColumnSettings";
 import { useOrderColumns } from "@/hooks/useOrderColumns";
-import type { ColumnId } from "@/components/orders/order-columns";
+import { findColumn, type ColumnId } from "@/components/orders/order-columns";
+import { OrderPhoneCard } from "@/components/orders/OrderPhoneCard";
+import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -117,6 +120,9 @@ const SORTABLE: Partial<Record<ColumnId, OrderSortKey>> = {
   deliveredAt: "deliveredAt", courierName: "courierName", status: "status",
 };
 /** Первое нажатие: имена и статус — по алфавиту и ходу работы, числа и даты — крупные и свежие сверху. */
+const STACKED: Partial<Record<ColumnId, ColumnId[]>> = {
+  orderNumber: ["createdAt"], shopName: ["agentName", "territoryName"], total: ["paymentMethod"],
+};
 const FIRST_DIR: Record<OrderSortKey, "asc" | "desc"> = {
   createdAt: "desc", total: "desc", deliveredAt: "desc",
   shopName: "asc", courierName: "asc", status: "asc",
@@ -159,6 +165,8 @@ function OperatorOrders() {
   const [dateFrom, setDateFrom] = useUrlState("from", "", DATE_CODEC);
   const [dateTo, setDateTo] = useUrlState("to", "", DATE_CODEC);
   const isMobile            = useIsMobile();
+  const isTablet            = useIsTablet();
+  const stacked             = useMedia("(max-width: 1599.98px)");
   const navigate            = useNavigate();
   const location            = useLocation();
   const navigationType      = useNavigationType();
@@ -629,7 +637,7 @@ function OperatorOrders() {
     switch (id) {
       case "orderNumber":
         return (
-          <span className="flex items-center gap-1" style={{ fontFamily: F.display, fontWeight: 600, color: COLORS.primaryText }}>
+          <span className="flex items-center gap-1" style={{ fontFamily: F.display, fontWeight: 700, color: COLORS.primaryText, whiteSpace: "nowrap" }}>
             {o.orderNumber}
             {o.status === "delivered" && !o.closedAt && <Wallet size={12} aria-label={t("ждёт расчёта", "hisob-kitob kutmoqda")} style={{ color: "var(--color-warning-text)" }} />}
             <Eye className="h-3 w-3 opacity-0 group-hover:opacity-50" />
@@ -638,7 +646,7 @@ function OperatorOrders() {
       case "createdAt":
         return dateOnly(o.createdAt);
       case "shopName":
-        return <span style={{ color: COLORS.textPrimary }}>{o.shopName ?? "—"}</span>;
+        return <span style={{ color: COLORS.textPrimary, fontWeight: 600 }}>{o.shopName ?? "—"}</span>;
       case "agentName":
         return o.agentName ?? "—";
       case "territoryName":
@@ -655,7 +663,7 @@ function OperatorOrders() {
           </span>
         ) : "—";
       case "total":
-        return <span style={{ fontFamily: F.display, fontWeight: 600, color: COLORS.textPrimary }}>{fmt(o.total)}</span>;
+        return <span style={{ fontFamily: F.display, fontWeight: 700, color: COLORS.textPrimary, whiteSpace: "nowrap" }}>{fmt(o.total)}</span>;
       case "subtotal":
         return <span style={{ fontFamily: F.display }}>{fmt(row.subtotal as string)}</span>;
       case "discount":
@@ -687,13 +695,13 @@ function OperatorOrders() {
           <Select value={o.status} onValueChange={(newStatus) => {
             if (newStatus !== o.status) handleStatusChange(o.id, newStatus);
           }}>
-            <SelectTrigger style={{
-              height: "28px", padding: "0 8px", fontSize: "11px", fontWeight: 600,
+            <SelectTrigger className="status-select" style={{
+              height: "34px", padding: "0 10px 0 12px", fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap",
               borderRadius: "9999px", border: "none", width: "auto",
               // Запасной цвет — из палитры: литерал #5b6d8a равен светлому
               // фирменному и в тёмной теме остался бы синим на золотом экране.
-              background: colorMix(STATUS[o.status]?.dot ?? COLORS.textTertiary, 8),
-              color: STATUS[o.status]?.dot ?? COLORS.textTertiary,
+              background: colorMix(STATUS[o.status]?.dot ?? COLORS.textTertiary, 13),
+              color: STATUS[o.status]?.dot ?? COLORS.textTertiary, boxShadow: "none",
             }}>
               <SelectValue />
             </SelectTrigger>
@@ -726,32 +734,16 @@ function OperatorOrders() {
   };
 
   const deleteButton = (id: number) => (
-    <button
-      onClick={() => askDelete(id)}
-      style={{
-        display: "flex", alignItems: "center", gap: "4px",
-        padding: "4px 10px", fontSize: "11px", fontWeight: 500, fontFamily: F.body,
-        borderRadius: "8px", border: `1px solid ${colorMix(COLORS.danger, 25)}`, cursor: "pointer",
-        background: colorMix(COLORS.danger, 6), color: COLORS.danger,
-      }}
-    >
-      <Trash2 size={11} />
+    <button type="button" className="row-btn row-btn-danger" onClick={() => askDelete(id)} aria-label={t("Удалить заказ", "Buyurtmani o'chirish")}>
+      <Trash2 size={15} />
     </button>
   );
 
   const renderActions = (o: OrderRow) => {
     if (o.deletedAt) {
       return canDeleteOrders ? (
-        <button
-          onClick={() => restoreOrder.mutate({ id: o.id })}
-          style={{
-            display: "flex", alignItems: "center", gap: "4px",
-            padding: "4px 10px", fontSize: "11px", fontWeight: 500, fontFamily: F.body,
-            borderRadius: "8px", border: `1px solid ${colorMix(COLORS.success, 25)}`, cursor: "pointer",
-            background: colorMix(COLORS.success, 8), color: COLORS.success,
-          }}
-        >
-          <RotateCcw size={11} />
+        <button type="button" className="row-btn" style={{ color: "var(--color-success-text)" }} onClick={() => restoreOrder.mutate({ id: o.id })}>
+          <RotateCcw size={15} />
           {t("Восстановить", "Tiklash")}
         </button>
       ) : null;
@@ -765,28 +757,14 @@ function OperatorOrders() {
       */
       if (!isOperatorOrCeo) return null;
       return (
-        <div style={{ display: "flex", gap: "6px" }}>
+        <div className="flex gap-1.5">
           {o.status === "new" && (
-            <button
-              onClick={() => updateStatus.mutate({ id: o.id, status: "processing" })}
-              style={{
-                padding: "4px 10px", fontSize: "11px", fontWeight: 500, fontFamily: F.body,
-                borderRadius: "8px", border: `1px solid ${COLORS.border}`, cursor: "pointer",
-                background: COLORS.surface, color: COLORS.textSecondary,
-              }}
-            >
-              {t("В работу", "Jarayonga")}
+            <button type="button" className="row-btn" onClick={() => updateStatus.mutate({ id: o.id, status: "processing" })} aria-label={t("В работу", "Jarayonga")} title={isTablet ? t("В работу", "Jarayonga") : undefined}>
+              {isTablet ? <RefreshCw size={15} /> : t("В работу", "Jarayonga")}
             </button>
           )}
-          <button
-            onClick={() => handleStatusChange(o.id, "delivered")}
-            style={{
-              padding: "4px 10px", fontSize: "11px", fontWeight: 600, fontFamily: F.body,
-              borderRadius: "8px", border: "none", cursor: "pointer",
-              background: "var(--color-primary)", color: "var(--color-on-primary)",
-            }}
-          >
-            {t("Выполнен", "Bajarildi")}
+          <button type="button" className="row-btn row-btn-main" onClick={() => handleStatusChange(o.id, "delivered")} aria-label={t("Выполнен", "Bajarildi")} title={isTablet ? t("Выполнен", "Bajarildi") : undefined}>
+            <Check size={15} strokeWidth={2.5} />{!isTablet && t("Выполнен", "Bajarildi")}
           </button>
           {canDeleteOrders && deleteButton(o.id)}
         </div>
@@ -799,29 +777,124 @@ function OperatorOrders() {
 
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
-  return (
+  const searchField = (
+    <SearchInput
+      key={searchFieldKey}
+      // Начало подсказки прежнее: по нему поле находит съёмка справки (scripts/screenshots.mjs).
+      placeholder={isMobile || isTablet ? t("Поиск заказов", "Buyurtma qidirish") : stacked ? t("Поиск заказов: номер, магазин, тел.", "Buyurtma qidirish: raqam, do'kon, tel.") : t("Поиск заказов: номер, магазин, телефон…", "Buyurtma qidirish: raqam, do'kon, telefon…")}
+      initialValue={debouncedSearch}
+      onSearch={handleSearch}
+      style={{ flex: "1 1 150px", minWidth: 0 }}
+      inputClassName="tool-search"
+      inputStyle={{}}
+      iconSize={17}
+    />
+  );
+
+  const sectionSwitch = (
+    <div className="seg" role="group" aria-label={t("Раздел", "Bo'lim")}>
+      {([["active", t("Активные", "Faol")], ["archive", t("Архив", "Arxiv")]] as const).map(([key, label]) => (
+        <button key={key} type="button" aria-pressed={section === key} onClick={() => switchSection(key)}>{label}</button>
+      ))}
+    </div>
+  );
+
+  /*
+    Сводка — одной строкой, а не семью плитками.
+
+    Оператор открывает этот экран сто раз в день ради строк таблицы, а
+    плитки занимали первый экран (на 1366px — два ряда), и таблица
+    начиналась за прокруткой. Числа остались, но стали фильтрами: клик по
+    «Новые» показывает новые. «Ожидает» — заказы, которые ждут решения
+    офиса; раньше их не было ни в плитках, ни в чипах, и оператор о них не
+    знал, пока агент не звонил.
+  */
+  const statusChips = ([
+    { key: "", n: stats?.total ?? 0, ru: "Всего", uz: "Jami", icon: ShoppingCart, tone: undefined },
+    { key: "pending", n: queue?.pendingCount ?? 0, ru: "Ожидает", uz: "Kutishda", icon: Clock, tone: (queue?.pendingCount ?? 0) > 0 ? "warning" : undefined },
+    { key: "new", n: queue?.newCount ?? 0, ru: "Новые", uz: "Yangi", icon: Sparkle, tone: undefined },
+    { key: "processing", n: queue?.processingCount ?? 0, ru: "В обработке", uz: "Jarayonda", icon: RefreshCw, tone: undefined },
+    { key: "shipped", n: queue?.shippedCount ?? 0, ru: "Отгружены", uz: "Yuklandi", icon: Truck, tone: undefined },
+    { key: "delivered", n: stats?.deliveredCount ?? 0, ru: "Доставлены", uz: "Yetkazildi", icon: CheckCircle2, tone: undefined },
+    { key: "money", n: queue?.awaitingMoneyCount ?? 0, ru: "Ждут расчёта", uz: "Hisob-kitob kutmoqda", icon: Wallet, tone: (queue?.awaitingMoneyCount ?? 0) > 0 ? "warning" : undefined },
+    { key: "cancelled", n: stats?.cancelledCount ?? 0, ru: "Отменены", uz: "Bekor", icon: XCircle, tone: undefined },
+  ] as const).map(x => {
+    const active = status === x.key;
+    const Icon = x.icon;
+    return (
+      <button key={x.key || "all"} type="button" className="status-chip" data-tone={x.tone} aria-pressed={active}
+        onClick={() => { setStatus(active ? "" : x.key); setPage(1); }}>
+        <Icon size={15} />
+        <b className="font-data">{x.n.toLocaleString("ru-RU")}</b>
+        <span>{t(x.ru, x.uz)}</span>
+      </button>
+    );
+  });
+
+  /** Агент и курьер: на компьютере — в строке, на планшете и телефоне — внутри «Фильтров». */
+  const peopleSelects = (width: string) => isOperatorOrCeo && (
     <>
-    {/* Extra bottom space while the floating bulk-actions bar is up, so it
-        doesn't sit on top of the very rows it's acting on — the bar is
-        position:fixed and otherwise overlaps whatever the page scrolls under it. */}
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px", paddingBottom: selected.size > 0 ? "88px" : undefined }}>
-      {/* ─── Header ─── */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h1 style={{ fontFamily: F.display, fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", margin: 0 }}>
-            {t("Заказы", "Buyurtmalar")}
-          </h1>
-          <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-            {t("Управление заказами и отслеживание статусов", "Buyurtmalarni boshqarish va holatni kuzatish")}
-            {data && (
-              <span style={{ marginLeft: "8px", fontSize: "12px", color: COLORS.textTertiary }}>
-                {data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}
-              </span>
-            )}
-          </p>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {/* Пустой период — «в работе», без отбора по датам: потому «Сбросить». */}
+      <PremiumSelect
+        multiple
+        value={agentFilter}
+        onChange={v => { setAgentsRaw(v.join(",")); setPage(1); }}
+        aria-label={t("Агент", "Agent")}
+        placeholder={t("Все агенты", "Barcha agentlar")}
+        summarize={n => t(`Агентов: ${n}`, `Agentlar: ${n}`)}
+        options={[
+          { value: "", label: t("Все агенты", "Barcha agentlar") },
+          // Sourced from the same rollup the by-agent view uses, so the
+          // list covers everyone who actually placed an order — including
+          // an operator or CEO who entered one directly, or a since-
+          // deactivated agent. A plain role='agent' list would quietly
+          // offer no way to filter to those orders.
+          ...agentFilterOptions,
+        ]}
+        width={width} />
+      <PremiumSelect
+        value={courierRaw}
+        onChange={v => { setCourierRaw(v); setPage(1); }}
+        aria-label={t("Курьер", "Kuryer")}
+        options={[
+          { value: "", label: t("Все курьеры", "Barcha kuryerlar") },
+          ...(couriersData?.data ?? []).map(c => ({ value: String(c.id), label: c.name })),
+          // Пришли по ссылке с курьером, которого нет в списке (уволен, сотый) — фильтр виден, а не пуст.
+          ...(courierRaw && !(couriersData?.data ?? []).some(c => String(c.id) === courierRaw) ? [{ value: courierRaw, label: t(`Курьер №${courierRaw}`, `Kuryer №${courierRaw}`) }] : []),
+        ]}
+        width={width} />
+    </>
+  );
+
+  /** Выгрузки и погрузочные листы: на планшете — значками, слово в подсказке. */
+  const exportButtons = (iconsOnly: boolean) => ([
+    { icon: FileDown, label: "Excel", onClick: handleExport },
+    { icon: Printer, label: "PDF", onClick: handleExportPDF },
+    { icon: ClipboardList, label: t("Погрузочные листы", "Yuklash varaqalari"), onClick: () => setShowLoadingLists(true) },
+  ].map(({ icon: Icon, label, onClick }) => (
+    <button key={label} type="button" onClick={onClick} className={`tool-btn${iconsOnly ? "" : " tool-btn-wide"}`} aria-label={label} title={iconsOnly ? label : undefined}>
+      <Icon size={16} />{!iconsOnly && label}
+    </button>
+  )));
+
+  const narrow = isMobile || isTablet;
+  const filterCount = [period, chipStatus, chipPay, narrow && agentsRaw, narrow && courierRaw, isMobile && (dateFrom || dateTo)].filter(Boolean).length;
+  const filtersPanel = (
+    <FiltersPanel
+      phone={isMobile}
+      count={filterCount}
+      label={t("Фильтры", "Filtrlar")}
+      title={t("Фильтры", "Filtrlar")}
+      testId="orders-filters"
+      done={data ? t(`Показать: ${data.total}`, `Ko'rsatish: ${data.total}`) : t("Показать", "Ko'rsatish")}
+      resetLabel={t("Сбросить", "Tozalash")}
+      onReset={() => {
+        setChipFilters({});
+        if (narrow) { setAgentsRaw(""); setCourierRaw(""); }
+        if (isMobile) pickDates("", "");
+      }}
+    >
+      <OrderFilterChips
+        dates={isMobile && (
           <DateRangePicker
             from={q.shown.dateFrom}
             to={q.shown.dateTo}
@@ -829,197 +902,137 @@ function OperatorOrders() {
             onClear={() => pickDates("", "")}
             placeholder={t("Все даты", "Barcha sanalar")}
             active={!!(dateFrom || dateTo)}
+            align="start"
             aria-label={t("Период", "Davr")}
             testId="orders-range"
           />
-          <button onClick={handleExport} style={{
-            display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-            fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-            border: `1px solid ${COLORS.border}`, cursor: "pointer",
-            background: COLORS.surface, color: COLORS.textSecondary,
-          }}>
-            <FileDown size={14} /> Excel
-          </button>
-          <button onClick={handleExportPDF} style={{
-            display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-            fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-            border: `1px solid ${COLORS.border}`, cursor: "pointer",
-            background: COLORS.surface, color: COLORS.textSecondary,
-          }}>
-            <Printer size={14} /> PDF
-          </button>
-          {/* Погрузочные листы. Незакрытый лист держит свои заказы, и до сих
-              пор попасть к нему было НЕОТКУДА: ручки были написаны, экрана не
-              было, и сообщение «закройте прежний лист» вело в никуда. */}
-          <button onClick={() => setShowLoadingLists(true)} className="neo-btn neo-btn-sm">
-            <ClipboardList size={15} />
-            <span>{t("Погрузочные листы", "Yuklash varaqalari")}</span>
-          </button>
-          <button onClick={() => setShowQuickOrder(true)} className="neo-btn-primary neo-btn-sm">
-            <Plus size={16} />
-            <span>{t("Новый заказ", "Yangi buyurtma")}</span>
-          </button>
+        )}
+        filters={chipFilters}
+        onChange={setChipFilters}
+        savedFilters={savedFilters?.map(f => ({ id: f.id, name: f.name, filterConfig: f.filterConfig }))}
+        onSave={(name, config) => saveFilterMut.mutate({ name, config: config as Record<string, unknown> })}
+        onDelete={(id) => deleteFilterMut.mutate({ id })}
+        onLoad={setChipFilters}
+      />
+      {narrow && isOperatorOrCeo && <FilterGroup label={t("Агент и курьер", "Agent va kuryer")}>{peopleSelects("100%")}</FilterGroup>}
+      {isMobile && <FilterGroup label={t("Выгрузка и листы", "Yuklab olish va varaqalar")}>{exportButtons(false)}</FilterGroup>}
+    </FiltersPanel>
+  );
+
+  /*
+    Пока окно уже полутора тысяч точек, спутники столбца стоят под ним второй
+    строкой: дата — под номером, агент и территория — под магазином, оплата —
+    под суммой. Девятью столбцами таблица туда не помещалась: номер рвался на
+    «ORD-» и «01001», сумма — на число и «сум», а на планшете статус и сумма
+    уезжали за край. Скрытое в «Столбцах» скрыто и здесь.
+  */
+  const visibleIds = new Set(cols.columns.map(c => c.id));
+  const subsOf = (id: ColumnId): ColumnId[] => (stacked ? (STACKED[id] ?? []).filter(x => visibleIds.has(x)) : []);
+  const stackedAway = new Set(cols.columns.flatMap(c => subsOf(c.id)));
+  const tableColumns = cols.columns.filter(c => !stackedAway.has(c.id));
+  const subText = (id: ColumnId, o: OrderRow): ReactNode => {
+    const row = o as unknown as Record<string, unknown>;
+    if (id === "createdAt") return dateOnly(o.createdAt);
+    if (id === "agentName") return o.agentName;
+    if (id === "territoryName") return row.territoryName as string | null;
+    const pay = o.paymentMethod ? PAYMENT[o.paymentMethod] : undefined;
+    return pay && <span style={{ color: pay.color, fontWeight: 600 }}>{pay[lang]}</span>;
+  };
+
+  return (
+    <>
+    {/* Extra bottom space while the floating bulk-actions bar is up, so it
+        doesn't sit on top of the very rows it's acting on — the bar is
+        position:fixed and otherwise overlaps whatever the page scrolls under it. */}
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px", paddingBottom: selected.size > 0 ? "88px" : undefined }}>
+      {/* ─── Header ─── */}
+      {/* На телефоне имя раздела уже в шапке приложения — второй раз не пишем, сразу поиск. */}
+      {isMobile ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="flex items-center gap-2">
+            {searchField}
+            {filtersPanel}
+            <button type="button" className="neo-btn-primary tool-btn-cta" onClick={() => setShowQuickOrder(true)} aria-label={t("Новый заказ", "Yangi buyurtma")}><Plus size={21} /></button>
+          </div>
+          <div className="status-strip status-strip-scroll">{statusChips}</div>
+          <div className="flex items-center justify-between gap-3">
+            {sectionSwitch}
+            <p style={{ fontSize: 13, color: COLORS.textSecondary, margin: 0, textAlign: "right" }}>
+              {data ? <>{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}</> : ""}
+              {" · "}<b className="font-data" style={{ color: COLORS.textPrimary }}>{compactNumber(Number(stats?.totalRevenue ?? 0), lang)}</b>
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center flex-wrap" style={{ gap: "10px 20px" }}>
+              <div>
+                <h1 style={{ fontFamily: F.display, fontSize: "26px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", lineHeight: 1.15, margin: 0 }}>
+                  {t("Заказы", "Buyurtmalar")}
+                </h1>
+                <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0", minHeight: 20 }}>
+                  {data && <span>{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}</span>}
+                  {stats && <> · <b className="font-data" style={{ color: COLORS.textPrimary, fontWeight: 700 }}>{fmt(stats.totalRevenue ?? 0)}</b></>}
+                </p>
+              </div>
+              {sectionSwitch}
+            </div>
+            <div className="flex items-center gap-2">
+              {/* Погрузочные листы. Незакрытый лист держит свои заказы, и до сих
+                  пор попасть к нему было НЕОТКУДА: ручки были написаны, экрана не
+                  было, и сообщение «закройте прежний лист» вело в никуда. */}
+              {exportButtons(isTablet)}
+              <button onClick={() => setShowQuickOrder(true)} className="neo-btn-primary" style={{ minHeight: 44, padding: "0 18px" }}>
+                <Plus size={17} />
+                <span>{t("Новый заказ", "Yangi buyurtma")}</span>
+              </button>
+            </div>
+          </div>
 
-      {/* ─── Active / Archive ─── */}
-      <div style={{ display: "inline-flex", borderRadius: "10px", overflow: "hidden", border: `1px solid ${COLORS.border}`, width: "fit-content" }}>
-        <button onClick={() => switchSection("active")}
-          style={{
-            padding: "8px 16px", fontSize: "13px", fontWeight: 600, fontFamily: F.body, border: "none", cursor: "pointer",
-            background: section === "active" ? COLORS.primary : COLORS.surface,
-            color: section === "active" ? COLORS.onPrimary : COLORS.textSecondary,
-            transition: "all 0.2s",
-          }}>
-          {t("Активные", "Faol")}
-        </button>
-        <button onClick={() => switchSection("archive")}
-          style={{
-            padding: "8px 16px", fontSize: "13px", fontWeight: 600, fontFamily: F.body, border: "none", cursor: "pointer",
-            background: section === "archive" ? COLORS.primary : COLORS.surface,
-            color: section === "archive" ? COLORS.onPrimary : COLORS.textSecondary,
-            transition: "all 0.2s",
-          }}>
-          {t("Архив", "Arxiv")}
-        </button>
-      </div>
+          <div className="status-strip">{statusChips}</div>
 
-      {/*
-        Сводка — одной строкой, а не семью плитками.
-
-        Оператор открывает этот экран сто раз в день ради строк таблицы, а
-        плитки занимали первый экран (на 1366px — два ряда), и таблица
-        начиналась за прокруткой. Числа остались, но стали фильтрами: клик по
-        «Новые» показывает новые. «Ожидает» — заказы, которые ждут решения
-        офиса; раньше их не было ни в плитках, ни в чипах, и оператор о них не
-        знал, пока агент не звонил.
-      */}
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-        {([
-          { key: "", n: stats?.total ?? 0, ru: "Всего", uz: "Jami", icon: <ShoppingCart size={13} />, tone: undefined },
-          { key: "pending", n: queue?.pendingCount ?? 0, ru: "Ожидает", uz: "Kutishda", icon: <Clock size={13} />, tone: (queue?.pendingCount ?? 0) > 0 ? "warning" : undefined },
-          { key: "new", n: queue?.newCount ?? 0, ru: "Новые", uz: "Yangi", icon: <Clock size={13} />, tone: undefined },
-          { key: "processing", n: queue?.processingCount ?? 0, ru: "В обработке", uz: "Jarayonda", icon: <RefreshCw size={13} />, tone: undefined },
-          { key: "shipped", n: queue?.shippedCount ?? 0, ru: "Отгружены", uz: "Yuklandi", icon: <Truck size={13} />, tone: undefined },
-          { key: "delivered", n: stats?.deliveredCount ?? 0, ru: "Доставлены", uz: "Yetkazildi", icon: <CheckCircle2 size={13} />, tone: undefined },
-          { key: "money", n: queue?.awaitingMoneyCount ?? 0, ru: "Ждут расчёта", uz: "Hisob-kitob kutmoqda", icon: <Wallet size={13} />, tone: (queue?.awaitingMoneyCount ?? 0) > 0 ? "warning" : undefined },
-          { key: "cancelled", n: stats?.cancelledCount ?? 0, ru: "Отменены", uz: "Bekor", icon: <XCircle size={13} />, tone: undefined },
-        ] as const).map(s => {
-          const active = status === s.key;
-          const warn = s.tone === "warning";
-          return (
-            <button
-              key={s.key || "all"}
-              type="button"
-              onClick={() => { setStatus(active ? "" : s.key); setPage(1); }}
-              className="neo-btn"
-              aria-pressed={active}
-              style={{
-                fontSize: "12px", padding: "6px 10px", gap: "6px",
-                color: active ? COLORS.onPrimary : warn ? "var(--color-warning-text)" : COLORS.textSecondary,
-                background: active ? "var(--color-primary)" : warn ? "var(--color-warning-subtle)" : undefined,
-              }}
-            >
-              {s.icon}
-              <span className="font-data" style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{s.n.toLocaleString()}</span>
-              <span>{t(s.ru, s.uz)}</span>
-            </button>
-          );
-        })}
-        <span style={{ marginLeft: "auto", fontSize: "12px", color: COLORS.textSecondary, display: "flex", alignItems: "center", gap: "6px" }}>
-          <DollarSign size={13} />
-          <span className="font-data" style={{ fontWeight: 700 }}>{fmt(stats?.totalRevenue ?? 0)}</span>
-        </span>
-      </div>
-
-      {/* ─── View Mode Toggle + Filter Chips ─── */}
-      {!isMobile && (
-        <div className="flex items-center justify-between">
-          <OrderFilterChips
-            filters={chipFilters}
-            onChange={setChipFilters}
-            savedFilters={savedFilters?.map(f => ({ id: f.id, name: f.name, filterConfig: f.filterConfig }))}
-            onSave={(name, config) => saveFilterMut.mutate({ name, config: config as Record<string, unknown> })}
-            onDelete={(id) => deleteFilterMut.mutate({ id })}
-            onLoad={setChipFilters}
-          />
-          <Tabs value={viewMode} onValueChange={v => setViewMode(v as typeof viewMode)}>
-            <TabsList className="h-8">
-              <TabsTrigger value="table" className="px-2.5 h-6 text-xs" title={t("Таблица", "Jadval")}><TableIcon className="h-3.5 w-3.5" /></TabsTrigger>
-              <TabsTrigger value="kanban" className="px-2.5 h-6 text-xs" title={t("Доска", "Doska")}><LayoutGrid className="h-3.5 w-3.5" /></TabsTrigger>
-              {isOperatorOrCeo && (
-                <TabsTrigger value="agents" className="px-2.5 h-6 text-xs" title={t("По агентам", "Agentlar bo'yicha")}><Users className="h-3.5 w-3.5" /></TabsTrigger>
-              )}
-            </TabsList>
-          </Tabs>
-        </div>
+          {/* ─── Поиск, отбор и вид — одной строкой ─── */}
+          <div className="tool-row">
+            {searchField}
+            <DateRangePicker
+              from={q.shown.dateFrom}
+              to={q.shown.dateTo}
+              onChange={pickDates}
+              onClear={() => pickDates("", "")}
+              placeholder={t("Все даты", "Barcha sanalar")}
+              active={!!(dateFrom || dateTo)}
+              aria-label={t("Период", "Davr")}
+              testId="orders-range"
+            />
+            {!isTablet && peopleSelects("158px")}
+            {filtersPanel}
+            {/* Only the desktop table has columns to configure; the card and kanban
+                views have no such thing, so the control follows the table. */}
+            {viewMode === "table" && (
+              <ColumnSettings
+                all={cols.all}
+                hidden={cols.layout.hidden}
+                onToggle={cols.toggle}
+                onMove={cols.move}
+                onReset={cols.reset}
+                isCustomised={cols.isCustomised}
+                t={t}
+                lang={lang}
+              />
+            )}
+            <Tabs value={viewMode} onValueChange={v => setViewMode(v as typeof viewMode)}>
+              <TabsList className="view-tabs">
+                <TabsTrigger value="table" title={t("Таблица", "Jadval")} aria-label={t("Таблица", "Jadval")}><TableIcon size={17} /></TabsTrigger>
+                <TabsTrigger value="kanban" title={t("Доска", "Doska")} aria-label={t("Доска", "Doska")}><LayoutGrid size={17} /></TabsTrigger>
+                {isOperatorOrCeo && (
+                  <TabsTrigger value="agents" title={t("По агентам", "Agentlar bo'yicha")} aria-label={t("По агентам", "Agentlar bo'yicha")}><Users size={17} /></TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+          </div>
+        </>
       )}
-
-      {/* ─── Filters ─── */}
-      <div style={{
-        display: "flex", gap: "12px", flexWrap: "wrap",
-        background: COLORS.surface, borderRadius: "16px", padding: "16px 20px",
-        boxShadow: SHADOW,
-      }}>
-        <SearchInput
-          key={searchFieldKey}
-          // Начало подсказки прежнее: по нему поле находит съёмка справки (scripts/screenshots.mjs).
-          placeholder={t("Поиск заказов: номер, магазин, владелец, телефон…", "Buyurtma qidirish: raqam, do'kon, egasi, telefon…")}
-          initialValue={debouncedSearch}
-          onSearch={handleSearch}
-          style={{ flex: "1 1 160px" }}
-        />
-        <PremiumSelect value={status} onChange={v => { setStatus(v); setPage(1); }}
-          options={[{value:"",label:t("Все статусы","Barcha holatlar")},...Object.entries(STATUS).map(([k,v])=>({value:k,label:lang==="uz"?v.uz:v.ru}))]}
-          width="180px" />
-        {isOperatorOrCeo && (
-          <PremiumSelect
-            multiple
-            value={agentFilter}
-            onChange={v => { setAgentsRaw(v.join(",")); setPage(1); }}
-            aria-label={t("Агент", "Agent")}
-            placeholder={t("Все агенты", "Barcha agentlar")}
-            summarize={n => t(`Агентов: ${n}`, `Agentlar: ${n}`)}
-            options={[
-              { value: "", label: t("Все агенты", "Barcha agentlar") },
-              // Sourced from the same rollup the by-agent view uses, so the
-              // list covers everyone who actually placed an order — including
-              // an operator or CEO who entered one directly, or a since-
-              // deactivated agent. A plain role='agent' list would quietly
-              // offer no way to filter to those orders.
-              ...agentFilterOptions,
-            ]}
-            width="200px" />
-        )}
-        {isOperatorOrCeo && (
-          <PremiumSelect
-            value={courierRaw}
-            onChange={v => { setCourierRaw(v); setPage(1); }}
-            aria-label={t("Курьер", "Kuryer")}
-            options={[
-              { value: "", label: t("Все курьеры", "Barcha kuryerlar") },
-              ...(couriersData?.data ?? []).map(c => ({ value: String(c.id), label: c.name })),
-              // Пришли по ссылке с курьером, которого нет в списке (уволен, сотый) — фильтр виден, а не пуст.
-              ...(courierRaw && !(couriersData?.data ?? []).some(c => String(c.id) === courierRaw) ? [{ value: courierRaw, label: t(`Курьер №${courierRaw}`, `Kuryer №${courierRaw}`) }] : []),
-            ]}
-            width="180px" />
-        )}
-
-        {/* Only the desktop table has columns to configure; the card and kanban
-            views have no such thing, so the control follows the table. */}
-        {viewMode === "table" && (
-          <ColumnSettings
-            all={cols.all}
-            hidden={cols.layout.hidden}
-            onToggle={cols.toggle}
-            onMove={cols.move}
-            onReset={cols.reset}
-            isCustomised={cols.isCustomised}
-            t={t}
-            lang={lang}
-          />
-        )}
-      </div>
 
       {/* By-agent view */}
       {viewMode === "agents" && isOperatorOrCeo && (
@@ -1106,190 +1119,115 @@ function OperatorOrders() {
             : data?.data.length === 0
             ? <p style={{ textAlign: "center", color: COLORS.textSecondary, padding: "56px 0", fontSize: "13px", fontFamily: F.body }}>{t("Нет заказов", "Buyurtma yo'q")}</p>
             : data?.data.map(o => {
-                // Неизвестное состояние — кодом и серым, а не «Новым»: см. theme.tsx.
-                const s = STATUS[o.status] ?? { ru: o.status, uz: o.status, dot: COLORS.textTertiary };
                 return (
-                  <div
+                  <OrderPhoneCard
                     key={o.id}
-                    style={{
-                      background: COLORS.surface, borderRadius: "16px", overflow: "hidden",
-                      cursor: "pointer", boxShadow: SHADOW, transition: "transform 0.15s",
-                      animation: `slideUp ${0.4 + 0.02}s ease`,
-                    }}
-                    onClick={() => openOrder(o.id as number)}
-                  >
-                    <div style={{ display: "flex" }}>
-                      <div style={{ width: "4px", flexShrink: 0, borderRadius: "16px 0 0 16px", background: s.dot }} />
-                      {isOperatorOrCeo && (
-                        <div
-                          className="tap"
-                          style={{ display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-                          onClick={e => e.stopPropagation()}
-                        >
-                          <button onClick={() => toggleSelect(o.id as number)}
-                            style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                            {selected.has(o.id as number)
-                              ? <CheckSquare size={18} style={{ color: COLORS.primaryText }} />
-                              : <Square size={18} style={{ color: COLORS.textTertiary }} />
-                            }
-                          </button>
-                        </div>
-                      )}
-                      <div style={{ flex: 1, padding: "14px 16px" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                          <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>
-                            {o.orderNumber}
-                          </span>
-                          <StatusBadge status={o.status} lang={lang} />
-                        </div>
-                        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "8px" }}>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <Store size={12} style={{ color: COLORS.textSecondary, flexShrink: 0 }} />
-                              <span style={{ fontSize: "13px", color: COLORS.textPrimary, maxWidth: "160px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                {o.shopName ?? "—"}
-                              </span>
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <User size={12} style={{ color: COLORS.textSecondary, flexShrink: 0 }} />
-                              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>
-                                {o.agentName ?? "—"} · {o.createdAt ? format(new Date(o.createdAt), "d MMM", { locale: dateLocale(lang) }) : ""}
-                              </span>
-                            </div>
-                            {o.paymentMethod && PAYMENT[o.paymentMethod] && (
-                              <span style={{
-                                display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "4px",
-                                fontSize: "10px", fontWeight: 600, color: PAYMENT[o.paymentMethod].color,
-                                background: colorMix(PAYMENT[o.paymentMethod].color, 7),
-                                padding: "2px 6px", borderRadius: "4px",
-                              }}>
-                                {PAYMENT[o.paymentMethod][lang]}
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
-                            <span data-testid="order-card-total" style={{ fontFamily: F.display, fontSize: "16px", fontWeight: 700, color: COLORS.textPrimary, whiteSpace: "nowrap" }}>
-                              {fmt(o.total)}
-                            </span>
-                            <ChevronRight size={15} style={{ color: COLORS.textSecondary }} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    order={o}
+                    lang={lang}
+                    total={fmt(o.total)}
+                    selected={selected.has(o.id as number)}
+                    onToggle={isOperatorOrCeo ? () => toggleSelect(o.id as number) : undefined}
+                    onOpen={() => openOrder(o.id as number)}
+                    selectLabel={t(`Отметить заказ ${o.orderNumber}`, `${o.orderNumber} buyurtmasini belgilash`)}
+                  />
                 );
               })}
         </div>
       ) : viewMode === "kanban" || viewMode === "agents" ? null : (
         /* ─── Desktop Table ─── */
-        <div ref={listRef} style={{
-          background: COLORS.surface, borderRadius: "24px", overflow: "hidden",
-          boxShadow: SHADOW,
-        }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <div ref={listRef} className="table-card">
+          <table className="orders-table" data-tight={isTablet || undefined}>
             <thead>
-              <tr style={{ background: COLORS.surfaceLight }}>
+              <tr>
                 {/* Выделение нужно только для массовых действий, а они все
                     operatorQuery. Тому, у кого панели нет, галочки только
                     обещают то, чего не будет. */}
                 {isOperatorOrCeo && (
-                <th style={{ width: "40px", padding: "12px 8px 12px 16px", textAlign: "center" }}>
-                  <button onClick={toggleSelectAll} style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <th data-col="check">
+                  <button onClick={toggleSelectAll} aria-label={t("Отметить все на странице", "Sahifadagi hammasini belgilash")}>
                     {allSelected
-                      ? <CheckSquare size={16} style={{ color: COLORS.primaryText }} />
-                      : <Square size={16} style={{ color: COLORS.textTertiary }} />
+                      ? <CheckSquare size={18} style={{ color: COLORS.primaryText }} />
+                      : <Square size={18} style={{ color: COLORS.textTertiary }} />
                     }
                   </button>
                 </th>
                 )}
-                {cols.columns.map(c => {
+                {tableColumns.map(c => (
+                  <th key={c.id} style={{ textAlign: c.align === "right" ? "right" : "left" }}
+                    aria-sort={[c.id, ...subsOf(c.id)].some(id => SORTABLE[id] === sortBy) ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
+                    {/* На планшете в заголовке — столбец и то, по чему сортируют; агент и оплата видны в самих строках. */}
+                    {[c.id, ...subsOf(c.id).filter(id => !isTablet || SORTABLE[id])].map((id, i) => {
                   /*
                     Сортирует сервер, по всему списку, а не по видимым строкам:
                     крупный заказ со второй страницы должен встать на первую.
                     Порядок уходит в адрес и в выгрузку — файл идёт так же, как
                     таблица.
                   */
-                  const key = SORTABLE[c.id];
-                  const sorted = key !== undefined && sortBy === key;
-                  const label = lang === "uz" ? c.label.uz : c.label.ru;
-                  return (
-                    <th key={c.id}
-                      aria-sort={sorted ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
-                      style={{
-                        textAlign: c.align === "right" ? "right" : "left", padding: "12px 16px",
-                        fontFamily: F.display, fontSize: "10px", fontWeight: 600,
-                        textTransform: "uppercase", letterSpacing: "0.08em",
-                        color: COLORS.textTertiary, borderBottom: `1px solid ${COLORS.border}`,
-                      }}>
-                      {key ? (
-                        <button type="button" onClick={() => sortByColumn(key)}
-                          title={t("Сортировать", "Saralash")}
-                          style={{
-                            display: "inline-flex", alignItems: "center", gap: "4px",
-                            background: "none", border: "none", padding: 0, cursor: "pointer",
-                            font: "inherit", letterSpacing: "inherit", textTransform: "inherit",
-                            color: sorted ? COLORS.primaryText : "inherit",
-                          }}>
-                          {label}
-                          {sorted
-                            ? (sortDir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)
-                            : <ArrowUpDown size={11} style={{ opacity: 0.35 }} />}
-                        </button>
-                      ) : label}
-                    </th>
-                  );
-                })}
+                      const key = SORTABLE[id];
+                      const sorted = key !== undefined && sortBy === key;
+                      const def = findColumn(id);
+                      const label = (lang === "uz" ? def?.label.uz : def?.label.ru) ?? id;
+                      return (
+                        <span key={id}>
+                          {i > 0 && <i aria-hidden> · </i>}
+                          {key ? (
+                            <button type="button" onClick={() => sortByColumn(key)} title={t("Сортировать", "Saralash")} data-on={sorted || undefined}>
+                              {label}
+                              {sorted
+                                ? (sortDir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />)
+                                : <ArrowUpDown size={12} style={{ opacity: 0.35 }} />}
+                            </button>
+                          ) : label}
+                        </span>
+                      );
+                    })}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {isLoading
                 ? Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
-                      <td colSpan={cols.columns.length + 1} style={{ padding: "16px" }}>
+                      <td colSpan={tableColumns.length + 1} style={{ padding: "16px" }}>
                         <div style={{ height: "16px", borderRadius: "6px", background: COLORS.surfaceLight, animation: `slideUp ${0.4 + i * 0.05}s ease` }} />
                       </td>
                     </tr>
                   ))
                 : data?.data.length === 0
-                ? <tr><td colSpan={cols.columns.length + 1} style={{ padding: "56px 16px", textAlign: "center", color: COLORS.textSecondary, fontSize: "13px", fontFamily: F.body }}>{t("Нет заказов", "Buyurtma yo'q")}</td></tr>
+                ? <tr><td colSpan={tableColumns.length + 1} style={{ padding: "56px 16px", textAlign: "center", color: COLORS.textSecondary, fontSize: "13px", fontFamily: F.body }}>{t("Нет заказов", "Buyurtma yo'q")}</td></tr>
                 : data?.data.map(o => (
                     <tr
                       key={o.id}
-                      style={{
-                        borderBottom: `1px solid ${COLORS.border}`,
-                        cursor: "pointer", transition: "background 0.15s",
-                        opacity: o.deletedAt ? 0.5 : 1,
-                        background: o.deletedAt ? colorMix(COLORS.danger, 3) : "transparent",
-                      }}
-                      onMouseEnter={e => (e.currentTarget.style.background = colorMix(COLORS.surfaceLight, 50))}
-                      onMouseLeave={e => (e.currentTarget.style.background = o.deletedAt ? colorMix(COLORS.danger, 3) : "transparent")}
+                      className="group"
+                      data-deleted={o.deletedAt ? "" : undefined}
+                      data-selected={selected.has(o.id as number) || undefined}
                       onClick={() => openOrder(o.id as number)}
                     >
                       {isOperatorOrCeo && (
-                      <td style={{ padding: "14px 8px 14px 16px", textAlign: "center" }} onClick={e => e.stopPropagation()}>
-                        <button onClick={() => toggleSelect(o.id as number)}
-                          style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <td data-col="check" onClick={e => e.stopPropagation()}>
+                        <button onClick={() => toggleSelect(o.id as number)} aria-label={t(`Отметить заказ ${o.orderNumber}`, `${o.orderNumber} buyurtmasini belgilash`)}>
                           {selected.has(o.id as number)
-                            ? <CheckSquare size={16} style={{ color: COLORS.primaryText }} />
-                            : <Square size={16} style={{ color: COLORS.textTertiary }} />
+                            ? <CheckSquare size={18} style={{ color: COLORS.primaryText }} />
+                            : <Square size={18} style={{ color: COLORS.textTertiary }} />
                           }
                         </button>
                       </td>
                       )}
-                      {cols.columns.map(c => (
-                        <td
-                          key={c.id}
-                          style={{
-                            padding: "14px 16px",
-                            textAlign: c.align === "right" ? "right" : "left",
-                            fontSize: "13px",
-                            color: COLORS.textSecondary,
-                          }}
-                          onClick={CELL_STOPS_ROW_CLICK.has(c.id) ? (e => e.stopPropagation()) : undefined}
-                        >
-                          {renderCell(c.id, o)}
-                        </td>
-                      ))}
+                      {tableColumns.map(c => {
+                        const subs = subsOf(c.id).map(id => subText(id, o)).filter(Boolean);
+                        return (
+                          <td
+                            key={c.id}
+                            data-col={c.id}
+                            style={{ textAlign: c.align === "right" ? "right" : "left" }}
+                            onClick={CELL_STOPS_ROW_CLICK.has(c.id) ? (e => e.stopPropagation()) : undefined}
+                          >
+                            {renderCell(c.id, o)}
+                            {subs.length > 0 && <small>{subs.map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</small>}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
             </tbody>

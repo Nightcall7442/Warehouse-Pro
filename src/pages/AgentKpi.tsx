@@ -341,8 +341,8 @@ function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; 
       {/* Fraud Alerts */}
       {kpi.suspiciousVisits > 0 && (
         <div className="neo-card p-5" style={{ borderLeft: "4px solid #d45050" }}>
-          <h3 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: "var(--color-danger-text)", marginBottom: "14px" }}>
-            {t("⚠ Подозрительная активность", "⚠ Shubhali faoliyat")}
+          <h3 className="flex items-center gap-2" style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: "var(--color-danger-text)", marginBottom: "14px" }}>
+            <AlertTriangle size={16} /> {t("Подозрительная активность", "Shubhali faoliyat")}
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <StatCard label={t("Подозр. визитов", "Shubhali tashrif")} value={String(kpi.suspiciousVisits)} />
@@ -380,7 +380,7 @@ function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <StatCard label={t("Всего визитов", "Jami tashrif")} value={String(kpi.totalPlans)} sub={`${kpi.visitedPlans} ${t("посещено", "tashrif")}`} />
         <StatCard label={t("GPS пингов", "GPS ping")} value={String(kpi.gpsPings)} sub={kpi.isOnline ? t("Онлайн", "Onlayn") : t("Оффлайн", "Oflayn")} />
-        <StatCard label={t("Фотоотчёты", "Foto hisobot")} value={String(kpi.visitReportCount)} sub={kpi.lastReportTime ? "✓" : "—"} />
+        <StatCard label={t("Фотоотчёты", "Foto hisobot")} value={String(kpi.visitReportCount)} sub={kpi.lastReportTime ? t("есть отчёт", "hisobot bor") : "—"} />
       </div>
 
       {kpi.deliveryCount > 0 && (

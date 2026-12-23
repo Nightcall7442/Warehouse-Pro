@@ -1,15 +1,18 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useCan } from "@/hooks/useCan";
 import { keepPreviousData } from "@tanstack/react-query";
 import { trpc } from "@/providers/trpc";
 import { useWarehouse } from "@/providers/WarehouseContext";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useMedia } from "@/hooks/use-width";
+import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
+import { StockPhoneCard } from "@/components/warehouse/StockPhoneCard";
 import { useLang, useTranslate } from "@/i18n";
 import { format } from "@/lib/business-time";
 import {
   AlertTriangle, Package, FileDown, Trash2, Loader2, Boxes, Banknote, Clock,
-  ShoppingCart, Layers, TrendingUp, Columns3, ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, CalendarClock, Truck,
+  ShoppingCart, Layers, TrendingUp, Columns3, ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, CalendarClock, Truck, Star,
 } from "lucide-react";
 import { exportToExcel, formatWarehouseForExport, formatStockValuationForExport, formatDeadStockForExport, formatReorderForExport } from "@/lib/excel";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -317,6 +320,11 @@ export default function Warehouse() {
     ...(vanOn ? [{ key: "vans" as const, label: t("Машины", "Mashinalar"), icon: <Truck size={15} />, count: 0, warn: false }] : []),
   ], [deadCount, reorderSuggestions, expiryCount, pendingTransfers, multi, canAdjust, t, vanOn]);
 
+  // Лента вкладок на телефоне прокручивается: выбранная должна быть на виду, а не за краем.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { tabsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: "center", block: "nearest" }); }, [activeTab]);
+  const tight = useMedia("(max-width: 1279.98px)");
+
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
   const excel = (
@@ -360,77 +368,74 @@ export default function Warehouse() {
 
   return (
     <>
+    <div key="adjust-modal">
+      {adjusting && (
+        <AdjustModal
+          productId={adjusting.id}
+          productName={adjusting.name}
+          currentStock={adjusting.stock}
+          unitWeight={adjusting.unitWeight}
+          warehouseId={warehouseId ?? undefined}
+          onSave={d => adjustMutation.mutate(d as Parameters<typeof adjustMutation.mutate>[0])}
+          onClose={() => setAdjusting(null)}
+          isPending={adjustMutation.isPending}
+        />
+      )}
+    </div>
     <div className="space-y-5 animate-fade-up">
-      <div key="adjust-modal">
-        {adjusting && (
-          <AdjustModal
-            productId={adjusting.id}
-            productName={adjusting.name}
-            currentStock={adjusting.stock}
-            unitWeight={adjusting.unitWeight}
-            warehouseId={warehouseId ?? undefined}
-            onSave={d => adjustMutation.mutate(d as Parameters<typeof adjustMutation.mutate>[0])}
-            onClose={() => setAdjusting(null)}
-            isPending={adjustMutation.isPending}
-          />
-        )}
-      </div>
-
       {/* ─── Header ─── */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h1 style={{ fontFamily: F.display, fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", margin: 0 }}>
-            {t("Склад", "Ombor")}
-          </h1>
-          <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-            {t("Остатки, дозаказ и движение товара", "Qoldiqlar, qayta buyurtma va tovar harakati")}
-          </p>
-          {multi && activeTab !== "compare" && activeTab !== "transfers" && activeTab !== "reports" && activeTab !== "expiry" && activeTab !== "vans" && (
-            <div className="flex flex-wrap gap-2 mt-3" role="tablist" aria-label={t("Склад", "Ombor")} data-testid="warehouse-chips">
-              {warehouses.map(w => {
-                const active = w.id === warehouseId;
-                return (
-                  <button key={w.id} type="button" role="tab" aria-selected={active} onClick={() => setSelectedId(w.id)}
-                    className="tap text-xs font-semibold px-3 py-1.5 rounded-full transition-all"
-                    style={{
-                      background: active ? "var(--color-primary)" : "var(--color-surface-light)",
-                      color: active ? "var(--color-on-primary)" : "var(--color-text-secondary)",
-                    }}>
-                    {w.name}{w.isDefault ? " ★" : ""}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      {/* На телефоне имя раздела уже в шапке приложения; выгрузки — в «Фильтрах» и над списком вкладки. */}
+      {!isMobile && (
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+          <div>
+            <h1 style={{ fontFamily: F.display, fontSize: "26px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", lineHeight: 1.15, margin: 0 }}>
+              {t("Склад", "Ombor")}
+            </h1>
+            <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
+              {t("Остатки, дозаказ и движение товара", "Qoldiqlar, qayta buyurtma va tovar harakati")}
+            </p>
+          </div>
+          {/* Справа — только выгрузки текущего раздела; документы (инвентаризация,
+              перемещение) заводятся в своих разделах, где видно, что уже есть. */}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {excel}
+          </div>
         </div>
-        {/* Справа — только выгрузки текущего раздела; документы (инвентаризация,
-            перемещение) заводятся в своих разделах, где видно, что уже есть. */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {excel}
+      )}
+
+      {multi && activeTab !== "compare" && activeTab !== "transfers" && activeTab !== "reports" && activeTab !== "expiry" && activeTab !== "vans" && (
+        <div className="status-strip status-strip-scroll" role="tablist" aria-label={t("Склад", "Ombor")} data-testid="warehouse-chips">
+          {warehouses.map(w => (
+            <button key={w.id} type="button" role="tab" aria-selected={w.id === warehouseId} onClick={() => setSelectedId(w.id)} className="status-chip">
+              {w.name}
+              {w.isDefault && <Star size={13} fill="currentColor" aria-label={t("основной", "asosiy")} />}
+            </button>
+          ))}
         </div>
-      </div>
+      )}
 
       {/* ─── KPI: четыре плитки одной формы, две из них — вход в раздел ─── */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* На телефоне — одной лентой: сеткой 2×2 они занимали весь первый экран, и до товаров надо было листать. */}
+      <div className="kpi-strip">
         <KpiCard
           tone="blue"
           label={t("ПОЗИЦИЙ", "POZITSIYALAR")}
           value={summary ? String(summary.totalSKUs) : "—"}
-          icon={<Boxes size={17} />}
+          icon={<Boxes size={18} />}
           note={summary ? `${totalKg} ${t("кг на складе", "kg omborda")}` : t("считаем…", "hisoblanmoqda…")}
         />
         <KpiCard
           tone="green"
           label={t("СТОИМОСТЬ ОСТАТКОВ", "QOLDIQ QIYMATI")}
           value={valLoading ? "—" : fmt(costValue, true)}
-          icon={<Banknote size={17} />}
+          icon={<Banknote size={18} />}
           note={valLoading ? t("по себестоимости", "tannarx bo'yicha") : `${t("по себестоимости", "tannarx bo'yicha")} · ${fmt(costValue.toFixed(0))}`}
         />
         <KpiCard
           tone={lowCount > 0 ? "red" : "green"}
           label={t("НИЖЕ ПОРОГА", "CHEGARADAN PAST")}
           value={summary ? String(lowCount) : "—"}
-          icon={<AlertTriangle size={17} />}
+          icon={<AlertTriangle size={18} />}
           note={lowCount > 0 ? t("к списку дозаказа →", "qayta buyurtma ro'yxatiga →") : t("все товары выше порога", "barcha mahsulotlar chegaradan yuqori")}
           onClick={lowCount > 0 ? () => setActiveTab("reorder") : undefined}
         />
@@ -438,51 +443,77 @@ export default function Warehouse() {
           tone={deadCount > 0 ? "amber" : "green"}
           label={`${t("БЕЗ ПРОДАЖ", "SOTUVSIZ")} · ${deadStockDays} ${t("ДН", "KUN")}`}
           value={deadStockItems ? String(deadCount) : "—"}
-          icon={<Clock size={17} />}
+          icon={<Clock size={18} />}
           note={deadCount > 0 ? `${fmt(deadValue, true)} · ${t("к списку →", "ro'yxatga →")}` : t("всё продаётся", "hammasi sotilmoqda")}
           onClick={deadCount > 0 ? () => setActiveTab("deadstock") : undefined}
         />
       </div>
 
       {/* ─── Tabs ─── */}
-      <div role="tablist" className="range-pills" style={{ flexWrap: "wrap" }}>
-        {tabs.map(tab => (
-          <button key={tab.key} type="button" role="tab" aria-selected={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}
-            className={"range-pill tap" + (activeTab === tab.key ? " active" : "")}
-            style={{ display: "flex", alignItems: "center", gap: "7px", whiteSpace: "nowrap" }}>
-            {tab.icon}
-            {tab.label}
-            {tab.count > 0 && (
-              <span className="font-data" style={{ fontSize: "11px", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: tab.warn ? COLORS.dangerText : COLORS.textTertiary }}>
-                {tab.count}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="tabs-strip">
+        <div role="tablist" className="range-pills" ref={tabsRef}>
+          {tabs.map(tab => (
+            <button key={tab.key} type="button" role="tab" aria-selected={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}
+              className={"range-pill tap" + (activeTab === tab.key ? " active" : "")}
+              style={{ display: "flex", alignItems: "center", gap: "7px", whiteSpace: "nowrap" }}>
+              {tab.icon}
+              {tab.label}
+              {tab.count > 0 && (
+                <span className="font-data" style={{ fontSize: "11.5px", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: tab.warn ? COLORS.dangerText : COLORS.textTertiary }}>
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
       </div>
+      {isMobile && activeTab !== "stock" && excel && <div className="flex gap-2">{excel}</div>}
 
       {/* ── STOCK TAB ───────────────────────────────────────────────────────── */}
       {activeTab === "stock" && (
         <>
-          {/* Фильтры — карточкой, как у заказов и товаров. */}
-          <div style={FILTER_CARD}>
-            <SearchInput
-              placeholder={t("Поиск товаров…", "Mahsulot qidirish…")}
-              onSearch={setDebouncedSearch}
-              style={{ flex: "1 1 200px" }}
-            />
-            {categories.length > 1 && (
-              <PremiumSelect value={category} onChange={setCategory} width="180px"
-                aria-label={t("Категория", "Kategoriya")}
-                options={[{ value: "", label: t("Все категории", "Barcha kategoriyalar") }, ...categories.map(c => ({ value: c, label: c }))]} />
-            )}
-            <button type="button" onClick={() => setLowOnly(v => !v)} aria-pressed={lowOnly} className="neo-btn neo-btn-sm tap" data-testid="stock-low-only"
-              style={{ gap: "6px", color: lowOnly ? COLORS.onPrimary : lowCount > 0 ? COLORS.dangerText : COLORS.textSecondary, background: lowOnly ? COLORS.danger : undefined }}>
-              <AlertTriangle size={13} />
-              {t("Ниже порога", "Chegaradan past")}
-              {lowCount > 0 && <span className="font-data" style={{ fontWeight: 700 }}>{lowCount}</span>}
-            </button>
-          </div>
+          {/* Поиск и отбор: на телефоне — строкой с «Фильтрами», на большом экране — панелью, как у заказов. */}
+          {isMobile ? (
+            <div className="flex items-center gap-2">
+              <SearchInput placeholder={t("Поиск товаров", "Mahsulot qidirish")} onSearch={setDebouncedSearch} style={{ flex: "1 1 0", minWidth: 0 }} inputClassName="tool-search" inputStyle={{}} iconSize={17} />
+              <FiltersPanel
+                phone
+                count={(category ? 1 : 0) + (lowOnly ? 1 : 0)}
+                label={t("Фильтры", "Filtrlar")}
+                title={t("Фильтры", "Filtrlar")}
+                done={t(`Показать: ${stock?.length ?? 0}`, `Ko'rsatish: ${stock?.length ?? 0}`)}
+                resetLabel={t("Сбросить", "Tozalash")}
+                onReset={() => { setCategory(""); setLowOnly(false); }}
+                testId="stock-filters"
+              >
+                <FilterGroup label={t("Показать", "Ko'rsatish")}>
+                  <button type="button" className="pick-chip" aria-pressed={lowOnly} onClick={() => setLowOnly(v => !v)} data-testid="stock-low-only">
+                    <AlertTriangle size={14} /> {t("Ниже порога", "Chegaradan past")} {lowCount > 0 && <b>{lowCount}</b>}
+                  </button>
+                </FilterGroup>
+                {categories.length > 1 && (
+                  <FilterGroup label={t("Категория", "Kategoriya")}>
+                    {categories.map(c => <button key={c} type="button" className="pick-chip" aria-pressed={category === c} onClick={() => setCategory(category === c ? "" : c)}>{c}</button>)}
+                  </FilterGroup>
+                )}
+                {excel && <FilterGroup label={t("Выгрузка", "Yuklab olish")}>{excel}</FilterGroup>}
+              </FiltersPanel>
+            </div>
+          ) : (
+            <div className="tool-row">
+              <SearchInput placeholder={t("Поиск товаров…", "Mahsulot qidirish…")} onSearch={setDebouncedSearch} style={{ flex: "1 1 200px" }} inputClassName="tool-search" inputStyle={{}} iconSize={17} />
+              {categories.length > 1 && (
+                <PremiumSelect value={category} onChange={setCategory} width="190px"
+                  aria-label={t("Категория", "Kategoriya")}
+                  options={[{ value: "", label: t("Все категории", "Barcha kategoriyalar") }, ...categories.map(c => ({ value: c, label: c }))]} />
+              )}
+              <button type="button" onClick={() => setLowOnly(v => !v)} aria-pressed={lowOnly} className="tool-btn tool-btn-wide" data-tone={lowCount > 0 ? "danger" : undefined} data-testid="stock-low-only">
+                <AlertTriangle size={15} />
+                {t("Ниже порога", "Chegaradan past")}
+                {lowCount > 0 && <span className="font-data" style={{ fontWeight: 800 }}>{lowCount}</span>}
+              </button>
+            </div>
+          )}
 
           {/* Table */}
           {isMobile ? (
@@ -491,46 +522,21 @@ export default function Warehouse() {
                 ? Array.from({ length: 4 }).map((_, i) => (
                     <div key={i} className="h-28 rounded-2xl animate-pulse" style={{ background: COLORS.surfaceLight }} />
                   ))
-                : shown?.map((item) => {
-                    const low = isLow(item);
-                    return (
-                      <div key={item.id} style={{ ...TABLE_CARD, borderRadius: "16px", display: "flex" }}>
-                        {low && <div style={{ width: "4px", flexShrink: 0, background: COLORS.danger }} />}
-                        <div style={{ flex: 1, padding: "16px" }}>
-                          <div className="flex items-center justify-between mb-3 gap-2">
-                            <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-                              {low && <AlertTriangle size={14} color={COLORS.dangerText} />}
-                              <p className="text-sm font-semibold truncate" style={{ color: COLORS.textPrimary }}>{item.productName}</p>
-                            </div>
-                            <div className="flex items-center gap-1" style={{ flexShrink: 0 }}>
-                              {canAdjust && <button type="button" onClick={() => handleAdjust(adjustArgs(item))} className="neo-btn neo-btn-xs tap" style={{ color: COLORS.primaryText }}>
-                                {t("Скорр.", "Tuzatish")}
-                              </button>}
-                              {canDeleteProduct && <button type="button" onClick={() => handleDelete(item.productId, item.productName ?? undefined)}
-                                disabled={deleteMutation.isPending} aria-label={t("Удалить товар", "Mahsulotni o'chirish")}
-                                className="neo-btn neo-btn-xs tap" style={{ color: COLORS.dangerText }}>
-                                <Trash2 size={12} />
-                              </button>}
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-3 gap-3">
-                            {[
-                              { label: t("Доступно", "Mavjud"), val: item.available, danger: low },
-                              { label: t("Резерв", "Zahira"), val: item.reserved, danger: false },
-                              { label: t("Всего", "Jami"), val: item.currentStock, danger: false },
-                            ].map(col => (
-                              <div key={col.label}>
-                                <p className="text-lg font-bold" style={{ color: col.danger ? COLORS.dangerText : COLORS.textPrimary, fontFamily: F.display, fontVariantNumeric: "tabular-nums" }}>
-                                  {formatQty(col.val)}
-                                </p>
-                                <p className="text-[10px] mt-0.5" style={{ color: COLORS.textTertiary }}>{col.label}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                : shown?.map((item) => (
+                    <StockPhoneCard
+                      key={item.id}
+                      name={item.productName ?? "—"}
+                      category={item.category}
+                      available={item.available}
+                      reserved={item.reserved}
+                      total={item.currentStock}
+                      unit={unitLabel(item.unit ?? undefined, lang)}
+                      low={isLow(item)}
+                      onAdjust={canAdjust ? () => handleAdjust(adjustArgs(item)) : undefined}
+                      onDelete={canDeleteProduct ? () => handleDelete(item.productId, item.productName ?? undefined) : undefined}
+                      deleting={deleteMutation.isPending}
+                    />
+                  ))}
               {hidden > 0 && (
                 <button type="button" className="neo-btn tap w-full" onClick={() => setVisibleRows(v => v + PAGE)} data-testid="stock-show-more-m">
                   {t(`Показать ещё ${Math.min(PAGE, hidden)} (осталось ${hidden})`, `Yana ${Math.min(PAGE, hidden)} ko'rsatish (qoldi ${hidden})`)}
@@ -543,9 +549,10 @@ export default function Warehouse() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    {[t("ТОВАР","MAHSULOT"), t("КОД","KOD"), t("КАТЕГОРИЯ","KATEGORIYA"),
-                      t("ДОСТУПНО","MAVJUD"), t("ВЕС","OG'IRLIK"), t("РЕЗЕРВ","ZAHIRA"), t("ВСЕГО","JAMI"),
-                      t("ПОРОГ","CHEGARA"), ""].map((h, i) => (
+                    {/* На планшете код и категория — под названием, вес — под остатком: девять столбцов туда не помещались. */}
+                    {[t("ТОВАР","MAHSULOT"), !tight && t("КОД","KOD"), !tight && t("КАТЕГОРИЯ","KATEGORIYA"),
+                      t("ДОСТУПНО","MAVJUD"), !tight && t("ВЕС","OG'IRLIK"), t("РЕЗЕРВ","ZAHIRA"), t("ВСЕГО","JAMI"),
+                      t("ПОРОГ","CHEGARA"), ""].map((h, i) => h !== false && (
                       <th key={h || "actions"} style={i >= 3 && i <= 7 ? { textAlign: "right" } : undefined}>{h}</th>
                     ))}
                   </tr>
@@ -571,13 +578,19 @@ export default function Warehouse() {
                             <td>
                               <div className="flex items-center gap-2.5">
                                 {low && <AlertTriangle size={13} color={COLORS.dangerText} />}
-                                <span style={{ fontWeight: 500 }}>{item.productName}</span>
+                                <span style={{ fontWeight: 600 }}>
+                                  {item.productName}
+                                  {tight && <small className="cell-sub">{[item.productCode, item.category].filter(Boolean).join(" · ")}</small>}
+                                </span>
                               </div>
                             </td>
-                            <td style={{ fontSize: "12px", color: COLORS.textTertiary, fontFamily: F.display }}>{item.productCode}</td>
-                            <td style={{ color: COLORS.textSecondary }}>{item.category ?? "—"}</td>
-                            <td style={{ ...num, fontWeight: 700, color: low ? COLORS.dangerText : COLORS.textPrimary }}>{formatQty(item.available)}</td>
-                            <td style={{ ...num, color: COLORS.textSecondary }}>{formatQty(toKg(item.available, item.unitWeight))} {t("кг", "kg")}</td>
+                            {!tight && <td style={{ fontSize: "12px", color: COLORS.textTertiary, fontFamily: F.display, whiteSpace: "nowrap" }}>{item.productCode}</td>}
+                            {!tight && <td style={{ color: COLORS.textSecondary }}>{item.category ?? "—"}</td>}
+                            <td style={{ ...num, fontWeight: 700, whiteSpace: "nowrap", color: low ? COLORS.dangerText : COLORS.textPrimary }}>
+                              {formatQty(item.available)}
+                              {tight && <small className="cell-sub">{formatQty(toKg(item.available, item.unitWeight))} {t("кг", "kg")}</small>}
+                            </td>
+                            {!tight && <td style={{ ...num, color: COLORS.textSecondary, whiteSpace: "nowrap" }}>{formatQty(toKg(item.available, item.unitWeight))} {t("кг", "kg")}</td>}
                             <td style={{ ...num, color: COLORS.textSecondary }}>{formatQty(item.reserved)}</td>
                             <td style={num}>{formatQty(item.currentStock)}</td>
                             <td style={{ ...num, color: COLORS.textTertiary }}>{Number(item.reorderPoint) > 0 ? formatQty(item.reorderPoint, 0) : "—"}</td>
@@ -585,16 +598,12 @@ export default function Warehouse() {
                               {/* Действия — тихие: тридцать красных квадратов в столбце перекрикивали сами числа. */}
                               <div className="flex items-center justify-end gap-1">
                                 {canAdjust && <button type="button" onClick={() => handleAdjust(adjustArgs(item))}
-                                  className="tap" title={t("Скорректировать остаток", "Qoldiqni tuzatish")}
-                                  style={{ display: "inline-flex", alignItems: "center", gap: "5px", padding: "6px 10px", borderRadius: "8px", border: "none", background: "transparent", cursor: "pointer", fontSize: "12px", fontWeight: 600, fontFamily: F.body, color: COLORS.primaryText }}>
-                                  <SlidersHorizontal size={13} /> {t("Скорректировать", "Tuzatish")}
+                                  className="row-btn row-btn-main" title={t("Скорректировать остаток", "Qoldiqni tuzatish")} aria-label={tight ? t("Скорректировать остаток", "Qoldiqni tuzatish") : undefined}>
+                                  <SlidersHorizontal size={14} /> {!tight && t("Скорректировать", "Tuzatish")}
                                 </button>}
                                 {canDeleteProduct && <button type="button" onClick={() => handleDelete(item.productId, item.productName ?? undefined)}
-                                  disabled={deleteMutation.isPending} className="tap" aria-label={t("Удалить товар", "Mahsulotni o'chirish")} title={t("Удалить товар", "Mahsulotni o'chirish")}
-                                  style={{ display: "inline-flex", alignItems: "center", padding: "6px", borderRadius: "8px", border: "none", background: "transparent", cursor: "pointer", color: COLORS.textTertiary }}
-                                  onMouseEnter={e => { e.currentTarget.style.color = COLORS.dangerText; }}
-                                  onMouseLeave={e => { e.currentTarget.style.color = COLORS.textTertiary; }}>
-                                  <Trash2 size={13} />
+                                  disabled={deleteMutation.isPending} className="row-btn row-btn-danger" aria-label={t("Удалить товар", "Mahsulotni o'chirish")} title={t("Удалить товар", "Mahsulotni o'chirish")}>
+                                  <Trash2 size={15} />
                                 </button>}
                               </div>
                             </td>

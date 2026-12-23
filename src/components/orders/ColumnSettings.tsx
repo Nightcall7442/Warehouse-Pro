@@ -87,24 +87,11 @@ export function ColumnSettings({ all, hidden, onToggle, onMove, onReset, isCusto
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-label={t("Настроить столбцы", "Ustunlarni sozlash")}
-        style={{
-          display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-          fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-          border: `1px solid ${COLORS.border}`, cursor: "pointer",
-          background: isCustomised ? COLORS.surfaceLight : COLORS.surface,
-          color: COLORS.textSecondary,
-        }}
+        title={t("Столбцы таблицы", "Jadval ustunlari")}
+        className="tool-btn"
       >
-        <Columns3 size={14} />
-        {t("Столбцы", "Ustunlar")}
-        {isCustomised && (
-          <span style={{
-            fontSize: "11px", fontWeight: 600, color: COLORS.primaryText,
-            padding: "1px 6px", borderRadius: "999px", background: COLORS.surface,
-          }}>
-            {visibleCount}/{all.length}
-          </span>
-        )}
+        <Columns3 size={17} />
+        {isCustomised && <span className="filter-badge">{visibleCount}</span>}
       </button>
 
       {open && createPortal(

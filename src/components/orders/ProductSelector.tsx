@@ -628,7 +628,7 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
                       {fmt(inCart?.unitPrice ?? product.unitPrice)}/{unitLabel(product.unit, lang)}
                       {out
                         ? <span data-testid={`product-out-${product.id}`} style={{ color: "var(--color-danger-text)", marginLeft: "6px", fontWeight: 600 }}>{t("товар закончился", "mahsulot tugadi")}</span>
-                        : lowStock && <span style={{ color: "var(--color-warning-text)", marginLeft: "6px" }}>⚠ {t("осталось", "qoldi")} {formatQty(product.available)}</span>}
+                        : lowStock && <span style={{ color: "var(--color-warning-text)", marginLeft: "6px" }}>{t("осталось", "qoldi")} {formatQty(product.available)}</span>}
                     </p>
                     {product.markdown && !out && (
                       <p data-testid={`product-sell-first-${product.id}`} style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-warning-text)", margin: "2px 0 0" }}>

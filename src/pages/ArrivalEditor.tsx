@@ -369,7 +369,7 @@ export default function ArrivalEditor() {
             {isNew ? t("Новый приход", "Yangi kelish") : detail!.arrivalNumber}
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2, flexWrap: "wrap" }}>
-            {!isNew && <span style={{ fontWeight: 700, color: statusColor }} data-testid="arrival-status">● {labelled(ARRIVAL_STATUS_LABEL, status, lang)}</span>}
+            {!isNew && <span className="inline-flex items-center gap-1.5" style={{ fontWeight: 700, color: statusColor }} data-testid="arrival-status"><span className="rounded-full" style={{ width: 7, height: 7, background: statusColor }} />{labelled(ARRIVAL_STATUS_LABEL, status, lang)}</span>}
             {supplyQ.data?.supplierName && <span>{supplyQ.data.supplierName}</span>}
             {dirty && !isNew && <span style={{ color: "var(--color-warning-text)", fontWeight: 600 }}>{t("есть несохранённые правки", "saqlanmagan o'zgarishlar bor")}</span>}
           </div>

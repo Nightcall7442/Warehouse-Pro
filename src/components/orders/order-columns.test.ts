@@ -151,7 +151,9 @@ describe("the orders table renders from the config", () => {
   const page = readFileSync(resolve(__dirname, "../../pages/Orders.tsx"), "utf8");
 
   it("maps the same array for headers and for cells", () => {
-    const maps = page.match(/cols\.columns\.map\(/g) ?? [];
+    // tableColumns — видимые столбцы без тех, что на узком окне стоят второй строкой под соседом.
+    expect(page).toMatch(/const tableColumns = cols\.columns\.filter\(/);
+    const maps = page.match(/tableColumns\.map\(/g) ?? [];
     expect(maps.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -163,6 +165,6 @@ describe("the orders table renders from the config", () => {
   // hiding a column leaves those rows spanning past the end of the table.
   it("computes colSpan from the visible columns", () => {
     expect(page).not.toMatch(/colSpan=\{10\}/);
-    expect(page).toMatch(/colSpan=\{cols\.columns\.length \+ 1\}/);
+    expect(page).toMatch(/colSpan=\{tableColumns\.length \+ 1\}/);
   });
 });

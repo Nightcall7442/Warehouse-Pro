@@ -162,7 +162,7 @@ export function HomeGreeting({ title }: { title: string }) {
         <h1 className="hidden md:block font-display" style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--color-text-primary)", margin: "4px 0 0" }}>
           {title}
         </h1>
-        <p className="capitalize" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
+        <p className="first-upper" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
           {format(new Date(), "EEEE, d MMMM", { locale: dateLocale(lang) })}
         </p>
       </div>
@@ -198,7 +198,7 @@ export function Segmented<T extends string>({ value, options, onChange }: {
             aria-selected={on}
             onClick={() => onChange(o.key)}
             className="rounded-full"
-            style={{ padding: "6px 12px", fontSize: 11, fontWeight: 600, background: on ? "var(--color-primary)" : "transparent", color: on ? "var(--color-on-primary)" : "var(--color-text-tertiary)" }}
+            style={{ minHeight: 36, padding: "0 12px", fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap", background: on ? "var(--color-primary)" : "transparent", color: on ? "var(--color-on-primary)" : "var(--color-text-tertiary)" }}
           >
             {o.label}
           </button>

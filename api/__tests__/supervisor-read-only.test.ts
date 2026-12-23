@@ -198,8 +198,10 @@ describe("заказы: смотреть можно, вести нельзя", (
 
   it("панель массовых действий и выделение — только оператору", () => {
     expect(ORDERS).toContain("{isOperatorOrCeo && (\n    <OrderBulkActions");
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n                <th style={{ width: \"40px\"");
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n                      <td style={{ padding: \"14px 8px 14px 16px\"");
+    // Столбец галочек — в шапке и в каждой строке — под тем же условием.
+    expect(ORDERS).toMatch(/\{isOperatorOrCeo && \(\s*<th data-col="check"/);
+    expect(ORDERS).toMatch(/\{isOperatorOrCeo && \(\s*<td data-col="check"/);
+    expect(ORDERS.match(/<t[hd] data-col="check"/g)?.length).toBe(2);
   });
 
   it("доска смотрится, но не двигается", () => {

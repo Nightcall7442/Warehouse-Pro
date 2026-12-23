@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useCallback, useMemo } from "react";
+import { Suspense, memo, useState, useEffect, useCallback, useMemo } from "react";
 import { AppBrand } from "@/components/brand/AppBrand";
 import { SupportLine } from "@/components/brand/SupportLine";
 import { useAppBrand } from "@/hooks/useAppBrand";
@@ -7,7 +7,7 @@ import { useAuth, hadSession } from "@/hooks/useAuth";
 import { useLocationPing } from "@/hooks/useLocationPing";
 import { useBackToOrders } from "@/hooks/useBackToOrders";
 import { useNotifications } from "@/hooks/useNotifications";
-import { NAV_ITEMS, navRows, pickActivePath, pageKey, type NavGroupKey } from "@/const";
+import { NAV_ITEMS, activeMenuPath, navRows, pickActivePath, pageKey, type NavGroupKey } from "@/const";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { TrialBanner } from "@/components/TrialBanner";
 import { blockedByServer } from "@/lib/subscription-block";
@@ -15,6 +15,10 @@ import { AnnouncementBanner } from "@/components/AnnouncementBanner";
 import { DemoBanner } from "@/components/DemoBanner";
 import { OfflineQueueBadge } from "@/components/OfflineQueueBadge";
 import { useTheme } from "@/hooks/useTheme";
+import { useIsTablet } from "@/hooks/use-width";
+import { NavBadge } from "@/components/NavBadge";
+import type { RailEntry } from "@/components/NavRail";
+import { lazyWithRecovery } from "@/lib/stale-app-recovery";
 import { useLang } from "@/i18n";
 import { ROLE_LABEL } from "@contracts/entity-labels";
 import { trpc } from "@/providers/trpc";
@@ -137,12 +141,20 @@ const MANUAL_CHAPTER: Record<string, string> = {
   agent: "role-agent", courier: "role-courier", merchandiser: "role-merch", superadmin: "about",
 };
 
-// ── Desktop sidebar ───────────────────────────────────────────────────────────
-const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: () => void; unreadCount?: number }) {
+/** Чат поддержки: открыт ли он организации и сколько ответов не прочитано. */
+function useSupportChat() {
+  const { data } = trpc.support.unread.useQuery(undefined, { refetchInterval: 60_000 });
+  return { available: data?.available, unread: data?.count ?? 0 };
+}
+
+/**
+ * Низ меню: уведомления, справка, поддержка, язык, тема и выход. Один и тот же
+ * у полного меню и у окошка планшета (там колокольчик стоит в самой колонке).
+ */
+const MenuFoot = memo(function MenuFoot({ onClose, unreadCount = 0, withBell = true }: { onClose?: () => void; unreadCount?: number; withBell?: boolean }) {
   const { user, logout } = useAuth();
   const { theme, toggle } = useTheme();
   const { lang, setLang, t } = useLang();
-  const location = useLocation();
   const navigate = useNavigate();
   const role     = user?.role ?? "agent";
   /*
@@ -160,8 +172,7 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
     его держать было нельзя — тариф меняется на ходу, а карта собирается один
     раз при загрузке модуля.
   */
-  const { data: support } = trpc.support.unread.useQuery(undefined, { refetchInterval: 60_000 });
-  const supportUnread = support?.count ?? 0;
+  const support = useSupportChat();
   /*
     «Справка» — руководство дистрибьютора внутри продукта. Выдаётся владельцем
     платформы организации отдельно (платная книга), поэтому признак идёт с
@@ -169,6 +180,101 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
   */
   const { data: manual } = trpc.tenant.manualAccess.useQuery(undefined, { staleTime: 5 * 60_000 });
   const manualHref = `/manual/#${lang}/${MANUAL_CHAPTER[role] ?? "about"}`;
+  const themeLabel = theme === "dark"
+    ? (lang === "uz" ? "Yorug' mavzu" : "Светлая тема")
+    : (lang === "uz" ? "Qorong'i mavzu" : "Тёмная тема");
+  const go = (path: string) => { navigate(path); onClose?.(); };
+
+  return (
+    <div className="menu-foot">
+      {withBell && (
+        <button type="button" onClick={() => go("/notifications")} className="menu-foot-btn">
+          <Bell size={17} />
+          <span className="truncate max-w-full">{t("nav.notifications")}</span>
+          <span className="ml-auto"><NavBadge n={unreadCount} /></span>
+        </button>
+      )}
+      {(manual?.available || support.available) && (
+        <div className="flex gap-2">
+          {manual?.available && (
+            <a href={manualHref} target="_blank" rel="noopener" className="menu-foot-btn">
+              <BookOpen size={16} />
+              <span className="truncate max-w-full">{t("nav.manual")}</span>
+            </a>
+          )}
+          {/* Непрочитанные ответы поддержки — свой счётчик, а не общий колокольчик:
+              ответ на свой вопрос ждут иначе, чем уведомление о чужом заказе. */}
+          {support.available && (
+            <button type="button" onClick={() => go("/support")} className="menu-foot-btn">
+              <LifeBuoy size={16} />
+              <span className="truncate max-w-full">{t("nav.support")}</span>
+              <NavBadge n={support.unread} />
+            </button>
+          )}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <div className="seg menu-foot-lang" role="group" aria-label={lang === "uz" ? "Til" : "Язык"}>
+          {(["ru", "uz"] as const).map(l => (
+            <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}>{l === "ru" ? "РУС" : "UZB"}</button>
+          ))}
+        </div>
+        <button type="button" onClick={toggle} className="menu-foot-btn menu-foot-icon" aria-label={themeLabel} title={themeLabel}>
+          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <button type="button" onClick={logout} className="menu-foot-btn menu-foot-exit">
+          <LogOut size={15} />
+          <span>{t("nav.logout")}</span>
+        </button>
+      </div>
+      <SupportLine />
+    </div>
+  );
+});
+
+const NavRail = lazyWithRecovery(() => import("@/components/NavRail"));
+
+/** Меню планшета — те же разделы и группы узкой колонкой (components/NavRail). */
+const TabletMenu = memo(function TabletMenu({ unreadCount }: { unreadCount: number }) {
+  const { user } = useAuth();
+  const { lang, t } = useLang();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const role = user?.role ?? "agent";
+  const support = useSupportChat();
+  const items = useMemo(() => NAV_ITEMS[role] ?? [], [role]);
+  const activePath = activeMenuPath(items, location.pathname);
+  const entries: RailEntry[] = navRows(items, location.pathname, null).map(row => row.kind === "group"
+    ? {
+        key: row.key, label: t(row.labelKey), icon: iconMap[row.icon], active: row.active, testId: `rail-group-${row.key}`,
+        children: items.filter(i => i.group === row.key).map(i => ({ key: i.path, label: t(i.labelKey), active: i.path === activePath, onClick: () => navigate(i.path) })),
+      }
+    : { key: row.item.path, label: t(row.item.labelKey), icon: iconMap[row.item.icon], active: row.active, onClick: () => navigate(row.item.path) });
+  const roleName = ROLE_LABEL[role as keyof typeof ROLE_LABEL]?.[lang] ?? role;
+  return (
+    <Suspense fallback={null}>
+      <NavRail
+        mark={<AppBrand size={38} markOnly />}
+        label={lang === "uz" ? "Bo'limlar" : "Разделы"}
+        entries={entries}
+        bell={{ key: "bell", label: t("nav.notifications"), icon: Bell, active: location.pathname === "/notifications", badge: unreadCount, onClick: () => navigate("/notifications") }}
+        account={{
+          name: user?.name ?? "User", note: [roleName, user?.email].filter(Boolean).join(" · "), badge: support.unread,
+          label: lang === "uz" ? "Profil, til va chiqish" : "Профиль, язык и выход",
+          body: close => <MenuFoot onClose={close} withBell={false} />,
+        }}
+      />
+    </Suspense>
+  );
+});
+
+// ── Desktop sidebar ───────────────────────────────────────────────────────────
+const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: () => void; unreadCount?: number }) {
+  const { user } = useAuth();
+  const { lang, t } = useLang();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const role     = user?.role ?? "agent";
   const items = useMemo(() => NAV_ITEMS[role] ?? [], [role]);
   /*
     Группы меню. undefined — раскрыта та группа, где человек сейчас; клик по
@@ -207,14 +313,12 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
         )}
       </div>
 
-      {/* Search */}
-      <div className="px-4 py-3">
-        <GlobalSearch />
-      </div>
+      {/* Своего места в меню поиску не нужно: кнопка спрятана (см. GlobalSearch), а пустая строка под неё отнимала высоту у разделов. */}
+      <GlobalSearch />
 
       {/* User info */}
-      <div className="px-4 py-3">
-        <div className="neo-card-sm" style={{ padding: "14px" }}>
+      <div className="px-4 pt-1 pb-2">
+        <div className="neo-card-sm" style={{ padding: "12px 14px" }}>
           <div className="flex items-center gap-3">
             <div
               className="avatar-premium flex-shrink-0"
@@ -276,86 +380,7 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
         })}
       </nav>
 
-      {/* Bottom actions */}
-      <div className="p-4 space-y-2 mt-auto" style={{ borderTop: "1px solid var(--color-border-subtle, #e0ddd7)" }}>
-        {/*
-          Уведомления и поддержка — в один ряд.
-
-          Оба ведут к личному, а не к складу, и оба носят значок непрочитанного:
-          рядом они читаются как пара, а не как два случайных пункта. Ряд ещё и
-          не отнимает высоты — список разделов выше и так прокручивается, и
-          вторая строка отъела бы её у него.
-
-          Поддержки может не быть (тариф ниже Exclusive) — тогда уведомления
-          занимают всю ширину, а не стоят рядом с дырой.
-        */}
-        <div className="flex gap-2">
-          <button
-            onClick={() => { navigate("/notifications"); onClose?.(); }}
-            className="neo-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-1.5 text-[10.5px]"
-            style={{ padding: "10px 6px" }}
-          >
-            <span className="relative flex-shrink-0">
-              <Bell size={15} />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[15px] h-[15px] rounded-full text-white text-[9px] font-bold flex items-center justify-center px-1" style={{ background: "var(--color-danger-strong)", boxShadow: "var(--shadow-xs)" }}>
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-            </span>
-            <span className="truncate max-w-full">{t("nav.notifications")}</span>
-          </button>
-
-          {manual?.available && (
-            <a href={manualHref} target="_blank" rel="noopener"
-              className="neo-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-1.5 text-[10.5px]"
-              style={{ padding: "10px 6px", textDecoration: "none" }}>
-              <BookOpen size={15} />
-              <span className="truncate max-w-full">{t("nav.manual")}</span>
-            </a>
-          )}
-
-          {support?.available && (
-            <button
-              onClick={() => { navigate("/support"); onClose?.(); }}
-              className="neo-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-1.5 text-[10.5px]"
-              style={{ padding: "10px 6px" }}
-            >
-              <span className="relative flex-shrink-0">
-                <LifeBuoy size={15} />
-                {/* Непрочитанные ответы поддержки. Свой значок, а не общий
-                    колокольчик: ответ на свой вопрос ждут иначе, чем
-                    уведомление о чужом заказе. */}
-                {supportUnread > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[15px] h-[15px] rounded-full text-white text-[9px] font-bold flex items-center justify-center px-1" style={{ background: "var(--color-danger-strong)", boxShadow: "var(--shadow-xs)" }}>
-                    {supportUnread > 99 ? "99+" : supportUnread}
-                  </span>
-                )}
-              </span>
-              <span className="truncate max-w-full">{t("nav.support")}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex gap-2 mb-1 p-1 rounded-[12px]" style={{ background: "var(--color-surface)", boxShadow: "var(--shadow-pressed)" }}>
-          {(["ru", "uz"] as const).map(l => (
-            <button key={l} onClick={() => setLang(l)} className={`lang-btn ${lang === l ? "active" : ""}`}>
-              {l === "ru" ? "РУС" : "UZB"}
-            </button>
-          ))}
-        </div>
-        <button onClick={toggle} className="neo-btn w-full flex items-center justify-center gap-2 text-xs">
-          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-          <span>{theme === "dark"
-            ? (lang === "uz" ? "Yorug' mavzu" : "Светлая тема")
-            : (lang === "uz" ? "Qorong'i mavzu" : "Тёмная тема")}</span>
-        </button>
-        <button onClick={logout} className="neo-btn w-full flex items-center justify-center gap-2 text-xs" style={{ color: "var(--color-danger-text)" }}>
-          <LogOut size={14} />
-          {t("nav.logout")}
-        </button>
-        <SupportLine />
-      </div>
+      <MenuFoot onClose={onClose} unreadCount={unreadCount} />
     </div>
   );
 });
@@ -624,6 +649,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const navigate                    = useNavigate();
   const location                    = useLocation();
   const { unreadCount }             = useNotifications();
+  const tablet                      = useIsTablet();
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -695,7 +721,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <MobileHeader onMenuClick={openDrawer} unreadCount={unreadCount} />
       <MobileDrawer open={drawerOpen} onClose={closeDrawer} unreadCount={unreadCount} />
 
-      <div className="md:ml-[280px]">
+      <div className="app-main">
         {/* Демо-организация жюри (/demo): данные образцовые, часть настроек закрыта. */}
         <DemoBanner />
         <TrialBanner />
@@ -704,11 +730,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Floating sidebar — neumorphic card */}
-      <aside className="hidden md:flex fixed left-[16px] top-[16px] bottom-[16px] w-[248px] z-40 rounded-[24px] overflow-hidden neo-card neo-card-static flex-col" style={{ padding: 0 }}>
-        <Sidebar unreadCount={unreadCount} />
+      <aside className="hidden md:flex app-aside neo-card neo-card-static" data-rail={tablet || undefined} style={{ padding: 0 }}>
+        {tablet ? <TabletMenu unreadCount={unreadCount} /> : <Sidebar unreadCount={unreadCount} />}
       </aside>
 
-      <main className="md:ml-[280px] min-h-screen">
+      <main className="app-main min-h-screen">
         <div key={pageKey(location.pathname)} className="p-5 md:p-6 pb-[calc(60px+env(safe-area-inset-bottom,0px))] md:pb-6 animate-fade-up">
           {children}
         </div>

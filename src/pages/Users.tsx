@@ -7,7 +7,7 @@ import { notify } from "@/lib/toast";
 import { exportToExcel, formatUsersForExport } from "@/lib/excel";
 import { useConfirm } from "@/components/ConfirmDialog";
 import {
-  UserPlus, Loader2, X, FileDown,
+  UserPlus, Loader2, X, FileDown, Eye, EyeOff,
   Users as UsersIcon, UserCheck, UserX, ArrowUpRight, ArrowDownRight, Minus,
 } from "lucide-react";
 import { PremiumSelect } from "@/components/PremiumSelect";
@@ -154,7 +154,7 @@ function InviteForm({ onDone, lang }: { onDone: () => void; lang: "ru" | "uz" })
               onClick={() => setShowPw(!showPw)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-tertiary hover:text-secondary"
             >
-              {showPw ? "👁" : "👁‍🗨"}
+              {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
         </div>

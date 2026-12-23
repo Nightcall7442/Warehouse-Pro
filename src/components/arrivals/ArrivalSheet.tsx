@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { X, Package } from "lucide-react";
+import { X, Package, Check } from "lucide-react";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { DecimalInput } from "@/components/ui/DecimalInput";
@@ -160,7 +160,7 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
                     padding: "0 8px", fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums",
                     color: d == null || d === 0 ? "var(--color-text-tertiary)" : d < 0 ? "var(--color-danger-text)" : "var(--color-warning-text)",
                   }}>
-                    {d == null ? "" : d === 0 ? "✓" : `${d > 0 ? "+" : ""}${formatQty(d)}`}
+                    {d == null ? "" : d === 0 ? <Check size={14} style={{ marginLeft: "auto" }} aria-label={t("Сошлось", "Mos keldi")} /> : `${d > 0 ? "+" : ""}${formatQty(d)}`}
                   </td>
                   <td className="num" style={{ width: 120 }}>{readOnly ? ro(r.costPrice ? fmt(r.costPrice) : "", true) : cell(i, "costPrice", { numeric: true })}</td>
                   <td className="num" style={{ padding: "0 8px", whiteSpace: "nowrap", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{sum > 0 ? fmt(sum) : ""}</td>

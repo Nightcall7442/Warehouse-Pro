@@ -24,7 +24,7 @@ import { SearchField } from "@/components/phone/kit";
 import { CARD } from "@/components/phone/tones";
 import { printLabels as printLabelSheet } from "@/lib/documents";
 import { unitShort } from "@/lib/units";
-import { Scan, Package, Plus, Printer, AlertTriangle, RefreshCw, ShoppingCart } from "lucide-react";
+import { Scan, Package, Plus, Printer, AlertTriangle, RefreshCw, ShoppingCart, X } from "lucide-react";
 
 type Found = {
   id: number; name: string; code: string; barcode: string | null; unitPrice: string;
@@ -207,7 +207,7 @@ export default function BarcodePage() {
                 <div className="flex items-center gap-2">
                   <span className="font-data text-xs" style={{ color: "var(--color-text-secondary)" }}>{p.code}</span>
                   <button onClick={() => setLabelQueue(q => q.filter((_, j) => j !== i))} className="text-xs hover:underline" style={{ color: "var(--color-danger-text)" }} aria-label={t("Убрать", "Olib tashlash")}>
-                    ✕
+                    <X size={14} />
                   </button>
                 </div>
               </div>

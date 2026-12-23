@@ -1,10 +1,12 @@
-import { memo, type ReactNode } from "react";
+import { Suspense, memo, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, Bell, LogOut, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, Bell, LogOut, Moon, Search, Sun, UserRound } from "lucide-react";
 import { AppBrand } from "@/components/brand/AppBrand";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { useNotifications } from "@/hooks/useNotifications";
+import { useIsTablet } from "@/hooks/use-width";
+import { lazyWithRecovery } from "@/lib/stale-app-recovery";
 import { FixedLang } from "@/i18n";
 import { CONSOLE_NAV, CONSOLE_TABS, activeSection, activeTab, consolePageKey, consoleTitle } from "./nav";
 import { OrgSearchBar, OrgSearchPalette } from "./OrgSearch";
@@ -112,6 +114,44 @@ const Sidebar = memo(function Sidebar() {
   );
 });
 
+/** Планшет: разделы консоли узкой колонкой, профиль, тема и выход — за кружком с буквой. */
+const NavRail = lazyWithRecovery(() => import("@/components/NavRail"));
+
+const TabletMenu = memo(function TabletMenu() {
+  const { user, logout } = useAuth();
+  const { theme, toggle } = useTheme();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const badges = useConsoleBadges();
+  const current = activeSection(location.pathname);
+  const totpOn = Boolean((user as { totpEnabledAt?: unknown } | null)?.totpEnabledAt);
+  return (
+    <Suspense fallback={null}>
+      <NavRail
+        mark={<AppBrand size={38} markOnly />}
+        label="Разделы консоли"
+        entries={CONSOLE_NAV.map(s => ({
+          key: s.key, label: s.label, icon: s.icon, active: current === s.key, testId: `console-rail-${s.key}`,
+          badge: s.key === "support" ? badges.support : s.key === "leads" ? badges.leads : 0, onClick: () => navigate(s.path),
+        }))}
+        account={{
+          name: user?.name ?? "Владелец платформы", note: user?.email ?? undefined, label: "Профиль, тема и выход",
+          body: close => (
+            <div className="menu-foot">
+              {!totpOn && <p style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, color: "var(--color-warning-text)", margin: 0 }}>Вход с кодом из приложения выключен</p>}
+              <button type="button" className="menu-foot-btn" onClick={() => { navigate("/settings?section=profile"); close(); }}><UserRound size={16} /> Мой профиль</button>
+              <div className="flex gap-2">
+                <button type="button" onClick={toggle} className="menu-foot-btn">{theme === "dark" ? <Sun size={16} /> : <Moon size={16} />} {theme === "dark" ? "Светлая" : "Тёмная"}</button>
+                <button type="button" onClick={logout} className="menu-foot-btn menu-foot-exit"><LogOut size={15} /> Выйти</button>
+              </div>
+            </div>
+          ),
+        }}
+      />
+    </Suspense>
+  );
+});
+
 function BellButton({ size = 44 }: { size?: number }) {
   const navigate = useNavigate();
   const { unreadCount } = useNotifications();
@@ -189,14 +229,15 @@ function BottomTabs() {
 
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const location = useLocation();
+  const tablet = useIsTablet();
   return (
     <FixedLang lang="ru">
       <div className="min-h-screen" data-testid="console-shell">
         <MobileHeader />
-        <aside className="hidden md:flex fixed left-[16px] top-[16px] bottom-[16px] w-[248px] z-40 rounded-[24px] overflow-hidden neo-card neo-card-static flex-col" style={{ padding: 0 }}>
-          <Sidebar />
+        <aside className="hidden md:flex app-aside neo-card neo-card-static" data-rail={tablet || undefined} style={{ padding: 0 }}>
+          {tablet ? <TabletMenu /> : <Sidebar />}
         </aside>
-        <main className="md:ml-[280px] min-h-screen">
+        <main className="app-main min-h-screen">
           <DesktopTopBar />
           <div key={consolePageKey(location.pathname)} className="animate-fade-up console-page"
             style={{ maxWidth: 1360 }}>

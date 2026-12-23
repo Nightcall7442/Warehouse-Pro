@@ -1,6 +1,7 @@
 import { trpc } from "@/providers/trpc";
 import { useMemo } from "react";
 import { useLang } from "@/i18n";
+import { compactNumber } from "@/lib/compact-number";
 
 interface SettingsData {
   currencySymbol?: string;
@@ -41,11 +42,7 @@ export function useCurrency() {
 
       let formatted: string;
       if (compact) {
-        const abs = Math.abs(num);
-        formatted =
-          abs >= 1_000_000 ? `${(num / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
-          : abs >= 1_000   ? `${(num / 1_000).toFixed(1).replace(/\.0$/, "")}K`
-          : num.toLocaleString("ru-RU");
+        formatted = compactNumber(num, lang);
       } else {
         formatted = num.toLocaleString("ru-RU", {
           minimumFractionDigits: decimals,
@@ -56,7 +53,7 @@ export function useCurrency() {
         ? `${symbol} ${formatted}`
         : `${formatted} ${symbol}`;
     };
-  }, [symbol, position]);
+  }, [symbol, position, lang]);
 
   /*
     Слово валюты для бумаги: печатные формы русские при любом языке экрана

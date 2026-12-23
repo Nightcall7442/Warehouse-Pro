@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import {
   Wallet, TrendingUp, Activity, FlaskConical, PhoneOff, CalendarClock, Inbox, LifeBuoy,
-  AlertTriangle, Database, ShieldAlert, Building2, ChevronRight, RefreshCw, Banknote, Receipt, HeartCrack,
+  AlertTriangle, Database, ShieldAlert, Building2, ChevronRight, RefreshCw, Banknote, Receipt, HeartCrack, Info,
 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { describeSignupSource } from "@contracts/signup";
@@ -70,8 +70,8 @@ export default function Overview() {
 
   return (
     <div data-testid="owner-panel">
-      <PageHead title="Обзор" subtitle="Деньги, клиенты и что требует внимания. Без системной организации и песочниц интеграторов."
-        actions={<button type="button" className="neo-btn" onClick={refresh} data-testid="overview-refresh" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }}><RefreshCw size={15} /> Обновить</button>} />
+      <PageHead title="Обзор" subtitle="Деньги, клиенты и что требует внимания"
+        actions={<button type="button" className="neo-btn" onClick={refresh} data-testid="overview-refresh" aria-label="Обновить" style={{ minWidth: 44, minHeight: 44, padding: "0 14px", fontSize: 13 }}><RefreshCw size={16} /><span className="hidden md:inline">Обновить</span></button>} />
 
       {panel.isError ? (
         <p style={{ fontSize: 13, color: "var(--color-danger-text)" }}>Не удалось собрать панель. Обновите страницу.</p>
@@ -97,9 +97,10 @@ export default function Overview() {
               to="/super-admin/orgs?f=expiring&sort=ends&dir=asc" testId="tile-renewals" />
           </div>
           {/* Подпись к MRR честная: это прайс, а не деньги на счёте. */}
-          <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "10px 4px 0", lineHeight: 1.5 }} data-testid="owner-mrr-note">
-            «MRR по цене тарифа» — сумма месячных цен тарифов у платящих, по прайсу: без скидок и без докупленных мест. «MRR по оплатам» — записанные оплаты, разложенные по дням своих периодов: доля, что приходится на этот месяц. «Поступило» — оплаты с датой в этом месяце. «Активны» — был заказ или вход.
-          </p>
+          <details className="how-counted" data-testid="owner-mrr-note">
+            <summary><Info size={14} /> Как посчитано</summary>
+            Без системной организации и песочниц интеграторов. «MRR по цене тарифа» — сумма месячных цен тарифов у платящих, по прайсу: без скидок и без докупленных мест. «MRR по оплатам» — записанные оплаты, разложенные по дням своих периодов: доля, что приходится на этот месяц. «Поступило» — оплаты с датой в этом месяце. «Активны» — был заказ или вход.
+          </details>
 
           <div className="grid gap-4 lg:grid-cols-2 items-start" style={{ marginTop: 20 }}>
             {/* ── Требует внимания ─────────────────────────────────────────── */}

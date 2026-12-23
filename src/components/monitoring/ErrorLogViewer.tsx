@@ -37,8 +37,8 @@ interface ErrorLogViewerProps {
 }
 
 const SEVERITY_CONFIG = {
-  critical: { color: COLORS.danger, bg: "rgba(232,80,80,.10)", icon: AlertCircle, label: "CRITICAL" },
-  warning: { color: COLORS.warning, bg: "rgba(251,146,60,.10)", icon: AlertTriangle, label: "WARNING" },
+  critical: { color: COLORS.danger, bg: "rgba(232,80,80,.10)", icon: AlertCircle, label: "КРИТИЧНО" },
+  warning: { color: COLORS.warning, bg: "rgba(251,146,60,.10)", icon: AlertTriangle, label: "ВНИМАНИЕ" },
   info: { color: COLORS.info, bg: "rgba(96,165,250,.10)", icon: Info, label: "INFO" },
 };
 
@@ -54,23 +54,23 @@ export function ErrorLogViewer({ groupedErrors, errorStats, errorTrend, onSelect
       icon={AlertCircle}
       delay={0.4}
       actions={
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div className="flex items-center gap-2 whitespace-nowrap">
           {criticalCount > 0 && (
             <span style={{
               display: "inline-flex", alignItems: "center", gap: "4px",
-              padding: "3px 8px", borderRadius: "6px", fontSize: "10px", fontWeight: 700,
+              padding: "4px 9px", borderRadius: "8px", fontSize: "11px", fontWeight: 700,
               background: "rgba(232,80,80,.10)", color: COLORS.danger,
             }}>
-              <AlertCircle size={10} /> {criticalCount} critical
+              <AlertCircle size={10} /> Критично: {criticalCount}
             </span>
           )}
           {warningCount > 0 && (
             <span style={{
               display: "inline-flex", alignItems: "center", gap: "4px",
-              padding: "3px 8px", borderRadius: "6px", fontSize: "10px", fontWeight: 700,
+              padding: "4px 9px", borderRadius: "8px", fontSize: "11px", fontWeight: 700,
               background: "rgba(251,146,60,.10)", color: COLORS.warning,
             }}>
-              <AlertTriangle size={10} /> {warningCount} warning
+              <AlertTriangle size={10} /> Внимание: {warningCount}
             </span>
           )}
           {onPurgeErrors && (

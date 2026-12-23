@@ -3,7 +3,9 @@ import { Flame, ChevronRight } from "lucide-react";
 import { useLang } from "@/i18n";
 import { useMoney } from "./use-money";
 import { plural } from "@/lib/plural";
-import { CARD } from "@/components/phone/tones";
+import { Amount } from "@/components/Amount";
+import { StatTile } from "@/components/StatTile";
+import { compactNumber } from "@/lib/compact-number";
 import { useExpiryHome } from "./use-expiry-home";
 
 /*
@@ -55,39 +57,33 @@ export function ExpiryHomeCard({ variant }: { variant: "desk" | "phone" }) {
   const note = data.markedDown > 0
     ? t(`по закупке · уценено ${data.markedDown} из ${data.riskCount}`, `xarid bo'yicha · ${data.riskCount} tadan ${data.markedDown} tasi arzonlashtirilgan`)
     : t("по закупке · уценить или списать — в разделе «Сроки»", "xarid bo'yicha · arzonlashtirish yoki hisobdan chiqarish — «Muddatlar» bo'limida");
-  const title = (
-    <span className="flex items-center gap-2">
-      <Flame size={16} color="var(--color-danger-text)" />
-      <span style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)" }}>{t("Сгорит на складе", "Omborda yonadi")}</span>
-    </span>
-  );
 
   /*
     На телефоне — карточкой в ленте главной, как «Долги магазинов»; на столе —
     полосой: заголовок слева, числа посередине, куда идти — справа.
   */
   return variant === "phone" ? (
-    <button type="button" onClick={open} className="w-full text-left" style={{ ...CARD, borderRadius: 24, padding: 20 }} data-testid="expiry-home-card">
-      <div className="flex items-center gap-2" style={{ marginBottom: 10 }}>
-        {title}
-        <span className="flex-1" />
-        <ChevronRight size={18} color="var(--color-text-tertiary)" />
-      </div>
-      {numbers}
-      <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "8px 0 0" }}>{note}</p>
-    </button>
+    <StatTile icon={Flame} color="red" label={t("Сгорит на складе", "Omborda yonadi")} testId="expiry-home-card" onClick={open}
+      value={<Amount value={data.riskCount > 0 ? risk : lost} short />}
+      note={<>
+        {data.riskCount > 0 ? `${batches(data.riskCount)}` : t("просрочено", "muddati o'tgan")}
+        {data.riskCount > 0 && data.expiredCount > 0 && <span className="block" style={{ color: "var(--color-danger-text)" }}>{t("просрочено", "muddati o'tgan")} {compactNumber(lost, lang)}</span>}
+      </>} />
   ) : (
     <button type="button" onClick={open} className="neo-card-sm w-full text-left" style={{ padding: "16px 20px", borderLeft: "3px solid var(--color-danger)", cursor: "pointer" }} data-testid="expiry-home-card">
-      <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
-        <div style={{ minWidth: 200 }}>
-          {title}
-          <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "4px 0 0" }}>{note}</p>
+      <div className="flex flex-wrap items-center gap-x-6 xl:gap-x-10 gap-y-3">
+        <div className="flex items-center gap-3" style={{ minWidth: 200 }}>
+          <span className="icon-tile" style={{ "--tile": "var(--kpi-red)" } as React.CSSProperties}><Flame size={19} /></span>
+          <span>
+            <span className="block" style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)" }}>{t("Сгорит на складе", "Omborda yonadi")}</span>
+            <span className="block" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>{note}</span>
+          </span>
         </div>
         {numbers}
         <span className="flex-1" />
         <span className="flex items-center gap-1" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary-text)", whiteSpace: "nowrap" }}>
-          {t("Открыть «Сроки»", "«Muddatlar»ni ochish")}
-          <ChevronRight size={16} />
+          <span className="hidden xl:inline">{t("Открыть «Сроки»", "«Muddatlar»ni ochish")}</span>
+          <ChevronRight size={18} />
         </span>
       </div>
     </button>

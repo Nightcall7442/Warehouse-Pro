@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Calendar, Loader2, Play } from "lucide-react";
+import { Calendar, Check, Loader2, Play, Plus } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { COLORS, SHADOW, F } from "./constants";
@@ -197,7 +197,7 @@ export function ScheduleManager({ lang }: { lang: string }) {
                                 fontSize: "10px", fontWeight: 600, transition: "all 0.15s",
                               }}
                             >
-                              {hasSchedule ? "✓" : "+"}
+                              {hasSchedule ? <Check size={14} strokeWidth={3} style={{ margin: "0 auto" }} /> : <Plus size={13} style={{ margin: "0 auto" }} />}
                             </button>
                           </td>
                         );

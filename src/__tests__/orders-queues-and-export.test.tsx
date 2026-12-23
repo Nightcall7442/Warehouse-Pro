@@ -171,6 +171,7 @@ describe("1 октября: очереди и «Активные» не режу
 describe("чипы дат", () => {
   it("«Эта неделя» — с понедельника, «Вчера» — только вчера; поля показывают применённое", () => {
     show();
+    fireEvent.click(screen.getByTestId("orders-filters"));
     fireEvent.click(screen.getByRole("button", { name: /Эта неделя/ }));
     expect(lastTable()).toMatchObject({ dateFrom: "2026-09-28", dateTo: "2026-10-01" });
     expect(shownRange()).toBe("28.09.2026 — 01.10.2026");
@@ -181,6 +182,7 @@ describe("чипы дат", () => {
   it("воскресенье — ещё та же неделя, что началась в понедельник", () => {
     vi.setSystemTime(new Date("2026-10-04T18:00:00+05:00")); // воскресенье
     show();
+    fireEvent.click(screen.getByTestId("orders-filters"));
     fireEvent.click(screen.getByRole("button", { name: /Эта неделя/ }));
     expect(lastTable()).toMatchObject({ dateFrom: "2026-09-28", dateTo: "2026-10-04" });
   });
@@ -194,6 +196,7 @@ describe("выгрузка — то, что на экране", () => {
     expect(h.calls.some(c => c.path === "order.list" && c.input.pageSize === 5000)).toBe(false);
 
     fireEvent.click(tile("Ждут расчёта"));
+    fireEvent.click(screen.getByTestId("orders-filters"));
     fireEvent.click(screen.getByRole("button", { name: /Сегодня/ }));
     const table = withoutPaging(lastTable());
     expect(table).toMatchObject({ awaitingMoney: true, dateFrom: "2026-10-01", dateTo: "2026-10-01" });

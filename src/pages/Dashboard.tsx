@@ -1,5 +1,4 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { formatChartValue } from "@/lib/chart-value";
 import { trpc } from "@/providers/trpc";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
@@ -8,9 +7,17 @@ import { useNavigate } from "react-router";
 import { getGreeting } from "@/lib/utils";
 import { bizToday, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { ClipboardList, TrendingUp, TrendingDown, Plus, AlertCircle, ArrowRight, PieChart, Activity } from "lucide-react";
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart as RePieChart, Pie, Cell, BarChart, Bar } from "recharts";
+import {
+  ClipboardList, TrendingUp, TrendingDown, Plus, AlertCircle, ArrowRight, PieChart, Banknote, ShoppingCart, Wallet, ChartLine,
+} from "lucide-react";
+import { Tooltip, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { ProgressRing } from "@/components/ProgressRing";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
+import { Amount } from "@/components/Amount";
+import { StatTile } from "@/components/StatTile";
+import { SalesChart } from "@/components/home/SalesChart";
+import { ShareBar, WeekBars } from "@/components/home/bars";
+import { StatusBadge } from "@/components/orders/theme";
 import { ExpiryHomeCard } from "@/components/warehouse/ExpiryHomeCard";
 import { useExpiryHome, EXPIRY_ALERT_TYPES } from "@/components/warehouse/use-expiry-home";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
@@ -19,6 +26,8 @@ import { STATUS } from "@/components/orders/theme-tokens";
 import { labelled, ORDER_STATUS_LABEL } from "@/lib/entity-labels";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { OversightHome } from "@/components/phone/OversightHome";
+import { CardDots } from "@/components/DashboardLayout";
+import { compactNumber } from "@/lib/compact-number";
 import { PlanForecastCompact } from "@/components/plans/PlanForecast";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { homeRangeDates } from "@/lib/date-range";
@@ -27,42 +36,6 @@ type Range = "7d" | "30d" | "month";
 
 
 const CHART_COLORS = ["var(--color-primary)", "var(--color-success)", "var(--color-warning)", "var(--color-danger)", "#7a6db5", "#3a9a8a", "#c06080", "#c49530"];
-
-/* ── Decorative dots ─────────────────────────────────────────────────────── */
-/** Три точки — подпись референса. Одна на страницу, у заголовка; на плитках это был шум. */
-const CardDots = memo(function CardDots() {
-  return (
-    <div style={{ display: "flex", gap: "6px", marginBottom: "12px" }}>
-      <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-pink, #c06080)", boxShadow: "var(--shadow-xs)" }} />
-      <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-orange, #c49530)", boxShadow: "var(--shadow-xs)" }} />
-      <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-teal, #3a9a8a)", boxShadow: "var(--shadow-xs)" }} />
-    </div>
-  );
-});
-
-/* ── Chart Tooltip ───────────────────────────────────────────────────────── */
-const ChartTooltip = memo(function ChartTooltip({ active, payload, label, fmt }: { active?: boolean; payload?: Array<{ dataKey: string; name: string; value: number; stroke: string }>; label?: string; fmt: (v: number, short?: boolean) => string }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="neo-card-sm" style={{ padding: "12px 16px", minWidth: "160px" }}>
-      <p style={{ fontSize: "10px", fontWeight: 700, color: "var(--color-text-tertiary, #6b6760)", marginBottom: "8px", letterSpacing: "0.06em", textTransform: "uppercase" }}>{label}</p>
-      {payload.map((p) => (
-        <div key={p.dataKey} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", marginTop: "6px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: p.stroke, boxShadow: "var(--shadow-xs)" }} />
-            <span style={{ fontSize: "12px", color: "var(--color-text-secondary, #5e5b54)" }}>{p.name}</span>
-          </div>
-          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-text-primary, #2b2a28)" }}>
-            {/* Не выручка — тоже число, и приходить оно может строкой из
-                DECIMAL. Печатать «как есть» значит однажды показать
-                «1250.0000» вместо тысячи двухсот пятидесяти. */}
-            {p.dataKey === "revenue" ? fmt(p.value, true) : formatChartValue(p.value)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-});
 
 /* ── Pie Chart Tooltip ───────────────────────────────────────────────────── */
 const PieTooltip = memo(function PieTooltip({ active, payload }: { active?: boolean; payload?: Array<{ name: string; value: number; payload: { color: string; status: string } }> }) {
@@ -78,53 +51,6 @@ const PieTooltip = memo(function PieTooltip({ active, payload }: { active?: bool
     </div>
   );
 });
-
-/* ── Circular KPI Card ───────────────────────────────────────────────────── */
-function CircularKpiCard({ label, value, subValue, icon, delay, onClick }: {
-  label: string; value: string; subValue?: string; icon: React.ReactNode; delay: number; onClick?: () => void;
-}) {
-  return (
-    <div className="kpi-hero stagger-children" style={{ cursor: onClick ? "pointer" : "default", animationDelay: `${delay}s` }} onClick={onClick}>
-      <CardDots />
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ flex: 1 }}>
-          <p className="kpi-hero-label">{label}</p>
-          <p className="kpi-hero-value" style={{ fontSize: "28px", marginTop: "10px" }}>{value}</p>
-          {subValue && (
-            <p style={{ fontSize: "12px", color: "var(--color-text-secondary, #5e5b54)", marginTop: "4px" }}>{subValue}</p>
-          )}
-        </div>
-        {/*
-          Здесь стояло кольцо прогресса, заполненное ровно на 70%: доля была
-          вбита числом (strokeDashoffset … * 0.3) и от значения не зависела
-          никак. Показатель тут — сумма долга, у неё нет знаменателя, из
-          которого получилась бы доля, поэтому кольцо не считало ничего, а
-          выглядело как посчитанное. Осталась плитка со значком — так же, как
-          у соседней «Валовой прибыли».
-        */}
-        <div className="kpi-tile" style={{ flexShrink: 0 }}>
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Bar Chart Mini ──────────────────────────────────────────────────────── */
-function MiniBarChart({ data, color }: { data: number[]; color: string }) {
-  const barData = data.map((v, i) => ({ value: v, i }));
-  return (
-    <ResponsiveContainer width="100%" height={60}>
-      <BarChart data={barData} barCategoryGap="20%">
-        <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]}>
-          {barData.map((_, index) => (
-            <Cell key={`cell-${index}`} fill={color} fillOpacity={0.3 + (index / barData.length) * 0.7} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
 
 /*
   На телефоне — главная мобилки (SupervisorHome, v8): владелец, 25.09.2026,
@@ -162,11 +88,14 @@ function DesktopDashboard() {
   const { data: statusData } = trpc.dashboard.statusBreakdown.useQuery();
   const { data: activity } = trpc.dashboard.activity.useQuery();
   const { data: allAlerts } = trpc.notification.smartAlerts.useQuery({ lang });
+  // Возраст долга — тот же отчёт, что на телефоне: «36,6 млн» без «сколько просрочено» ничего не решает.
+  const { data: aging } = trpc.shop.receivablesAging.useQuery(undefined, { retry: false });
+  const overdue = aging ? aging.buckets.d31_60 + aging.buckets.d60plus : 0;
   // Карточка «Сгорит на складе» ниже говорит о сроках подробнее — подсказки о том же не дублируют её.
   const expiryCard = useExpiryHome() != null;
   const alerts = useMemo(() => (expiryCard ? allAlerts?.filter(a => !EXPIRY_ALERT_TYPES.has(a.type)) : allAlerts), [allAlerts, expiryCard]);
 
-  const chartData = useMemo(() => trends?.map(tr => ({ date: format(new Date(tr.date), "dd/MM"), orders: tr.orderCount, revenue: Number(tr.revenue) })) ?? [], [trends]);
+  const chartData = useMemo(() => trends?.map(tr => ({ date: format(new Date(tr.date), "dd.MM"), orders: Number(tr.orderCount), revenue: Number(tr.revenue) })) ?? [], [trends]);
   const revenueTrend = useMemo(() => (recent ?? []).slice(-7).map(tr => Number(tr.revenue)), [recent]);
   const ordersTrend = useMemo(() => (recent ?? []).slice(-7).map(tr => tr.orderCount), [recent]);
   /*
@@ -217,9 +146,13 @@ function DesktopDashboard() {
       {/* Header */}
       <div className="stagger-children" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h1 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "26px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", letterSpacing: "-0.025em", margin: 0 }}>
-            {t("Главная", "Bosh sahifa")}
-          </h1>
+          {/* Три точки — подпись референса: одна на страницу, у заголовка. */}
+          <div className="title-dots">
+            <h1 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "26px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", letterSpacing: "-0.025em", margin: 0 }}>
+              {t("Главная", "Bosh sahifa")}
+            </h1>
+            <CardDots />
+          </div>
           <p style={{ fontSize: "13px", color: "var(--color-text-secondary, #5e5b54)", margin: "4px 0 0" }}>
             {greeting}, {user?.name?.split(" ")[0] ?? ""} — {format(new Date(), "EEEE, d MMMM yyyy", { locale: dateLocale(lang) })}
           </p>
@@ -240,67 +173,34 @@ function DesktopDashboard() {
 
       {/* KPI Cards Row */}
       <div className="stagger-children dashboard-kpi-grid">
-        {/* Revenue */}
-        <div className="kpi-hero" style={{ cursor: "pointer" }} onClick={() => navigate("/reports")}>
-          <p className="kpi-hero-label">{t("ВЫРУЧКА · СЕГОДНЯ", "TUSHUM · BUGUN")}</p>
-          <p className="kpi-hero-value" style={{ fontSize: "28px", marginTop: "8px" }}>{fmt(kpis.todayRevenue, true)}</p>
-          {revenueDelta !== 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "8px" }}>
-              {revenueDelta > 0 ? <TrendingUp size={14} color="var(--color-success-text)" /> : <TrendingDown size="14" color="var(--color-danger-text)" />}
-              <span style={{ fontSize: "12px", fontWeight: 600, color: revenueDelta > 0 ? "var(--color-success-text)" : "var(--color-danger-text)" }}>{Math.abs(revenueDelta).toFixed(1)}%</span>
-              <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{t("к вчера", "kechaga nisbatan")}</span>
-            </div>
-          )}
-          {miniBarRevenue.length > 0 && (
-            <div style={{ marginTop: "12px" }}>
-              <MiniBarChart data={miniBarRevenue} color="var(--color-success-text)" />
-            </div>
-          )}
-        </div>
-
-        {/* Orders */}
-        <div className="kpi-hero" style={{ cursor: "pointer" }} onClick={() => navigate("/orders")}>
-          <p className="kpi-hero-label">{t("ЗАКАЗЫ · СЕГОДНЯ", "BUYURTMALAR · BUGUN")}</p>
-          <p className="kpi-hero-value" style={{ fontSize: "28px", marginTop: "8px" }}>{kpis.todayOrders}</p>
-          {/* Оформили — одно, довезли — другое; второе директор раньше узнавал по звонку. */}
-          <p style={{ fontSize: "12px", marginTop: "4px", color: kpis.deliveryPending > 0 ? "var(--color-warning-text)" : "var(--color-text-tertiary)" }}>
-            {t("Довезено сегодня", "Bugun yetkazildi")} {kpis.deliveredToday} {t("из", "/")} {kpis.deliveredToday + kpis.deliveryPending}
-          </p>
-          {ordersDelta !== 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "8px" }}>
-              {ordersDelta > 0 ? <TrendingUp size={14} color="var(--color-success-text)" /> : <TrendingDown size={14} color="var(--color-danger-text)" />}
-              <span style={{ fontSize: "12px", fontWeight: 600, color: ordersDelta > 0 ? "var(--color-success-text)" : "var(--color-danger-text)" }}>{Math.abs(ordersDelta).toFixed(1)}%</span>
-              <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{t("к вчера", "kechaga nisbatan")}</span>
-            </div>
-          )}
-          {miniBarOrders.length > 0 && (
-            <div style={{ marginTop: "12px" }}>
-              <MiniBarChart data={miniBarOrders} color="var(--color-primary-text)" />
-            </div>
-          )}
-        </div>
-
-        {/* Debt */}
-        <CircularKpiCard
-          label={t("ДОЛГ КЛИЕНТОВ", "MIJOZLAR QARZI")}
-          value={fmt(kpis.customerDebt ?? 0, true)}
-          icon={<Activity size={18} color="var(--color-warning-text)" />}
-          delay={0.1}
-          onClick={() => navigate("/reports?tab=debts")}
-        />
-
-        {/* Gross Margin */}
-        {/* На телефоне карточка в два раза уже: кольцо не сжимается и при нехватке
-            места уходит под число, а не за край карточки (прогон 390×844, 20.09.2026). */}
-        <div className="kpi-hero" style={{ cursor: "pointer", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "16px" }} onClick={() => navigate("/reports")}>
-          <div style={{ flex: 1 }}>
-              <p className="kpi-hero-label">{t("ВАЛОВАЯ ПРИБЫЛЬ", "SOF FOYDA")}</p>
-            <p className="kpi-hero-value" style={{ fontSize: "28px", marginTop: "8px" }}>{(kpis.grossMargin ?? 0).toFixed(1)}%</p>
-          </div>
-          <div className="neo-progress-ring" style={{ width: "80px", height: "80px", flexShrink: 0 }}>
-            <ProgressRing value={Math.max(0, Math.min(100, kpis.grossMargin ?? 0))} color="var(--color-primary-text)" size={72} strokeWidth={6} label={`${(kpis.grossMargin ?? 0).toFixed(0)}%`} />
-          </div>
-        </div>
+        <StatTile lead icon={Banknote} color="amber" label={t("Выручка сегодня", "Bugungi tushum")}
+          value={<Amount value={kpis.todayRevenue} short />} delta={revenueDelta}
+          note={<>{t("вчера", "kecha")} {fmt(kpis.yesterdayRevenue, true)}</>}
+          side={miniBarRevenue.length > 0 && <WeekBars data={miniBarRevenue} color="var(--color-primary)" />}
+          onClick={() => navigate("/reports")} />
+        {/* Оформили — одно, довезли — другое; второе директор раньше узнавал по звонку. */}
+        <StatTile icon={ShoppingCart} color="green" label={t("Заказы сегодня", "Bugungi buyurtmalar")}
+          value={kpis.todayOrders} delta={ordersDelta}
+          note={<>{t("довезено", "yetkazildi")} {kpis.deliveredToday} {t("из", "/")} {kpis.deliveredToday + kpis.deliveryPending}</>}
+          noteTone={kpis.deliveryPending > 0 ? "warning" : undefined}
+          side={miniBarOrders.length > 0 && <WeekBars data={miniBarOrders} color="var(--color-success)" />}
+          onClick={() => navigate("/orders")} />
+        <StatTile icon={Wallet} color="orange" label={t("Долг клиентов", "Mijozlar qarzi")}
+          value={<Amount value={kpis.customerDebt ?? 0} short />}
+          note={overdue > 0
+            ? <>{t("старше месяца", "bir oydan eski")} <span className="whitespace-nowrap">{compactNumber(overdue, lang)}</span></>
+            : aging ? `${aging.debtorCount} ${t("магазинов", "do'kon")}` : undefined}
+          noteTone={overdue > 0 ? "danger" : undefined}
+          side={aging && aging.totalDebt > 0 && <ShareBar parts={[
+            { value: aging.buckets.d0_7 + aging.buckets.d8_30, color: "var(--kpi-orange)" },
+            { value: overdue, color: "var(--color-danger)" },
+          ]} />}
+          onClick={() => navigate("/reports?tab=debts")} />
+        <StatTile icon={TrendingUp} color="blue" label={t("Валовая прибыль", "Yalpi foyda")}
+          value={<>{(kpis.grossMargin ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<span style={{ fontSize: "0.6em", color: "var(--color-text-tertiary)" }}>%</span></>}
+          note={t("от выручки", "tushumdan")}
+          side={<ProgressRing value={Math.max(0, Math.min(100, kpis.grossMargin ?? 0))} color="var(--kpi-blue)" size={52} strokeWidth={7} />}
+          onClick={() => navigate("/reports")} />
       </div>
 
       {/*
@@ -312,35 +212,29 @@ function DesktopDashboard() {
 
       {/* Smart Alerts — каждая карточка ведёт туда, где на неё отвечают */}
       {alerts && alerts.length > 0 && (
-        <div style={{ display: "flex", gap: "12px", overflowX: "auto", paddingBottom: "4px" }}>
+        <div className="hint-grid">
           {alerts.slice(0, 4).map((alert, i) => {
             const target: Record<string, string> = {
               low_stock: "/warehouse", pending_orders: "/orders?status=new", plan_summary: "/supervisor/plans",
               high_debt: "/reports?tab=debts", expired_stock: "/warehouse?tab=expiry", expiring_stock: "/warehouse?tab=expiry",
             };
             const link = target[alert.type];
-            const colors: Record<string, { bg: string; icon: string }> = {
-              info: { bg: "var(--color-info-subtle)", icon: "var(--color-info, #5a8fad)" },
-              warning: { bg: "var(--color-warning-subtle)", icon: "var(--color-warning)" },
-              danger: { bg: "var(--color-danger-subtle)", icon: "var(--color-danger)" },
-            };
-            const c = colors[alert.severity] || colors.info;
+            const color: KpiColor = alert.severity === "danger" ? "red" : alert.severity === "warning" ? "orange" : "blue";
+            // «Низкий остаток: Картофель» → сверху товар, снизу что с ним: иначе у четырёх карточек подряд видно одно и то же начало.
+            const [kind, name] = alert.title.split(/:\s(.+)/);
             return (
               <div
                 key={i}
-                className="neo-card-sm"
+                className="hint"
                 role={link ? "link" : undefined}
                 tabIndex={link ? 0 : undefined}
                 onClick={link ? () => navigate(link) : undefined}
                 onKeyDown={link ? (e) => { if (e.key === "Enter") navigate(link); } : undefined}
-                style={{ flex: "0 0 auto", minWidth: "240px", padding: "14px 16px", display: "flex", alignItems: "center", gap: "12px", borderLeft: `3px solid ${c.icon}`, cursor: link ? "pointer" : "default" }}
               >
-                <div className="neo-btn-icon" style={{ width: "36px", height: "36px", color: c.icon }}>
-                  {alert.severity === "danger" ? <AlertCircle size={16} /> : alert.severity === "warning" ? <TrendingDown size={16} /> : <TrendingUp size={16} />}
-                </div>
-                <div>
-                  <p style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-primary, #2b2a28)", margin: 0 }}>{alert.title}</p>
-                  <p style={{ fontSize: "11px", color: "var(--color-text-secondary, #5e5b54)", margin: "2px 0 0" }}>{alert.message}</p>
+                <KpiIcon icon={alert.severity === "danger" ? AlertCircle : alert.severity === "warning" ? TrendingDown : TrendingUp} color={color} size={38} iconSize={18} />
+                <div className="min-w-0">
+                  <p className="hint-title line-clamp-2">{name ?? kind}</p>
+                  <p className="hint-text line-clamp-2">{name ? `${kind}. ` : ""}{alert.message}</p>
                 </div>
               </div>
             );
@@ -354,17 +248,16 @@ function DesktopDashboard() {
       {/* Charts Row */}
       <div className="dashboard-charts-grid">
         {/* Sales Chart */}
-        <div className="neo-card">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
-            <div>
-              <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "16px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", margin: 0 }}>
-                {t("Динамика продаж", "Sotuvlar dinamikasi")}
-              </h2>
-              <p style={{ fontSize: "12px", color: "var(--color-text-tertiary, #6b6760)", margin: "3px 0 0" }}>
-                {t("Выручка и количество заказов", "Tushum va buyurtmalar soni")}
-              </p>
+        <div className="neo-card neo-card-static" style={{ minWidth: 0 }}>
+          <div className="flex items-start justify-between flex-wrap gap-x-4 gap-y-3" style={{ marginBottom: 18 }}>
+            <div className="card-title">
+              <KpiIcon icon={ChartLine} color="amber" size={40} iconSize={19} />
+              <div>
+                <h2>{t("Динамика продаж", "Sotuvlar dinamikasi")}</h2>
+                <p>{t("Выручка и количество заказов", "Tushum va buyurtmalar soni")}</p>
+              </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <div className="flex items-center gap-2 flex-wrap">
               <div className="range-pills">
                 {([{ key: "7d" as const, label: t("7д", "7 kun") }, { key: "30d" as const, label: t("30д", "30 kun") }, { key: "month" as const, label: t("Месяц", "Oy") }]).map(r => (
                   <button key={r.key} onClick={() => { setRange(r.key); setCustom(null); }} aria-pressed={!custom && range === r.key} className={`range-pill ${!custom && range === r.key ? "active" : ""}`}>{r.label}</button>
@@ -381,57 +274,26 @@ function DesktopDashboard() {
               />
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.2} />
-                  <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="gOrders" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-success)" stopOpacity={0.2} />
-                  <stop offset="100%" stopColor="var(--color-success)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="date" tick={{ fill: "var(--color-text-tertiary, #6b6760)", fontSize: 11, fontFamily: "'Manrope', sans-serif" }} axisLine={false} tickLine={false} dy={8} />
-              <YAxis yAxisId="left" tick={{ fill: "var(--color-text-tertiary, #6b6760)", fontSize: 11, fontFamily: "'Manrope', sans-serif" }} axisLine={false} tickLine={false} tickFormatter={v => fmt(v, true)} dx={-4} />
-              <YAxis yAxisId="right" orientation="right" tick={{ fill: "var(--color-text-tertiary, #6b6760)", fontSize: 11, fontFamily: "'Manrope', sans-serif" }} axisLine={false} tickLine={false} dx={4} />
-              <Tooltip content={<ChartTooltip fmt={fmt} />} cursor={{ stroke: "var(--color-border, #d8d5cd)", strokeWidth: 1, strokeDasharray: "4 4" }} />
-              <Area yAxisId="left" type="monotone" dataKey="revenue" stroke="var(--color-primary)" strokeWidth={2.5} fill="url(#gRevenue)" name={t("Выручка", "Tushum")} dot={false} activeDot={{ r: 5, fill: "var(--color-primary)", stroke: "#fff", strokeWidth: 2 }} />
-              <Area yAxisId="right" type="monotone" dataKey="orders" stroke="var(--color-success)" strokeWidth={2.5} fill="url(#gOrders)" name={t("Заказы", "Buyurtmalar")} dot={false} activeDot={{ r: 5, fill: "var(--color-success)", stroke: "#fff", strokeWidth: 2 }} />
-            </AreaChart>
-          </ResponsiveContainer>
+          <SalesChart data={chartData} />
         </div>
 
         {/* Pie Chart — Status Breakdown */}
-        <div className="neo-card" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <div style={{ marginBottom: "16px" }}>
-            <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "16px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-              <PieChart size={16} color="var(--color-primary-text)" />
-              {t("Заказы в работе", "Ishdagi buyurtmalar")}
-            </h2>
-            {/* Без периода круг читался как «за всё время» — и был им. */}
-            <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: "4px 0 0" }}>
-              {t("Открытые сейчас — без доставленных и отменённых", "Hozir ochiq — yetkazilgan va bekor qilinganlarsiz")}
-            </p>
+        <div className="neo-card neo-card-static ring-card" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <div className="card-title" style={{ marginBottom: 18 }}>
+            <KpiIcon icon={PieChart} color="green" size={40} iconSize={19} />
+            <div>
+              <h2>{t("Заказы в работе", "Ishdagi buyurtmalar")}</h2>
+              {/* Без периода круг читался как «за всё время» — и был им. */}
+              <p>{t("Открытые сейчас, без доставленных", "Hozir ochiq, yetkazilganlarsiz")}</p>
+            </div>
           </div>
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+          <div className="ring-body" style={{ flex: 1, justifyContent: "center" }}>
             {/* Donut chart */}
-            <div style={{ width: "180px", height: "180px", position: "relative" }}>
+            <div style={{ width: 176, height: 176, position: "relative", flexShrink: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <RePieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={80}
-                    paddingAngle={3}
-                    dataKey="value"
-                    animationBegin={0}
-                    animationDuration={800}
-                    strokeWidth={0}
-                  >
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={62} outerRadius={86} paddingAngle={3} cornerRadius={5}
+                    dataKey="value" animationBegin={0} animationDuration={800} strokeWidth={0}>
                     {pieData.map((entry, index: number) => (
                       <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
                     ))}
@@ -441,18 +303,18 @@ function DesktopDashboard() {
               </ResponsiveContainer>
               {/* Center label */}
               <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
-                <span style={{ fontSize: "28px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", lineHeight: 1 }}>{statusTotal}</span>
-                <span style={{ fontSize: "11px", color: "var(--color-text-tertiary, #6b6760)", display: "block", marginTop: "2px" }}>{t("в работе", "ishda")}</span>
+                <span className="stat-value" style={{ display: "block", fontSize: 34 }}>{statusTotal}</span>
+                <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", display: "block", marginTop: 2 }}>{t("в работе", "ishda")}</span>
               </div>
             </div>
             {/* Legend */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 12px", marginTop: "20px", width: "100%" }}>
+            <div className="ring-legend">
               {pieData.map((entry, i: number) => (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", minWidth: 0 }} onClick={() => navigate(`/orders?status=${entry.status}`)}>
-                  <span style={{ width: "10px", height: "10px", borderRadius: "3px", background: entry.color, boxShadow: "var(--shadow-xs)", flexShrink: 0 }} />
-                  <span style={{ fontSize: "12px", color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span>
-                  <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-text-primary)", marginLeft: "auto", flexShrink: 0 }}>{entry.value}</span>
-                </div>
+                <button type="button" key={i} className="ring-row" onClick={() => navigate(`/orders?status=${entry.status}`)}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, background: entry.color, flexShrink: 0 }} />
+                  <span className="truncate">{entry.name}</span>
+                  <b>{entry.value}</b>
+                </button>
               ))}
             </div>
           </div>
@@ -460,47 +322,37 @@ function DesktopDashboard() {
       </div>
 
       {/* Recent Orders */}
-      <div className="neo-card">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
-          <div>
-            <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "16px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-              <ClipboardList size={16} color="var(--color-primary-text)" />
-              {t("Последние заказы", "So'nggi buyurtmalar")}
-            </h2>
-            <p style={{ fontSize: "12px", color: "var(--color-text-tertiary, #6b6760)", margin: "3px 0 0" }}>
-              {activity?.length ?? 0} {t("заказов", "buyurtmalar")}
-            </p>
+      <div className="neo-card neo-card-static">
+        <div className="flex items-center justify-between gap-3" style={{ marginBottom: 12 }}>
+          <div className="card-title">
+            <KpiIcon icon={ClipboardList} color="purple" size={40} iconSize={19} />
+            <div>
+              <h2>{t("Последние заказы", "So'nggi buyurtmalar")}</h2>
+              <p>{t("Нажмите, чтобы открыть заказ", "Ochish uchun bosing")}</p>
+            </div>
           </div>
-          <button onClick={() => navigate("/orders")} className="neo-btn-icon">
-            <ArrowRight size={16} />
+          <button onClick={() => navigate("/orders")} className="neo-btn" style={{ padding: "9px 14px" }}>
+            {t("Все заказы", "Barchasi")} <ArrowRight size={15} />
           </button>
         </div>
-        <div style={{ maxHeight: "320px", overflowY: "auto" }} className="premium-scrollbar">
-          {!activity?.length ? (
-            <div style={{ textAlign: "center", padding: "32px 0" }}>
-              <div className="neo-btn-icon" style={{ width: "48px", height: "48px", margin: "0 auto 12px" }}>
-                <ClipboardList size={20} style={{ color: "var(--color-text-tertiary, #6b6760)" }} />
-              </div>
-              <p style={{ fontSize: "13px", fontWeight: 500, color: "var(--color-text-secondary, #5e5b54)" }}>
-                {t("Заказов пока нет", "Hali buyurtma yo'q")}
-              </p>
-            </div>
-          ) : (
-            activity.slice(0, 8).map((e) => (
-              <div key={e.id} onClick={() => navigate(`/orders/${e.id}`)} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 8px", cursor: "pointer", borderRadius: "12px", transition: "all 0.15s", marginBottom: "2px" }}
-                onMouseEnter={ev => { ev.currentTarget.style.background = "color-mix(in srgb, var(--color-primary) 4%, transparent)"; }}
-                onMouseLeave={ev => { ev.currentTarget.style.background = "transparent"; }}
-              >
-                <span style={{ width: "10px", height: "10px", borderRadius: "50%", flexShrink: 0, background: STATUS[e.status ?? "new"]?.dot ?? "var(--color-border, #d8d5cd)", boxShadow: "var(--shadow-xs)" }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ fontSize: "13px", fontWeight: 500, color: "var(--color-text-primary, #2b2a28)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.agentName}</p>
-                  <p style={{ fontSize: "11px", color: "var(--color-text-tertiary, #6b6760)", margin: "2px 0 0" }}>#{e.orderNumber} · {e.createdAt ? format(new Date(e.createdAt), "HH:mm") : ""}</p>
-                </div>
-                <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-text-primary, #2b2a28)", flexShrink: 0 }}>{fmt(e.total, true)}</span>
-              </div>
-            ))
-          )}
-        </div>
+        {!activity?.length ? (
+          <div style={{ textAlign: "center", padding: "32px 0" }}>
+            <KpiIcon icon={ClipboardList} color="purple" size={48} iconSize={22} />
+            <p style={{ fontSize: 13, fontWeight: 500, color: "var(--color-text-secondary)", marginTop: 12 }}>
+              {t("Заказов пока нет", "Hali buyurtma yo'q")}
+            </p>
+          </div>
+        ) : activity.slice(0, 8).map((e, i) => (
+          <button type="button" key={e.id} onClick={() => navigate(`/orders/${e.id}`)} className="recent-order" style={{ borderTop: i ? "1px solid var(--color-border-subtle)" : "none" }}>
+            <span className="min-w-0">
+              <b className="truncate">{e.shopName ?? e.agentName ?? "—"}</b>
+              <small className="truncate">{e.orderNumber}{e.createdAt ? ` · ${format(new Date(e.createdAt), "HH:mm")}` : ""}</small>
+            </span>
+            <span className="recent-order-agent truncate">{e.shopName ? e.agentName : ""}</span>
+            <span><StatusBadge status={e.status ?? "new"} lang={lang} /></span>
+            <span className="font-data" style={{ fontSize: 14, fontWeight: 700, textAlign: "right", whiteSpace: "nowrap" }}>{fmt(e.total)}</span>
+          </button>
+        ))}
       </div>
     </div>
   );

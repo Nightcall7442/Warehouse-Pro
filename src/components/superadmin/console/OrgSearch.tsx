@@ -33,7 +33,7 @@ export function OrgSearchBar() {
       style={{ minHeight: 44, maxWidth: 520, padding: "0 14px", borderRadius: 14, background: "var(--color-field, var(--color-surface))", boxShadow: "var(--shadow-pressed)", color: "var(--color-text-tertiary)" }}>
       <Search size={17} className="flex-shrink-0" />
       <span className="flex-1 truncate" style={{ fontSize: 13.5 }}>Найти организацию — название, slug, ИНН, телефон</span>
-      <kbd style={{ fontSize: 11, fontWeight: 700, padding: "3px 7px", borderRadius: 7, background: "var(--color-surface)", boxShadow: "var(--shadow-xs)", color: "var(--color-text-secondary)", fontFamily: "inherit" }}>
+      <kbd className="hidden xl:inline" style={{ fontSize: 11, fontWeight: 700, padding: "3px 7px", borderRadius: 7, background: "var(--color-surface)", boxShadow: "var(--shadow-xs)", color: "var(--color-text-secondary)", fontFamily: "inherit" }}>
         {mac ? "⌘K" : "Ctrl K"}
       </kbd>
     </button>

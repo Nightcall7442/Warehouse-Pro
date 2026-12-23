@@ -3,7 +3,8 @@ import { AppBrand } from "@/components/brand/AppBrand";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { CheckCircle2, Warehouse, Package, Users, ChevronRight, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, Warehouse, Package, Users, ChevronRight, Loader2, Sparkles, UserRound, Monitor } from "lucide-react";
+import { KpiIcon } from "@/components/KpiIcon";
 import { useTranslate } from "@/i18n";
 import { errorText } from "@/lib/error-text";
 
@@ -195,15 +196,18 @@ function StepInvite({ onFinish }: { onFinish: () => void }) {
           <label className="font-label text-[10px] text-secondary tracking-wider block mb-3">{t("РОЛЬ", "ROL")}</label>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { val: "agent",    label: t("🧑 Торговый агент", "🧑 Savdo agenti"),      desc: t("Заказы, визиты, GPS", "Buyurtmalar, tashriflar, GPS") },
-              { val: "operator", label: t("🖥️ Оператор склада", "🖥️ Ombor operatori"), desc: t("Склад, приходы, заказы", "Ombor, kirimlar, buyurtmalar") },
+              { val: "agent",    icon: UserRound, label: t("Торговый агент", "Savdo agenti"),  desc: t("Заказы, визиты, GPS", "Buyurtmalar, tashriflar, GPS") },
+              { val: "operator", icon: Monitor,   label: t("Оператор склада", "Ombor operatori"), desc: t("Склад, приходы, заказы", "Ombor, kirimlar, buyurtmalar") },
             ].map(r => (
               <button key={r.val} onClick={() => setRole(r.val as "agent" | "operator")}
-                className={`p-3 rounded-xl border text-left transition-all ${
+                className={`p-3 rounded-xl border text-left transition-all flex items-start gap-3 ${
                   role === r.val ? "border-primary bg-primary/10" : "border-border-subtle hover:border-border-strong"
                 }`}>
-                <p className={`text-sm font-medium ${role === r.val ? "text-primary" : "text-primary"}`}>{r.label}</p>
-                <p className="text-xs text-secondary mt-0.5">{r.desc}</p>
+                <KpiIcon icon={r.icon} color={role === r.val ? "amber" : "blue"} size={36} iconSize={18} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-primary">{r.label}</span>
+                  <span className="block text-xs text-secondary mt-0.5">{r.desc}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -233,7 +237,7 @@ function StepDone({ onFinish }: { onFinish: () => void }) {
         style={{ background: "color-mix(in srgb, var(--color-primary) 15%, transparent)" }}>
         <Sparkles size={32} className="text-primary" />
       </div>
-      <h2 className="font-display text-2xl text-primary mb-2">{t("🎉 Всё готово!", "🎉 Hammasi tayyor!")}</h2>
+      <h2 className="font-display text-2xl text-primary mb-2">{t("Всё готово!", "Hammasi tayyor!")}</h2>
       <p className="text-secondary text-sm mb-8 max-w-xs mx-auto">
         {t("Ваш склад настроен. Теперь вы можете добавлять заказы, управлять агентами и следить за аналитикой.",
            "Omboringiz sozlandi. Endi buyurtma qo'shishingiz, agentlarni boshqarishingiz va tahlilni kuzatishingiz mumkin.")}

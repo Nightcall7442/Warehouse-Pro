@@ -2,14 +2,14 @@ import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import {
-  Zap, Timer, Gauge, AlertCircle, Clock, RefreshCw,
-  Server, Database, Layers,
+  Zap, Timer, Gauge, AlertCircle, Clock, RefreshCw, Hourglass, BellRing, Eraser,
+  Server, Database, Layers, TrendingUp, Banknote, ShoppingCart, PackagePlus, Users, Store,
 } from "lucide-react";
 import {
   COLORS, F,
   ObservabilityPanel,
 } from "@/components/monitoring";
-import { KpiCard } from "@/components/monitoring/KpiCard";
+import { StatTile } from "@/components/StatTile";
 import { Section } from "@/components/monitoring/Section";
 import { Badge } from "@/components/monitoring/Badge";
 import { ErrorDetailModal } from "@/components/monitoring/ErrorDetailModal";
@@ -48,6 +48,9 @@ if (typeof document !== "undefined" && !document.getElementById("monitoring-keyf
 // ═════════════════════════════════════════════════════════════════════════════
 // MAIN MONITORING COMPONENT
 // ═════════════════════════════════════════════════════════════════════════════
+/** Сервер отдаёт «3.4» — в русском экране дробь через запятую. */
+const comma = (v: string | number) => String(v).replace(".", ",");
+
 export default function Monitoring() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [selectedErrorId, setSelectedErrorId] = useState<string | null>(null);
@@ -159,23 +162,24 @@ export default function Monitoring() {
         рамок в одну точку, высотой 44.
       */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <p style={{ fontSize: "13px", margin: 0, color: COLORS.textSecondary }}>
+        <p className="hidden xl:block" style={{ fontSize: "13px", margin: 0, color: COLORS.textSecondary }}>
           Node {data?.server.nodeVersion} &middot; PID {data?.server.pid} &middot; v{data?.server.version}
         </p>
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* На телефоне — четыре кнопки в ряд, значок над словом: раньше они шли в две строки разной длины. */}
+        <div className="console-actions">
           <button type="button" onClick={() => setAutoRefresh(!autoRefresh)} className="neo-btn" data-testid="monitoring-live"
-            style={{ minHeight: 44, padding: "0 14px", fontSize: 13, color: autoRefresh ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
-            <span style={{ width: 8, height: 8, borderRadius: "50%", background: autoRefresh ? "var(--color-success)" : "var(--color-text-tertiary)", animation: autoRefresh ? "pulse 2s infinite" : undefined }} />
+            style={{ color: autoRefresh ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
+            <span className="console-live"><span style={{ background: autoRefresh ? "var(--color-success)" : "var(--color-text-tertiary)", animation: autoRefresh ? "pulse 2s infinite" : undefined }} /></span>
             {autoRefresh ? "Обновляется" : "На паузе"}
           </button>
-          <button type="button" onClick={() => { refetch(); refetchErrors(); }} disabled={isRefetching} className="neo-btn" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }}>
-            <RefreshCw size={15} style={{ animation: isRefetching ? "spin 1s linear infinite" : undefined }} /> Обновить
+          <button type="button" onClick={() => { refetch(); refetchErrors(); }} disabled={isRefetching} className="neo-btn">
+            <RefreshCw size={16} style={{ animation: isRefetching ? "spin 1s linear infinite" : undefined }} /> Обновить
           </button>
-          <button type="button" onClick={runAlertCheck} disabled={checkingAlerts} className="neo-btn" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }}>
-            <AlertCircle size={15} /> Проверить алерты
+          <button type="button" onClick={runAlertCheck} disabled={checkingAlerts} className="neo-btn">
+            <BellRing size={16} /> <span><span className="hidden md:inline">Проверить </span>тревоги</span>
           </button>
-          <button type="button" onClick={() => clearCacheMutation.mutate()} disabled={clearCacheMutation.isPending} className="neo-btn" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }}>
-            <RefreshCw size={15} /> Очистить кэш
+          <button type="button" onClick={() => clearCacheMutation.mutate()} disabled={clearCacheMutation.isPending} className="neo-btn">
+            <Eraser size={16} /> <span><span className="hidden md:inline">Очистить </span>кэш</span>
           </button>
         </div>
       </div>
@@ -188,13 +192,13 @@ export default function Monitoring() {
       />
 
       {/* KPI Row */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "16px" }}>
-        <KpiCard label="RPS" value={data?.requests.rps ?? "0.0"} delta={null} sub="запросов/сек" icon={Zap} gradient="linear-gradient(135deg, var(--kpi-indigo), var(--kpi-indigo))" delay={0} />
-        <KpiCard label="Avg" value={`${data?.requests.avgResponseTime ?? 0}мс`} delta={null} sub="среднее время" icon={Timer} gradient="linear-gradient(135deg, var(--kpi-green), var(--kpi-green))" delay={0.1} />
-        <KpiCard label="P95" value={`${data?.requests.p95 ?? 0}мс`} delta={null} sub="95-й перцентиль" icon={Gauge} gradient="linear-gradient(135deg, var(--kpi-blue), var(--kpi-blue))" delay={0.2} />
-        <KpiCard label="P99" value={`${data?.requests.p99 ?? 0}мс`} delta={null} sub="99-й перцентиль" icon={Gauge} gradient="linear-gradient(135deg, var(--kpi-amber), var(--kpi-amber))" delay={0.3} />
-        <KpiCard label="Ошибки" value={data?.requests.errorRate ?? "0.0%"} delta={null} sub={`${data?.requests.windowErrors ?? 0} за мин`} icon={AlertCircle} gradient={Number(data?.requests.errorRate) > 5 ? "linear-gradient(135deg, var(--kpi-red), var(--kpi-red))" : "linear-gradient(135deg, var(--kpi-green), var(--kpi-green))"} delay={0.4} />
-        <KpiCard label="Uptime" value={data?.server.uptimeFormatted ?? "—"} delta={null} sub={data?.server.environment} icon={Clock} gradient="linear-gradient(135deg, var(--kpi-indigo), var(--kpi-indigo))" delay={0.5} />
+      <div className="grid gap-3 md:gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        <StatTile icon={Zap} color="amber" label="Запросов в секунду" value={comma(data?.requests.rps ?? "0.0")} />
+        <StatTile icon={Timer} color="green" label="Средний ответ" value={data?.requests.avgResponseTime ?? 0} suffix="мс" />
+        <StatTile icon={Gauge} color="blue" label="Медленный ответ" value={data?.requests.p95 ?? 0} suffix="мс" note="95 из 100 быстрее" />
+        <StatTile icon={Hourglass} color="orange" label="Самый медленный" value={data?.requests.p99 ?? 0} suffix="мс" note="99 из 100 быстрее" />
+        <StatTile icon={AlertCircle} color={parseFloat(data?.requests.errorRate ?? "0") > 5 ? "red" : "green"} label="Ошибки" value={comma(data?.requests.errorRate ?? "0.0%")} note={`${data?.requests.windowErrors ?? 0} за минуту`} />
+        <StatTile icon={Clock} color="purple" label="Без остановки" value={data?.server.uptimeFormatted ?? "—"} />
       </div>
 
       {/* Charts */}
@@ -250,13 +254,13 @@ export default function Monitoring() {
             ))}
           </div>
         </Section>
-        <Section title="Кэш и SSE" icon={Layers} delay={0.3}>
+        <Section title="Кэш и обновления" icon={Layers} delay={0.3}>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             {[
-              ["Кэш hit rate", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.cache.hitRate}</span>],
-              ["Кэш размер", <span style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary }}>{data?.cache.size} записей</span>],
-              ["SSE каналы", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.primaryText }}>{data?.sse.channels}</span>],
-              ["SSE клиенты", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.success }}>{data?.sse.totalListeners}</span>],
+              ["Попадания в кэш", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>{data?.cache.hitRate}</span>],
+              ["Размер кэша", <span style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary }}>{data?.cache.size} записей</span>],
+              ["Каналы обновлений", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.primaryText }}>{data?.sse.channels}</span>],
+              ["Открытых экранов", <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.success }}>{data?.sse.totalListeners}</span>],
             ].map(([label, val], i) => (
               <div key={i} style={{
                 display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 0",
@@ -271,23 +275,13 @@ export default function Monitoring() {
 
       {/* Business Metrics */}
       {data?.business && (
-        <Section title="Бизнес-метрики (24ч)" icon={Zap} delay={0.1}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px" }}>
-            {[
-              { label: "Заказы", value: data.business.orders24h, icon: "📦", color: COLORS.primaryText },
-              { label: "Выручка", value: `${Number(data.business.revenue24h).toLocaleString("ru")} сум`, icon: "💰", color: COLORS.success },
-              { label: "Новых товаров", value: data.business.newProducts, icon: "📋", color: COLORS.info },
-              { label: "Активных юзеров", value: data.business.activeUsers, icon: "👥", color: COLORS.warning },
-              { label: "Магазинов", value: data.business.totalShops, icon: "🏪", color: COLORS.primaryText },
-            ].map((item, i) => (
-              <div key={i} style={{
-                padding: "12px", borderRadius: "12px", background: COLORS.surfaceLight,
-                boxShadow: "var(--shadow-pressed)",
-              }}>
-                <div style={{ fontSize: "12px", color: COLORS.textSecondary, fontFamily: F.body, marginBottom: "4px" }}>{item.icon} {item.label}</div>
-                <div style={{ fontFamily: F.display, fontSize: "18px", fontWeight: 700, color: item.color }}>{item.value}</div>
-              </div>
-            ))}
+        <Section title="Бизнес за сутки" icon={TrendingUp} delay={0.1}>
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+            <StatTile wide icon={Banknote} color="green" label="Выручка" value={Number(data.business.revenue24h).toLocaleString("ru")} suffix="сум" />
+            <StatTile icon={ShoppingCart} color="amber" label="Заказы" value={data.business.orders24h} />
+            <StatTile icon={PackagePlus} color="blue" label="Новых товаров" value={data.business.newProducts} />
+            <StatTile icon={Users} color="purple" label="Активных людей" value={data.business.activeUsers} />
+            <StatTile icon={Store} color="teal" label="Магазинов" value={data.business.totalShops} />
           </div>
         </Section>
       )}

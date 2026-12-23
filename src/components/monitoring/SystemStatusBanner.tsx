@@ -1,5 +1,5 @@
 import { CheckCircle2, AlertTriangle } from "lucide-react";
-import { COLORS, F, SHADOW } from "./theme";
+import { COLORS, F } from "./theme";
 import { Badge } from "./Badge";
 import { bizTimeText } from "@/lib/business-time";
 
@@ -21,21 +21,22 @@ export function SystemStatusBanner({ server, database, timestamp }: SystemStatus
   const serverOk = server.status === "ok";
   const dbOk = database.connected;
 
+  const ok = serverOk && dbOk;
   return (
-    <div style={{
-      padding: "16px", borderRadius: "16px", display: "flex", alignItems: "center", gap: "12px",
-      background: serverOk && dbOk ? "rgba(74,222,128,.08)" : "rgba(251,191,36,.08)",
-      boxShadow: SHADOW, animation: "slideUp 0.5s ease",
-    }}>
-      {serverOk && dbOk ? <CheckCircle2 size={20} style={{ color: COLORS.success }} /> : <AlertTriangle size={20} style={{ color: COLORS.warning }} />}
-      <div style={{ flex: 1 }}>
-        <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 700, color: COLORS.textPrimary }}>{serverOk && dbOk ? "Все системы в норме" : "Обнаружены проблемы"}</span>
-        <div style={{ display: "flex", gap: "12px", marginTop: "8px" }}>
-          <Badge status={server.status ?? "ok"} label={`API: ${server.status}`} />
-          <Badge status={dbOk ? "connected" : "disconnected"} label={`БД: ${dbOk ? "OK" : "FAIL"}`} />
+    <div className="stat" style={{ flexDirection: "row", alignItems: "center", gap: 14, "--tile": ok ? "var(--color-success)" : "var(--color-warning)" } as React.CSSProperties}>
+      <span className="icon-tile" style={{ "--tile": ok ? "var(--color-success-text)" : "var(--color-warning-text)", width: 44, height: 44 } as React.CSSProperties}>
+        {ok ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="flex items-baseline justify-between gap-3">
+          <span style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary }}>{ok ? "Все системы в норме" : "Обнаружены проблемы"}</span>
+          <span style={{ fontSize: "12px", color: COLORS.textTertiary, fontFamily: F.body, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{timestamp && bizTimeText(timestamp, "ru")}</span>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
+          <Badge status={server.status ?? "ok"} label={serverOk ? "Сервер работает" : `Сервер: ${server.status ?? "нет ответа"}`} />
+          <Badge status={dbOk ? "connected" : "disconnected"} label={dbOk ? "База отвечает" : "База не отвечает"} />
         </div>
       </div>
-      <div style={{ fontSize: "12px", color: COLORS.textTertiary, fontFamily: F.body }}>{timestamp && bizTimeText(timestamp, "ru")}</div>
     </div>
   );
 }

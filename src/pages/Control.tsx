@@ -217,7 +217,7 @@ function EmployeeRows({ e, open, toggle, roleOf, factorText, fmt, lang }: { e: E
         <td className="font-data" style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color }} data-testid={`risk-score-${e.id}`}>{e.score}</td>
         <td style={tdStyle}><span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600, color, background: "var(--color-surface-light)" }}>{LEVEL_LABEL[e.level][lang]}</span></td>
         <td style={{ ...tdStyle, fontSize: 12, color: COLORS.textSecondary }}>{e.factors.length === 0 ? "—" : e.factors.slice(0, 3).map(f => RISK_LABEL[f.code][lang]).join(" · ") + (e.factors.length > 3 ? ` +${e.factors.length - 3}` : "")}</td>
-        <td className="font-data" style={{ ...tdStyle, textAlign: "right" }}>{e.delivered} · {e.confirmed}{e.disputed > 0 && <span style={{ color: "var(--color-danger-text)" }}> · ⚠ {e.disputed}</span>}</td>
+        <td className="font-data" style={{ ...tdStyle, textAlign: "right" }}>{e.delivered} · {e.confirmed}{e.disputed > 0 && <span style={{ color: "var(--color-danger-text)" }}> · {lang === "uz" ? "bahsli" : "спорных"} {e.disputed}</span>}</td>
         <td className="font-data" style={{ ...tdStyle, textAlign: "right", color: e.shortage > 0 ? "var(--color-danger-text)" : COLORS.textPrimary }}>{fmt(e.onHand)}{e.shortage > 0 && <div style={{ fontSize: 11 }}>{lang === "uz" ? "kamomad" : "недостача"} {fmt(e.shortage)}</div>}</td>
       </tr>
       {open && (

@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
+import { StatTile } from "@/components/StatTile";
+import type { KpiColor } from "@/components/KpiIcon";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Детали консоли платформы — на общей дизайн-системе продукта.
@@ -33,7 +35,7 @@ const TONE: Record<Tone, { bg: string; fg: string }> = {
 /** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия. */
 export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-3 flex-wrap" style={{ marginBottom: 20 }}>
+    <div className="flex items-center md:items-end justify-between gap-3 flex-wrap" style={{ marginBottom: 20 }}>
       <div className="min-w-0">
         <h1 className="hidden md:block" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.025em", color: "var(--color-text-primary)", margin: 0, lineHeight: 1.15 }}>{title}</h1>
         {subtitle && <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.45 }}>{subtitle}</p>}
@@ -65,36 +67,15 @@ export function Panel({ title, count, action, children, testId, flush, style }: 
 }
 
 /**
- * Плитка показателя — тот же .kpi-hero, что у «Пользователей» директора.
+ * Плитка показателя — та же, что на главной директора (StatTile).
  * С адресом — вся плитка ссылка: за числом стоит список, и до него один шаг.
  */
-export function Tile({ label, value, suffix, hint, icon: Icon, tone = "primary", to, testId, loading }: {
+const TILE_COLOR: Record<Tone, KpiColor> = { neutral: "gray", primary: "amber", success: "green", warning: "orange", danger: "red", info: "blue" };
+export function Tile({ label, value, suffix, hint, icon, tone = "primary", to, testId, loading }: {
   label: string; value: ReactNode; suffix?: string; hint?: ReactNode; icon: LucideIcon; tone?: Tone;
   to?: string; testId?: string; loading?: boolean;
 }) {
-  const body = (
-    <>
-      <div className="flex items-start justify-between gap-2" style={{ marginBottom: 14 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>{label}</span>
-        <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: TONE[tone].bg }}>
-          <Icon size={18} color={TONE[tone].fg} />
-        </span>
-      </div>
-      {loading
-        ? <div style={{ height: 30, width: "60%", borderRadius: 8, background: "var(--color-surface-light)" }} />
-        : (
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{value}</span>
-            {suffix && <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-tertiary)" }}>{suffix}</span>}
-          </div>
-        )}
-      {hint && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 8, lineHeight: 1.4 }}>{hint}</div>}
-    </>
-  );
-  const style: CSSProperties = { padding: 18, borderRadius: 20, display: "block", textDecoration: "none", minHeight: 44 };
-  return to
-    ? <Link to={to} className="kpi-hero" style={style} data-testid={testId}>{body}</Link>
-    : <div className="kpi-hero" style={style} data-testid={testId}>{body}</div>;
+  return <StatTile icon={icon} color={TILE_COLOR[tone]} label={label} value={value} suffix={suffix} note={hint} to={to} testId={testId} loading={loading} />;
 }
 
 /** Метка: тариф, статус, «сверх тарифа». Мягкая заливка тоном, без рамки. */
@@ -187,8 +168,8 @@ export function Row({ icon: Icon, tone = "neutral", title, subtitle, right, to, 
   const t = danger ? TONE.danger : TONE[tone];
   const inner = (
     <>
-      <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: t.bg }}>
-        <Icon size={18} color={t.fg} />
+      <span className="icon-tile" style={{ "--tile": t.fg, width: 38, height: 38 } as CSSProperties}>
+        <Icon size={18} />
       </span>
       <span className="flex-1 min-w-0">
         <span className="block" style={{ fontSize: 14.5, fontWeight: 600, color: danger ? t.fg : "var(--color-text-primary)", overflowWrap: "anywhere" }}>{title}</span>

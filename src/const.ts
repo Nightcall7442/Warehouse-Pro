@@ -156,7 +156,7 @@ export type NavRow =
  * терять след того, где вы.
  */
 export function navRows(items: NavItem[], pathname: string, openGroup: NavGroupKey | null | undefined): NavRow[] {
-  const activePath = pickActivePath(items.map(i => ({ path: i.path, exact: i.path === "/" })), pathname);
+  const activePath = activeMenuPath(items, pathname);
   const activeGroup = items.find(i => i.path === activePath)?.group ?? null;
   const open = openGroup === undefined ? activeGroup : openGroup;
   const rows: NavRow[] = [];
@@ -172,6 +172,15 @@ export function navRows(items: NavItem[], pathname: string, openGroup: NavGroupK
     }
   }
   return rows;
+}
+
+/**
+ * Где человек в боковом меню. «Главная» ведёт на «/», а оттуда руководителя
+ * сразу уводит на /dashboard: без этой пары его первый пункт не
+ * подсвечивался никогда.
+ */
+export function activeMenuPath(items: NavItem[], pathname: string): string | undefined {
+  return pickActivePath(items.map(i => ({ path: i.path, exact: i.path === "/" })), pathname === "/dashboard" ? "/" : pathname);
 }
 
 /**

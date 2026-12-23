@@ -55,41 +55,27 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
   const pct = comparison?.pct ?? null;
   const dir = pct === null ? "flat" : pct > 0.5 ? "up" : pct < -0.5 ? "down" : "flat";
   const dirColor = dir === "up" ? COLORS.successText : dir === "down" ? COLORS.dangerText : COLORS.textTertiary;
+  // «53,8 млн сум»: число — крупно, слова после него — мельче, чтобы плитка не расползалась.
+  const number = /^([\d\s.,−-]*\d)(\s*[^\d\s].*)$/u.exec(value);
   const DirIcon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus;
 
   return (
-    <div className="kpi-hero" style={{ padding: "20px", cursor: onClick ? "pointer" : undefined }}
+    <div className="kpi-hero kpi-box" style={{ cursor: onClick ? "pointer" : undefined }}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "14px" }}>
-        <span style={{
-          fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-          letterSpacing: "0.08em", color: COLORS.textTertiary,
-        }}>
-          {label}
-        </span>
-        <div style={{
-          width: "34px", height: "34px", borderRadius: "10px", flexShrink: 0,
-          background: `var(--kpi-${tone}-track, ${colorMix(accent, 12)})`, color: accent,
-          display: "flex", alignItems: "center", justifyContent: "center",
-        }}>
-          {icon}
-        </div>
+      <div className="stat-head">
+        <div className="icon-tile" style={{ "--tile": accent } as React.CSSProperties}>{icon}</div>
+        <span className="stat-label kpi-box-label">{label}</span>
       </div>
 
-      <div style={{
-        fontFamily: F.display, fontSize: "26px", fontWeight: 700, color: COLORS.textPrimary,
-        lineHeight: 1.1, letterSpacing: "-0.03em",
-        // Цифры в колонку: без этого разряды пляшут от плитки к плитке.
-        fontVariantNumeric: "tabular-nums",
-      }}>
-        {value}
+      <div className="stat-value kpi-box-value">
+        {number ? <>{number[1]}<span className="stat-suffix">{number[2]}</span></> : value}
       </div>
 
       {comparison && (
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", margin: "10px 0 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", margin: 0 }}>
           {pct !== null && (
             <span style={{
               display: "inline-flex", alignItems: "center", gap: "4px",
@@ -108,7 +94,7 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
       )}
 
       {!comparison && note && (
-        <p style={{ fontSize: "12px", color: COLORS.textSecondary, margin: "10px 0 0", fontFamily: F.body }}>
+        <p style={{ fontSize: "12px", color: COLORS.textSecondary, margin: 0, lineHeight: 1.4, fontFamily: F.body }}>
           {note}
         </p>
       )}

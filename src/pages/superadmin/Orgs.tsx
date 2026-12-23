@@ -164,8 +164,8 @@ export default function Orgs() {
         </div>
       ) : (
         <>
-          {/* Компьютер — таблица. */}
-          <div className="hidden md:block neo-card neo-card-static" style={{ padding: 0, borderRadius: 20, overflow: "hidden" }}>
+          {/* Компьютер — таблица. Планшету восемь столбцов не помещались: видно было три, слова рвались посередине. */}
+          <div className="hidden xl:block neo-card neo-card-static" style={{ padding: 0, borderRadius: 20, overflow: "hidden" }}>
             <div style={{ overflowX: "auto" }}>
               <table className="console-table" style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }} data-testid="orgs-table">
                 <thead>
@@ -191,8 +191,8 @@ export default function Orgs() {
             </div>
           </div>
 
-          {/* Телефон — карточки. */}
-          <div className="md:hidden flex flex-col gap-3" data-testid="orgs-cards">
+          {/* Телефон и планшет — карточки. */}
+          <div className="xl:hidden grid gap-3 md:grid-cols-2" data-testid="orgs-cards">
             {rows.map(o => <OrgCardRow key={o.id} o={o} over={overreach.has(o.id)} />)}
           </div>
         </>
@@ -259,8 +259,8 @@ function OrgCardRow({ o, over }: { o: OrgRow; over: boolean }) {
   const d = daysLeft(o);
   const e = endsAt(o);
   return (
-    <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 18, overflow: "hidden" }} data-testid="org-card">
-      <Link to={`/super-admin/orgs/${o.id}`} className="console-row block" style={{ padding: "14px 16px", textDecoration: "none", color: "inherit" }}>
+    <div className="neo-card neo-card-static flex flex-col" style={{ padding: 0, borderRadius: 18, overflow: "hidden" }} data-testid="org-card">
+      <Link to={`/super-admin/orgs/${o.id}`} className="console-row block flex-1" style={{ padding: "14px 16px", textDecoration: "none", color: "inherit" }}>
         <div className="flex items-start gap-3">
           <span className="flex items-center justify-center flex-shrink-0" style={{ width: 40, height: 40, borderRadius: 12, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)", fontWeight: 800, fontSize: 16 }}>
             {o.name.trim()[0]?.toUpperCase()}

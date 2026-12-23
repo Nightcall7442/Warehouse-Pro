@@ -1,4 +1,4 @@
-import { COLORS, F, SHADOW } from "./theme";
+import { COLORS, F } from "./theme";
 
 interface SectionProps {
   title: string;
@@ -10,27 +10,15 @@ interface SectionProps {
 
 export function Section({ title, icon: Icon, children, actions, delay = 0 }: SectionProps) {
   return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "24px", overflow: "hidden",
-      boxShadow: SHADOW, animation: `slideUp ${0.5 + delay}s ease`,
-    }}>
-      <div style={{
-        padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between",
-        borderBottom: `1px solid ${COLORS.border}`,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{
-            width: "28px", height: "28px", borderRadius: "8px",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            background: "color-mix(in srgb, var(--color-primary) 10%, transparent)", color: COLORS.primaryText,
-          }}>
-            <Icon size={14} />
-          </div>
-          <h3 style={{ fontFamily: F.display, fontSize: "13px", fontWeight: 600, color: COLORS.textPrimary }}>{title}</h3>
+    <div className="section-card" style={{ animation: `slideUp ${0.5 + delay}s ease` }}>
+      <div className="section-card-head">
+        <div className="card-title">
+          <span className="icon-tile" style={{ width: 36, height: 36, borderRadius: 11 }}><Icon size={17} /></span>
+          <h3 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, letterSpacing: "-0.01em", color: COLORS.textPrimary }}>{title}</h3>
         </div>
         {actions}
       </div>
-      <div style={{ padding: "20px" }}>{children}</div>
+      <div className="section-card-body">{children}</div>
     </div>
   );
 }

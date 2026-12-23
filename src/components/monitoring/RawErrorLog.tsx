@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { F, COLORS } from "@/components/users/types";
 import { format } from "@/lib/business-time";
@@ -42,8 +43,8 @@ export function RawErrorLog({ onSelectError }: { onSelectError: (id: string) => 
     }}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button onClick={() => setOpen(o => !o)}
-          style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary, minHeight: 44 }}>
-          Сырой журнал {open ? "▾" : "▸"}
+          className="inline-flex items-center gap-1.5" style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary, minHeight: 44 }}>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Сырой журнал
         </button>
         {open && (
           <input

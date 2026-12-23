@@ -227,7 +227,7 @@ export function PhonePlan() {
 
   return (
     <div className="space-y-4 animate-fade-up" data-testid="phone-plan">
-      <p className="capitalize" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
+      <p className="first-upper" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
         {format(new Date(), "LLLL yyyy", { locale: dateLocale(lang) })}
       </p>
 
@@ -244,7 +244,7 @@ export function PhonePlan() {
         </button>
         <button type="button" onClick={() => setDay(bizNow())} disabled={isToday}
           className="flex-1 min-w-0 text-center" style={{ ...CARD, borderRadius: 16, padding: "6px 12px" }}>
-          <span className="block capitalize truncate" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>
+          <span className="block first-upper truncate" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>
             {isToday ? t("Сегодня", "Bugun") : format(day, "EEEE", { locale: dateLocale(lang) })}
           </span>
           <span className="block" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{format(day, "d MMMM yyyy", { locale: dateLocale(lang) })}</span>

@@ -317,7 +317,7 @@ export default function SupervisorTracking() {
               <div style="font-family:Inter,sans-serif;font-size:12px;color:#666;padding:4px 0">
                 ${agent.state === "online" ? t("На связи", "Aloqada") : t("Был здесь", "Shu yerda edi")}
                 ${agent.at ? ` — ${esc(format(agent.at, "dd.MM HH:mm"))}` : ""}
-                ${agent.batteryLevel != null ? `<br/>🔋 ${agent.batteryLevel}%` : ""}
+                ${agent.batteryLevel != null ? `<br/>${t("Заряд", "Quvvat")}: ${agent.batteryLevel}%` : ""}
               </div>
             `,
             hintContent: esc(name),
