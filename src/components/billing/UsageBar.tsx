@@ -1,3 +1,6 @@
+import type { LucideIcon } from "lucide-react";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
+
 interface UsageBarProps {
   used: number;
   max: number | null;
@@ -11,7 +14,8 @@ interface UsageBarProps {
    * видит «70» у тарифа, который обещает пятьдесят, и не понимает, кому верить.
    */
   note?: string;
-  icon: React.ComponentType<{ size?: number }>;
+  icon: LucideIcon;
+  color: KpiColor;
 }
 
 /**
@@ -21,19 +25,19 @@ interface UsageBarProps {
  * теперь под ней написано. Без предела полосы нет вовсе: залитая до края, она
  * читалась как «вы у потолка», хотя значила ровно обратное.
  */
-export function UsageBar({ used, max, label, atLimit, noLimit, note, icon: Icon }: UsageBarProps) {
+export function UsageBar({ used, max, label, atLimit, noLimit, note, icon, color }: UsageBarProps) {
   const over = max !== null && used >= max;
   const warn = max !== null && used >= max * 0.85;
   return (
-    <div className="report-meter bill-use" data-tone={over ? "danger" : warn ? "warning" : undefined}>
-      <span>
-        <b><Icon size={16} />{label}</b>
-        <span><b>{used.toLocaleString("ru")}</b> / {max === null ? "∞" : max.toLocaleString("ru")}</span>
-      </span>
-      {max === null ? <p>{noLimit}</p> : <i><b style={{ width: `${max > 0 ? Math.min((used / max) * 100, 100) : 100}%` }} /></i>}
-      {note && <p>{note}</p>}
-      {/* Что случится у предела — только когда он близко: постоянная строка под каждой полосой была бы шумом. */}
-      {warn && <p data-warn="">{atLimit}</p>}
+    <div className="bill-use" data-tone={over ? "danger" : warn ? "warning" : undefined}>
+      <KpiIcon icon={icon} color={color} size={36} iconSize={17} />
+      <div>
+        <p><span>{label}</span><b>{used.toLocaleString("ru")}</b> / {max === null ? "∞" : max.toLocaleString("ru")}</p>
+        {max === null ? <small>{noLimit}</small> : <i><b style={{ width: `${max > 0 ? Math.min((used / max) * 100, 100) : 100}%` }} /></i>}
+        {note && <small>{note}</small>}
+        {/* Что случится у предела — только когда он близко: постоянная строка под каждой полосой была бы шумом. */}
+        {warn && <small data-warn="">{atLimit}</small>}
+      </div>
     </div>
   );
 }

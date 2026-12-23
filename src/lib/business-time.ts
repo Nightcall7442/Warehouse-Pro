@@ -81,8 +81,19 @@ export function format(date: Moment, pattern: string, options?: FormatOptions): 
 
 const zoned = (opts?: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions => ({ ...opts, timeZone: BUSINESS_TZ });
 
-/** toLocaleDateString по Ташкенту. */
+const UZ_MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+
+/**
+ * toLocaleDateString по Ташкенту.
+ *
+ * Названий месяцев по-узбекски в браузере нет: «4 января 2027» печаталось как
+ * «2027 M01 4» — в «Биллинге» и в переписке с поддержкой. Их ставим сами.
+ */
 export function bizDateText(at: Moment, locale = "ru-RU", opts?: Intl.DateTimeFormatOptions): string {
+  if (opts?.month === "long" && locale.startsWith("uz")) {
+    const [y, m, d] = businessDay(at).split("-").map(Number);
+    return `${opts.year ? `${y}-yil ` : ""}${opts.day ? `${d}-` : ""}${UZ_MONTHS[m - 1]}`;
+  }
   return new Date(at).toLocaleDateString(locale, zoned(opts));
 }
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Plus, Minus, Loader2, PhoneCall } from "lucide-react";
+import { Loader2, Minus, PackagePlus, PhoneCall, Plus } from "lucide-react";
+import { KpiIcon } from "@/components/KpiIcon";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { LEGACY_EXTRA_PRICES_UZS as EXTRA_PRICES_UZS } from "@contracts/pricing";
@@ -57,9 +58,9 @@ export function ExtraLimitsCard({ t }: { t: (ru: string, uz: string) => string }
 
   const stepper = (label: string, unitPrice: number, value: number, set: (v: number) => void) => (
     <div className="bill-step">
-      <p><b>{label}</b><small>{unitPrice.toLocaleString("ru")} {t("сум/мес за штуку", "so'm/oy donasiga")}</small></p>
-      <div>
-        <button type="button" className="neo-btn-icon" aria-label={t(`Убавить: ${label}`, `Kamaytirish: ${label}`)} disabled={value === 0 || request.isPending} onClick={() => set(Math.max(0, value - 5))}><Minus size={16} /></button>
+      <p><b>{label}</b><small>{unitPrice.toLocaleString("ru")} {t("сум в месяц за каждое", "so'm oyiga, har biri")}</small></p>
+      <div className="stepper">
+        <button type="button" aria-label={t(`Убавить: ${label}`, `Kamaytirish: ${label}`)} disabled={value === 0 || request.isPending} onClick={() => set(Math.max(0, value - 5))}><Minus size={16} /></button>
         <input
           type="number"
           inputMode="numeric"
@@ -73,42 +74,40 @@ export function ExtraLimitsCard({ t }: { t: (ru: string, uz: string) => string }
             const n = Math.floor(Number(e.target.value));
             set(Number.isFinite(n) ? Math.min(1000, Math.max(0, n)) : 0);
           }}
-          className="neo-input"
         />
-        <button type="button" className="neo-btn-icon" aria-label={t(`Прибавить: ${label}`, `Qo'shish: ${label}`)} disabled={value >= 1000 || request.isPending} onClick={() => set(Math.min(1000, value + 5))}><Plus size={16} /></button>
+        <button type="button" aria-label={t(`Прибавить: ${label}`, `Qo'shish: ${label}`)} disabled={value >= 1000 || request.isPending} onClick={() => set(Math.min(1000, value + 5))}><Plus size={16} /></button>
       </div>
     </div>
   );
 
   return (
-    <section className="report-panel bill-extra">
-      <div className="report-head">
-        <h2>{t("Докупить сверх тарифа", "Tarifdan ortiq sotib olish")}</h2>
-        <p>
+    <section className="section-card bill-half">
+      <div className="section-card-head">
+        <div className="card-title">
+          <KpiIcon icon={PackagePlus} color="orange" size={42} iconSize={20} />
+          <div>
+            <h2>{t("Докупить сверх тарифа", "Tarifdan ortiq sotib olish")}</h2>
+            <p>{t("Не хватает мест или позиций — добавьте, не меняя тариф", "Joy yoki mahsulot yetmayapti — tarifni o'zgartirmasdan qo'shing")}</p>
+          </div>
+        </div>
+      </div>
+      <div className="section-card-body">
+        {stepper(t("Места сотрудников", "Xodim joylari"), EXTRA_PRICES_UZS.user, users, setUsers)}
+        {stepper(t("Позиции каталога", "Katalog mahsulotlari"), EXTRA_PRICES_UZS.product, products, setProducts)}
+        <div className="bill-ask">
+          <p><small>{t("Доплата к тарифу", "Tarifga qo'shimcha")}</small><b>{priceMonthly.toLocaleString("ru")} {t("сум в месяц", "so'm oyiga")}</b></p>
+          <button type="button" className="neo-btn" disabled={nothingAsked || request.isPending} onClick={() => request.mutate({ users, products })}>
+            {request.isPending ? <Loader2 size={16} className="animate-spin" /> : <PhoneCall size={16} />}
+            {t("Отправить заявку", "Ariza yuborish")}
+          </button>
+        </div>
+        <p className="bill-hint">
           {t(
-            "Не хватает мест или позиций — добавьте столько, сколько нужно, не меняя тариф. Или перейдите на «Стандарт»: там пределов нет.",
-            "Joy yoki mahsulot yetmayapti — tarifni o'zgartirmasdan kerakligicha qo'shing. Yoki «Standart»ga o'ting: u yerda cheklov yo'q.",
+            "Оплата пока принимается вручную: оператор перезвонит и включит надбавку. Она действует, пока вы на прежнем тарифе: на «Стандарте» пределов нет, и докупать ничего не нужно.",
+            "To'lov hozircha qo'lda qabul qilinadi: operator qo'ng'iroq qilib qo'shimchani yoqadi. U avvalgi tarifda qolar ekansiz amal qiladi: «Standart»da cheklov yo'q va qo'shimcha hech narsa sotib olish shart emas.",
           )}
         </p>
       </div>
-
-      {stepper(t("Места сотрудников", "Xodim joylari"), EXTRA_PRICES_UZS.user, users, setUsers)}
-      {stepper(t("Позиции каталога", "Katalog mahsulotlari"), EXTRA_PRICES_UZS.product, products, setProducts)}
-
-      <div className="bill-ask">
-        <p><small>{t("Доплата к тарифу", "Tarifga qo'shimcha")}</small><b>{priceMonthly.toLocaleString("ru")} {t("сум/мес", "so'm/oy")}</b></p>
-        <button type="button" className="neo-btn" disabled={nothingAsked || request.isPending} onClick={() => request.mutate({ users, products })}>
-          {request.isPending ? <Loader2 size={16} className="animate-spin" /> : <PhoneCall size={16} />}
-          {t("Отправить заявку", "Ariza yuborish")}
-        </button>
-      </div>
-
-      <p className="report-hint">
-        {t(
-          "Оплата пока принимается вручную: оператор перезвонит и включит надбавку. Она действует, пока вы на прежнем тарифе: на «Стандарте» пределов нет, и докупать ничего не нужно.",
-          "To'lov hozircha qo'lda qabul qilinadi: operator qo'ng'iroq qilib qo'shimchani yoqadi. U avvalgi tarifda qolar ekansiz amal qiladi: «Standart»da cheklov yo'q va qo'shimcha hech narsa sotib olish shart emas.",
-        )}
-      </p>
     </section>
   );
 }

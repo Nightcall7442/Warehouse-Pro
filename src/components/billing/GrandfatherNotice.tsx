@@ -1,6 +1,7 @@
-import { CalendarClock, Loader2, RefreshCw } from "lucide-react";
-import type { CSSProperties } from "react";
+import { CalendarClock, Loader2 } from "lucide-react";
 import { FIELD_PRICE_UZS, formatDay, formatSum, type TenantPrice } from "@contracts/pricing";
+import { KpiIcon } from "@/components/KpiIcon";
+import { plural } from "@/lib/plural";
 
 interface GrandfatherNoticeProps {
   /** Имя прежнего тарифа: «Pro». */
@@ -22,21 +23,22 @@ interface GrandfatherNoticeProps {
  */
 export function GrandfatherNotice({ planName, pricing, isPending, onRenew, t }: GrandfatherNoticeProps) {
   const until = formatDay(pricing.grandfatheredUntil ?? "");
+  const n = pricing.fieldUsers;
   return (
-    <section className="report-panel bill-note" data-testid="grandfather-notice">
-      <span className="icon-tile" style={{ "--tile": "var(--color-info)" } as CSSProperties} aria-hidden><CalendarClock size={20} /></span>
+    <section className="section-card bill-was" data-testid="grandfather-notice">
+      <KpiIcon icon={CalendarClock} color="blue" size={48} iconSize={23} />
       <div>
         <h2>{t(`Ваш тариф ${planName} действует по прежней цене до ${until}`, `${planName} tarifingiz ${until} gacha avvalgi narxda amal qiladi`)}</h2>
+        <p>{t("До этой даты не меняется ничего: ни цена, ни пределы.", "Shu sanagacha hech narsa o'zgarmaydi: na narx, na limitlar.")}</p>
         <p>
-          {t(`Затем — ${formatSum(FIELD_PRICE_UZS)} сум за полевого сотрудника: у вас сейчас `, `Keyin — har bir dala xodimi uchun ${formatSum(FIELD_PRICE_UZS)} so'm: hozir sizda `)}
-          <b data-testid="grandfather-next">{pricing.fieldUsers} → {formatSum(pricing.nextMonthly)} {t("сум/мес", "so'm/oy")}</b>.
-          {" "}{t("До этой даты не меняется ничего: ни цена, ни пределы.", "Shu sanagacha hech narsa o'zgarmaydi: na narx, na limitlar.")}
+          {t(`Затем — ${formatSum(FIELD_PRICE_UZS)} сум за каждого, кто в поле. У вас это `, `Keyin — dalada ishlaydigan har bir kishi uchun ${formatSum(FIELD_PRICE_UZS)} so'm. Sizda bu `)}
+          <b data-testid="grandfather-next">{n} {t(plural(n, "человек", "человека", "человек"), "kishi")} — {formatSum(pricing.nextMonthly)} {t("сум в месяц", "so'm oyiga")}</b>.
         </p>
-        <button type="button" className="neo-btn" disabled={isPending} onClick={onRenew} data-testid={`plan-request-${pricing.plan}`}>
-          {isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-          {t(`Продлить ${planName} — ${formatSum(pricing.monthly)} сум/мес`, `${planName}ni uzaytirish — ${formatSum(pricing.monthly)} so'm/oy`)}
-        </button>
       </div>
+      <button type="button" className="neo-btn" disabled={isPending} onClick={onRenew} data-testid={`plan-request-${pricing.plan}`}>
+        {isPending && <Loader2 size={16} className="animate-spin" />}
+        {t(`Продлить ${planName} — ${formatSum(pricing.monthly)} сум/мес`, `${planName}ni uzaytirish — ${formatSum(pricing.monthly)} so'm/oy`)}
+      </button>
     </section>
   );
 }

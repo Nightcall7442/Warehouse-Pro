@@ -1,14 +1,14 @@
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { Navigate, useSearchParams } from "react-router";
-import { useEffect, type CSSProperties } from "react";
-import {
-  CheckCircle2, AlertTriangle, Check, Zap, ExternalLink, Loader2,
-} from "lucide-react";
+import { useEffect } from "react";
+import { AlertTriangle, Check, CheckCircle2, ExternalLink, Loader2, Sparkles } from "lucide-react";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
 import { PageHead } from "@/components/PageHead";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { SkeletonBlock } from "@/components/billing/SkeletonBlock";
 import { format } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
 import { PLANS } from '../../contracts/constants';
 import { FIELD_PRICE_UZS, GRANDFATHER_UNTIL, LEGACY_PRICES_UZS, formatDay, formatSum, isGrandfathered, isLegacyPlan } from '../../contracts/pricing';
 import { labelled, SUBSCRIPTION_STATUS_LABEL, TENANT_PLAN_LABEL } from "@/lib/entity-labels";
@@ -70,12 +70,12 @@ export default function BillingSettings() {
   */
   if (!sub.stripeReady) return <Navigate to="/billing" replace />;
 
-  const STATUS_STYLE: Record<string, { color: string; icon: typeof CheckCircle2 }> = {
-    trialing:   { color: "var(--color-info-text)",    icon: CheckCircle2  },
-    active:     { color: "var(--color-success-text)", icon: CheckCircle2  },
-    past_due:   { color: "var(--color-danger-text)",  icon: AlertTriangle },
-    canceled:   { color: "var(--color-danger-text)",  icon: AlertTriangle },
-    incomplete: { color: "var(--color-warning-text)", icon: AlertTriangle },
+  const STATUS_STYLE: Record<string, { color: KpiColor; icon: typeof CheckCircle2 }> = {
+    trialing:   { color: "blue",  icon: CheckCircle2  },
+    active:     { color: "green", icon: CheckCircle2  },
+    past_due:   { color: "red",   icon: AlertTriangle },
+    canceled:   { color: "red",   icon: AlertTriangle },
+    incomplete: { color: "amber", icon: AlertTriangle },
   };
 
   /*
@@ -86,10 +86,7 @@ export default function BillingSettings() {
     «Отменена» — то есть заставила бы его звонить и разбираться с тем, чего
     не было.
   */
-  const style   = STATUS_STYLE[sub.status] ?? { color: "var(--color-text-secondary)", icon: AlertTriangle };
-  const cfg     = { ...style, label: labelled(SUBSCRIPTION_STATUS_LABEL, sub.status, lang) };
-  const Icon    = cfg.icon;
-  const hasStripe = !!sub.stripeSubscriptionId;
+  const style   = STATUS_STYLE[sub.status] ?? { color: "gray" as const, icon: AlertTriangle };
 
   const plans = [
     { key: "standard", name: t(PLANS.standard.nameRu, PLANS.standard.nameUz), price: formatSum(FIELD_PRICE_UZS), unit: t("сум/мес за полевого", "so'm/oy har bir dala xodimi"), main: true, features: STANDARD_FEATURES },
@@ -101,56 +98,59 @@ export default function BillingSettings() {
   return (
     <div className="page-stack bill-page">
       {head}
-
-      {/* Что подключено сейчас */}
-      <section className="report-panel bill-now">
-        <span className="icon-tile" style={{ "--tile": cfg.color } as CSSProperties} aria-hidden><Icon size={22} /></span>
-        <div>
-          <h2>{labelled(TENANT_PLAN_LABEL, sub.plan, lang)}<span className="state-pill" style={{ "--pill": sub.isActive ? "var(--color-success-text)" : "var(--color-danger-text)" } as CSSProperties}>{cfg.label}</span></h2>
-          {sub.isTrialing && sub.daysLeft !== null && (
-            <p>
-              {t("Пробный период заканчивается через", "Sinov muddati tugashiga")} <b data-late={sub.daysLeft <= 3 || undefined}>{sub.daysLeft} {t("дн.", "kun")}</b>{t("", " qoldi")}
-              {sub.trialEndsAt && ` (${format(new Date(sub.trialEndsAt), "dd.MM.yyyy")})`}
-            </p>
+      <div className="bill-grid">
+        {/* Что подключено сейчас */}
+        <section className="section-card bill-was">
+          <KpiIcon icon={style.icon} color={style.color} size={48} iconSize={23} />
+          <div>
+            <h2>{!sub.isTrialing && `${labelled(TENANT_PLAN_LABEL, sub.plan, lang)} — `}{labelled(SUBSCRIPTION_STATUS_LABEL, sub.status, lang)}</h2>
+            {sub.isTrialing && sub.daysLeft !== null && (
+              <p>
+                {t(`Пробный период заканчивается через ${sub.daysLeft} ${plural(sub.daysLeft, "день", "дня", "дней")}`, `Sinov muddati tugashiga ${sub.daysLeft} kun qoldi`)}
+                {sub.trialEndsAt && ` — ${format(new Date(sub.trialEndsAt), "dd.MM.yyyy")}`}
+              </p>
+            )}
+            {sub.currentPeriodEnds && !sub.isTrialing && <p>{t("Следующее списание", "Keyingi to'lov")}: {format(new Date(sub.currentPeriodEnds), "dd.MM.yyyy")}</p>}
+          </div>
+          {!!sub.stripeSubscriptionId && (
+            <button type="button" className="neo-btn" onClick={() => portal.mutate()} disabled={portal.isPending}>
+              {portal.isPending ? <Loader2 size={16} className="animate-spin" /> : <ExternalLink size={16} />}
+              {t("Управление", "Boshqarish")}
+            </button>
           )}
-          {sub.currentPeriodEnds && !sub.isTrialing && <p>{t("Следующее списание", "Keyingi to'lov")}: {format(new Date(sub.currentPeriodEnds), "dd.MM.yyyy")}</p>}
-        </div>
-        {hasStripe && (
-          <button type="button" className="neo-btn" onClick={() => portal.mutate()} disabled={portal.isPending}>
-            {portal.isPending ? <Loader2 size={16} className="animate-spin" /> : <ExternalLink size={16} />}
-            {t("Управление", "Boshqarish")}
-          </button>
-        )}
-      </section>
+        </section>
 
-      {/* Тарифы */}
-      <h2 className="kpi-box-label bill-title">{t("ТАРИФЫ", "TARIFLAR")}</h2>
-      <div className="bill-cards">
+        {/* Тарифы */}
         {plans.map(plan => (
-          <section key={plan.key} className="report-panel">
-            <h3>{plan.name}</h3>
+          <section key={plan.key} className="section-card bill-offer bill-half" data-lead={plan.main ? "" : undefined} data-testid={`card-plan-${plan.key}`}>
+            <h3>{t("Тариф", "Tarif")} «{plan.name}»</h3>
             <p><b>{plan.price}</b> {plan.unit}</p>
             <ul>{plan.features.map(f => <li key={f.ru}><Check size={15} />{f[lang]}</li>)}</ul>
             {sub.plan === plan.key && sub.isActive ? (
-              <span className="state-pill" data-plain="" data-ok=""><Check size={14} />{t("Текущий тариф", "Joriy tarif")}</span>
+              <p className="bill-mine"><CheckCircle2 size={17} />{t("Текущий тариф", "Joriy tarif")}</p>
             ) : (
               <button type="button" className={plan.main ? "neo-btn-primary" : "neo-btn"} disabled={checkout.isPending}
                 onClick={() => checkout.mutate({ plan: plan.key as "standard" | "basic" | "pro" | "exclusive" })}>
-                {checkout.isPending ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
+                {checkout.isPending && <Loader2 size={16} className="animate-spin" />}
                 {sub.isTrialing ? t("Подключить", "Ulash") : t("Перейти", "O'tish")}
               </button>
             )}
           </section>
         ))}
-      </div>
 
-      {/* Что открыто на пробном */}
-      {sub.isTrialing && (
-        <section className="report-panel bill-cards">
-          <h2 className="kpi-box-label bill-title">{t("В ПРОБНОМ ПЕРИОДЕ ДОСТУПНО", "SINOV DAVRIDA MAVJUD")}</h2>
-          <ul>{STANDARD_FEATURES.map(f => <li key={f.ru}><Check size={15} />{f[lang]}</li>)}</ul>
-        </section>
-      )}
+        {/* Что открыто на пробном */}
+        {sub.isTrialing && (
+          <section className="section-card bill-half">
+            <div className="section-card-head">
+              <div className="card-title">
+                <KpiIcon icon={Sparkles} color="green" size={42} iconSize={20} />
+                <div><h2>{t("Уже открыто в пробном периоде", "Sinov davrida ochiq")}</h2></div>
+              </div>
+            </div>
+            <ul className="bill-list" data-long="">{STANDARD_FEATURES.map(f => <li key={f.ru}><Check size={17} />{f[lang]}</li>)}</ul>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

@@ -382,7 +382,7 @@
    "billing": [
     [
      "plan",
-     "text=/Активна ещё|Пробный период, осталось|Yana .* kun faol|Sinov muddati/"
+     "css=.bill-hero"
     ],
     [
      "usage",

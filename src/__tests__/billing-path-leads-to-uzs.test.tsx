@@ -79,14 +79,14 @@ describe("дороги к оплате", () => {
   it("/settings/billing без Stripe уводит на /billing, со Stripe — показывает себя", () => {
     render(<BillingSettings />);
     expect(state.navigated).toEqual(["/billing"]);
-    expect(screen.queryByText("ТАРИФЫ")).toBeNull();
+    expect(screen.queryByTestId("card-plan-standard")).toBeNull();
     cleanup();
 
     state.navigated = [];
     state.sub = { ...trialing(2), stripeReady: true };
     render(<BillingSettings />);
     expect(state.navigated).toEqual([]);
-    expect(screen.getByText("ТАРИФЫ")).toBeTruthy();
+    expect(screen.getByTestId("card-plan-standard").textContent).toContain("Подключить");
   });
 
   it("ни один экран не ведёт на /settings/billing", () => {

@@ -1,26 +1,31 @@
 import { colorMix } from "@/lib/color-mix";
 
+export type RingTone = "success" | "warning" | "danger";
+
 interface DaysRingProps {
-  daysLeft: number;
-  total?: number;
-  danger: boolean;
+  /** Сколько дней осталось; null — срока нет. */
+  days: number | null;
+  /** За сколько дней кольцо полное: пробный — 14, месяц — 30, год — 365. */
+  total: number;
+  tone: RingTone;
+  /** Слово под числом: «дней». */
+  unit: string;
 }
 
-/** Кольцо оставшихся дней: зелёное, за три дня до конца — оранжевое, после конца — красное. */
-export function DaysRing({ daysLeft, total = 30, danger }: DaysRingProps) {
-  const r = 30, circ = 2 * Math.PI * r;
-  const isUnlimited = !danger && daysLeft > 365;
-  const displayDays = isUnlimited ? total : Math.max(0, daysLeft);
-  const pct = isUnlimited ? 1 : Math.max(0, Math.min(1, daysLeft / total));
-  const stroke = danger ? "var(--color-danger)" : daysLeft <= 3 ? "var(--color-warning)" : "var(--color-success)";
+const R = 41, CIRC = 2 * Math.PI * R;
+
+/** Кольцо оставшихся дней: зелёное, под конец срока — оранжевое, после — красное. */
+export function DaysRing({ days, total, tone, unit }: DaysRingProps) {
+  const color = `var(--color-${tone})`;
+  const part = days === null ? 1 : Math.max(0, Math.min(1, days / total));
 
   return (
     <div className="bill-ring">
-      <svg width="80" height="80" aria-hidden>
-        <circle cx="40" cy="40" r={r} fill="none" stroke={colorMix(stroke, 14)} strokeWidth="6" />
-        <circle cx="40" cy="40" r={r} fill="none" stroke={stroke} strokeWidth="6" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)} />
+      <svg viewBox="0 0 96 96" aria-hidden>
+        <circle cx="48" cy="48" r={R} fill="none" stroke={colorMix(color, 16)} strokeWidth="8" />
+        {part > 0 && <circle cx="48" cy="48" r={R} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={CIRC * (1 - part)} />}
       </svg>
-      <b>{isUnlimited ? "∞" : displayDays}</b>
+      <p><b>{days === null ? "∞" : Math.max(0, days)}</b>{days !== null && <span>{unit}</span>}</p>
     </div>
   );
 }

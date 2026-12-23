@@ -1,4 +1,5 @@
 import { trpc } from "@/providers/trpc";
+import { CheckCircle2 } from "lucide-react";
 import { useLang } from "@/i18n";
 import { PageHead } from "@/components/PageHead";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
@@ -35,7 +36,7 @@ import { SkeletonBlock } from "@/components/billing/SkeletonBlock";
 export default function BillingPage() {
   const { data: billing, isLoading, isLoadingError, refetch } = trpc.billing.status.useQuery();
   const { lang } = useLang();
-  const { request: upgrade } = usePlanRequest();
+  const { request: upgrade, sent } = usePlanRequest();
 
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
@@ -44,58 +45,68 @@ export default function BillingPage() {
 
   const head = <PageHead quiet title={t("Подписка и тарифы", "Obuna va tariflar")} subtitle={t("Платите только за тех, кто в поле", "Faqat dalada ishlaydiganlar uchun to'laysiz")} />;
   if (isLoading || !billing) {
-    return <div className="page-stack bill-page">{head}<SkeletonBlock height={128} /><SkeletonBlock height={420} /></div>;
+    return <div className="page-stack bill-page">{head}<SkeletonBlock height={140} /><SkeletonBlock height={380} /></div>;
   }
 
   const grandfathered = billing.pricing.model === "legacy";
   const legacy = billing.plans.find(p => p.legacy);
+  /*
+    У кончившегося пробного дата конца — своя, а не оплаченного срока: её тут
+    не было, и директор не видел, когда именно закрылся доступ. Нет даты вовсе —
+    подписка бессрочная, как её и понимает калитка: «истекла» — неправда.
+  */
+  const endsAt = billing.trialActive || billing.plan === "trial" ? billing.trialEndsAt : billing.planExpiresAt;
 
   return (
     <div className="page-stack bill-page">
       {head}
-
-      <HeroStatusCard
-        daysLeft={billing.daysLeft}
-        isExpired={!!billing.isExpired}
-        trialActive={!!billing.trialActive}
-        planName={lang === "uz" ? billing.planNameUz : billing.planNameRu}
-        price={billing.price}
-        endsAt={billing.trialActive ? billing.trialEndsAt : billing.planExpiresAt}
-        lang={lang}
-        t={t}
-      />
-
-      {grandfathered && legacy && (
-        <GrandfatherNotice
-          planName={legacy.name}
-          pricing={billing.pricing}
-          isPending={upgrade.isPending}
-          onRenew={() => upgrade.mutate({ plan: legacy.key as "basic" | "pro" | "exclusive", period: "month" })}
+      <div className="bill-grid">
+        <HeroStatusCard
+          daysLeft={billing.daysLeft}
+          isExpired={!!billing.isExpired && !!endsAt}
+          trialActive={!!billing.trialActive}
+          planName={lang === "uz" ? billing.planNameUz : billing.planNameRu}
+          price={billing.trialActive ? 0 : billing.price || billing.pricing.nextMonthly}
+          extraMonthly={billing.extra.priceMonthly}
+          endsAt={endsAt}
+          lang={lang}
           t={t}
         />
-      )}
 
-      <FieldPlanCard
-        fieldUsers={billing.fieldUsers}
-        byRole={billing.fieldByRole}
-        mode={grandfathered ? "switch" : billing.effectivePlan === "standard" ? "renew" : "connect"}
-        isPending={upgrade.isPending}
-        onRequest={period => upgrade.mutate({ plan: "standard", period })}
-        t={t}
-      />
+        {sent && <p className="notice" data-tone="success" role="status" data-testid="plan-request-sent"><CheckCircle2 size={18} /><span>{sent}</span></p>}
 
-      {/*
-        Пределы и надбавка — только у прежнего тарифа, пока он действует: у
-        «Стандарта» и пробного пределов нет, полосы «13 / ∞» ничего не говорят.
-      */}
-      {grandfathered && (
-        <>
-          <UsageSection usage={billing.usage} limits={billing.limits} extra={billing.extra} t={t} />
-          <ExtraLimitsCard t={t} />
-        </>
-      )}
+        {grandfathered && legacy && (
+          <GrandfatherNotice
+            planName={legacy.name}
+            pricing={billing.pricing}
+            isPending={upgrade.isPending}
+            onRenew={() => upgrade.mutate({ plan: legacy.key as "basic" | "pro" | "exclusive", period: "month" })}
+            t={t}
+          />
+        )}
 
-      <PaymentMethodsCard t={t} />
+        <FieldPlanCard
+          fieldUsers={billing.fieldUsers}
+          byRole={billing.fieldByRole}
+          mode={grandfathered ? "switch" : billing.effectivePlan === "standard" ? "renew" : "connect"}
+          isPending={upgrade.isPending}
+          onRequest={period => upgrade.mutate({ plan: "standard", period })}
+          t={t}
+        />
+
+        {/*
+          Пределы и надбавка — только у прежнего тарифа, пока он действует: у
+          «Стандарта» и пробного пределов нет, полосы «13 / ∞» ничего не говорят.
+        */}
+        {grandfathered && (
+          <>
+            <UsageSection usage={billing.usage} limits={billing.limits} extra={billing.extra} t={t} />
+            <ExtraLimitsCard t={t} />
+          </>
+        )}
+
+        <PaymentMethodsCard t={t} />
+      </div>
     </div>
   );
 }
