@@ -1,6 +1,11 @@
-import { AlertTriangle, Phone, Package } from "lucide-react";
+import type { CSSProperties } from "react";
+import { AlertTriangle } from "lucide-react";
+import { RowCard } from "@/components/RowCard";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { format } from "@/lib/business-time";
-import { F, COLORS, SHADOW, money } from "./constants";
+import { plural } from "@/lib/plural";
+import { money } from "./constants";
 
 export interface CounterpartyRow {
   id: number;
@@ -21,9 +26,9 @@ export interface CounterpartyRow {
 /**
  * Список контрагентов с долгом.
  *
- * Долг — две колонки, а не одна: сумы и доллары нельзя сложить в одно число,
- * а показать «итого» одной суммой значило бы напечатать неверную цифру. У кого
- * долларового долга нет — в колонке прочерк, и она не мешает.
+ * Долг — двумя числами, а не одним: сумы и доллары нельзя сложить, а «итого»
+ * одной суммой значило бы напечатать неверную цифру. На телефоне — карточками:
+ * шесть денежных колонок в экран не помещались и уезжали вбок.
  */
 export function CounterpartyList({ rows, lang, onOpen }: {
   rows: CounterpartyRow[];
@@ -31,97 +36,61 @@ export function CounterpartyList({ rows, lang, onOpen }: {
   onOpen: (id: number) => void;
 }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
+  const supplies = (n: number) => t(`${n} ${plural(n, "поставка", "поставки", "поставок")}`, `${n} yetkazib berish`);
+  const paidAt = (r: CounterpartyRow) => r.lastPaymentAt ? format(new Date(r.lastPaymentAt), "dd.MM.yyyy") : null;
+  const late = (r: CounterpartyRow) => r.overdueCount > 0 && (
+    <span className="state-pill" data-plain="" style={{ "--pill": "var(--color-danger-text)" } as CSSProperties} title={t("Есть просроченные поставки", "Muddati o'tgan yetkazib berishlar bor")}>
+      <AlertTriangle size={13} />{t(`просрочено: ${r.overdueCount}`, `muddati o'tgan: ${r.overdueCount}`)}
+    </span>
+  );
 
-  const th: React.CSSProperties = {
-    fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-    letterSpacing: "0.08em", color: COLORS.textTertiary, padding: "14px 16px",
-    borderBottom: `1px solid ${COLORS.border}`, textAlign: "left", whiteSpace: "nowrap",
-  };
-  const td: React.CSSProperties = {
-    padding: "14px 16px", borderBottom: `1px solid ${COLORS.border}`,
-    fontSize: "13px", fontFamily: F.body, color: COLORS.textPrimary,
-  };
+  if (rows.length === 0) return <p className="table-card" style={{ margin: 0, padding: "48px 24px", textAlign: "center", fontSize: 14, color: "var(--color-text-secondary)" }}>{t("Контрагентов нет", "Kontragentlar yo'q")}</p>;
 
+  if (phone) return (
+    <div className="list-stack">
+      {rows.map(r => (
+        <RowCard key={r.id} testId={`counterparty-row-${r.id}`} onClick={() => onOpen(r.id)}
+          strip={r.overdueCount > 0 ? "var(--color-danger)" : r.debtUzs > 0 || r.debtUsd > 0 ? "var(--color-warning)" : undefined}
+          title={r.name} value={r.debtUzs > 0 ? <>{money(r.debtUzs, "UZS")}{r.debtUsd > 0 && <small data-tone="danger">+ {money(r.debtUsd, "USD")}</small>}</> : r.debtUsd > 0 ? money(r.debtUsd, "USD") : undefined} tone="danger"
+          note={[r.contactName, r.phone, supplies(r.suppliesCount), paidAt(r) && t(`платёж ${paidAt(r)}`, `to'lov ${paidAt(r)}`)].filter(Boolean).join(" · ")}>
+          {late(r)}
+        </RowCard>
+      ))}
+    </div>
+  );
+
+  const debt = (v: number, currency: string) => <td className="cell-num" style={v > 0 ? { fontWeight: 700, color: "var(--color-danger-text)" } : undefined}>{v > 0 ? money(v, currency) : "—"}</td>;
   return (
-    <div style={{ background: COLORS.surface, borderRadius: "24px", boxShadow: SHADOW, overflow: "hidden", animation: "slideUp 0.5s ease" }}>
-      {/* Таблица уезжает вбок на узком экране в своём контейнере, а не тянет
-          за собой всю страницу: шесть денежных колонок в 375px не помещаются
-          и сжимать их до нечитаемости хуже, чем прокрутить. */}
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: "760px" }}>
-          <thead>
-            <tr>
-              {[
-                t("КОНТРАГЕНТ", "KONTRAGENT"),
-                t("ТЕЛЕФОН", "TELEFON"),
-                t("ПОСТАВОК", "YETKAZIB BERISH"),
-                t("ДОЛГ, СУМ", "QARZ, SO'M"),
-                t("ДОЛГ, $", "QARZ, $"),
-                t("ПОСЛЕДНИЙ ПЛАТЁЖ", "OXIRGI TO'LOV"),
-              ].map(h => <th key={h} style={th}>{h}</th>)}
+    <div className="table-card">
+      <table className="orders-table">
+        <thead>
+          <tr>
+            <th>{t("Контрагент", "Kontragent")}</th>
+            {!tablet && <th>{t("Телефон", "Telefon")}</th>}
+            <th className="cell-num">{t("Поставок", "Yetkazib berish")}</th>
+            <th className="cell-num">{t("Долг, сум", "Qarz, so'm")}</th>
+            <th className="cell-num">{t("Долг, $", "Qarz, $")}</th>
+            <th className="cell-num">{t("Последний платёж", "Oxirgi to'lov")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.id} data-testid={`counterparty-row-${r.id}`} onClick={() => onOpen(r.id)}>
+              <td style={{ width: "100%" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "4px 10px", fontWeight: 600, color: "var(--color-text-primary)" }}>{r.name}{late(r)}</span>
+                {(r.contactName || (tablet && r.phone)) && <span className="cell-sub">{[r.contactName, tablet && r.phone].filter(Boolean).join(" · ")}</span>}
+              </td>
+              {!tablet && <td style={{ whiteSpace: "nowrap" }}>{r.phone ?? "—"}</td>}
+              <td className="cell-num">{r.suppliesCount}</td>
+              {debt(r.debtUzs, "UZS")}
+              {debt(r.debtUsd, "USD")}
+              <td className="cell-num">{paidAt(r) ?? "—"}</td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={6} style={{ textAlign: "center", padding: "48px 16px", color: COLORS.textTertiary, fontSize: "14px" }}>
-                  {t("Контрагентов нет", "Kontragentlar yo'q")}
-                </td>
-              </tr>
-            ) : rows.map(r => (
-              <tr
-                key={r.id}
-                data-testid={`counterparty-row-${r.id}`}
-                style={{ transition: "background 0.15s", cursor: "pointer" }}
-                onClick={() => onOpen(r.id)}
-                onMouseEnter={e => (e.currentTarget.style.background = "color-mix(in srgb, var(--color-primary) 2%, transparent)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
-              >
-                <td style={{ ...td, fontWeight: 500 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span>{r.name}</span>
-                    {r.overdueCount > 0 && (
-                      <span
-                        title={t("Есть просроченные поставки", "Muddati o'tgan yetkazib berishlar bor")}
-                        style={{
-                          display: "inline-flex", alignItems: "center", gap: "4px",
-                          fontSize: "11px", fontWeight: 600, padding: "2px 8px", borderRadius: "8px",
-                          background: "color-mix(in srgb, var(--color-danger) 10%, transparent)",
-                          color: COLORS.dangerText, whiteSpace: "nowrap",
-                        }}
-                      >
-                        <AlertTriangle size={11} /> {r.overdueCount}
-                      </span>
-                    )}
-                  </div>
-                  {r.contactName && (
-                    <div style={{ fontSize: "11px", color: COLORS.textTertiary, marginTop: "2px" }}>{r.contactName}</div>
-                  )}
-                </td>
-                <td style={{ ...td, color: COLORS.textSecondary, whiteSpace: "nowrap" }}>
-                  {r.phone
-                    ? <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}><Phone size={12} />{r.phone}</span>
-                    : "—"}
-                </td>
-                <td style={{ ...td, color: COLORS.textSecondary }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    <Package size={12} />{r.suppliesCount}
-                  </span>
-                </td>
-                <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap", color: r.debtUzs > 0 ? COLORS.dangerText : COLORS.textTertiary }}>
-                  {r.debtUzs > 0 ? money(r.debtUzs, "UZS") : "—"}
-                </td>
-                <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap", color: r.debtUsd > 0 ? COLORS.dangerText : COLORS.textTertiary }}>
-                  {r.debtUsd > 0 ? money(r.debtUsd, "USD") : "—"}
-                </td>
-                <td style={{ ...td, color: COLORS.textSecondary, whiteSpace: "nowrap" }}>
-                  {r.lastPaymentAt ? format(new Date(r.lastPaymentAt), "dd.MM.yyyy") : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

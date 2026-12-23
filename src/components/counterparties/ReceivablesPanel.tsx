@@ -66,21 +66,21 @@ export function ReceivablesPanel() {
   }
 
   const bucketRows = BUCKETS.map(b => ({ ...b, amount: data.buckets[b.key] }));
-  const worst = data.buckets.d31_60 + data.buckets.d60plus;
+  const oldest = data.shops.filter(s => (s.oldestDays ?? 0) > 30 && s.debt > 0).slice(0, 5);
 
   return (
-    <div className="neo-card-sm" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+    <div className="section-card" style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
         <div>
-          <div className="font-label text-[10px] tracking-wider uppercase" style={{ color: COLORS.textTertiary }}>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
             {t("Должны нам", "Bizga qarzdor")}
           </div>
-          <div style={{ fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
+          <div style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.02em", color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
             {fmt(data.totalDebt)}
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <div className="font-label text-[10px] tracking-wider uppercase" style={{ color: COLORS.textTertiary }}>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
             {t("Должников", "Qarzdorlar")}
           </div>
           <div style={{ fontSize: "17px", fontWeight: 600, color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
@@ -113,7 +113,7 @@ export function ReceivablesPanel() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "10px" }}>
         {bucketRows.map(b => (
           <div key={b.key} style={{ background: "var(--color-surface-light)", borderRadius: "10px", padding: "10px 12px" }}>
-            <div style={{ fontSize: "11px", color: COLORS.textTertiary }}>{t(b.ru, b.uz)}</div>
+            <div style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t(b.ru, b.uz)}</div>
             <div style={{ fontSize: "15px", fontWeight: 600, color: toneColor(b.tone), fontVariantNumeric: "tabular-nums" }}>
               {fmt(b.amount)}
             </div>
@@ -130,16 +130,13 @@ export function ReceivablesPanel() {
         </p>
       )}
 
-      {worst > 0 && (
+      {oldest.length > 0 && (
         <div>
-          <div className="font-label text-[10px] tracking-wider uppercase mb-2" style={{ color: COLORS.textTertiary }}>
+          <div style={{ marginBottom: "8px", fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
             {t("Самые старые долги", "Eng eski qarzlar")}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            {data.shops
-              .filter(s => (s.oldestDays ?? 0) > 30 && s.debt > 0)
-              .slice(0, 5)
-              .map(s => (
+            {oldest.map(s => (
                 <div key={s.shopId} style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "baseline" }}>
                   <span style={{ fontSize: "13px", color: COLORS.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {s.shopName}

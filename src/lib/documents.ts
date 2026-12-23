@@ -70,7 +70,7 @@ function escapeHtml(str: string | null | undefined): string {
 // Подписи единиц — общие, из src/lib/units.ts. Здесь была своя таблица, и
 // в ней `box` печатался «блоком»: в накладной ящик от блока не отличить.
 import { unitShort as unitLabel } from "./units";
-import { openPrintWindowOrExplain } from "./print";
+import { printDocument } from "./print";
 
 /** Format number without trailing zeros: 70.00 → 70, 60.00 → 60, 12.50 → 12.5 */
 function cleanNum(val: string | number | null | undefined): string {
@@ -264,39 +264,10 @@ function twoCopies(body: string): string {
     <div style="page-break-inside:avoid">${copyLabel(1)}${body}</div>`;
 }
 
-function openPrintWindow(html: string, title: string, customStyles?: string, bodyClass = "") {
-  /*
-    Заблокированное окно объясняется словами, а не печатает экран.
-
-    Стояло `if (!w) { window.print(); return; }` — то есть на принтер уходила
-    сама страница приложения: тёмная заливка во весь лист, боковое меню,
-    кнопки. Человек нажимал «печать накладной» и получал снимок экрана.
-  */
-  const w = openPrintWindowOrExplain();
-  if (!w) return;
+/** Собрать лист со стилями документа и отдать на печать (lib/print.ts). */
+function printSheet(html: string, title: string, customStyles?: string, bodyClass = "") {
   const styles = customStyles ?? BASE_STYLES;
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title><style>${styles}</style></head><body class="${bodyClass}">${html}</body></html>`);
-  w.document.close();
-
-  /*
-    Окно закрывается ПОСЛЕ печати, а не через восемьсот миллисекунд.
-
-    Стоял таймер на восемьсот миллисекунд, закрывавший окно. Оно открывается
-    асинхронно, и человек в нём выбирает принтер, ориентацию, «Сохранить как
-    PDF» — на это уходит куда больше восьмисот миллисекунд. Окно закрывалось
-    у него под руками вместе с диалогом: документ не печатался и не
-    сохранялся, а выглядело это как «кнопка не работает».
-
-    afterprint срабатывает и когда напечатали, и когда отказались, — в обоих
-    случаях окно уже не нужно. Если событие не придёт вовсе (так ведут себя
-    некоторые сборки), окно просто останется открытым: это неудобно, но не
-    отнимает у человека документ.
-  */
-  w.onload = () => {
-    w.focus();
-    w.onafterprint = () => w.close();
-    w.print();
-  };
+  printDocument(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title><style>${styles}</style></head><body class="${bodyClass}">${html}</body></html>`);
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -487,7 +458,7 @@ export function invoiceViewFromBatch(o: BatchOrderData, company: CompanyInfo, cu
  */
 export function printUzWaybill(data: OrderDocData, template: InvoiceTemplateId = "classic", options?: Partial<InvoiceOptions> | null) {
   const doc = renderInvoiceDocument([invoiceViewFromOrderDoc(data)], template, resolveInvoiceOptions(template, options));
-  openPrintWindow(doc.html, doc.title, doc.styles, doc.bodyClass);
+  printSheet(doc.html, doc.title, doc.styles, doc.bodyClass);
 }
 
 // ── 2. ПРИХОДНАЯ НАКЛАДНАЯ (Goods Receipt) ────────────────────────────────────
@@ -610,7 +581,7 @@ export function printArrivalReceipt(data: ArrivalDocData) {
     </div>
   `;
 
-  openPrintWindow(html, `Приходная накладная № ${escapeHtml(data.number)}`);
+  printSheet(html, `Приходная накладная № ${escapeHtml(data.number)}`);
 }
 
 // ── 3. ТОРГ-12 (Russian standard) ────────────────────────────────────────────
@@ -784,7 +755,7 @@ export function printTorg12(data: OrderDocData) {
     ${docFooter(data.footerNote, "8pt", "#666")}
   `;
 
-  openPrintWindow(html, `ТОРГ-12 № ${escapeHtml(data.number)}`);
+  printSheet(html, `ТОРГ-12 № ${escapeHtml(data.number)}`);
 }
 
 // ── 4. СЧЁТ-ФАКТУРА (Invoice for payment) — professional template ───────────
@@ -957,7 +928,7 @@ export function printInvoice(data: OrderDocData) {
     </div>
   `;
 
-  openPrintWindow(html, `Счёт № ${escapeHtml(data.number)}`, INVOICE_STYLES);
+  printSheet(html, `Счёт № ${escapeHtml(data.number)}`, INVOICE_STYLES);
 }
 
 // ── 5. BATCH INVOICES — mass print with debt info ──────────────────────────
@@ -1127,12 +1098,12 @@ export function printBatchInvoices(orders: BatchOrderData[], opts: BatchPrintOpt
   */
   if (docType === "ttn") {
     const pages = sorted.map(o => `<div class="invoice-container">${twoCopies(buildTTNInvoice(o, company, currency))}</div>`);
-    openPrintWindow(pages.join('<div style="page-break-before:always"></div>'), `Накладные — ${orders.length} заказ(ов)`, GRID_STYLES);
+    printSheet(pages.join('<div style="page-break-before:always"></div>'), `Накладные — ${orders.length} заказ(ов)`, GRID_STYLES);
     return;
   }
   // Накладная — по шаблону арендатора; без выбора пачка печатается «Подробной», как и раньше.
   const doc = renderInvoiceDocument(sorted.map(o => invoiceViewFromBatch(o, company, currency, opts.footerNote)), template, resolveInvoiceOptions(template, invoiceOptions));
-  openPrintWindow(doc.html, `Накладные — ${orders.length} заказ(ов)`, doc.styles, doc.bodyClass);
+  printSheet(doc.html, `Накладные — ${orders.length} заказ(ов)`, doc.styles, doc.bodyClass);
 }
 
 // ── 6. LOADING LIST — for warehouse workers ────────────────────────────────
@@ -1183,7 +1154,7 @@ export function printLabels(items: LabelItem[]) {
     .label-code { font-size: 7pt; color: #555; margin: 1mm 0; }
     .label-price { font-size: 10pt; font-weight: bold; }
   `;
-  openPrintWindow(`<div class="label-grid">${labels.join("")}</div>`, "Этикетки", styles);
+  printSheet(`<div class="label-grid">${labels.join("")}</div>`, "Этикетки", styles);
 }
 
 /** «12 кор. + 3 шт» под количеством: кладовщик собирает тарой, а не штуками. */
@@ -1543,5 +1514,5 @@ export function printLoadingList(data: LoadingListData, format: "aggregated" | "
     ? buildLoadingListByRoute(data, currency)
     : buildLoadingListAggregated(data, currency);
 
-  openPrintWindow(html, `Загрузочный лист № ${escapeHtml(data.listNumber)}`, GRID_STYLES);
+  printSheet(html, `Загрузочный лист № ${escapeHtml(data.listNumber)}`, GRID_STYLES);
 }

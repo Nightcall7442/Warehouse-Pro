@@ -74,20 +74,23 @@ test.describe("жизнь заказа", () => {
     const stock1 = await stockOf(page, product.productId);
     expect(stock1.reserved - stock0.reserved, "оформление зарезервировало не то количество").toBe(QTY);
 
-    // Накладная: печать открывает окно с документом — в нём номер заказа и товар.
-    // В безголовом браузере print() возвращается сразу, afterprint закрывает
-    // окно раньше, чем его прочтёшь, — печать в окне документа глушится.
-    await context.addInitScript(() => { window.print = () => {}; });
+    // Накладная ложится в скрытую рамку этой же страницы и сразу уходит на
+    // печать. Нового окна нет: в нём владелец видел about:blank#blocked. Сама
+    // печать здесь заменена счётчиком — он же ловит документ, который
+    // собрался, но на принтер не ушёл.
+    await context.addInitScript(() => {
+      window.print = () => { const top = window.top as Window & { printed?: number }; top.printed = (top.printed ?? 0) + 1; };
+    });
+    const opened: string[] = [];
+    context.on("page", p => { opened.push(p.url()); });
     await page.goto(`/orders/${order.id}`);
     await page.getByTestId("order-print").click();
-    const popup = context.waitForEvent("page");
     await page.getByRole("button", { name: /Расходная накладная|Chiqim nakladnaya/ }).click();
-    const doc = await popup;
-    await expect.poll(() => doc.evaluate(() => document.body?.innerText ?? ""), { message: "документ не отрисовался" }).toContain(order.orderNumber);
-    const text = await doc.evaluate(() => document.body.innerText);
-    await doc.close();
-    expect(text, "в накладной нет номера заказа").toContain(order.orderNumber);
-    expect(text, "в накладной нет товара").toContain(product.productName as string);
+    const doc = page.frameLocator("#print-frame").locator("body");
+    await expect(doc, "в накладной нет номера заказа").toContainText(order.orderNumber);
+    await expect(doc, "в накладной нет товара").toContainText(product.productName as string);
+    await expect.poll(() => page.evaluate(() => (window as Window & { printed?: number }).printed ?? 0), { message: "печать не началась" }).toBe(1);
+    expect(opened, "печать открыла новое окно").toEqual([]);
 
     // Отдали товар и приняли деньги полностью — через экран заказа.
     await page.getByTestId("order-finish").click();

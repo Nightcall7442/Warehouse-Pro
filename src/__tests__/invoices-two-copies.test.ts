@@ -35,14 +35,8 @@ import {
  *     loadingListPrintData, и ручка есть в маршрутизаторе.
  */
 let written = "";
-beforeEach(() => {
-  written = "";
-  const fakeWindow = {
-    document: { write: (html: string) => { written += html; }, close: () => {} },
-    print: () => {}, close: () => {}, onload: null as unknown,
-  };
-  vi.stubGlobal("open", () => fakeWindow);
-});
+vi.mock("@/lib/print", async (orig) => ({ ...(await orig<object>()), printDocument: (html: string) => { written += html; } }));
+beforeEach(() => { written = ""; });
 const text = () => written.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 
