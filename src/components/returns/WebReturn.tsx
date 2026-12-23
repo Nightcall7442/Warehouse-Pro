@@ -34,6 +34,7 @@ import { returnDraft, clampQty, returnLink, type DraftLine } from "@/lib/return-
 import { RETURN_REASON_LABEL } from "@/lib/entity-labels";
 import { canFileReturn, canOperate } from "@/lib/permissions";
 import { unitShort } from "@/lib/units";
+import { ActionButton } from "@/components/ActionBar";
 import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
 import type { Return } from "@contracts/types";
 import { errorText } from "@/lib/error-text";
@@ -186,9 +187,7 @@ export function OrderReturnButton({ orderId, status, deleted }: { orderId: numbe
   if (!canFileReturn(user?.role) || status !== "delivered" || deleted) return null;
   return (
     <>
-      <button onClick={() => setOpen(true)} className="neo-btn tap text-sm" data-testid="order-return">
-        <RotateCcw size={15} /> {lang === "uz" ? "Qaytarishni rasmiylashtirish" : "Оформить возврат"}
-      </button>
+      <ActionButton icon={RotateCcw} label={lang === "uz" ? "Qaytarishni rasmiylashtirish" : "Оформить возврат"} short={lang === "uz" ? "Qaytarish" : "Возврат"} onClick={() => setOpen(true)} testId="order-return" />
       {open && <ReturnDialog orderId={orderId} onClose={() => setOpen(false)} />}
     </>
   );
@@ -250,9 +249,7 @@ export function ShopReturnButton({ shopId, shopName }: { shopId: number; shopNam
   const rows = ordersQ.data?.data ?? [];
   return (
     <>
-      <button onClick={() => setPicking(true)} className="neo-btn flex items-center gap-1.5 text-sm py-2 tap" data-testid="shop-return">
-        <RotateCcw size={13} />{t("Оформить возврат", "Qaytarishni rasmiylashtirish")}
-      </button>
+      <ActionButton icon={RotateCcw} label={t("Оформить возврат", "Qaytarishni rasmiylashtirish")} short={t("Возврат", "Qaytarish")} onClick={() => setPicking(true)} testId="shop-return" />
       {picking && (
         <AppModal open onClose={() => setPicking(false)} maxWidth={480}
           title={t("Возврат: какой заказ?", "Qaytarish: qaysi buyurtma?")} subtitle={shopName}

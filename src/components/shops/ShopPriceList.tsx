@@ -4,8 +4,8 @@ import { useLang } from "@/i18n";
 import { useCan } from "@/hooks/useCan";
 import { useAuth } from "@/hooks/useAuth";
 import { notify } from "@/lib/toast";
+import { KpiIcon } from "@/components/KpiIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { F, COLORS } from "@/components/users/types";
 import { errorText } from "@/lib/error-text";
 
 /*
@@ -32,24 +32,25 @@ export function ShopPriceList({ shopId }: { shopId: number }) {
   if (q.data.lists.length === 0 && !q.data.current) return null;
   const label = (l: { name: string; markupPct: string | null }) => l.markupPct != null ? `${l.name} (${Number(l.markupPct) > 0 ? "+" : ""}${Number(l.markupPct)}%)` : l.name;
   return (
-    <div className="neo-card neo-card-static flex items-center gap-3 flex-wrap" style={{ borderRadius: "20px", padding: "14px 16px" }} data-testid="shop-price-list">
-      <Tag size={16} style={{ color: COLORS.primaryText, flexShrink: 0 }} />
-      <div className="min-w-0">
-        <div style={{ fontFamily: F.display, fontSize: "13px", fontWeight: 700, color: COLORS.textPrimary }}>{t("Прайс-лист", "Narxlar ro'yxati")}</div>
-        <div style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("По этим ценам считаются заказы магазина", "Do'kon buyurtmalari shu narxlar bo'yicha hisoblanadi")}</div>
+    <section className="section-card" data-testid="shop-price-list">
+      <div className="section-card-head">
+        <div className="card-title"><KpiIcon icon={Tag} color="purple" size={38} iconSize={18} />
+          <div><h2>{t("Прайс-лист", "Narxlar ro'yxati")}</h2><p>{t("По этим ценам считаются заказы магазина", "Do'kon buyurtmalari shu narxlar bo'yicha hisoblanadi")}</p></div>
+        </div>
       </div>
-      <div className="ml-auto" style={{ minWidth: 220 }}>
+      <div className="section-card-body">
         {canManage ? (
           <PremiumSelect
             value={q.data.current ? String(q.data.current.id) : ""}
             onChange={v => set.mutate({ shopId, priceListId: v ? Number(v) : null })}
             options={[{ value: "", label: t("По карточке товара", "Tovar kartasi bo'yicha") }, ...q.data.lists.map(l => ({ value: String(l.id), label: label(l) }))]}
             width="100%"
+            aria-label={t("Прайс-лист", "Narxlar ro'yxati")}
           />
         ) : (
-          <span style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textPrimary }}>{q.data.current ? q.data.current.name : t("По карточке товара", "Tovar kartasi bo'yicha")}</span>
+          <b style={{ fontSize: 15, color: "var(--color-text-primary)" }}>{q.data.current ? q.data.current.name : t("По карточке товара", "Tovar kartasi bo'yicha")}</b>
         )}
       </div>
-    </div>
+    </section>
   );
 }
