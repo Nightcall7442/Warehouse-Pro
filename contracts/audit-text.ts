@@ -201,6 +201,10 @@ function num(v: unknown): string {
   return String(r).replace(".", ",");
 }
 
+/** Лимит долга и отсрочка пишутся той же парой from/to, что и статусы: «3000000.00» из базы — это «3 000 000». */
+const numeric = (v: unknown) => typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v));
+const digits = (v: unknown) => num(v).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
 function day(v: unknown): string {
   const s = String(v);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
@@ -215,7 +219,7 @@ function word(key: string, v: unknown, lang: Lang): string {
   if (WEIGHT_KEYS.has(key)) return `${num(v)} ${lang === "uz" ? "kg" : "кг"}`;
   if (DATE_KEYS.has(key)) return day(v);
   if (key === "method" || key === "paymentMethod") return labelled(PAYMENT_METHOD_LABEL, v, lang);
-  if (STATUS_KEYS.has(key)) return labelled({ ...EXTRA_STATUS, ...ORDER_STATUS_LABEL }, v, lang);
+  if (STATUS_KEYS.has(key)) return numeric(v) ? digits(v) : labelled({ ...EXTRA_STATUS, ...ORDER_STATUS_LABEL }, v, lang);
   if (key === "actorRole" || key === "role" || key === "ROLE") return labelled(ROLE_LABEL, v, lang);
   if (key === "disposition") return labelled(DISPOSITION, v, lang);
   if (key === "format") return labelled(FORMAT, v, lang);
