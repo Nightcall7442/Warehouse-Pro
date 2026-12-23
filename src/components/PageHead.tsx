@@ -20,7 +20,7 @@ export function PageHead({ title, subtitle, actions, quiet, badge, back }: {
 }) {
   return (
     <div className="page-head" data-quiet={quiet || undefined} data-bare={!actions || undefined}>
-      <div className="min-w-0">
+      <div className="page-head-id" data-empty={(quiet && !badge) || undefined}>
         {back && <button type="button" className="page-back" onClick={back.onClick} data-testid={back.testId}><ArrowLeft size={15} />{back.label}</button>}
         <div className="page-head-name">
           <h1>{title}</h1>

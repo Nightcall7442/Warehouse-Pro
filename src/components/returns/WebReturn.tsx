@@ -213,17 +213,18 @@ export function OrderReturnMarks({ orderId }: { orderId: number }) {
   const rows = data?.data ?? [];
   if (rows.length === 0) return null;
   return (
-    <div className="neo-card neo-card-static space-y-1" style={{ borderRadius: "16px", padding: "10px 14px", fontSize: "13px" }} data-testid="order-return-marks">
-      {rows.map(r => {
+    <div className="notice" data-testid="order-return-marks">
+      <RotateCcw size={18} />
+      <div>{rows.map(r => {
         const m = MARK[r.status as ReturnStatus];
         const label = <>{lang === "uz" ? "Qaytarish" : "Возврат"} №{r.returnNumber}</>;
         return (
           <p key={r.id} data-testid={`order-return-mark-${r.id}`}>
-            {office ? <Link to={returnLink(r.id)} className="font-semibold text-primary underline">{label}</Link> : <b>{label}</b>}
+            {office ? <Link to={returnLink(r.id)}>{label}</Link> : <b>{label}</b>}
             <span style={{ color: m?.color }}> — {m ? m[lang === "uz" ? "uz" : "ru"] : r.status}</span>
           </p>
         );
-      })}
+      })}</div>
     </div>
   );
 }

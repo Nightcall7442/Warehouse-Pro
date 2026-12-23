@@ -1,13 +1,9 @@
 import { useState } from "react";
-import {
-  Package, CreditCard, RotateCcw, CheckCircle, AlertTriangle,
-  Banknote, Repeat,
-} from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { AlertTriangle, Banknote, CreditCard, Repeat } from "lucide-react";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel, modalFieldLabel } from "@/components/ui/AppModal";
-import { colorMix } from "@/lib/color-mix";
+import { cleanNum } from "@/lib/invoice-templates";
+import { unitShort } from "@/lib/units";
 
 export type CompletionMode = "partial_return" | "partial_payment" | "combined";
 
@@ -47,20 +43,11 @@ export interface CompletionData {
   notes?: string;
 }
 
-import { unitShort } from "@/lib/units";
-
 const PM_OPTIONS = [
   { value: "cash" as const, label: { ru: "Наличные", uz: "Naqd" }, icon: Banknote },
   { value: "card" as const, label: { ru: "Карта", uz: "Plastik" }, icon: CreditCard },
   { value: "transfer" as const, label: { ru: "Перечисление", uz: "O'tkazma" }, icon: Repeat },
 ];
-
-function cleanNum(val: string | number | null | undefined): string {
-  const n = Number(val ?? 0);
-  if (n === 0) return "0";
-  if (n === Math.floor(n)) return n.toLocaleString("ru-RU");
-  return n.toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
 
 interface Props {
   open: boolean;
@@ -230,16 +217,17 @@ export function CompletionFlowModal({
 
   const TITLE_MAP: Record<CompletionMode, { ru: string; uz: string }> = {
     partial_return: { ru: "Частичный возврат", uz: "Qisman qaytarish" },
-    partial_payment: { ru: "Частичная оплата", uz: "Qisman to'lov" },
+    // «Частичная оплата» стояла над окном, которое открывает «Завершить заказ», — и пугала тех, кто принимал всю сумму.
+    partial_payment: { ru: "Завершить заказ", uz: "Buyurtmani tugatish" },
     combined: { ru: "Доставка и оплата", uz: "Yetkazib berish va to'lov" },
   };
 
   const footer = (
     <>
-      <button type="button" onClick={handleSave} disabled={saving} className="neo-btn-primary flex-1 h-12 text-sm" data-testid="completion-save">
+      <button type="button" onClick={handleSave} disabled={saving} className="neo-btn-primary flex-1" data-testid="completion-save">
         {saving ? t("Сохранение...", "Saqlanmoqda...") : t("Завершить заказ", "Buyurtmani tugatish")}
       </button>
-      <button type="button" onClick={onClose} disabled={saving} className="neo-btn flex-1 h-12 text-sm">
+      <button type="button" onClick={onClose} disabled={saving} className="neo-btn flex-1">
         {t("Отмена", "Bekor qilish")}
       </button>
     </>
@@ -254,212 +242,83 @@ export function CompletionFlowModal({
       maxWidth={640}
       footer={footer}
     >
-      {/* Error banner */}
-      {error && (
-        <div
-          className="flex items-center gap-2 px-3 py-3 rounded-xl text-sm"
-          style={{
-            background: colorMix("var(--color-danger)", 7),
-            border: `1px solid ${colorMix("var(--color-danger)", 19)}`,
-            color: "var(--color-danger-text)",
-          }}
-        >
-          <AlertTriangle size={16} className="shrink-0" />
-          {error}
-        </div>
-      )}
+      {error && <div className="notice" data-tone="danger" role="alert"><AlertTriangle size={17} /><p>{error}</p></div>}
 
-      {/* ── Return items section ── */}
+      {/* ── Что магазин оставил, что вернул ── */}
       {showReturnItems && (
-        <div className="neo-card-sm" style={{ padding: "16px" }}>
-          <p className={modalSectionLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <Package size={14} /> {t("ТОВАРЫ", "MAHSULOTLAR")} ({itemStates.length})
-          </p>
-          <div className="flex flex-col gap-2.5">
+        <div>
+          <p className={modalSectionLabel}>{t("Товары", "Mahsulotlar")} ({itemStates.length})</p>
+          <div className="done-items">
             {itemStates.map((it, idx) => {
               const unitLabel = unitShort(it.unit, lang);
-              const kept = it.orderedQty - it.returnedQty;
               return (
-                <div
-                  key={it.itemId}
-                  className="rounded-xl"
-                  style={{
-                    padding: "12px",
-                    border: `1px solid ${it.isReturned ? colorMix("var(--color-danger)", 40) : "var(--color-border, #d8d5cd)"}`,
-                    background: it.isReturned ? colorMix("var(--color-danger)", 3) : "var(--color-surface-light)",
-                    transition: "background 0.15s",
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-3 mb-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[13px] font-medium truncate" style={{ color: "var(--color-text-primary)" }}>{it.productName}</p>
-                      {it.productCode && <p className="text-[10px] font-data" style={{ color: "var(--color-text-tertiary)" }}>{it.productCode}</p>}
-                      <p className="text-[11px] mt-1" style={{ color: "var(--color-text-secondary)" }}>
-                        {t("Заказано", "Buyurtma")}: {it.orderedQty} {unitLabel} × {cleanNum(it.unitPrice)} {currency}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleReturned(idx)}
-                      className="text-[11px] font-semibold rounded-full shrink-0"
-                      style={{
-                        padding: "6px 12px",
-                        background: it.isReturned ? colorMix("var(--color-danger)", 8) : colorMix("var(--color-success)", 8),
-                        color: it.isReturned ? "var(--color-danger-text)" : "var(--color-success-text)",
-                        border: `1px solid ${colorMix(it.isReturned ? "var(--color-danger)" : "var(--color-success)", 19)}`,
-                      }}
-                    >
-                      {it.isReturned ? t("Возврат", "Qaytarish") : t("Оставил", "Oldi")}
-                    </button>
-                  </div>
-
-                  {it.isReturned ? (
-                    <div className="flex flex-col gap-2 mt-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium" style={{ color: "var(--color-danger-text)" }}>
-                        <RotateCcw size={12} />
-                        <span>{t("Магазин вернул этот товар", "Do'kon bu tovarni qaytardi")}</span>
-                      </div>
-                      <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 2fr" }}>
-                        <div>
-                          <label htmlFor={`ret-qty-${it.itemId}`} className={modalFieldLabel}>{t("Кол-во", "Miqdor")}</label>
-                          <Input
-                            id={`ret-qty-${it.itemId}`}
-                            type="number" min={0} max={it.orderedQty}
-                            value={it.returnedQty}
-                            onChange={e => setReturnedQty(idx, Number(e.target.value))}
-                            className="h-8 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor={`ret-reason-${it.itemId}`} className={modalFieldLabel}>{t("Причина", "Sabab")}</label>
-                          <Input
-                            id={`ret-reason-${it.itemId}`}
-                            value={it.reason}
-                            onChange={e => setReason(idx, e.target.value)}
-                            placeholder={t("Необязательно", "Ixtiyoriy")}
-                            className="h-8 text-sm"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5 mt-2 text-[11px]" style={{ color: "var(--color-success-text)" }}>
-                      <CheckCircle size={12} />
-                      <span>{t("Магазин оставил", "Do'kon oldi")}: <b>{kept}</b> {unitLabel}</span>
+                <div key={it.itemId} data-back={it.isReturned || undefined}>
+                  <p>
+                    <b>{it.productName}</b>
+                    <small>{it.productCode && `${it.productCode} · `}{it.orderedQty} {unitLabel} × {cleanNum(it.unitPrice)} {currency}</small>
+                  </p>
+                  <button type="button" className="neo-btn" data-tone={it.isReturned ? "danger" : "success"} onClick={() => toggleReturned(idx)}
+                    title={it.isReturned ? t("Магазин вернул этот товар", "Do'kon bu tovarni qaytardi") : t("Магазин оставил этот товар", "Do'kon bu tovarni oldi")}>
+                    {it.isReturned ? t("Возврат", "Qaytarish") : t("Оставил", "Oldi")}
+                  </button>
+                  {it.isReturned && (
+                    <div className="doc-fields">
+                      <label className="field">
+                        <span>{t("Вернулось", "Qaytdi")}, {unitLabel}</span>
+                        <input className="neo-input" type="number" min={0} max={it.orderedQty} value={it.returnedQty} onChange={e => setReturnedQty(idx, Number(e.target.value))} />
+                      </label>
+                      <label className="field">
+                        <span>{t("Причина", "Sabab")}</span>
+                        <input className="neo-input" value={it.reason} onChange={e => setReason(idx, e.target.value)} placeholder={t("Необязательно", "Ixtiyoriy")} />
+                      </label>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-
-          <div className="grid grid-cols-2 gap-2.5 mt-3">
-            <div className="rounded-xl text-center" style={{ padding: "10px", background: colorMix("var(--color-success)", 5) }}>
-              <p className="text-[10px]" style={{ color: "var(--color-text-secondary)" }}>{t("Оставлено", "Olingan")}</p>
-              <p className="text-lg font-bold font-data" style={{ color: "var(--color-success-text)" }}>{totalKept}</p>
-            </div>
-            <div className="rounded-xl text-center" style={{ padding: "10px", background: colorMix("var(--color-danger)", 5) }}>
-              <p className="text-[10px]" style={{ color: "var(--color-text-secondary)" }}>{t("Возврат", "Qaytarilgan")}</p>
-              <p className="text-lg font-bold font-data" style={{ color: "var(--color-danger-text)" }}>{totalReturned}</p>
-            </div>
+          <div className="sums" style={{ marginTop: 14 }}>
+            <p><span>{t("Оставлено", "Olingan")}</span><b data-tone="success">{totalKept}</b></p>
+            <p><span>{t("Возврат", "Qaytarilgan")}</span><b data-tone={totalReturned > 0 ? "danger" : "quiet"}>{totalReturned}</b></p>
           </div>
         </div>
       )}
 
-      {/* ── Payment section ── */}
+      {/* ── Сколько отдали ── */}
       {showPayment && (
-        <div className="neo-card-sm" style={{ padding: "16px" }}>
-          <p className={modalSectionLabel} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <CreditCard size={14} /> {t("ОПЛАТА", "TO'LOV")}
-          </p>
-
-          <div className="flex items-center justify-between rounded-xl mb-3" style={{ padding: "12px", background: "var(--color-surface-light)" }}>
-            <span className="text-sm" style={{ color: "var(--color-text-secondary)" }}>{t("Сумма заказа", "Buyurtma summasi")}</span>
-            <span className="text-[17px] font-bold font-data" style={{ color: "var(--color-text-primary)" }}>{cleanNum(total)} {currency}</span>
-          </div>
-
-          <div className="mb-3">
+        <>
+          <div className="sums"><p data-total=""><span>{t("Сумма заказа", "Buyurtma summasi")}</span><b>{cleanNum(total)} {currency}</b></p></div>
+          <div>
             <label htmlFor="paid-amount" className={modalFieldLabel}>{t("Сумма оплаты", "To'lov summasi")}</label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="paid-amount"
-                data-testid="completion-paid"
-                type="number" min={0} max={total}
-                value={paidAmount}
-                onChange={e => { setPaidAmount(e.target.value); setError(null); }}
-                placeholder="0"
-                className="h-10 text-base font-bold font-data"
-              />
-              <button type="button" className="neo-btn neo-btn-sm shrink-0"
-                onClick={() => { setPaidAmount(String(dueAmount)); setError(null); }}>
-                {t("Полностью", "To'liq")}
-              </button>
-              <button type="button" className="neo-btn neo-btn-sm shrink-0"
-                onClick={() => { setPaidAmount("0"); setError(null); }}>
-                {t("Ничего", "Hech narsa")}
-              </button>
+            <input id="paid-amount" data-testid="completion-paid" className="neo-input done-paid" type="number" min={0} max={total} inputMode="decimal"
+              value={paidAmount} onChange={e => { setPaidAmount(e.target.value); setError(null); }} placeholder="0" />
+            <div className="done-quick">
+              <button type="button" className="neo-btn" onClick={() => { setPaidAmount(String(dueAmount)); setError(null); }}>{t("Полностью", "To'liq")}</button>
+              <button type="button" className="neo-btn" onClick={() => { setPaidAmount("0"); setError(null); }}>{t("Ничего", "Hech narsa")}</button>
             </div>
           </div>
 
           {paidAmount && Number(paidAmount) > 0 && Number(paidAmount) < total && (
-            <div
-              className="flex items-center gap-2.5 rounded-xl mb-3"
-              style={{
-                padding: "12px",
-                background: colorMix("var(--color-warning)", 7),
-                border: `1px solid ${colorMix("var(--color-warning)", 19)}`,
-              }}
-            >
-              <AlertTriangle size={16} style={{ color: "var(--color-warning)" }} className="shrink-0" />
-              <div>
-                <p className="text-[11px]" style={{ color: "var(--color-text-secondary)" }}>{t("В долг", "Qarzga")}</p>
-                <p className="text-[15px] font-bold font-data" style={{ color: "var(--color-warning-text)" }}>{cleanNum(debt)} {currency}</p>
-              </div>
-            </div>
+            <div className="notice" data-tone="warning"><AlertTriangle size={17} /><p>{t("В долг", "Qarzga")}: <b>{cleanNum(debt)} {currency}</b></p></div>
           )}
 
           <div>
-            <p className="text-[11px] mb-2" style={{ color: "var(--color-text-secondary)" }}>{t("Способ оплаты", "To'lov usuli")}</p>
-            <div className="grid grid-cols-3 gap-2">
-              {PM_OPTIONS.map(pm => {
-                const Icon = pm.icon;
-                const active = paymentMethod === pm.value;
-                return (
-                  <button
-                    key={pm.value}
-                    type="button"
-                    onClick={() => setPaymentMethod(pm.value)}
-                    className="flex flex-col items-center gap-1.5 rounded-xl"
-                    style={{
-                      padding: "12px",
-                      border: `1.5px solid ${active ? "var(--color-primary)" : "var(--color-border, #d8d5cd)"}`,
-                      background: active ? colorMix("var(--color-primary)", 5) : "transparent",
-                      transition: "all 0.15s",
-                    }}
-                  >
-                    <Icon size={18} style={{ color: active ? "var(--color-primary)" : "var(--color-text-secondary)" }} />
-                    <span className="text-[11px]" style={{ fontWeight: active ? 600 : 400, color: active ? "var(--color-primary-text)" : "var(--color-text-secondary)" }}>
-                      {lang === "uz" ? pm.label.uz : pm.label.ru}
-                    </span>
-                  </button>
-                );
-              })}
+            <p className={modalFieldLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
+            <div className="pay-ways">
+              {PM_OPTIONS.map(pm => (
+                <button key={pm.value} type="button" aria-pressed={paymentMethod === pm.value} onClick={() => setPaymentMethod(pm.value)}>
+                  <pm.icon size={19} />{lang === "uz" ? pm.label.uz : pm.label.ru}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* ── Notes ── */}
       <div>
-        <label htmlFor="completion-notes" className={modalSectionLabel}>{t("ПРИМЕЧАНИЯ", "ESLATMALAR")}</label>
-        <Textarea
-          id="completion-notes"
-          value={notes}
-          onChange={e => setNotes(e.target.value)}
-          placeholder={t("Комментарий к завершению...", "Tugatish bo'yicha izoh...")}
-          rows={2}
-          className="text-sm"
-        />
+        <label htmlFor="completion-notes" className={modalFieldLabel}>{t("Примечание", "Eslatma")}</label>
+        <textarea id="completion-notes" className="neo-input" rows={2} value={notes} onChange={e => setNotes(e.target.value)}
+          placeholder={t("Комментарий к завершению…", "Tugatish bo'yicha izoh…")} />
       </div>
     </AppModal>
   );
