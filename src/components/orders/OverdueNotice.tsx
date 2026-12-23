@@ -26,16 +26,15 @@ export function OverdueNotice({ shopId }: { shopId: number }) {
 
   const isOffice = user?.role === "ceo" || user?.role === "operator";
   return (
-    <div role="status" data-testid="overdue-notice" className="neo-card neo-card-static"
-      style={{ borderRadius: "16px", padding: "10px 14px", margin: "0 0 12px", fontSize: "13px", color: "var(--color-warning-text)", display: "flex", gap: "8px", alignItems: "flex-start" }}>
-      <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: "1px" }} />
-      <span>
+    <div role="status" data-testid="overdue-notice" className="notice" data-tone="warning">
+      <AlertTriangle size={17} />
+      <p>
         <b>{t("У магазина просрочка", "Do'konda muddati o'tgan qarz")} {fmt(data.amount)}</b>
         {t(`, самый старый долг — ${data.oldestDays} дн. `, `, eng eskisi — ${data.oldestDays} kun. `)}
         {isOffice
           ? t("Вы оформляете от офиса — заказ не встанет на ожидание.", "Siz ofis nomidan rasmiylashtiryapsiz — buyurtma kutishga tushmaydi.")
           : t("Заказ встанет на подтверждение офиса.", "Buyurtma ofis tasdig'ini kutadi.")}
-      </span>
+      </p>
     </div>
   );
 }

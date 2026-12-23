@@ -47,7 +47,7 @@ const HINTS = [
 
 vi.mock("@/providers/trpc", () => ({
   trpc: {
-    agent: { listAgents: { useQuery: () => ({ data: undefined }) } },
+    agent: { listAgents: { useQuery: () => ({ data: undefined }) }, getShopById: { useQuery: () => ({ data: undefined }) } },
     product: { listAll: { useQuery: () => ({ data: CATALOG, isLoading: false }) } },
     order: {
       create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },

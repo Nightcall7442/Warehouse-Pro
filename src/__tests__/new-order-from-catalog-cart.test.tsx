@@ -2,9 +2,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
+import type { ReactNode } from "react";
 import type { OrderItem } from "@/components/orders/types";
 import { addToCart, loadCart } from "@/lib/catalog-cart";
-import { setSessionOwner } from "@/lib/offline-copy";
+import { saveOfflineCopy, setSessionOwner } from "@/lib/offline-copy";
 
 /**
  * Заказ из корзины каталога — настоящий мастер NewOrder, а не текст файла.
@@ -30,7 +31,9 @@ import { setSessionOwner } from "@/lib/offline-copy";
  *   · верни каталогу NewOrder только живой ответ (без useShopPrices) —
  *     «перезагрузка без связи: …по ступени из копии этого магазина»;
  *   · сделай ключ копии общим для всех магазинов (keyFor без scope) —
- *     «без связи копия другого магазина не берётся».
+ *     «без связи копия другого магазина не берётся»;
+ *   · верни мастеру имя магазина только из шага «Магазин» —
+ *     «магазин пришёл в адресе, без имени».
  */
 
 const h = vi.hoisted(() => {
@@ -57,12 +60,20 @@ const h = vi.hoisted(() => {
     info: [] as string[],
     // Нет связи: сервер не отвечает, живого каталога нет.
     offline: false,
+    // Телефон: кнопка-итог и «Продолжить» в панели снизу, корзины колонкой нет.
+    phone: false,
   };
 });
 
 vi.mock("@/providers/trpc", () => ({
   trpc: {
-    agent: { listAgents: { useQuery: () => ({ data: undefined }) } },
+    agent: {
+      listAgents: { useQuery: () => ({ data: undefined }) },
+      getShopById: {
+        useQuery: (input: { id: number }, opts?: { enabled?: boolean }) =>
+          ({ data: h.offline || opts?.enabled === false ? undefined : { id: input.id, name: "Барака" } }),
+      },
+    },
     product: {
       listAll: {
         useQuery: (input?: { shopId?: number }, opts?: { enabled?: boolean }) =>
@@ -84,6 +95,7 @@ vi.mock("@/providers/trpc", () => ({
     },
   },
 }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => h.phone }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: h.user }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: unknown) => String(v) }) }));
 vi.mock("@/i18n", () => ({ useLang: () => ({ lang: "ru" }) }));
@@ -106,7 +118,9 @@ vi.mock("@/components/orders", async () => {
     ShopSelector: ({ onSelect }: { onSelect: (id: number, name: string) => void }) => el("div", null,
       el("button", { onClick: () => onSelect(5, "Барака") }, "shop-5"),
       el("button", { onClick: () => onSelect(6, "Гулистон") }, "shop-6")),
-    ProductSelector: ({ items, onChange }: { items: OrderItem[]; onChange: (v: OrderItem[]) => void }) => el("div", null,
+    ProductSelector: ({ items, onChange, cartFoot }: { items: OrderItem[]; onChange: (v: OrderItem[]) => void; cartFoot?: ReactNode }) => el("div", null,
+      // «Продолжить» на большом экране стоит под корзиной.
+      cartFoot,
       el("output", { "data-testid": "lines" }, lines(items)),
       el("button", {
         onClick: () => onChange([...items, { productId: 8, productName: "Сок", unitPrice: "3000.00", quantity: "1", available: "9", unit: "pcs", unitWeight: 1 }]),
@@ -116,7 +130,9 @@ vi.mock("@/components/orders", async () => {
       ...["2", "12"].map(q => el("button", {
         key: q, onClick: () => onChange(items.map(i => i.productId === 7 ? { ...i, quantity: q } : i)),
       }, `qty-7-${q}`))),
-    OrderReview: ({ items }: { items: OrderItem[] }) => el("output", { "data-testid": "review" }, lines(items)),
+    OrderReview: ({ items, shopName }: { items: OrderItem[]; shopName: string }) => el("div", null,
+      el("output", { "data-testid": "review" }, lines(items)),
+      el("output", { "data-testid": "review-shop" }, shopName)),
   };
 });
 
@@ -148,7 +164,7 @@ function tree() {
 
 const click = (name: string) => fireEvent.click(screen.getByText(name));
 const next = () => fireEvent.click(screen.getByTestId("order-next"));
-const back = () => fireEvent.click(screen.getByLabelText("Назад"));
+const back = () => fireEvent.click(screen.getByRole("button", { name: "Назад" }));
 const where = () => screen.getByTestId("where").textContent;
 
 beforeEach(() => {
@@ -156,6 +172,7 @@ beforeEach(() => {
   // Владельца копий кладёт настоящий useAuth, здесь он подменён.
   setSessionOwner(1);
   h.offline = false;
+  h.phone = false;
   h.user = { id: 1, role: "agent", name: "Агент" };
   h.sent = [];
   h.info = [];
@@ -292,6 +309,7 @@ describe("цены магазина, а не витрины", () => {
 });
 describe("ступени: цена строки — при её количестве", () => {
   it("количество перешло ступень — строка, панель снизу, «Итог» и офлайн-итог по ступени", () => {
+    h.phone = true;
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     render(tree());
     click("shop-5"); next();
@@ -363,6 +381,7 @@ describe("без связи после перезагрузки — цены и�
   };
 
   it("перезагрузка без связи: строки, панель, «Итог» и офлайн-итог — по ступени из копии этого магазина", () => {
+    h.phone = true;
     render(tree());
     click("shop-5"); next();
     click("qty-7-12");
@@ -398,5 +417,44 @@ describe("без связи после перезагрузки — цены и�
     expect(screen.getByTestId("lines").textContent, "магазину 6 достались цены магазина 5").toBe("7×2@12000.00");
     click("qty-7-12");
     expect(screen.getByTestId("lines").textContent, "магазину 6 досталась ступень магазина 5").toBe("7×12@12000.00");
+  });
+});
+
+describe("магазин пришёл в адресе, без имени", () => {
+  /*
+    ?shopId=5 — так ведут карточка магазина, план дня и общий поиск. Имени в
+    адресе нет: «Итог» показывал значок без названия, а заказ, сохранённый без
+    связи, ложился в очередь безымянным — агент не знал, чей он.
+  */
+  const open = () => render(
+    <MemoryRouter initialEntries={["/orders/new?shopId=5"]}>
+      <Where />
+      <Routes>
+        <Route path="/orders/new" element={<NewOrder />}>
+          <Route index element={<NewOrderShopStep />} />
+          <Route path="items" element={<NewOrderItemsStep />} />
+          <Route path="review" element={<NewOrderReviewStep />} />
+        </Route>
+        <Route path="*" element={<div>вне мастера</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  it("имя приходит с сервера — «Итог» знает, чей это заказ", () => {
+    open();
+    next(); click("add-8"); next();
+    expect(screen.getByTestId("review-shop").textContent).toBe("Барака");
+  });
+
+  it("без связи имя берётся из копии списка магазинов и уходит в очередь", () => {
+    saveOfflineCopy("shops", 1, [{ id: 4, name: "Чужой" }, { id: 5, name: "Барака" }]);
+    h.offline = true;
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    open();
+    next(); click("add-8"); next();
+    expect(screen.getByTestId("review-shop").textContent).toBe("Барака");
+    next();
+    const [record] = h.savePendingOrder.mock.calls[0] as [{ shopName: string }];
+    expect(record.shopName, "заказ без связи лёг в очередь безымянным").toBe("Барака");
   });
 });

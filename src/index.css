@@ -997,113 +997,89 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════════
-     ORDER GRID — ProductSelector responsive layout
+     НОВЫЙ ЗАКАЗ — шаги, магазин, товары с корзиной, итог
      ══════════════════════════════════════════════════════════════════════ */
-  .order-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 20px;
-    align-items: start;
-  }
-  @media (min-width: 768px) {
-    .order-grid {
-      grid-template-columns: 1fr 320px;
-    }
-  }
+  .order-steps { display: none; margin: 0; padding: 0; list-style: none; }
+  .order-steps > li { display: flex; align-items: center; gap: 10px; font: 600 14px 'Manrope', sans-serif; white-space: nowrap; color: var(--color-text-tertiary); }
+  .order-steps > li + li::before { content: ""; width: 40px; height: 2px; margin-right: 4px; border-radius: 1px; background: var(--color-border); }
+  .order-steps > li[data-state]::before { background: var(--color-primary); }
+  .order-steps i, .order-steps-phone i { flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-style: normal; font-weight: 700; }
+  .order-steps i { width: 32px; height: 32px; background: color-mix(in srgb, var(--color-text-primary) 7%, transparent); }
+  .order-steps > li[data-state="now"] { color: var(--color-text-primary); }
+  .order-steps > li[data-state="now"] > i, .order-steps-phone i { color: var(--color-on-primary); background: var(--color-primary); }
+  .order-steps > li[data-state="done"] { color: var(--color-text-secondary); }
+  .order-steps > li[data-state="done"] > i { color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .order-steps-phone > div:last-child { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .order-steps-phone i { width: 38px; height: 38px; font-size: 16px; }
+  .order-steps-phone p { flex: 1; min-width: 0; margin: 0; }
+  .order-steps-phone small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .order-steps-phone b { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); }
+  .order-steps-phone span { display: flex; gap: 5px; }
+  .order-steps-phone em { width: 7px; height: 7px; border-radius: 4px; background: var(--color-border); }
+  .order-steps-phone em[data-state] { background: var(--color-primary); }
+  .order-steps-phone em[data-state="now"] { width: 18px; }
 
-  /* Корзина «прилипает» только на десктопе, где у неё есть смысл: рядом с ней
-     в той же строке грида остаётся высокий список товаров, и сводка должна
-     не потеряться при прокрутке.
+  .order-shops { display: flex; flex-direction: column; gap: 12px; }
+  .order-shops > .tool-find { flex: none; }
+  .order-shops > .goods-found { margin: 0; }
+  .order-shops .tool-search, .order-tools .tool-search { padding-right: 46px; }
+  .shop-pick-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .shop-pick-wait { height: 74px; border-radius: 18px; background: var(--color-surface-light); }
+  .shop-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 13px 14px; border-radius: 18px; text-align: left; cursor: pointer; background: var(--color-surface); box-shadow: var(--shadow-sm); border: 1.5px solid transparent; }
+  .shop-pick[aria-pressed="true"] { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); }
+  .shop-pick > i { width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .shop-pick > span { flex: 1; min-width: 0; }
+  .shop-pick b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .shop-pick small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; color: var(--color-text-tertiary); }
+  .shop-pick small[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
+  .shop-pick > em { width: 26px; height: 26px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--color-on-primary); background: var(--color-primary); }
 
-     На мобильном .order-grid уже в одну колонку — корзина просто следующий
-     блок под каталогом, а не боковая панель, поэтому прилипать ей не к чему.
-     Прилипала она раньше всё равно: position: sticky; top: 20px стояло без
-     всякого условия. У мобильной шапки приложения тоже position: sticky,
-     top: 0, но z-index: 40, а у корзины своего z-index не было (auto). Как
-     только прокрутка доводила корзину до её top: 20px, верхние ~36 пикселей
-     панели — заголовок «Корзина (N)» и кнопка «Очистить» — заезжали ПОД
-     шапку: та выше по слоям и рисуется поверх. */
-  .order-cart-panel {
-    display: none;
-  }
-  @media (min-width: 768px) {
-    .order-cart-panel {
-      display: block;
-      position: sticky;
-      top: 20px;
-    }
-  }
+  .order-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+  .order-goods { min-width: 0; }
+  .order-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .order-tools > .order-like-last { flex: 1 1 100%; justify-content: center; }
+  .order-like-last > small { font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
 
-  /* Корзина на мобильном — выдвижная панель снизу.
+  /* Корзина колонкой — только на большом экране: на телефоне она стояла бы
+     ПОД двумя сотнями карточек, там её открывает кнопка-итог внизу. Строки
+     прокручиваются внутри колонки, поэтому итог и «Продолжить» видны всегда. */
+  .order-cart-panel { display: none; }
+  .order-cart-head { flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding-bottom: 8px; }
+  .order-cart-head > h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text-primary); }
+  .order-cart-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 8px; text-align: center; color: var(--color-text-tertiary); }
+  .order-cart-empty > p { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .order-cart-empty > small { font-size: 12.5px; line-height: 1.4; }
+  .order-cart-lines { flex: 0 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain; }
+  .order-cart-line { padding: 12px 0; border-top: 1px solid var(--color-border-subtle); }
+  .order-cart-line > p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 14px; line-height: 1.35; color: var(--color-text-primary); }
+  .order-cart-line > p > b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .order-cart-line > p > strong { flex-shrink: 0; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .order-cart-line > small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .order-cart-line > small[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
+  .order-cart-line > div { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .order-cart-line .stepper > button { width: 40px; height: 40px; }
+  .order-cart-line .stepper > input { width: 46px; height: 40px; -moz-appearance: textfield; appearance: textfield; }
+  .order-cart-line .stepper > input::-webkit-inner-spin-button { display: none; }
+  .order-cart-move { display: flex; margin-left: auto; }
+  .order-cart-move > button { width: 38px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 11px; color: var(--color-text-secondary); cursor: pointer; }
+  .order-cart-move > button:disabled { opacity: .3; cursor: default; }
+  .order-cart-line > div > .sheet-remove { width: 40px; }
+  .order-cart-line > div > .stepper + .sheet-remove { margin-left: auto; }
+  .order-cart-lines + .sums { flex-shrink: 0; padding-top: 12px; border-top: 1px solid var(--color-border-subtle); }
+  .order-cart-foot { flex-shrink: 0; margin-top: 14px; }
+  .order-cart-foot > .order-next { width: 100%; }
 
-     В одну колонку корзина оказывалась следующим блоком под каталогом, то
-     есть под двумя сотнями строк товара. Посмотреть набранное или поправить
-     количество означало пролистать весь каталог вниз и столько же обратно;
-     при большом каталоге это и есть «листать до корзины очень тяжело».
-     Панель открывается кнопкой-итогом из нижней строки, которая видна при
-     любой прокрутке, и ложится поверх страницы, ничего не сдвигая.
-
-     z-index выше нижней навигации и бокового меню (40 и 50 в Layout.tsx) —
-     панель обязана их накрыть, иначе вкладки торчат поверх итогов. И
-     заметно ниже AppModal (9999): окно подтверждения заказа должно
-     перекрывать корзину, а не наоборот.
-
-     max-height, а не фиксированная высота: в корзине бывает и одна позиция,
-     и три десятка. Своя прокрутка внутри здесь уместна — панель и есть окно
-     поверх страницы, её край виден, и упереться в невидимую границу, как в
-     прежнем вложенном скролле каталога, негде. */
-  .order-cart-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.45);
-    animation: sheetFade 0.15s ease;
-  }
+  /* Корзина на телефоне — шторка снизу. z-index выше нижней навигации и меню
+     (40 и 50 в Layout.tsx), ниже окон подтверждения (9999): вкладки не торчат
+     поверх итога, а вопрос «Очистить корзину?» виден над корзиной. */
+  .order-cart-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.5); animation: sheetFade 0.15s ease; }
   .order-cart-sheet {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 61;
-    max-height: 82vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border-radius: 20px 20px 0 0;
-    /* Снизу — отступ под панель жестов iPhone: под самой панелью ничего
-       нет, она стоит вплотную к краю экрана. */
-    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; display: flex; flex-direction: column;
+    max-height: 86vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 24px 24px 0 0;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--color-surface); box-shadow: var(--shadow-lg);
     animation: sheetUp 0.22s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  /* Шапка корзины стоит на месте, пока список под ней прокручивается.
-     Иначе крестик и «Очистить» уезжают вверх на первом же движении пальца,
-     и закрыть панель остаётся только промахом мимо неё. Правило только для
-     панели: в боковой колонке на десктопе своей прокрутки нет, липнуть там
-     не к чему.
-
-     Отрицательные поля растягивают шапку на боковые отступы панели — без
-     них строки списка просвечивают по краям, проезжая под ней. Отступ mb-4
-     из разметки гасится здесь же: полем он оставил бы под шапкой прозрачную
-     полосу в 16px, сквозь которую видно уезжающий список. */
-  .order-cart-sheet .order-cart-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0 -16px;
-    padding: 0 16px 12px;
-    background: var(--color-surface, #efedea);
-  }
-
-  /* Полоска-ухватка: показывает, что панель временная и её закрывают. */
-  .order-cart-sheet-grabber {
-    width: 36px;
-    height: 4px;
-    border-radius: 2px;
-    /* Верхний отступ панели держит ухватка, а не сама панель: липкая
-       шапка прилипает к краю прокрутки, и любой отступ панели сверху
-       остался бы полосой, сквозь которую видно уезжающий под шапку список. */
-    margin: 8px auto 12px;
-    background: var(--color-border, #d8d5cd);
-  }
+  .order-cart-sheet-grabber { flex-shrink: 0; width: 40px; height: 4px; margin: 10px auto 8px; border-radius: 2px; background: var(--color-border); }
   @keyframes sheetUp {
     from { transform: translateY(100%); }
     to   { transform: translateY(0); }
@@ -1113,117 +1089,67 @@
     to   { opacity: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .order-cart-sheet,
-    .order-cart-backdrop {
-      animation: none;
-    }
-  }
-  /* На десктопе панель не открывается вовсе — кнопки-итога там нет. Правило
-     на случай, если окно растянули с уже открытой панелью. */
-  @media (min-width: 768px) {
-    .order-cart-backdrop,
-    .order-cart-sheet {
-      display: none;
-    }
+    .order-cart-sheet, .order-cart-backdrop, .goods-sheet, .goods-sheet-back { animation: none; }
   }
 
-  /* Панель «итог корзины + Продолжить» внизу экрана «Новый заказ».
-     На мобильном без нижней панели кнопку подтверждения на шаге «Товары»
-     можно было нажать только долистав весь каталог до конца — при
-     двухстах товарах в списке до неё попросту не долистывались. Здесь она
-     fixed прямо над нижней навигацией: видна всегда, независимо от
-     прокрутки каталога выше.
-
-     bottom считается от той же пары чисел, что и у BottomNav в Layout.tsx
-     (60px + safe-area-inset-bottom) — панель садится вплотную сверху на
-     неё, а не поверх. z-index между обычным контентом и мобильной шапкой
-     (z-40): не должна перекрывать шапку, но обязана быть выше списка
-     товаров под собой. */
+  /* Главная кнопка шага. На телефоне панель закреплена над вкладками (низ
+     считается у правил клавиатуры в конце файла): до кнопки под каталогом
+     из двухсот товаров попросту не долистывались. */
   .order-action-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
-    z-index: 30;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: var(--color-surface, #efedea);
-    border-top: 1px solid var(--color-border, #d8d5cd);
-    box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+    position: fixed; left: 12px; right: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 20px;
+    background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-lg); border: 1px solid var(--color-border-subtle);
   }
-  /* Это <button>, открывающая корзину, поэтому здесь же снимается всё, что
-     браузер даёт кнопке по умолчанию: своя рамка, фон, шрифт и выравнивание
-     по центру. min-height — тот самый минимум в 44px под касание, что и у
-     остальных кнопок проекта. */
-  .order-action-bar-summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0;
-    margin: 0;
-    background: none;
-    border: none;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .order-action-bar-button {
-    flex-shrink: 0;
-    width: auto;
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-  /* Панель массовых действий над списком заказов (OrderBulkActions) — тот же
-     плавающий фиксированный низ, что и .order-action-bar выше, и та же беда:
-     Tailwind-класс bottom-6 (24px) сажал панель поверх нижней навигации на
-     телефоне. На десктопе (BottomNav скрыт с 768px, см. Layout.tsx) низ
-     экрана свободен — там достаточно исходных 24px. */
-  .order-bulk-actions-bar {
-    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
-  }
-  @media (min-width: 768px) {
-    .order-bulk-actions-bar {
-      bottom: 24px;
-    }
-  }
+  .order-action-bar > p { display: none; margin: 0; }
+  .order-action-bar > p > small { display: block; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .order-action-bar > p > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .neo-btn-primary.order-next { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; font-size: 15px; white-space: nowrap; }
+  .order-action-bar > .order-next { flex: 1 1 auto; }
+  .order-action-bar-summary { flex: 1 1 0; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; padding: 0 0 0 4px; text-align: left; cursor: pointer; }
+  .order-action-bar-summary + .order-next { flex: 0 0 auto; }
+  .order-action-bar-summary > i { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 13px; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .order-action-bar-summary > span { min-width: 0; }
+  .order-action-bar-summary small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--color-text-secondary); }
+  .order-action-bar-summary b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  /* Последняя строка страницы не прячется под закреплённой панелью. */
+  .order-page-content { padding-bottom: 84px; }
 
-  /* Пока панель fixed, страница не знает, что снизу появилось ~76px чужого
-     содержимого, и последняя строка каталога пряталась бы под ней. База
-     Layout.tsx уже резервирует 60px+safe-area под саму нижнюю навигацию
-     (Layout.tsx, <main>) — здесь добавляется ровно высота этой панели
-     сверх того. */
-  .order-page-content {
-    padding-bottom: 76px;
-  }
+  .order-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+  .order-review-lines { margin: -8px 0 14px; }
+  .order-review-lines > .line-row { padding-inline: 0; }
+  .order-review-lines > .line-row:first-child { border-top: 0; }
+  .order-discount { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 13.5px; color: var(--color-text-secondary); }
+  .order-discount > .neo-input { width: 104px; min-height: 44px; text-align: right; }
+  .order-review-form { display: flex; flex-direction: column; gap: 18px; }
+  .pay-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pay-tile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 10px; border-radius: 15px; text-align: left; cursor: pointer; font: 600 13.5px/1.25 'Manrope', sans-serif; color: var(--color-text-primary); background: color-mix(in srgb, var(--color-text-primary) 4%, transparent); border: 1.5px solid transparent; }
+  .pay-tile > i { width: 34px; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 11px; color: var(--pay); background: color-mix(in srgb, var(--pay) 16%, transparent); }
+  .pay-tile[aria-pressed="true"] { border-color: var(--pay); background: color-mix(in srgb, var(--pay) 10%, transparent); }
+
+  /* Панель массовых действий над списком заказов (OrderBulkActions): на
+     телефоне — выше нижней навигации, на большом экране низ свободен. */
+  .order-bulk-actions-bar { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+
+  @media (max-width: 379.98px) { .order-action-bar-summary > i { display: none; } .order-action-bar-summary { padding-left: 8px; } }
   @media (min-width: 768px) {
-    .order-action-bar {
-      position: static;
-      left: auto;
-      right: auto;
-      bottom: auto;
-      z-index: auto;
-      padding: 0;
-      margin-top: 24px;
-      background: none;
-      border-top: none;
-      box-shadow: none;
-    }
-    .order-action-bar-summary {
-      display: none;
-    }
-    .order-action-bar-button {
-      width: 100%;
-      padding-left: 0;
-      padding-right: 0;
-    }
-    .order-page-content {
-      padding-bottom: 0;
-    }
+    .order-steps { display: flex; align-items: center; gap: 14px; }
+    .order-steps-phone { display: none; }
+    .shop-pick-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+    .shop-pick:hover { border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+    .order-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+    .order-tools > .order-like-last { flex: 0 0 auto; }
+    .order-cart-panel { position: sticky; top: 20px; display: flex; flex-direction: column; max-height: max(400px, calc(100vh - 210px)); padding: 14px 16px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-raised); }
+    /* Окно растянули с открытой шторкой: корзина уже стоит колонкой. */
+    .order-cart-backdrop, .order-cart-sheet { display: none; }
+    .order-action-bar { position: sticky; left: auto; right: auto; bottom: 12px; z-index: 5; padding: 10px 10px 10px 20px; }
+    .order-action-bar > p { display: block; flex: 1; min-width: 0; }
+    .order-action-bar > .order-next { flex: 0 0 auto; min-width: 220px; }
+    .order-page-content { padding-bottom: 0; }
+    .pay-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .order-bulk-actions-bar { bottom: 24px; }
+  }
+  @media (min-width: 1280px) {
+    .order-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; }
+    .order-review { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; }
   }
 
   /* ══════════════════════════════════════════════════════════════════════
@@ -2180,8 +2106,11 @@ textarea:focus-visible {
   display: none;
 }
 
-.order-action-bar {
-  bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+/* Только телефон: на большом экране панель прилипает к низу страницы. */
+@media (max-width: 767.98px) {
+  .order-action-bar {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
+  }
 }
 
 .keyboard-open .order-action-bar {
