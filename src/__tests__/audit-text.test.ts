@@ -90,6 +90,12 @@ describe("describeMeta — все ключи журнала", () => {
       .toBe("Тип: Расход · Количество: 12 · Примечание: бой · Товар: Glim · Свободный остаток: 107");
   });
 
+  it("кредитный лимит и отсрочка: числа пары from/to — с разрядами и без копеек базы", () => {
+    expect(describeMeta({ shop: "Альфа", from: "3000000.00", to: 5000000 }, "ru")).toBe("3 000 000 → 5 000 000 · Магазин: Альфа");
+    expect(describeMeta({ from: 7, to: 14 }, "ru")).toBe("7 → 14");
+    expect(describeMeta({ from: null, to: "1500000.00" }, "ru")).toBe("— → 1 500 000");
+  });
+
   it("возврат: решение по товару словом", () => {
     expect(describeMeta({ from: "approved", to: "completed", disposition: "write_off" }, "ru")).toBe("Одобрен → Завершён · Решение по товару: списание");
   });

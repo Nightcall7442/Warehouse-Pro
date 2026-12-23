@@ -1,6 +1,8 @@
-import { CreditCard } from "lucide-react";
 import { trpc } from "@/providers/trpc";
+import { CheckCircle2 } from "lucide-react";
 import { useLang } from "@/i18n";
+import { PageHead } from "@/components/PageHead";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { usePlanRequest } from "@/components/billing/usePlanRequest";
 import { HeroStatusCard } from "@/components/billing/HeroStatusCard";
 import { UsageSection } from "@/components/billing/UsageSection";
@@ -32,92 +34,79 @@ import { SkeletonBlock } from "@/components/billing/SkeletonBlock";
  * HeroStatusCard показывает и дату, и сумму.
  */
 export default function BillingPage() {
-  const { data: billing, isLoading } = trpc.billing.status.useQuery();
+  const { data: billing, isLoading, isLoadingError, refetch } = trpc.billing.status.useQuery();
   const { lang } = useLang();
-  const { request: upgrade } = usePlanRequest();
+  const { request: upgrade, sent } = usePlanRequest();
 
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
-  if (isLoading) {
-    return (
-      <div style={{ maxWidth: "820px", margin: "0 auto", width: "100%" }}>
-        <SkeletonBlock height={128} style={{ marginBottom: "24px" }} />
-        <SkeletonBlock height={200} style={{ marginBottom: "24px" }} />
-        <SkeletonBlock height={420} />
-      </div>
-    );
-  }
+  // Раньше на обрыве связи экран был просто пустым: ни тарифа, ни кнопки оплатить.
+  if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
-  if (!billing) return null;
+  const head = <PageHead quiet title={t("Подписка и тарифы", "Obuna va tariflar")} subtitle={t("Платите только за тех, кто в поле", "Faqat dalada ishlaydiganlar uchun to'laysiz")} />;
+  if (isLoading || !billing) {
+    return <div className="page-stack bill-page">{head}<SkeletonBlock height={140} /><SkeletonBlock height={380} /></div>;
+  }
 
   const grandfathered = billing.pricing.model === "legacy";
   const legacy = billing.plans.find(p => p.legacy);
+  /*
+    У кончившегося пробного дата конца — своя, а не оплаченного срока: её тут
+    не было, и директор не видел, когда именно закрылся доступ. Нет даты вовсе —
+    подписка бессрочная, как её и понимает калитка: «истекла» — неправда.
+  */
+  const endsAt = billing.trialActive || billing.plan === "trial" ? billing.trialEndsAt : billing.planExpiresAt;
 
   return (
-    <div className="animate-fade-up" style={{ maxWidth: "820px", margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "24px" }}>
-
-      {/* ── Шапка ────────────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-        <div style={{
-          width: "46px", height: "46px", borderRadius: "16px", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          background: "linear-gradient(135deg, var(--color-primary), var(--accent-teal, #3a9a8a))",
-          color: "var(--color-on-primary)", boxShadow: "var(--shadow-sm)",
-        }}>
-          <CreditCard size={21} />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: "21px", fontWeight: 700, letterSpacing: "-0.02em", color: "var(--color-text-primary)", lineHeight: 1.2 }}>
-            {t("Подписка и тарифы", "Obuna va tariflar")}
-          </h1>
-          <p style={{ fontSize: "12.5px", color: "var(--color-text-secondary)", marginTop: "3px" }}>
-            {t("Платите только за тех, кто в поле", "Faqat dalada ishlaydiganlar uchun to'laysiz")}
-          </p>
-        </div>
-      </div>
-
-      <HeroStatusCard
-        daysLeft={billing.daysLeft}
-        isExpired={!!billing.isExpired}
-        trialActive={!!billing.trialActive}
-        planName={lang === "uz" ? billing.planNameUz : billing.planNameRu}
-        price={billing.price}
-        endsAt={billing.trialActive ? billing.trialEndsAt : billing.planExpiresAt}
-        lang={lang}
-        t={t}
-      />
-
-      {grandfathered && legacy && (
-        <GrandfatherNotice
-          planName={legacy.name}
-          pricing={billing.pricing}
-          isPending={upgrade.isPending}
-          onRenew={() => upgrade.mutate({ plan: legacy.key as "basic" | "pro" | "exclusive", period: "month" })}
+    <div className="page-stack bill-page">
+      {head}
+      <div className="bill-grid">
+        <HeroStatusCard
+          daysLeft={billing.daysLeft}
+          isExpired={!!billing.isExpired && !!endsAt}
+          trialActive={!!billing.trialActive}
+          planName={lang === "uz" ? billing.planNameUz : billing.planNameRu}
+          price={billing.trialActive ? 0 : billing.price || billing.pricing.nextMonthly}
+          extraMonthly={billing.extra.priceMonthly}
+          endsAt={endsAt}
+          lang={lang}
           t={t}
         />
-      )}
 
-      <FieldPlanCard
-        fieldUsers={billing.fieldUsers}
-        byRole={billing.fieldByRole}
-        mode={grandfathered ? "switch" : billing.effectivePlan === "standard" ? "renew" : "connect"}
-        isPending={upgrade.isPending}
-        onRequest={period => upgrade.mutate({ plan: "standard", period })}
-        t={t}
-      />
+        {sent && <p className="notice" data-tone="success" role="status" data-testid="plan-request-sent"><CheckCircle2 size={18} /><span>{sent}</span></p>}
 
-      {/*
-        Пределы и надбавка — только у прежнего тарифа, пока он действует: у
-        «Стандарта» и пробного пределов нет, полосы «13 / ∞» ничего не говорят.
-      */}
-      {grandfathered && (
-        <>
-          <UsageSection usage={billing.usage} limits={billing.limits} extra={billing.extra} t={t} />
-          <ExtraLimitsCard t={t} />
-        </>
-      )}
+        {grandfathered && legacy && (
+          <GrandfatherNotice
+            planName={legacy.name}
+            pricing={billing.pricing}
+            isPending={upgrade.isPending}
+            onRenew={() => upgrade.mutate({ plan: legacy.key as "basic" | "pro" | "exclusive", period: "month" })}
+            t={t}
+          />
+        )}
 
-      <PaymentMethodsCard t={t} />
+        <FieldPlanCard
+          fieldUsers={billing.fieldUsers}
+          byRole={billing.fieldByRole}
+          mode={grandfathered ? "switch" : billing.effectivePlan === "standard" ? "renew" : "connect"}
+          isPending={upgrade.isPending}
+          onRequest={period => upgrade.mutate({ plan: "standard", period })}
+          t={t}
+        />
+
+        {/*
+          Пределы и надбавка — только у прежнего тарифа, пока он действует: у
+          «Стандарта» и пробного пределов нет, полосы «13 / ∞» ничего не говорят.
+        */}
+        {grandfathered && (
+          <>
+            <UsageSection usage={billing.usage} limits={billing.limits} extra={billing.extra} t={t} />
+            <ExtraLimitsCard t={t} />
+          </>
+        )}
+
+        <PaymentMethodsCard t={t} />
+      </div>
     </div>
   );
 }

@@ -1,30 +1,32 @@
-import { Wallet } from "lucide-react";
+import { ArrowLeftRight, Banknote, CreditCard, HandCoins, MousePointerClick, Smartphone, type LucideIcon } from "lucide-react";
+import { KpiIcon } from "@/components/KpiIcon";
 
-interface PaymentMethodsCardProps {
-  t: (ru: string, uz: string) => string;
-}
+/** Чем платят и что будет после заявки: оплату принимает оператор, а не страница. */
+export function PaymentMethodsCard({ t }: { t: (ru: string, uz: string) => string }) {
+  const ways: [LucideIcon, string][] = [
+    [Banknote, t("Наличные", "Naqd pul")], [ArrowLeftRight, t("Перевод", "O'tkazma")], [CreditCard, t("Карта", "Karta")],
+    [Smartphone, "Payme"], [MousePointerClick, "Click"],
+  ];
+  const steps = [
+    t("Оставьте заявку кнопкой на нужном сроке", "Kerakli muddatdagi tugma bilan so'rov qoldiring"),
+    t("Оператор свяжется с вами и примет оплату", "Operator siz bilan bog'lanadi va to'lovni qabul qiladi"),
+    t("После оплаты тариф подключат или продлят", "To'lovdan keyin tarif ulanadi yoki uzaytiriladi"),
+  ];
 
-export function PaymentMethodsCard({ t }: PaymentMethodsCardProps) {
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "22px" }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
-        <div style={{
-          width: "40px", height: "40px", borderRadius: "14px", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          background: "var(--color-primary-subtle)", color: "var(--color-primary-text)",
-        }}>
-          <Wallet size={18} />
-        </div>
-        <div>
-          <p style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary)", marginBottom: "4px" }}>
-            {t("Способы оплаты", "To'lov usullari")}
-          </p>
-          <p style={{ fontSize: "13px", lineHeight: 1.55, color: "var(--color-text-secondary)" }}>
-            {t("Оплатить можно наличными, переводом, картой, через Payme или Click. Оставьте заявку — оператор свяжется с вами и после оплаты подключит или продлит тариф.",
-              "Naqd pul, o'tkazma, karta, Payme yoki Click orqali to'lash mumkin. So'rov qoldiring — operator siz bilan bog'lanadi va to'lovdan keyin tarifni ulaydi yoki uzaytiradi.")}
-          </p>
+    <section className="section-card bill-half" data-end="">
+      <div className="section-card-head">
+        <div className="card-title">
+          <KpiIcon icon={HandCoins} color="teal" size={42} iconSize={20} />
+          <div>
+            <h2>{t("Способы оплаты", "To'lov usullari")}</h2>
+            <p>{t("Любой из пяти — как удобнее", "Beshtadan istalgani — qulayini tanlang")}</p>
+          </div>
         </div>
       </div>
-    </div>
+      <ul className="bill-list" data-ways="">{ways.map(([Icon, name]) => <li key={name}><Icon size={17} />{name}</li>)}</ul>
+      <h3 className="bill-more">{t("Как это происходит", "Bu qanday bo'ladi")}</h3>
+      <ol className="bill-steps">{steps.map(s => <li key={s}>{s}</li>)}</ol>
+    </section>
   );
 }

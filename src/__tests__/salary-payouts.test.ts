@@ -19,7 +19,9 @@ const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf
 const SCHEMA = read("db/schema.ts");
 const KPI = read("api/kpi-router.ts");
 const KPI_SERVICE = read("api/services/kpi.ts");
-const PAGE = read("src/pages/Salaries.tsx");
+// Экран разложен на части (src/components/salaries); правило одно на все.
+const SCREEN = ["src/pages/Salaries.tsx", ...fs.readdirSync(path.resolve(process.cwd(), "src/components/salaries")).map(f => `src/components/salaries/${f}`)];
+const PAGE = SCREEN.map(read).join("\n");
 
 /*
   Срез одной процедуры — с проверкой, что оба маркера нашлись.
@@ -233,7 +235,7 @@ describe("экран зарплат", () => {
     expect(PAGE).toContain("ФОНД ОПЛАТЫ");
     expect(PAGE).toContain("ВЫПЛАЧЕНО");
     expect(PAGE).toContain("К ВЫПЛАТЕ");
-    expect(PAGE).toContain("АВАНСЫ");
+    expect(PAGE).toContain("из них авансы");
   });
 
   it("остаток считается по каждому и не уходит в минус в фонде", () => {

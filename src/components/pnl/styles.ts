@@ -1,4 +1,3 @@
-import React from "react";
 import { bizDate, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
 import { parseDay } from "@/lib/date-range";
@@ -23,43 +22,6 @@ export const COLORS = {
   textSecondary: "var(--color-text-secondary, #5e5b54)",
   textTertiary: "var(--color-text-tertiary, #6b6760)",
   border: "var(--color-border, #d8d5cd)",
-};
-
-export const SHADOW = "var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04))";
-
-/**
- * Столбец с деньгами.
- *
- * У пропорциональных цифр «1» уже остальных, поэтому в столбце из пяти сумм
- * разряды стояли лесенкой и глазу было не за что зацепиться при сравнении
- * строк. tabular-nums выдаёт всем цифрам одинаковую ширину — сравнение идёт
- * по длине числа, как в бумажном отчёте. Крупным отдельным числам (герой,
- * значение карточки) это, наоборот, вредит: «121» там выглядит рыхлым, —
- * поэтому стиль только для колонок.
- */
-export const numeric: React.CSSProperties = {
-  textAlign: "right",
-  fontVariantNumeric: "tabular-nums",
-};
-
-export const thStyle: React.CSSProperties = {
-  fontFamily: F.display,
-  fontSize: "10px",
-  fontWeight: 600,
-  textTransform: "uppercase",
-  letterSpacing: "0.08em",
-  color: COLORS.textTertiary,
-  padding: "12px 16px",
-  borderBottom: `1px solid ${COLORS.border}`,
-  textAlign: "left",
-};
-
-export const tdStyle: React.CSSProperties = {
-  padding: "14px 16px",
-  borderBottom: `1px solid ${COLORS.border}`,
-  fontSize: "14px",
-  fontFamily: F.body,
-  color: COLORS.textPrimary,
 };
 
 /**

@@ -28,7 +28,8 @@ describe("карточка товара", () => {
     // Роль плюс настройка организации: ведение номенклатуры арендатор может
     // закрыть своему оператору, и кнопки должны исчезнуть вместе с правом.
     expect(DETAIL).toContain('const canEdit = canOperate(user?.role) && can("products.manage");');
-    expect(DETAIL, "кнопки правки снова у всех").toContain("{canEdit && (\n        <div className=\"flex gap-2\">");
+    expect(DETAIL, "кнопки правки снова у всех").toContain("actions={canEdit && <ActionBar actions={[");
+    expect(DETAIL, "форма правки открывается всем").toContain("{editing && canEdit && <ProductEditForm");
     expect(DETAIL, "фото снова грузит кто угодно").toContain("onClick={canEdit ? () => fileRef.current?.click() : undefined}");
   });
 

@@ -2,11 +2,16 @@ import { useState } from "react";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { Link } from "react-router";
 import { bizToday, format } from "@/lib/business-time";
-import { ScrollText, FileDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ScrollText, FileDown, Search, ChevronRight } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useTranslate, useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { FiltersPanel, FilterGroup } from "@/components/FiltersPanel";
+import { Pager } from "@/components/Pager";
+import { RowCard } from "@/components/RowCard";
 import { exportToExcel } from "@/lib/excel";
 import { SectionNotice } from "@/components/SectionNotice";
 import { PremiumSelect } from "@/components/PremiumSelect";
@@ -52,12 +57,17 @@ const KIND: Record<string, { ru: string; uz: string }> = {
 
 const PAGE_SIZE = 50;
 
+/** «2026-12-23» → «23.12.2026»: код базы на экране не показывается. */
+const dmy = (day: string) => day.split("-").reverse().join(".");
+
 type Kind = "order" | "payment" | "debt" | "return";
 
 export function DebtJournalPanel() {
   const t = useTranslate();
   const { lang } = useLang();
   const { fmt } = useCurrency();
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
   const utils = trpc.useUtils();
 
   // Пустые даты — весь архив. Это и есть ответ на «за всё время».
@@ -88,8 +98,6 @@ export function DebtJournalPanel() {
     page,
     pageSize: PAGE_SIZE,
   });
-
-  const pageCount = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   /** Сброс на первую страницу: иначе новый фильтр открывается на сороковой. */
   const refilter = (apply: () => void) => { apply(); setPage(1); };
@@ -147,85 +155,93 @@ export function DebtJournalPanel() {
     );
   }
 
-  const th: React.CSSProperties = {
-    textAlign: "left", padding: "10px 12px", fontSize: "10px", fontWeight: 700,
-    textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-tertiary)",
-    borderBottom: "1px solid var(--color-border)", whiteSpace: "nowrap",
-  };
-  const td: React.CSSProperties = {
-    padding: "10px 12px", fontSize: "13px", color: "var(--color-text-primary)",
-    borderBottom: "1px solid var(--color-border)",
-  };
-  const numCell: React.CSSProperties = { ...td, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
+  const KINDS: { value: Kind | ""; label: string }[] = [
+    { value: "", label: t("Все операции", "Barcha amallar") },
+    ...(Object.keys(KIND) as Kind[]).map(k => ({ value: k, label: KIND[k][lang] })),
+  ];
+  const SPANS: { value: typeof span; label: string }[] = [
+    { value: "all", label: t("За всё время", "Butun davr") },
+    { value: "30", label: t("30 дней", "30 kun") },
+    { value: "90", label: t("90 дней", "90 kun") },
+    { value: "365", label: t("Год", "Yil") },
+  ];
+  /*
+    Календарь вместо пары полей даты: пустые «дд.мм.гггг» читались как
+    незаполненная форма. Пустой период здесь — «за всё время» (это говорит
+    список рядом), а кнопка предлагает выбрать даты.
+  */
+  const calendar = (
+    <DateRangePicker
+      from={from}
+      to={to}
+      max={bizToday()}
+      onChange={(f, tt) => refilter(() => { setSpan("custom"); setFrom(f); setTo(tt); })}
+      placeholder={t("Выбрать даты", "Sanani tanlang")}
+      active={span === "custom"}
+      align="start"
+      aria-label={t("Период", "Davr")}
+      testId="debt-journal-range"
+    />
+  );
+  const kindWord = (r: { kind: string }) => KIND[r.kind]?.[lang] ?? "—";
+  /*
+    Номер заказа — ссылка: спор о долге почти всегда упирается в «а что это за
+    отгрузка».
+  */
+  const doc = (r: { orderId: number | null; doc: string | null; note: string | null }) => (r.orderId && r.doc
+    ? <Link to={`/orders/${r.orderId}`} className="report-link">{r.doc}<ChevronRight size={13} aria-hidden /></Link>
+    : (r.doc ?? r.note ?? null));
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
-        <ScrollText size={16} style={{ color: "var(--color-primary-text)" }} />
-        <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, color: "var(--color-text-primary)" }}>
-          {t("Архив задолженности", "Qarzdorlik arxivi")}
-        </h3>
-        <span style={{ fontSize: "12px", color: "var(--color-text-tertiary)" }}>
-          {!from && !to
-            ? t("за всё время", "butun davr uchun")
-            : `${from || t("начало", "boshidan")} — ${to || t("сегодня", "bugun")}`}
-        </span>
-        <div style={{ flex: 1 }} />
-        <button onClick={toExcel} className="neo-btn flex items-center gap-1.5 text-sm py-2">
-          <FileDown size={13} /> Excel
+      <div className="report-head" style={{ flexWrap: "nowrap" }}>
+        <div className="min-w-0">
+          <h3><ScrollText size={16} aria-hidden /> <span>{t("Архив задолженности", "Qarzdorlik arxivi")}</span></h3>
+          <p style={{ margin: "2px 0 0" }}>
+            {!from && !to
+              ? t("за всё время", "butun davr uchun")
+              : `${from ? dmy(from) : t("начало", "boshidan")} — ${to ? dmy(to) : t("сегодня", "bugun")}`}
+          </p>
+        </div>
+        <button type="button" onClick={toExcel} className={"tool-btn" + (phone ? "" : " tool-btn-wide")} aria-label="Excel">
+          <FileDown size={phone ? 18 : 15} aria-hidden />{!phone && "Excel"}
         </button>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
-        <div style={{ position: "relative", flex: 1, minWidth: "200px" }}>
-          <Search size={15} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)" }} />
-          <input className="neo-input" style={{ paddingLeft: "38px", width: "100%" }}
-            placeholder={t("Магазин…", "Do'kon…")}
+      <div className="report-search">
+        <div className="relative min-w-0" style={{ flex: "1 1 160px" }}>
+          <Search size={17} aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: "var(--color-text-tertiary)" }} />
+          <input className="tool-search" placeholder={t("Магазин…", "Do'kon…")}
             value={search} onChange={e => refilter(() => setSearch(e.target.value))} />
         </div>
-        <PremiumSelect
-          value={kind}
-          onChange={v => refilter(() => setKind(v as Kind | ""))}
-          options={[
-            { value: "", label: t("Все операции", "Barcha amallar") },
-            ...(Object.keys(KIND) as Kind[]).map(k => ({ value: k, label: KIND[k][lang] })),
-          ]}
-          width="190px"
-          aria-label={t("Вид операции", "Amal turi")}
-        />
-        <PremiumSelect
-          value={span}
-          onChange={v => pickSpan(v as typeof span)}
-          options={[
-            { value: "all",    label: t("За всё время", "Butun davr") },
-            { value: "30",     label: t("30 дней", "30 kun") },
-            { value: "90",     label: t("90 дней", "90 kun") },
-            { value: "365",    label: t("Год", "Yil") },
-            { value: "custom", label: t("Свой период", "O'z davri") },
-          ]}
-          width="170px"
-          aria-label={t("Период", "Davr")}
-        />
-        {/* Календарь вместо пары полей даты: пустые «дд.мм.гггг» читались как
-            незаполненная форма. Пустой период здесь — «за всё время» (это
-            говорит список слева), а кнопка предлагает выбрать даты. */}
-        <DateRangePicker
-          from={from}
-          to={to}
-          max={bizToday()}
-          onChange={(f, tt) => refilter(() => { setSpan("custom"); setFrom(f); setTo(tt); })}
-          placeholder={t("Выбрать даты", "Sanani tanlang")}
-          active={span === "custom"}
-          align="start"
-          aria-label={t("Период", "Davr")}
-          testId="debt-journal-range"
-        />
+        {phone ? (
+          <FiltersPanel phone count={(kind ? 1 : 0) + (span !== "all" ? 1 : 0)}
+            label={t("Фильтры", "Filtrlar")} title={t("Фильтры", "Filtrlar")} done={t("Показать", "Ko'rsatish")}
+            resetLabel={t("Сбросить", "Tozalash")} onReset={() => { pickSpan("all"); setKind(""); }}>
+            <FilterGroup label={t("Период", "Davr")}>
+              {SPANS.map(s => <button key={s.value} type="button" className="pick-chip" aria-pressed={span === s.value} onClick={() => pickSpan(s.value)}>{s.label}</button>)}
+              {calendar}
+            </FilterGroup>
+            <FilterGroup label={t("Вид операции", "Amal turi")}>
+              {KINDS.map(k => <button key={k.value} type="button" className="pick-chip" aria-pressed={kind === k.value} onClick={() => refilter(() => setKind(k.value))}>{k.label}</button>)}
+            </FilterGroup>
+          </FiltersPanel>
+        ) : (
+          <>
+            <PremiumSelect value={kind} onChange={v => refilter(() => setKind(v as Kind | ""))} options={KINDS}
+              width="156px" aria-label={t("Вид операции", "Amal turi")} />
+            <PremiumSelect value={span} onChange={v => pickSpan(v as typeof span)}
+              options={[...SPANS, { value: "custom", label: t("Свой период", "O'z davri") }]}
+              width="140px" aria-label={t("Период", "Davr")} />
+            {calendar}
+          </>
+        )}
       </div>
 
       {/* Уперлись в предел выборки — сказать вслух. Молча укоротить архив
           значит соврать про период. */}
       {data?.truncated && (
-        <p style={{ fontSize: "12px", color: "var(--color-warning-text)", margin: "0 0 12px" }}>
+        <p className="report-hint" style={{ margin: "0 0 12px", color: "var(--color-warning-text)" }}>
           {t("Движений слишком много — показаны не все. Сузьте период или отберите магазин.",
              "Harakatlar juda ko'p — hammasi ko'rsatilmagan. Davrni toraytiring yoki do'konni tanlang.")}
         </p>
@@ -233,82 +249,64 @@ export function DebtJournalPanel() {
 
       {/* Итог по всему набору, а не по странице: это ответ про архив. */}
       {data && (
-        <p style={{ fontSize: "13px", color: "var(--color-text-secondary)", margin: "0 0 12px" }}>
-          {t("Взяли в долг", "Qarzga olindi")}: <b style={{ color: "var(--color-danger-text)" }}>{fmt(data.totals.taken)}</b>
-          {" · "}
-          {t("Погасили", "To'landi")}: <b style={{ color: "var(--color-success-text)" }}>{fmt(data.totals.paid)}</b>
-          {" · "}
-          {t("Изменение долга", "Qarz o'zgarishi")}: <b>{fmt(data.totals.taken - data.totals.paid)}</b>
-          {" · "}
-          {t("движений", "harakat")}: <b>{data.total}</b>
-        </p>
+        <div className="report-cells" style={{ marginBottom: 16 }}>
+          <div data-tone="danger"><span>{t("Взяли в долг", "Qarzga olindi")}</span><b>{fmt(data.totals.taken)}</b></div>
+          <div data-tone="success"><span>{t("Погасили", "To'landi")}</span><b>{fmt(data.totals.paid)}</b></div>
+          <div><span>{t("Изменение долга", "Qarz o'zgarishi")}</span><b>{fmt(data.totals.taken - data.totals.paid)}</b></div>
+          <div><span>{t("Движений", "Harakatlar")}</span><b>{data.total.toLocaleString("ru-RU")}</b></div>
+        </div>
       )}
 
       {isLoading ? (
         <div className="h-32 bg-surface-light animate-pulse rounded-xl" />
       ) : (data?.rows.length ?? 0) === 0 ? (
         <SectionNotice kind="empty" message={t("Движений по долгам не найдено", "Qarz harakatlari topilmadi")} />
+      ) : phone ? (
+        <div className="list-flat">
+          {data!.rows.map((r, i) => (
+            <RowCard key={`${r.kind}-${r.shopId}-${i}`}
+              title={<Link to={`/shops/${r.shopId}`} className="report-name">{r.shopName}</Link>}
+              value={`${r.amount > 0 ? "+" : "−"}${fmt(Math.abs(r.amount))}`} tone={r.amount > 0 ? "danger" : "success"}
+              note={<div className="flex items-center justify-between gap-3">
+                <span>{[format(new Date(r.date), "dd.MM.yyyy"), kindWord(r), r.agentName].filter(Boolean).join(" · ")}</span>
+                {r.orderId && r.doc && doc(r)}
+              </div>} />
+          ))}
+        </div>
       ) : (
-        <>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "760px" }}>
-              <thead>
-                <tr>
-                  <th style={th}>{t("Дата", "Sana")}</th>
-                  <th style={th}>{t("Магазин", "Do'kon")}</th>
-                  <th style={th}>{t("Агент", "Agent")}</th>
-                  <th style={th}>{t("Операция", "Amal")}</th>
-                  <th style={th}>{t("Документ", "Hujjat")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("Взял в долг", "Qarzga oldi")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("Погасил", "To'ladi")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data!.rows.map((r, i) => (
-                  <tr key={`${r.kind}-${r.shopId}-${i}`}>
-                    <td style={{ ...td, whiteSpace: "nowrap", color: "var(--color-text-secondary)" }}>
-                      {format(new Date(r.date), "dd.MM.yyyy")}
-                    </td>
-                    <td style={td}>
-                      <Link to={`/shops/${r.shopId}`} style={{ color: "var(--color-text-primary)", textDecoration: "none", fontWeight: 500 }}>
-                        {r.shopName}
-                      </Link>
-                    </td>
-                    <td style={{ ...td, color: "var(--color-text-secondary)" }}>{r.agentName ?? "—"}</td>
-                    <td style={td}>{KIND[r.kind]?.[lang] ?? "—"}</td>
-                    <td style={{ ...td, color: "var(--color-text-secondary)" }}>
-                      {/* Номер заказа — ссылка: спор о долге почти всегда
-                          упирается в «а что это за отгрузка». */}
-                      {r.orderId && r.doc
-                        ? <Link to={`/orders/${r.orderId}`} style={{ color: "var(--color-primary-text)", textDecoration: "none" }}>{r.doc}</Link>
-                        : (r.doc ?? r.note ?? "—")}
-                    </td>
-                    <td style={{ ...numCell, color: r.amount > 0 ? "var(--color-danger-text)" : "var(--color-text-tertiary)" }}>
-                      {r.amount > 0 ? fmt(r.amount) : ""}
-                    </td>
-                    <td style={{ ...numCell, color: r.amount < 0 ? "var(--color-success-text)" : "var(--color-text-tertiary)" }}>
-                      {r.amount < 0 ? fmt(-r.amount) : ""}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>{t("Дата", "Sana")}</th>
+              <th>{t("Магазин", "Do'kon")}</th>
+              {!tablet && <th>{t("Агент", "Agent")}</th>}
+              <th>{t("Операция", "Amal")}</th>
+              {!tablet && <th>{t("Документ", "Hujjat")}</th>}
+              <th className="num">{t("Взял в долг", "Qarzga oldi")}</th>
+              <th className="num">{t("Погасил", "To'ladi")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data!.rows.map((r, i) => (
+              <tr key={`${r.kind}-${r.shopId}-${i}`}>
+                <td data-quiet style={{ whiteSpace: "nowrap" }}>{format(new Date(r.date), "dd.MM.yyyy")}</td>
+                <td>
+                  <Link to={`/shops/${r.shopId}`} className="report-name">{r.shopName}</Link>
+                  {tablet && r.agentName && <small>{r.agentName}</small>}
+                </td>
+                {!tablet && <td data-quiet>{r.agentName ?? "—"}</td>}
+                <td>{kindWord(r)}{tablet && doc(r) && <small>{doc(r)}</small>}</td>
+                {!tablet && <td data-quiet>{doc(r) ?? "—"}</td>}
+                <td className="num" style={{ fontWeight: 600, color: "var(--color-danger-text)" }}>{r.amount > 0 ? fmt(r.amount) : ""}</td>
+                <td className="num" style={{ fontWeight: 600, color: "var(--color-success-text)" }}>{r.amount < 0 ? fmt(-r.amount) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
-          {pageCount > 1 && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", marginTop: "16px" }}>
-              <button className="neo-btn neo-btn-sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
-                <ChevronLeft size={14} />
-              </button>
-              <span style={{ fontSize: "13px", color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>
-                {page} / {pageCount}
-              </span>
-              <button className="neo-btn neo-btn-sm" disabled={page >= pageCount} onClick={() => setPage(p => p + 1)}>
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          )}
-        </>
+      {data && data.total > data.pageSize && (
+        <div style={{ marginTop: 16 }}><Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} /></div>
       )}
     </div>
   );

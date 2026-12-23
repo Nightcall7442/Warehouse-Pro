@@ -18,7 +18,9 @@ import path from "node:path";
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8");
 const KPI = read("api/kpi-router.ts");
 const APP = read("src/App.tsx");
-const PAGE = read("src/pages/Salaries.tsx");
+// Экран разложен на части (src/components/salaries); правило одно на все.
+const SCREEN = ["src/pages/Salaries.tsx", ...fs.readdirSync(path.resolve(process.cwd(), "src/components/salaries")).map(f => `src/components/salaries/${f}`)];
+const PAGE = SCREEN.map(read).join("\n");
 
 describe("расчёт зарплат", () => {
   it("охватывает всю команду, а не только агентов", () => {
@@ -64,7 +66,7 @@ describe("страница зарплат", () => {
       процентам, зашитым в код, — их не назначал ни арендатор, ни платформа, —
       и убрана по решению владельца 11.09.2026.
     */
-    expect(PAGE, "премия вернулась в состав начисления").not.toContain("ПРЕМИИ");
+    expect(PAGE, "премия вернулась в состав начисления").not.toMatch(/bonusAmount|Бонус|ПРЕМИИ/);
   });
 
   it("незаполненный оклад назван прямо, а не показан нулём", () => {
