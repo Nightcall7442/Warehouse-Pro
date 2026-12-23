@@ -114,7 +114,7 @@ export function OrgSearchPalette() {
         <div style={{ height: 1, background: "var(--color-border-subtle)" }} />
         <div className="premium-scrollbar" style={{ maxHeight: "min(60vh, 460px)", overflowY: "auto", padding: 8 }}>
           {!query.trim() && results.length > 0 && (
-            <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", color: "var(--color-text-tertiary)", margin: "6px 10px 6px" }}>Недавно активные</p>
+            <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-text-tertiary)", margin: "6px 10px 6px" }}>Недавно активные</p>
           )}
           {isLoading ? (
             <p style={{ padding: 20, fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>Загрузка…</p>

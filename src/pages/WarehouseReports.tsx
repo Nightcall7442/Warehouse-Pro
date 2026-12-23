@@ -301,7 +301,7 @@ export default function WarehouseReports() {
               <div>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={slices} cx="50%" cy="50%" innerRadius={58} outerRadius={90} paddingAngle={2} dataKey="value" stroke="none" isAnimationActive={false}>
+                    <Pie data={slices} cx="50%" cy="50%" innerRadius="61%" outerRadius="94%" paddingAngle={2} dataKey="value" stroke="none" isAnimationActive={false}>
                       {slices.map(d => <Cell key={d.name} fill={d.fill} />)}
                     </Pie>
                     <Tooltip cursor={false} content={<ChartTooltip />} />

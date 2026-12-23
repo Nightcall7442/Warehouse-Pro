@@ -257,7 +257,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
 
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2 flex-wrap" style={{ marginBottom: 10 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-tertiary)", letterSpacing: "0.07em", textTransform: "uppercase" }}>Так увидит директор</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)" }}>Так увидит директор</span>
             {uz && (
               <div className="flex gap-2">
                 <Chip active={previewLang === "ru"} onClick={() => setPreviewLang("ru")} testId="ann-preview-ru">Русский</Chip>

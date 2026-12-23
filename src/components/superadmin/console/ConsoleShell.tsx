@@ -64,7 +64,7 @@ const Sidebar = memo(function Sidebar() {
       <div className="flex items-center gap-3" style={{ height: 72, padding: "0 20px" }}>
         <AppBrand size={34} className="flex-shrink-0" />
       </div>
-      <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-text-tertiary)", margin: "4px 28px 6px" }}>
+      <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-text-tertiary)", margin: "4px 28px 6px" }}>
         Консоль платформы
       </p>
 

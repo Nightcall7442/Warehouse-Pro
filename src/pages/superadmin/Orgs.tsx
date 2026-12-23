@@ -32,24 +32,29 @@ import { HealthPill } from "@/components/superadmin/console/health";
    org-health.ts) и чип «Уходят» (?f=churn) — платящие, которых теряем.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const COLS: Array<{ key: SortKey; label: string; numeric?: boolean; width?: number }> = [
+/* Ширину столбцы берут по содержанию: заданная числом отбирала место у названия, и оно рвалось посреди слова. */
+const COLS: Array<{ key: SortKey; label: string; numeric?: boolean }> = [
   { key: "name",      label: "Организация" },
-  { key: "health",    label: "Здоровье", width: 124 },
-  { key: "plan",      label: "Тариф", width: 128 },
-  { key: "ends",      label: "Срок до", width: 116 },
-  { key: "users",     label: "Польз.", numeric: true, width: 72 },
-  { key: "orders30",  label: "Заказы 30 дн", numeric: true, width: 104 },
-  { key: "revenue30", label: "Выручка 30 дн", numeric: true, width: 140 },
-  { key: "activity",  label: "Активность", width: 116 },
+  { key: "health",    label: "Здоровье" },
+  { key: "plan",      label: "Тариф" },
+  { key: "ends",      label: "Срок до" },
+  { key: "users",     label: "Польз.", numeric: true },
+  { key: "orders30",  label: "Заказы 30 дн", numeric: true },
+  { key: "revenue30", label: "Выручка 30 дн", numeric: true },
+  { key: "activity",  label: "Активность" },
 ];
 /** Направление по умолчанию: имя и срок — по возрастанию, числа и активность — сверху большие и свежие. */
 const DEFAULT_DIR: Record<SortKey, "asc" | "desc"> = { name: "asc", health: "asc", plan: "desc", ends: "asc", users: "desc", orders30: "desc", revenue30: "desc", activity: "desc" };
 
+/** Между столбцами: на ноутбуке 1280 теснее, иначе последний столбец уходил за край. */
+const GAP = "clamp(8px, calc(1.2vw - 7px), 14px)";
 const th: CSSProperties = {
   fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--color-text-tertiary)",
-  padding: "0 14px", height: 46, textAlign: "left", whiteSpace: "nowrap", borderBottom: "1px solid var(--color-border-subtle)",
+  padding: `0 ${GAP}`, height: 46, textAlign: "left", borderBottom: "1px solid var(--color-border-subtle)",
 };
-const td: CSSProperties = { padding: "12px 14px", fontSize: 13.5, color: "var(--color-text-primary)", borderTop: "1px solid var(--color-border-subtle)", verticalAlign: "middle" };
+/** У края карточки отступ больше, чем между столбцами. */
+const edge: Partial<Record<SortKey, CSSProperties>> = { name: { paddingLeft: 18 }, activity: { paddingRight: 18 } };
+const td: CSSProperties = { padding: `12px ${GAP}`, fontSize: 13.5, color: "var(--color-text-primary)", borderTop: "1px solid var(--color-border-subtle)", verticalAlign: "middle" };
 
 export default function Orgs() {
   const [params, setParams] = useSearchParams();
@@ -173,9 +178,9 @@ export default function Orgs() {
                     {COLS.map(c => {
                       const on = sort === c.key;
                       return (
-                        <th key={c.key} style={{ ...th, textAlign: c.numeric ? "right" : "left", width: c.width }} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+                        <th key={c.key} style={{ ...th, textAlign: c.numeric ? "right" : "left", ...edge[c.key] }} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}>
                           <button type="button" onClick={() => sortBy(c.key)} data-testid={`sort-${c.key}`}
-                            className="inline-flex items-center gap-1" style={{ minHeight: 44, font: "inherit", color: on ? "var(--color-text-primary)" : "inherit", letterSpacing: "inherit", textTransform: "inherit" }}>
+                            className="inline-flex items-center gap-1" style={{ minHeight: 44, font: "inherit", textAlign: "inherit", lineHeight: 1.3, color: on ? "var(--color-text-primary)" : "inherit", letterSpacing: "inherit", textTransform: "inherit" }}>
                             {c.label}
                             {on && (dir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
                           </button>
@@ -220,17 +225,17 @@ function TableRow({ o, over, onOpen }: { o: OrgRow; over: boolean; onOpen: () =>
   const st = statusOf(o);
   return (
     <tr onClick={onOpen} style={{ cursor: "pointer" }} data-testid="org-row">
-      <td style={td}>
+      <td style={{ ...td, ...edge.name }}>
         <div className="flex items-center gap-3 min-w-0">
           <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)", fontWeight: 800 }}>
             {o.name.trim()[0]?.toUpperCase()}
           </span>
           <div className="min-w-0">
             <Link to={`/super-admin/orgs/${o.id}`} onClick={e => e.stopPropagation()} className="block"
-              style={{ fontWeight: 700, color: "var(--color-text-primary)", textDecoration: "none", maxWidth: 380, overflowWrap: "anywhere", lineHeight: 1.35 }}>{o.name}</Link>
+              style={{ fontWeight: 700, color: "var(--color-text-primary)", textDecoration: "none", maxWidth: 380, overflowWrap: "break-word", lineHeight: 1.35 }}>{o.name}</Link>
             <div className="flex items-center gap-1.5 flex-wrap" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
               <span>{o.slug}</span>
-              {o.contactPhone && <span>· {formatUzPhone(o.contactPhone)}</span>}
+              {o.contactPhone && <span style={{ whiteSpace: "nowrap" }}>{formatUzPhone(o.contactPhone)}</span>}
               {st.tone !== "success" && st.tone !== "info" && <Pill tone={st.tone}>{st.label}</Pill>}
               {o.segment.silentDays !== null && <Pill tone="warning">молчит {o.segment.silentDays} дн.</Pill>}
               {over && <Pill tone="warning">сверх тарифа</Pill>}
@@ -249,7 +254,7 @@ function TableRow({ o, over, onOpen }: { o: OrgRow; over: boolean; onOpen: () =>
       <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{o.userCount}</td>
       <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(o.orders30)}</td>
       <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{money(o.revenue30)} <span style={{ color: "var(--color-text-tertiary)", fontSize: 12 }}>сум</span></td>
-      <td style={{ ...td, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{ago(o.lastActivityAt)}</td>
+      <td style={{ ...td, ...edge.activity, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{ago(o.lastActivityAt)}</td>
     </tr>
   );
 }

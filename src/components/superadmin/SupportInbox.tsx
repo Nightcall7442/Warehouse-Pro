@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArrowLeft, Check, CheckCheck, Clock3, Inbox, Loader2, Send, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
 import { buildThread } from "@/lib/chat-thread";
 import { Empty, Loading, PlanPill } from "@/components/superadmin/console/ui";
@@ -126,10 +127,8 @@ export function SupportInbox() {
   const messages = useMemo(() => thread?.messages ?? [], [thread?.messages]);
   const pending = reply.isPending ? (reply.variables?.body ?? "") : "";
 
-  // Крутим само окно разговора: scrollIntoView двигал ещё и страницу.
-  useLayoutEffect(() => {
-    if (well.current) well.current.scrollTop = well.current.scrollHeight;
-  }, [messages.length, pending]);
+  // Пока очередь грузится, окна ещё нет — поэтому и она в ключе.
+  useStickToBottom(well, `${isLoading}:${threadKey?.[0] ?? ""}:${messages.length}:${pending}`);
 
   // Поле ответа растёт по тексту: ответ поддержки редко умещается в две строки,
   // а набирать его в щёлку с прокруткой — верный способ не перечитать перед

@@ -76,7 +76,7 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
       </Section>
 
       {/* Среднее и худшее вместе: по одному среднему длинный ответ не увидеть. */}
-      <Section title="Время ответа (мс)" icon={Timer} color="green">
+      <Section title="Время ответа" note="Миллисекунды" icon={Timer} color="green">
         <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
@@ -134,7 +134,7 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
         </div>
       </Section>
 
-      <Section title="Задержка цикла событий (мс)" icon={Hourglass} color="orange">
+      <Section title="Задержка цикла событий" note="Миллисекунды" icon={Hourglass} color="orange">
         <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
@@ -151,7 +151,7 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
         </div>
       </Section>
 
-      <Section title="Память (МБ)" icon={MemoryStick} color="purple">
+      <Section title="Память" note="Мегабайты" icon={MemoryStick} color="purple">
         <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>

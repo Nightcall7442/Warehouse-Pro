@@ -71,9 +71,11 @@ export function UsersTab({ d, onChanged }: { d: Detail; onChanged: () => void })
             {changeLogin.isPending ? "…" : "Сменить"}
           </button>
         </>}>
-        <FieldLabel htmlFor="new-login">Новая почта для входа</FieldLabel>
-        <input id="new-login" type="email" className="neo-input w-full" style={input} placeholder="name@company.uz" value={newLogin} onChange={e => setNewLogin(e.target.value)} />
-        <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "8px 0 0" }}>Пароль остаётся прежним. Человек будет разлогинен и войдёт заново с новой почтой.</p>
+        <div>
+          <FieldLabel htmlFor="new-login">Новая почта для входа</FieldLabel>
+          <input id="new-login" type="email" className="neo-input w-full" style={input} placeholder="name@company.uz" value={newLogin} onChange={e => setNewLogin(e.target.value)} />
+          <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "8px 0 0" }}>Пароль остаётся прежним. Человек будет разлогинен и войдёт заново с новой почтой.</p>
+        </div>
       </AppModal>
 
       <AppModal open={!!resetPwd} onClose={() => { setResetPwd(null); setNewPwd(""); }} title="Сбросить пароль" subtitle={resetPwd?.name} maxWidth={440}
@@ -84,8 +86,10 @@ export function UsersTab({ d, onChanged }: { d: Detail; onChanged: () => void })
             {resetPassword.isPending ? "…" : "Сохранить"}
           </button>
         </>}>
-        <FieldLabel htmlFor="new-pwd">Новый пароль</FieldLabel>
-        <input id="new-pwd" type="password" className="neo-input w-full" style={input} placeholder="мин. 8 символов" autoComplete="new-password" value={newPwd} onChange={e => setNewPwd(e.target.value)} />
+        <div>
+          <FieldLabel htmlFor="new-pwd">Новый пароль</FieldLabel>
+          <input id="new-pwd" type="password" className="neo-input w-full" style={input} placeholder="мин. 8 символов" autoComplete="new-password" value={newPwd} onChange={e => setNewPwd(e.target.value)} />
+        </div>
       </AppModal>
     </>
   );
