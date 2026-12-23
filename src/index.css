@@ -1144,7 +1144,6 @@
     .order-action-bar > p { display: block; flex: 1; min-width: 0; }
     .order-action-bar > .order-next { flex: 0 0 auto; min-width: 220px; }
     .order-page-content { padding-bottom: 0; }
-    .pay-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
     .order-bulk-actions-bar { bottom: 24px; }
   }
   @media (min-width: 1280px) {
@@ -5073,6 +5072,7 @@ select:autofill {
   @media (max-width: 767.98px) {
     /* Карточки за краем экрана не рисуются: на слабых телефонах список листается без рывков. */
     .goods-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
+    .order-goods .goods-card { contain-intrinsic-size: auto 370px; }
     .goods-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1.25rem; padding: 0 1.25rem; }
     .goods-chips::-webkit-scrollbar { display: none; }
     .goods-bar { left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); width: auto; }
