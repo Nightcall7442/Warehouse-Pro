@@ -5,6 +5,7 @@ import { createRouter, supervisorQuery, selfKpiQuery, managementQuery, financeQu
 import { getDb } from "./queries/connection";
 import { getPeriod, dayKey, monthRange } from "./lib/period";
 import { onDate } from "./lib/date-range";
+import { averageScore } from "@contracts/kpi-score";
 import { calculateAgentKpi, calculateAllAgentsKpi, calculateCourierStats, calculateSalary, getAgentList, getCourierList, getCourierDaily } from "./services/kpi";
 import { calculateFraudMetricsForAgents } from "./services/anti-fraud";
 import { reportCached, invalidateReports, ReportTTL } from "./lib/report-cache";
@@ -256,7 +257,7 @@ export const kpiRouter = createRouter({
       const totalRevenue = allKpi.reduce((s, k) => s + k.revenue, 0);
       const totalOrders = allKpi.reduce((s, k) => s + k.orderCount, 0);
       const totalVisits = allKpi.reduce((s, k) => s + k.visitedPlans, 0);
-      const avgScore = allKpi.length > 0 ? Math.round(allKpi.reduce((s, k) => s + k.kpiScore, 0) / allKpi.length) : 0;
+      const avgScore = averageScore(allKpi) ?? 0;
 
       return {
         territoryId: input.territoryId,

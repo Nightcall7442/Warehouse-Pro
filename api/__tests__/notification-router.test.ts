@@ -408,40 +408,8 @@ describe("notification.markAllRead", () => {
   });
 });
 
+// Сами подсказки — smart-alerts.test.ts, настоящими запросами.
 describe("notification.smartAlerts", () => {
-  it("includes low_stock when stock < reorderPoint", async () => {
-    const { notificationRouter } = await import("../notification-router");
-    const caller = notificationRouter.createCaller(makeCtx(1, 10));
-    const result = (await caller.smartAlerts()) as any;
-
-    expect(result.some((a: unknown) => (a as Record<string, unknown>).type === "low_stock")).toBe(true);
-  });
-
-  it("includes pending_orders when new orders exist", async () => {
-    const { notificationRouter } = await import("../notification-router");
-    const caller = notificationRouter.createCaller(makeCtx(1, 10));
-    const result = (await caller.smartAlerts()) as any;
-
-    expect(result.some((a: unknown) => (a as Record<string, unknown>).type === "pending_orders")).toBe(true);
-  });
-
-  it("на языке экрана: uz даёт узбекские подсказки, ru — русские, кэш по языку", async () => {
-    const { notificationRouter } = await import("../notification-router");
-    const caller = notificationRouter.createCaller(makeCtx(1, 10));
-    const uz = (await caller.smartAlerts({ lang: "uz" })) as Array<{ type: string; title: string; message: string }>;
-    const ru = (await caller.smartAlerts()) as Array<{ type: string; title: string; message: string }>;
-    const low = uz.find(a => a.type === "low_stock")!;
-    expect(low.title).toMatch(/^Kam qoldiq: /);
-    expect(low.message).toMatch(/^Qoldi /);
-    expect(uz.find(a => a.type === "pending_orders")!.message).toBe("Ishlov berishni kutmoqda");
-    expect(ru.find(a => a.type === "low_stock")!.title).toMatch(/^Низкий остаток: /);
-    // Ни одной русской буквы в узбекских подсказках, кроме названий из данных.
-    for (const a of uz) expect(a.message.replace(/Картофель|Товар \d+/g, "")).not.toMatch(/[А-Яа-яЁё]/);
-    // Кэш здесь подменён; ключ проверяется у настоящего модуля.
-    const { CacheKeys } = await vi.importActual<typeof import("../lib/cache")>("../lib/cache");
-    expect(CacheKeys.smartAlerts(1, 10, "uz")).not.toBe(CacheKeys.smartAlerts(1, 10, "ru"));
-  });
-
   it("роль из сессии доходит до getSmartAlerts — закупку в подсказке видит только директор", async () => {
     const { NotificationService } = await import("../services/NotificationService");
     const spy = vi.spyOn(NotificationService, "getSmartAlerts").mockResolvedValue([]);
@@ -449,18 +417,5 @@ describe("notification.smartAlerts", () => {
     await notificationRouter.createCaller(makeCtx(1, 10, "supervisor")).smartAlerts({ lang: "ru" });
     expect(spy).toHaveBeenCalledWith(expect.anything(), 1, 10, "ru", "supervisor");
     spy.mockRestore();
-  });
-
-  it("empty when no issues", async () => {
-    stockTable = [
-      { id: 1, productId: 1, tenantId: 1, currentStock: "100.00", reserved: "0.00", available: "100.00" },
-    ];
-    ordersTable = [];
-
-    const { notificationRouter } = await import("../notification-router");
-    const caller = notificationRouter.createCaller(makeCtx(1, 10));
-    const result = await caller.smartAlerts();
-
-    expect(result).toHaveLength(0);
   });
 });

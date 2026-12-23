@@ -1,8 +1,10 @@
-import { and, eq, gte, lte, like, desc } from "drizzle-orm";
+import { and, eq, gte, lte, like, desc, sql } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { shops, orders, payments, returns, users } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { paymentCountsForDebt } from "./shop-debt";
+import { returnDoneAt } from "./revenue-returns";
+import { momentUtc } from "../lib/date-range";
 import { orderIsOwed, obligationDate, type StatementKind } from "./shop-statement";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -206,13 +208,15 @@ export async function collectDebtJournal(
       : [],
 
     wantKind("return")
-      ? db.select({ ...shopCols, createdAt: returns.createdAt, doc: returns.returnNumber,
+      ? db.select({ ...shopCols, createdAt: returnDoneAt.mapWith(returns.createdAt), doc: returns.returnNumber,
                     amount: returns.totalAmount, note: returns.notes, orderId: returns.orderId })
           .from(returns)
           .innerJoin(shops, and(and(eq(returns.shopId, shops.id), ...shopScope), eq(shops.tenantId, tenantId)))
           .leftJoin(users, and(eq(shops.agentId, users.id), eq(users.tenantId, tenantId)))
-          .where(and(eq(returns.tenantId, tenantId), eq(returns.status, "completed"), ...inPeriod(returns.createdAt)))
-          .orderBy(desc(returns.createdAt))
+          .where(and(eq(returns.tenantId, tenantId), eq(returns.status, "completed"),
+            // Слева выражение, а не колонка: момент — строкой в UTC (lib/date-range).
+            ...(q.from ? [sql`${returnDoneAt} >= ${momentUtc(q.from)}`] : []), ...(q.to ? [sql`${returnDoneAt} <= ${momentUtc(q.to)}`] : [])))
+          .orderBy(desc(returnDoneAt))
           .limit(HARD_CAP)
       : [],
   ]);

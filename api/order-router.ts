@@ -104,7 +104,10 @@ export const orderRouter = createRouter({
 
       const [result] = await db.select({
         total: sql<number>`count(*)`,
-        totalRevenue: sql<number>`COALESCE(SUM(CAST(${orders.total} AS DECIMAL(15,2))), 0)`,
+        // Без отменённых: по ним денег не будет. Когда их и просят — их сумма.
+        totalRevenue: input?.status
+          ? sql<number>`COALESCE(SUM(${orders.total}), 0)`
+          : sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'cancelled' THEN 0 ELSE ${orders.total} END), 0)`,
       }).from(orders)
         .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .where(and(...conditions));

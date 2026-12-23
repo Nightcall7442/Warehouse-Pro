@@ -609,6 +609,15 @@ export const returns = mysqlTable("returns", {
   totalAmount:  decimal("total_amount", { precision: 12, scale: 2 }).default("0.00").notNull(),
   createdBy:    bigint("created_by", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "restrict" }),
   createdAt:    timestamp("created_at").defaultNow().notNull(),
+  /*
+    Когда возврат ПРОВЕЛИ: товар принят, долг и выручка уменьшены.
+
+    Месяц возврата считался по дню, когда его оформили: ноябрьский возврат,
+    проведённый 23 декабря, менял уже закрытый ноябрь — и выручку, и комиссию.
+    Пусто у проведённых до этой колонки: они остаются в том месяце, в каком
+    стояли, — задним числом закрытые месяцы не переписываются.
+  */
+  completedAt:  timestamp("completed_at"),
   updatedAt:    timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({
   tenantIdx: index("idx_returns_tenant").on(t.tenantId),

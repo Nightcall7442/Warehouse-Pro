@@ -123,7 +123,9 @@ export const reportsRouter = createRouter({
             count: sql<number>`count(*)`,
           })
             .from(dailyPlans)
-            .where(and(eq(dailyPlans.tenantId, tenantId), ...planWindow))
+            // Линия подписана «Визиты» — значит, состоявшиеся. Считались все
+            // строки плана, и пропущенные, и назначенные на завтра.
+            .where(and(eq(dailyPlans.tenantId, tenantId), eq(dailyPlans.status, "visited"), ...planWindow))
             .groupBy(sql`DATE(${dailyPlans.planDate})`)
             .orderBy(sql`DATE(${dailyPlans.planDate})`),
 

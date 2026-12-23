@@ -125,14 +125,14 @@ describe("зарплата курьера", () => {
       Без этой проверки к сумме легко вернутся комиссия, премия и вычет: все
       три в той же функции строкой выше, и все три у курьера ноль или мусор.
     */
-    const total = salary.slice(salary.indexOf("const totalSalary"), salary.indexOf("return {"));
+    const total = salary.slice(salary.indexOf("const accrued"), salary.indexOf("return {"));
     expect(total).toContain("baseSalary + deliveryPay");
     expect(total).toMatch(/isCourier/);
   });
 
   it("срывы выплату не уменьшают", () => {
     // Платим за факт: сорванные видны в показателях, но из денег не вычитаются.
-    const total = salary.slice(salary.indexOf("const totalSalary"), salary.indexOf("return {"));
+    const total = salary.slice(salary.indexOf("const accrued"), salary.indexOf("return {"));
     expect(total).not.toMatch(/failed/);
   });
 
@@ -349,7 +349,8 @@ describe("балл не выносят приговор без данных", ()
   const page = read("src/pages/AgentKpi.tsx");
 
   it("нет заказов и нет планов — вместо оценки сказано «нет данных»", () => {
-    expect(page).toContain("a.orderCount > 0 || a.totalPlans > 0");
+    // Правило одно на список, карточку и телефон — contracts/kpi-score.ts.
+    expect(page).toContain("hasKpiData(a)");
     expect(page).toContain("нет данных");
   });
 

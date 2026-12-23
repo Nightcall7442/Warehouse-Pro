@@ -43,9 +43,15 @@ export function paymentCountsForDebt(p: { method?: string | null; receivedAt?: D
   return !((p.method === "cash" || p.method === null) && p.receivedAt == null);
 }
 
-const PAID_ON_ORDER = sql`COALESCE((
+export const PAID_ON_ORDER = sql`COALESCE((
   SELECT SUM(CAST(p.amount AS DECIMAL(15,2))) FROM payments p
   WHERE p.order_id = o.id AND p.type = 'payment' AND ${COUNTS_FOR_DEBT}
+), 0)`;
+
+/** Вернули товара по заказу `o` — проведёнными возвратами: этих денег магазин уже не должен. */
+export const RETURNED_ON_ORDER = sql`COALESCE((
+  SELECT SUM(CAST(r.total_amount AS DECIMAL(15,2))) FROM returns r
+  WHERE r.order_id = o.id AND r.tenant_id = o.tenant_id AND r.status = 'completed'
 ), 0)`;
 
 /**
@@ -253,10 +259,7 @@ export async function overdueDebtByShop(
     FROM (
       SELECT
         o.shop_id,
-        GREATEST(0, CAST(o.total AS DECIMAL(15,2)) - ${PAID_ON_ORDER} - COALESCE((
-          SELECT SUM(CAST(r.total_amount AS DECIMAL(15,2))) FROM returns r
-          WHERE r.order_id = o.id AND r.tenant_id = o.tenant_id AND r.status = 'completed'
-        ), 0)) AS owed,
+        GREATEST(0, CAST(o.total AS DECIMAL(15,2)) - ${PAID_ON_ORDER} - ${RETURNED_ON_ORDER}) AS owed,
         DATEDIFF(DATE(UTC_TIMESTAMP() + INTERVAL 5 HOUR), DATE(COALESCE(o.first_ordered_at, o.created_at) + INTERVAL 5 HOUR)) AS age,
         COALESCE(
           (SELECT MAX(dr.due_date) FROM debt_reminders dr

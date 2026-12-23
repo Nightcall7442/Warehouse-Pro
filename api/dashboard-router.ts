@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createRouter, fieldSalesQuery, supervisorQuery } from "./middleware";
+import { createRouter, fieldSalesQuery, supervisorQuery, FINANCE_ROLES } from "./middleware";
 import { orders, warehouseStock, users, shops, dailyPlans, orderItems } from "@db/schema";
 import { eq, and, or, sql, desc, isNull, inArray, notInArray } from "drizzle-orm";
 import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "./lib/order-status";
@@ -8,6 +8,8 @@ import { reportCached, ReportTTL } from "./lib/report-cache";
 import { bizClock, onDate, onDay, sinceDay, untilDay } from "./lib/date-range";
 import { returnsInPeriod, totalReturned } from "./services/revenue-returns";
 import { onlineAgents } from "./services/agent-points";
+
+type Db = ReturnType<typeof import("./queries/connection").getDb>;
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в виде ГГГГ-ММ-ДД");
 
@@ -38,37 +40,9 @@ type DashboardKpis = {
   deliveryPending: number;
 };
 
-/*
-  Кэш главной страницы.
-
-  Было: кэш только у kpis — `cache.get/set` по ключу `kpis:{tenant}` на две
-  минуты, без склейки одновременных промахов и без чтения Redis на второй
-  реплике; остальные ручки ходили в базу при каждом открытии. Тридцать
-  директоров, открывших главную в 9:00, давали тридцать пересчётов kpis по
-  одиннадцать параллельных запросов — 330 запросов в пул на 20 соединений.
-
-  Теперь: каждая ручка, кроме персональной agentDashboard, обёрнута в
-  reportCached. Ключ — организация + имя ручки + все аргументы, влияющие на
-  ответ; промах считается один раз на ключ, остальные ждут ту же Promise;
-  сброс `report:{tenant}:*` зовут сервисы записи (order-*, courier-delivery,
-  returns, планы) — здесь его дублировать не нужно.
-
-  Область видимости: supervisorQuery не сужает выборку по территориям —
-  связи супервайзер → территория в схеме нет, и супервайзер видит всю
-  организацию, как директор. Поэтому в ключе нет userId. Единственное
-  исключение — revenueTrend: там ветка по роли, и ключ обязан её различать.
-
-  TTL по свежести:
-    minute — плитки и графики, которые меняются от записи заказа и сбрасываются
-             сервисами; минута нужна лишь как потолок между сбросами;
-    live   — то, что живёт на пингах геолокации (supervisorDashboard) или
-             читается как лента «сейчас» (activity): пинги пишутся каждым
-             агентом каждые ~30 с и сброс не зовут — держит только TTL.
-*/
-export const dashboardRouter = createRouter({
-  kpis: supervisorQuery.query(({ ctx }) => reportCached(ctx.tenant.id, "dashboard.kpis", {}, ReportTTL.minute, async (): Promise<DashboardKpis> => {
-    const tenantId = ctx.tenant.id;
-    const db       = ctx.db;
+/** Плитки главной — одни на организацию, поэтому кэш без роли и человека. */
+function companyKpis(db: Db, tenantId: number): Promise<DashboardKpis> {
+  return reportCached(tenantId, "dashboard.kpis", {}, ReportTTL.minute, async () => {
     const today    = businessToday();
     // Окно валовой маржи. Раньше оба запроса шли по ВСЕЙ истории тенанта:
     // JOIN order_items × orders без единого ограничения по дате. Кеш kpis
@@ -167,7 +141,49 @@ export const dashboardRouter = createRouter({
     };
 
     return result;
-  })),
+  });
+}
+
+/*
+  Кэш главной страницы.
+
+  Было: кэш только у kpis — `cache.get/set` по ключу `kpis:{tenant}` на две
+  минуты, без склейки одновременных промахов и без чтения Redis на второй
+  реплике; остальные ручки ходили в базу при каждом открытии. Тридцать
+  директоров, открывших главную в 9:00, давали тридцать пересчётов kpis по
+  одиннадцать параллельных запросов — 330 запросов в пул на 20 соединений.
+
+  Теперь: каждая ручка, кроме персональной agentDashboard, обёрнута в
+  reportCached. Ключ — организация + имя ручки + все аргументы, влияющие на
+  ответ; промах считается один раз на ключ, остальные ждут ту же Promise;
+  сброс `report:{tenant}:*` зовут сервисы записи (order-*, courier-delivery,
+  returns, планы) — здесь его дублировать не нужно.
+
+  Область видимости: supervisorQuery не сужает выборку по территориям —
+  связи супервайзер → территория в схеме нет, и супервайзер видит всю
+  организацию, как директор. Поэтому в ключе нет userId. Единственное
+  исключение — revenueTrend: там ветка по роли, и ключ обязан её различать.
+
+  TTL по свежести:
+    minute — плитки и графики, которые меняются от записи заказа и сбрасываются
+             сервисами; минута нужна лишь как потолок между сбросами;
+    live   — то, что живёт на пингах геолокации (supervisorDashboard) или
+             читается как лента «сейчас» (activity): пинги пишутся каждым
+             агентом каждые ~30 с и сброс не зовут — держит только TTL.
+*/
+export const dashboardRouter = createRouter({
+  kpis: supervisorQuery.query(async ({ ctx }): Promise<DashboardKpis & { marginHidden: boolean }> => {
+    const all = await companyKpis(ctx.db, ctx.tenant.id);
+    /*
+      Маржа — это закупка другими словами, а закупку видит только директор
+      (FINANCE_ROLES). Супервайзеру она приходила на той же главной, хотя
+      «Прибыль» и «Сроки» ему себестоимость не показывают. Снимается после
+      кэша: он у организации один на всех. Число остаётся числом — его тип
+      знает уже установленное приложение, — а что оно спрятано, говорит флаг.
+    */
+    const marginHidden = !FINANCE_ROLES.includes(ctx.user.role);
+    return { ...all, marginHidden, grossMargin: marginHidden ? 0 : all.grossMargin };
+  }),
 
   trends: supervisorQuery
     .input(z.object({

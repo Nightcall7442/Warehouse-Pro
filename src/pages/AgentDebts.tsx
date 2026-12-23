@@ -13,6 +13,7 @@ import { AppModal } from "@/components/ui/AppModal";
 import { SearchField } from "@/components/phone/kit";
 import { CARD } from "@/components/phone/tones";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/plural";
 
 /**
  * «Мои долги» — то, что магазины должны по заказам этого агента.
@@ -24,7 +25,10 @@ import { errorText } from "@/lib/error-text";
  * ещё надо было додуматься.
  *
  * Что здесь считается долгом — ровно то же, что в расчёте долга магазина
- * (api/services/shop-debt.ts): иначе суммы у агента и у офиса разошлись бы.
+ * (api/services/agent-debts.ts берёт выражение из shop-debt.ts): иначе суммы у
+ * агента и у офиса разошлись бы. Наличные, которые курьер взял, а касса ещё не
+ * приняла, у офиса остаются долгом — здесь они названы отдельно, чтобы их не
+ * спросили у магазина второй раз.
  *
  * Оплата записывается тем же путём, что и везде (order.recordPartialPayment):
  * он сам ограничивает агента его собственными заказами, не даёт принять больше
@@ -42,7 +46,10 @@ type Debt = {
   shopPhone: string | null;
   shopAddress: string | null;
   total: string;
-  paid: string;
+  returned: string;
+  /** Взято наличными, касса ещё не приняла. */
+  inHand: string;
+  /** Осталось попросить у магазина. */
   remaining: string;
 };
 
@@ -52,22 +59,22 @@ export default function AgentDebts() {
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
   const invalidateOrderCaches = useInvalidateOrderCaches();
 
-  const { data, isLoading, isLoadingError, refetch } = trpc.agent.myDebts.useQuery();
+  const { data, isLoading, isLoadingError, refetch } = trpc.agent.myDebts.useQuery({ withCash: true });
   const debts = useMemo(() => (data ?? []) as Debt[], [data]);
 
-  const total = useMemo(
-    () => debts.reduce((s, d) => s + Number(d.remaining), 0),
-    [debts],
-  );
+  const total = useMemo(() => debts.reduce((s, d) => s + Number(d.remaining), 0), [debts]);
+  const inHand = useMemo(() => debts.reduce((s, d) => s + Number(d.inHand), 0), [debts]);
 
   const [collecting, setCollecting] = useState<Debt | null>(null);
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   // Магазинов, а не строк: «шесть точек» — это шесть остановок за день.
-  const shops = useMemo(() => new Set(debts.map(d => d.shopId)).size, [debts]);
+  const shops = useMemo(() => new Set(debts.filter(d => Number(d.remaining) > 0).map(d => d.shopId)).size, [debts]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? debts.filter(d => d.shopName.toLowerCase().includes(q) || d.orderNumber.toLowerCase().includes(q)) : debts;
+    const found = q ? debts.filter(d => d.shopName.toLowerCase().includes(q) || d.orderNumber.toLowerCase().includes(q)) : debts;
+    // Где деньги уже взяты, ехать не за чем — в конец списка.
+    return [...found.filter(d => Number(d.remaining) > 0), ...found.filter(d => Number(d.remaining) <= 0)];
   }, [debts, search]);
   // Время открытия экрана — одно на все строки; при отрисовке часы не спрашиваем.
   const [now] = useState(() => Date.now());
@@ -88,8 +95,13 @@ export default function AgentDebts() {
         <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
           {isLoading
             ? t("Считаем…", "Hisoblanmoqda…")
-            : t(`${fmt(total)} · ${shops} точек`, `${fmt(total)} · ${shops} ta do'kon`)}
+            : t(`${fmt(total)} · ${shops} ${plural(shops, "магазин", "магазина", "магазинов")}`, `${fmt(total)} · ${shops} ta do'kon`)}
         </p>
+        {inHand > 0 && (
+          <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "2px 0 0" }} data-testid="debts-in-hand">
+            {t(`Ещё ${fmt(inHand)} взято наличными, касса пока не приняла`, `Yana ${fmt(inHand)} naqd olingan, kassa hali qabul qilmagan`)}
+          </p>
+        )}
       </div>
 
       {debts.length > 0 && (
@@ -118,7 +130,8 @@ export default function AgentDebts() {
 
       {shown.map(d => {
         const remaining = Number(d.remaining);
-        const paid = Number(d.paid);
+        const cash = Number(d.inHand);
+        const returned = Number(d.returned);
         const created = bizTime(d.createdAt);
         // Сколько дней висит: «вчера отгрузили» и «забыли полгода назад» по сумме одинаковы.
         const days = Math.max(0, Math.floor((now - created.getTime()) / 86_400_000));
@@ -137,23 +150,35 @@ export default function AgentDebts() {
                 )}
               </span>
               <span className="text-right flex-shrink-0">
-                <span className="block font-data" style={{ fontSize: 17, fontWeight: 800, color: "var(--color-danger-text)", whiteSpace: "nowrap" }}>{fmt(remaining)}</span>
+                <span className="block font-data" style={{ fontSize: 17, fontWeight: 800, color: remaining > 0 ? "var(--color-danger-text)" : "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{fmt(remaining > 0 ? remaining : cash)}</span>
                 {/* Частично оплаченное отличается от неоплаченного: «внесли половину» — другой разговор в точке. */}
-                {paid > 0 && (
+                {remaining > 0 && remaining < Number(d.total) && (
                   <span className="block font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
                     {t(`из ${fmt(Number(d.total))}`, `${fmt(Number(d.total))} dan`)}
                   </span>
                 )}
               </span>
             </button>
+            {(cash > 0 || returned > 0) && (
+              <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--color-text-secondary)" }} data-testid={`debt-note-${d.orderId}`}>
+                {[
+                  cash > 0 && (remaining > 0
+                    ? t(`Ещё ${fmt(cash)} взято наличными, ждёт кассы`, `Yana ${fmt(cash)} naqd olingan, kassani kutmoqda`)
+                    : t("Деньги уже взяты наличными, ждут кассы", "Pul naqd olingan, kassani kutmoqda")),
+                  returned > 0 && t(`Вернули товара на ${fmt(returned)}`, `${fmt(returned)}lik tovar qaytarilgan`),
+                ].filter(Boolean).join(". ")}
+              </p>
+            )}
             <div className="flex gap-2 mt-3">
-              <button
-                onClick={() => setCollecting(d)}
-                className="neo-btn-primary tap flex-1 text-sm"
-                data-testid={`collect-${d.orderId}`}
-              >
-                {t("Принять оплату", "To'lovni qabul qilish")}
-              </button>
+              {remaining > 0 && (
+                <button
+                  onClick={() => setCollecting(d)}
+                  className="neo-btn-primary tap flex-1 text-sm"
+                  data-testid={`collect-${d.orderId}`}
+                >
+                  {t("Принять оплату", "To'lovni qabul qilish")}
+                </button>
+              )}
               {d.shopPhone && (
                 <a
                   href={`tel:${d.shopPhone}`}

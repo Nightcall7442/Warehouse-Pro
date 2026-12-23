@@ -63,7 +63,7 @@ describe("координаты магазина с телефона", () => {
   it("сдвинуть записанную точку агент не может: по ней проверяется его визит", async () => {
     place(1, POINT);
     const agent = await agentApi("agent");
-    await expect(agent.updateMyShop({ id: 1, gpsLat: "41.4", gpsLng: "69.3", phone: "+998901112233" }))
+    await expect(agent.updateMyShop({ id: 1, gpsLat: "41.40000000", gpsLng: "69.30000000", phone: "+998901112233" }))
       .rejects.toMatchObject({ code: "FORBIDDEN", message: "Координаты магазина уже записаны — изменить их может офис" });
     await expect(agent.updateMyShop({ id: 1, gpsLat: null, gpsLng: null })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await shop()).toMatchObject({ ...POINT, phone: null });
@@ -74,8 +74,8 @@ describe("координаты магазина с телефона", () => {
 
   it.each(["ceo", "operator", "supervisor"])("%s — офис: точку и территорию меняет", async role => {
     place(1, { ...POINT, territoryId: 5 });
-    await (await agentApi(role)).updateMyShop({ id: 1, gpsLat: "41.4", gpsLng: "69.3", territoryId: 6 });
-    expect(await shop()).toMatchObject({ gpsLat: "41.4", gpsLng: "69.3", territoryId: 6 });
+    await (await agentApi(role)).updateMyShop({ id: 1, gpsLat: "41.40000000", gpsLng: "69.30000000", territoryId: 6 });
+    expect(await shop()).toMatchObject({ gpsLat: "41.40000000", gpsLng: "69.30000000", territoryId: 6 });
     await (await agentApi(role)).updateMyShop({ id: 1, territoryId: null });
     expect((await shop()).territoryId).toBeNull();
   });

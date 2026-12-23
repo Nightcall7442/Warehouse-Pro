@@ -12,6 +12,7 @@ import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
 import { exportToExcel } from "@/lib/excel";
+import { ShortageLine } from "@/components/salaries/ShortageLine";
 import { printElement } from "@/lib/print";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -81,7 +82,9 @@ type Row = {
   totalSalary: number;
   /** Что формула предлагает вычесть за подозрительные визиты; решает директор. */
   fraudDeductionProposed: number;
-  breakdown: { fraudDeduction: number };
+  /** Недостача, на которую начисленного не хватило. */
+  cashShortageLeft?: number;
+  breakdown: { fraudDeduction: number; cashShortage?: number };
 };
 
 type Payout = {
@@ -313,6 +316,8 @@ export default function Salaries() {
         [t("Комиссия", "Komissiya")]: Number(r.commissionAmount ?? 0),
         [t("За доставки", "Yetkazish uchun")]: Number(r.deliveryPay ?? 0),
         [t("Обед и дорожные", "Tushlik va yo'l")]: Number(r.allowancePay ?? 0),
+        [t("Вычет за визиты", "Tashriflar uchun ushlab qolish")]: Number(r.breakdown?.fraudDeduction ?? 0),
+        [t("Недостача, удержано", "Kamomad, ushlab qolindi")]: Number(r.breakdown?.cashShortage ?? 0),
         [t("Начислено", "Hisoblangan")]: Number(r.totalSalary ?? 0),
         [t("Выплачено", "To'langan")]: paidByUser.get(r.agentId)?.total ?? 0,
         [t("Остаток", "Qoldiq")]: dueOf(r),
@@ -656,6 +661,7 @@ export default function Salaries() {
                                 <div style={{ fontWeight: 600 }}>{r.agentName}</div>
                                 <RoleBadge role={r.role} lang={lang} rate={Number(r.commissionAmount) > 0 ? r.commissionRate : null} />
                                 <FraudDeductionLine row={r} period={period} offset={offset} fmt={fmt} t={t} />
+                                <ShortageLine salary={r} fmt={fmt} testId={`shortage-${r.agentId}`} />
                               </div>
                             </div>
                           </td>
@@ -772,6 +778,7 @@ export default function Salaries() {
                     )}
                   </div>
                   <FraudDeductionLine row={r} period={period} offset={offset} fmt={fmt} t={t} />
+                  <ShortageLine salary={r} fmt={fmt} />
 
                   <div className="flex items-center justify-between gap-2 mt-3 pt-3 flex-wrap" style={{ borderTop: `1px solid ${COLORS.border}` }}>
                     <div className="flex items-center gap-2" style={{ fontSize: "12px", color: COLORS.textTertiary }}>

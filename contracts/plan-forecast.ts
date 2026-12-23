@@ -63,6 +63,11 @@ function weekday(y: number, m: number, d: number): number {
   return new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
 }
 
+/** Выходной: норма в этот день не идёт, и серия рабочих дней на нём не рвётся. */
+export function isDayOff(day: string): boolean {
+  return WEEKEND_DAYS.includes(weekday(...parts(day)));
+}
+
 /** Рабочие дни месяца, в котором лежит `today`, и сколько из них прошло. */
 export function workDaysOf(today: string): WorkDays {
   const [y, m, d] = parts(today);
@@ -92,7 +97,9 @@ export interface ForecastLine {
 }
 
 export function forecastLine(factRaw: number, planRaw: number | null, days: WorkDays): ForecastLine {
-  const fact = Math.round(factRaw);
+  // Возвратов больше, чем продаж, — «ничего не продано», как в KPI: прогноз
+  // «−37 000» человеку не значил ничего.
+  const fact = Math.max(0, Math.round(factRaw));
   const plan = planRaw != null && planRaw > 0 ? Math.round(planRaw) : null;
   const forecast = days.passed > 0 ? Math.round((fact * days.total) / days.passed) : fact;
   if (plan == null) return { fact, plan: null, forecast, forecastPct: null, needPerDay: null, tone: "none" };

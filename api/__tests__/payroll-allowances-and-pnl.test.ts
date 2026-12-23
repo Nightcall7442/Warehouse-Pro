@@ -61,14 +61,14 @@ describe("обед и дорожные", () => {
       бы прежнее: ровно та беда, с которой всё началось, только теперь ещё и с
       числом на экране, которому нельзя верить.
     */
-    const total = salaryBody.slice(salaryBody.indexOf("const totalSalary"), salaryBody.indexOf("return {"));
+    const total = salaryBody.slice(salaryBody.indexOf("const accrued"), salaryBody.indexOf("return {"));
     expect(total, "суточные не дошли до выплаты").toContain("deliveryPay + allowancePay");
   });
 
   it("не достаются агенту", () => {
     // Обед и дорожные — курьерская статья: у агента нет ни маршрута, ни
     // рабочих дней в этом смысле, и слагаемое молча удвоило бы ему выплату.
-    const total = salaryBody.slice(salaryBody.indexOf("const totalSalary"), salaryBody.indexOf("return {"));
+    const total = salaryBody.slice(salaryBody.indexOf("const accrued"), salaryBody.indexOf("return {"));
     const agentBranch = total.slice(total.indexOf(":") + 1);
     expect(agentBranch, "агенту начислили суточные").not.toContain("allowancePay");
   });

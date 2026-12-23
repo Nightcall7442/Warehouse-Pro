@@ -1,3 +1,4 @@
+import { hasKpiData } from "@contracts/kpi-score";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { addDays, subDays } from "date-fns";
@@ -157,8 +158,9 @@ function KpiCard() {
   if (!kpi) return null;
   const GRADE: Record<string, string> = { A: "var(--color-success-text)", B: "var(--color-info-text)", C: "var(--color-warning-text)", D: "var(--color-danger-text)", F: "var(--color-danger-text)" };
   const gradeColor = GRADE[kpi.kpiGrade] ?? "var(--color-text-tertiary)";
+  const measured = hasKpiData(kpi);
   const rows = [
-    { label: `${t("Визиты", "Tashriflar")} (30%)`, pct: kpi.visitCompletionRate, color: "var(--color-primary)" },
+    { label: kpi.visitsOnly ? t("Визиты", "Tashriflar") : `${t("Визиты", "Tashriflar")} (30%)`, pct: kpi.visitCompletionRate, color: "var(--color-primary)" },
     { label: `${t("Выручка", "Tushum")} (25%)`, pct: Math.min(100, (kpi.revenue / 10_000_000) * 100), color: "var(--color-info)" },
     { label: `${t("Конверсия", "Konversiya")} (20%)`, pct: kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.min(100, (kpi.orderCount / kpi.totalPlans) * 100) : 0, color: "var(--color-warning)" },
     { label: `${t("Без возвратов", "Qaytarishsiz")} (15%)`, pct: Math.max(0, 100 - kpi.returnRate), color: "var(--color-success)" },
@@ -170,14 +172,18 @@ function KpiCard() {
   return (
     <Section
       title={t("Показатели", "Ko'rsatkichlar")}
-      aside={
+      aside={!measured ? (
+        <span style={{ fontSize: 13, color: "var(--color-text-tertiary)" }}>{t("нет данных", "ma'lumot yo'q")}</span>
+      ) : (
         <span className="flex items-center gap-1.5">
           <span className="flex items-center justify-center" style={{ width: 28, height: 28, borderRadius: 8, background: `color-mix(in srgb, ${gradeColor} 14%, transparent)`, color: gradeColor, fontSize: 14, fontWeight: 800 }}>{kpi.kpiGrade}</span>
           <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>{Math.round(kpi.kpiScore)}/100</span>
         </span>
-      }
+      )}
     >
-      {rows.map(r => <Bar key={r.label} label={r.label} pct={r.pct} color={r.color} width={124} />)}
+      {measured
+        ? rows.slice(0, kpi.visitsOnly ? 1 : undefined).map(r => <Bar key={r.label} label={r.label} pct={r.pct} color={r.color} width={124} />)
+        : <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{t("Балл появится после первого визита или заказа в этом месяце.", "Ball shu oydagi birinchi tashrif yoki buyurtmadan keyin chiqadi.")}</p>}
       {total != null && (
         <button type="button" onClick={() => navigate("/agent/kpi")} className="w-full flex items-center justify-between mt-3 pt-3" style={{ borderTop: "1px solid var(--color-border-subtle)" }}>
           <span style={{ fontSize: 13, fontWeight: 500, color: "var(--color-text-secondary)" }}>{t("Зарплата", "Oylik")}</span>

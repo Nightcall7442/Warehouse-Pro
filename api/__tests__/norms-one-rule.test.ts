@@ -102,7 +102,7 @@ describe("правка нормы", () => {
     const b = await boss();
     await b.bulkUpsert({ ...DEC, targets: [{ userId: AGENT, targetAmount: 50_000_000, visitTarget: 90 }] });
     expect(await b.bulkUpsert({ ...DEC, targets: [{ userId: AGENT, orderCountTarget: 100 }] })).toMatchObject({ created: 0, updated: 1 });
-    expect((await saved())[0]).toMatchObject({ targetAmount: "50000000.00", orderCountTarget: 100, visitTarget: "90" });
+    expect((await saved())[0]).toMatchObject({ targetAmount: "50000000.00", orderCountTarget: 100, visitTarget: "90.00" });
   });
 
   it("чужой сотрудник — отказ, и половина команды с новой нормой не остаётся", async () => {

@@ -26,7 +26,7 @@ describe("куда девать вернувшийся товар", () => {
     expect(src).toContain('disposition: z.enum(["restock", "write_off"]).optional()');
     expect(src).toContain("const disposition = input.disposition ?? defaultDisposition(ret.reason);");
     expect(src).toContain('if (disposition === "restock") {');
-    expect(src).toContain(".set({ status: input.status, disposition })");
+    expect(src).toContain(".set({ status: input.status, disposition, completedAt: new Date() })");
   });
 
   it("экран даёт две кнопки, главная — по причине", () => {

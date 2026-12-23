@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
 import { TRPCError } from "@trpc/server";
-import { createRouter, fieldSalesQuery, merchVisitQuery, pointsQuery, supervisorQuery, authedQuery, reportsQuery } from "./middleware";
+import { createRouter, fieldSalesQuery, merchVisitQuery, pointsQuery, supervisorQuery, reportsQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
-import { eq, and, sql, desc, inArray, isNull, type SQL } from "drizzle-orm";
-import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
+import { eq, and, sql, inArray, type SQL } from "drizzle-orm";
 import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
 import { cache, withTenantDataCache, CacheTTL } from "./lib/cache";
 import { verifyVisit } from "./services/anti-fraud";
+import { agentDebts } from "./services/agent-debts";
+import { teamStanding } from "./services/team-standing";
 import { latestPoints, MAX_POINTS, pointInput, savePoints, sentAtInput, trailOf } from "./services/agent-points";
 import { haversineKm } from "./lib/geo";
-import { bizClock, onDate } from "./lib/date-range";
+import { onDate } from "./lib/date-range";
 import { photoRef } from "./lib/photo-url";
 import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
 import { isDuplicateEntry } from "./lib/db-errors";
@@ -19,7 +20,7 @@ import { affectedRows } from "./lib/db-rows";
 import { recordedAtInput, eventTime } from "./lib/event-time";
 import { NO_ORDER_REASONS } from "@contracts/no-order-reason";
 import { visitHasOrderSql, noOrderFields } from "./services/no-order-visits";
-import { businessDaysAgo, businessToday } from "@contracts/business-time";
+import { businessToday } from "@contracts/business-time";
 
 
 /**
@@ -352,80 +353,12 @@ export const agentRouter = createRouter({
       .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"))));
   }),
 
+  // Долги по моим заказам — тем же правилом, что долг магазина у офиса: services/agent-debts.
+  myDebts: fieldSalesQuery
+    .input(z.object({ withCash: z.boolean().optional() }).optional())
+    .query(({ input, ctx }) => agentDebts(getDb(), ctx.tenant.id, ctx.user.id, input)),
+
   // All active shops in tenant — for order creation & shop picker
-  /*
-    Долги, которые агент создал сам.
-
-    Долговый заказ — это обещание магазина заплатить позже, и собирать его
-    едет тот же агент. Места, где он видел бы свой список, в приложении не
-    было: долг показывался только сводной цифрой на «Дне» и полностью — в
-    отчёте, куда агента не пускают.
-
-    Что считается долгом — ровно то же, что и в расчёте долга магазина
-    (services/shop-debt.ts), иначе суммы у агента и у офиса разошлись бы:
-
-      • отменённые и возвращённые заказы не должны ничего;
-      • заказ «в долг» должен с момента оформления — в этом его смысл;
-      • остальные — только когда товар уехал, то есть со статуса delivered;
-      • из суммы вычитается оплаченное ИМЕННО по этому заказу.
-
-    Выборка сужена до своих заказов: orders.agent_id = вызывающий. Чужие
-    долги агенту не видны, даже в том же магазине.
-  */
-  myDebts: fieldSalesQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const rows = await db.execute(sql`
-      SELECT
-        o.id                AS orderId,
-        o.order_number      AS orderNumber,
-        o.payment_method    AS paymentMethod,
-        o.status            AS status,
-        o.created_at        AS createdAt,
-        s.id                AS shopId,
-        s.name              AS shopName,
-        s.phone             AS shopPhone,
-        s.address           AS shopAddress,
-        CAST(o.total AS DECIMAL(15,2)) AS total,
-        COALESCE(p.paid, 0)            AS paid,
-        GREATEST(0, CAST(o.total AS DECIMAL(15,2)) - COALESCE(p.paid, 0)) AS remaining
-      FROM orders o
-      JOIN shops s ON s.id = o.shop_id AND s.tenant_id = o.tenant_id
-      LEFT JOIN (
-        SELECT order_id, SUM(CAST(amount AS DECIMAL(15,2))) AS paid
-        FROM payments
-        WHERE tenant_id = ${ctx.tenant.id} AND type = 'payment' AND order_id IS NOT NULL
-        GROUP BY order_id
-      ) p ON p.order_id = o.id
-      WHERE o.tenant_id = ${ctx.tenant.id}
-        AND o.agent_id  = ${ctx.user.id}
-        AND o.deleted_at IS NULL
-        AND o.status NOT IN ('cancelled', 'returned')
-        AND (o.payment_method = 'debt' OR o.status = 'delivered')
-        AND CAST(o.total AS DECIMAL(15,2)) - COALESCE(p.paid, 0) > 0
-      ORDER BY o.created_at ASC
-      LIMIT 500
-    `);
-
-    // Драйвер отдаёт [строки, описание полей]; нужен только первый элемент.
-    // Драйвер отдаёт [строки, описание полей]; нужен только первый элемент.
-    // Через unknown: типы драйвера описывают и результат INSERT, который с
-    // массивом строк не пересекается, и прямое приведение он не пропускает.
-    const list = (Array.isArray(rows) ? rows[0] : rows) as unknown as Array<Record<string, unknown>>;
-    return list.map(r => ({
-      orderId:       Number(r.orderId),
-      orderNumber:   String(r.orderNumber ?? ""),
-      paymentMethod: String(r.paymentMethod ?? "cash"),
-      status:        String(r.status ?? ""),
-      createdAt:     r.createdAt as Date,
-      shopId:        Number(r.shopId),
-      shopName:      String(r.shopName ?? ""),
-      shopPhone:     r.shopPhone == null ? null : String(r.shopPhone),
-      shopAddress:   r.shopAddress == null ? null : String(r.shopAddress),
-      total:         String(r.total ?? "0"),
-      paid:          String(r.paid ?? "0"),
-      remaining:     String(r.remaining ?? "0"),
-    }));
-  }),
   availableShops: fieldSalesQuery
     .input(shopDirectoryInput)
     .query(async ({ input, ctx }) => {
@@ -1062,120 +995,8 @@ export const agentRouter = createRouter({
       return { success: true };
     }),
 
-  // ── Gamification: Leaderboard + Streaks + Achievements ─────────────────────
-  gamification: authedQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const tenantId = ctx.tenant.id;
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    // Import here to avoid circular dependency
-    const { orders, dailyPlans } = await import("@db/schema");
-
-    // Weekly leaderboard: agents ranked by order count
-    const weeklyLeaderboard = await db.select({
-      agentId: users.id,
-      agentName: users.name,
-      orderCount: sql<number>`count(DISTINCT ${orders.id})`,
-      revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-      visitCount: sql<number>`count(DISTINCT ${dailyPlans.id})`,
-    })
-      .from(users)
-      .leftJoin(orders, and(eq(orders.agentId, users.id), sql`${orders.createdAt} >= ${weekAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)))
-      .leftJoin(dailyPlans, and(eq(dailyPlans.agentId, users.id), sql`${dailyPlans.planDate} >= ${weekAgo}`, eq(dailyPlans.status, "visited")))
-      .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent"), eq(users.status, "active")))
-      .groupBy(users.id)
-      .orderBy(desc(sql`count(DISTINCT ${orders.id})`))
-      .limit(10);
-
-    // Current user's stats
-    const [myStats] = await db.select({
-      weeklyOrders: sql<number>`count(DISTINCT ${orders.id})`,
-      weeklyRevenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-      monthlyOrders: sql<number>`(SELECT count(*) FROM ${orders} WHERE agent_id = ${ctx.user.id} AND created_at >= ${monthAgo} AND status = 'delivered')`,
-    })
-      .from(orders)
-      .where(and(eq(orders.agentId, ctx.user.id), sql`${orders.createdAt} >= ${weekAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)));
-
-    // Calculate streak: consecutive days with at least 1 completed order
-    const streakData = await db.select({
-      day: sql<string>`DATE(${bizClock(orders.createdAt)})`,
-      count: sql<number>`count(*)`,
-    })
-      .from(orders)
-      .where(and(
-        eq(orders.agentId, ctx.user.id),
-        inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt),
-        sql`${orders.createdAt} >= ${new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()}`,
-      ))
-      .groupBy(sql`DATE(${bizClock(orders.createdAt)})`)
-      .orderBy(desc(sql`DATE(${bizClock(orders.createdAt)})`));
-
-    let streak = 0;
-    // Start from the most recent active day, not necessarily today
-    for (let i = 0; i < streakData.length; i++) {
-      const expectedDate = businessDaysAgo(i, now);
-      if (streakData[i]?.day === expectedDate && Number(streakData[i]?.count) > 0) {
-        streak++;
-      } else if (i === 0 && streakData[0]?.day !== expectedDate) {
-        // Today has no orders yet — check if yesterday started a streak
-        // Skip the gap and start counting from the last active day
-        continue;
-      } else {
-        break;
-      }
-    }
-
-    // Achievements
-    const achievements = [];
-    const totalAllTime = await db.select({ count: sql<number>`count(*)` })
-      .from(orders)
-      .where(and(eq(orders.agentId, ctx.user.id), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)));
-
-    const total = Number(totalAllTime[0]?.count ?? 0);
-    if (total >= 1) achievements.push({ id: "first_order", title: "Первый заказ", titleUz: "Birinchi buyurtma", icon: "🎯", unlocked: true });
-    if (total >= 10) achievements.push({ id: "orders_10", title: "10 заказов", titleUz: "10 buyurtma", icon: "🔥", unlocked: true });
-    if (total >= 50) achievements.push({ id: "orders_50", title: "50 заказов", titleUz: "50 buyurtma", icon: "⚡", unlocked: true });
-    if (total >= 100) achievements.push({ id: "orders_100", title: "100 заказов", titleUz: "100 buyurtma", icon: "💎", unlocked: true });
-    if (streak >= 3) achievements.push({ id: "streak_3", title: "3 дня подряд", titleUz: "3 kun ketma-ket", icon: "🔥", unlocked: true });
-    if (streak >= 7) achievements.push({ id: "streak_7", title: "Неделя без перерыва", titleUz: "Hafta dam olishsiz", icon: "🏆", unlocked: true });
-
-    // Monthly top agent
-    const [topAgent] = await db.select({
-      agentId: users.id,
-      agentName: users.name,
-      revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-    })
-      .from(users)
-      .leftJoin(orders, and(eq(orders.agentId, users.id), sql`${orders.createdAt} >= ${monthAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)))
-      .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent")))
-      .groupBy(users.id)
-      .orderBy(desc(sql`SUM(${orders.total})`))
-      .limit(1);
-
-    return {
-      leaderboard: weeklyLeaderboard.map((r, i) => ({
-        rank: i + 1,
-        agentId: r.agentId,
-        agentName: r.agentName,
-        orderCount: Number(r.orderCount),
-        revenue: Number(r.revenue),
-        visitCount: Number(r.visitCount),
-      })),
-      myStats: {
-        weeklyOrders: Number(myStats?.weeklyOrders ?? 0),
-        weeklyRevenue: Number(myStats?.weeklyRevenue ?? 0),
-        monthlyOrders: Number(myStats?.monthlyOrders ?? 0),
-        streak,
-      },
-      achievements,
-      topAgent: topAgent ? {
-        name: topAgent.agentName,
-        revenue: Number(topAgent.revenue),
-      } : null,
-    };
-  }),
+  // Место в команде, серия дней и достижения — services/team-standing.
+  gamification: fieldSalesQuery.query(({ ctx }) => teamStanding(getDb(), ctx.tenant.id, ctx.user.id)),
 
   /** Get work zones (territories) for a specific agent */
   listWorkZones: supervisorQuery

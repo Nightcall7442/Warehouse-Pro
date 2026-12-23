@@ -295,15 +295,15 @@ export const analyticsRouter = createRouter({
     .input(z.object({ shopId: z.number(), days: z.number().default(30) }).optional())
     .query(async ({ input, ctx }) => {
       if (!input?.shopId) return [];
-      const cutoff = new Date(Date.now() - input.days * MS_PER_DAY).toISOString();
-
       return getDb().select({
         date: sql<string>`DATE(${bizClock(orders.createdAt)})`,
         revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
         orderCount: sql<number>`count(*)`,
       })
         .from(orders)
-        .where(and(eq(orders.tenantId, ctx.tenant.id), eq(orders.shopId, input.shopId), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt), sql`${orders.createdAt} >= ${cutoff}`))
+        .where(and(eq(orders.tenantId, ctx.tenant.id), eq(orders.shopId, input.shopId), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt),
+          // С полуночи по Ташкенту: «30 суток назад от этой минуты» обрезало первый день.
+          sinceDay(orders.createdAt, businessDaysAgo(input.days))))
         .groupBy(sql`DATE(${bizClock(orders.createdAt)})`).orderBy(sql`DATE(${bizClock(orders.createdAt)})`);
     }),
 
@@ -824,8 +824,13 @@ export const analyticsRouter = createRouter({
         (await returnsInPeriod(db, tid, input.from, input.to)).filter(r => !input.agentId || r.agentId === input.agentId),
         (r: ReturnRow) => r.paymentMethod);
 
-      const cogsByMethod = new Map(cogsRows.map(r => [r.paymentMethod, r.cogs]));
-      const rows = revenueRows.map(r => {
+      const cogsByMethod = new Map<string, string>(cogsRows.map(r => [r.paymentMethod, r.cogs]));
+      // Способ, по которому в периоде были одни возвраты, — тоже строка: без
+      // неё доли не сходились с прибылью за период ровно на эти возвраты.
+      const known = new Set<string>(revenueRows.map(r => r.paymentMethod ?? "unknown"));
+      const onlyBack = [...returnsByMethod.keys()].filter(m => !known.has(m))
+        .map(paymentMethod => ({ paymentMethod, revenue: "0", orderCount: 0 }));
+      const rows = [...revenueRows, ...onlyBack].map(r => {
         const back = returnsByMethod.get(r.paymentMethod ?? "unknown");
         return {
           ...r,
@@ -885,9 +890,16 @@ export const analyticsRouter = createRouter({
         .groupBy(sql`DATE_FORMAT(${bizClock(orders.createdAt)}, '%Y-%m')`, orders.paymentMethod)
         .orderBy(sql`DATE_FORMAT(${bizClock(orders.createdAt)}, '%Y-%m')`);
 
+      /*
+        За вычетом возвратов — как в карточке «чем платят» рядом: по месяцам
+        оставалась выручка до возвратов, и сумма месяцев с ней не сходилась.
+      */
+      const back = (await returnsInPeriod(db, tid, input.from, input.to))
+        .map(r => ({ month: r.month, paymentMethod: r.paymentMethod, revenue: -r.amount }));
+
       // Pivot: group by month, columns per payment method
       const pivot: Record<string, { month: string; cash: number; transfer: number; debt: number; card: number }> = {};
-      for (const r of rows) {
+      for (const r of [...rows, ...back]) {
         const m = r.month;
         if (!pivot[m]) pivot[m] = { month: m, cash: 0, transfer: 0, debt: 0, card: 0 };
         const method = (r.paymentMethod ?? "unknown").toLowerCase();

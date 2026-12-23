@@ -73,28 +73,48 @@ export function memoryDb(tables: MySqlTable[]) {
   raw.function("UNIX_TIMESTAMP", (v: unknown) => (v == null ? null : Date.parse(`${String(v).replace(" ", "T")}Z`) / 1000));
   raw.function("DATE_FORMAT", (v: unknown, f: unknown) => (v == null ? null : String(v).slice(0, f === "%Y-%m" ? 7 : 10)));
   const numbers = (a: unknown[]) => a.map(Number);
+  raw.function("DATEDIFF", (a: unknown, b: unknown) => (a == null || b == null ? null : Math.round((Date.parse(String(a).slice(0, 10)) - Date.parse(String(b).slice(0, 10))) / 86_400_000)));
   raw.function("GREATEST", { varargs: true }, (...a: unknown[]) => Math.max(...numbers(a)));
   raw.function("LEAST", { varargs: true }, (...a: unknown[]) => Math.min(...numbers(a)));
   /** Все запросы, как их получила база. */
   const log: string[] = [];
   const defaults = new Map<string, Map<string, string>>();
+  /** Знаков после запятой у колонок DECIMAL: «таблица.колонка» → 2. */
+  const scales = new Map<string, number>();
   for (const table of tables) {
     const cfg = getTableConfig(table);
+    for (const c of cfg.columns) {
+      const scale = /decimal\(\d+,\s*(\d+)\)/i.exec(c.getSQLType());
+      if (scale) scales.set(`${cfg.name}.${c.name}`, Number(scale[1]));
+    }
     const cols = cfg.columns.map(c => {
-      const type = /int|serial|boolean/i.test(c.getSQLType()) ? "INTEGER" : "TEXT";
+      // Деньги и количества — числом: строкой «2» было бы больше «10».
+      const type = /int|serial|boolean/i.test(c.getSQLType()) ? "INTEGER" : /decimal/i.test(c.getSQLType()) ? "NUMERIC" : "TEXT";
       return `\`${c.name}\` ${type}${c.name === "id" ? " PRIMARY KEY" : ` DEFAULT ${defaultOf(c)}`}`;
     });
     defaults.set(cfg.name, new Map(cfg.columns.map(c => [c.name, defaultOf(c)])));
     raw.exec(`CREATE TABLE \`${cfg.name}\` (${cols.join(", ")})`);
   }
 
+  /** DECIMAL из MySQL приходит строкой со всеми знаками: «500000.00», а не 500000. */
+  const asDecimal = (key: string, v: unknown) => {
+    const scale = scales.get(key);
+    return scale === undefined || v == null ? v : Number(v).toFixed(scale);
+  };
+  const read = (stmt: ReturnType<typeof raw.prepare>, asArray: boolean): unknown[] => {
+    const cols = stmt.columns().map(c => ({ name: c.name, key: `${c.table}.${c.column}` }));
+    if (asArray) stmt.setReturnArrays(true);
+    return (stmt.all() as unknown[]).map(row => asArray
+      ? (row as unknown[]).map((v, i) => asDecimal(cols[i].key, v))
+      : Object.fromEntries(cols.map(c => [c.name, asDecimal(c.key, (row as Record<string, unknown>)[c.name])])));
+  };
+
   const run = (q: string | { sql: string; rowsAsArray?: boolean }, params: unknown[] = []) => {
     const text = typeof q === "string" ? q : q.sql;
     log.push(mysql.format(text, params as never, false, "local"));
     const stmt = raw.prepare(toSqlite(mysql.format(fillDefaults(text, defaults), params as never, false, "local")));
     if (/^\s*(select|with)/i.test(text)) {
-      if (typeof q !== "string" && q.rowsAsArray) (stmt as unknown as { setReturnArrays(v: boolean): void }).setReturnArrays(true);
-      return [stmt.all(), []];
+      return [read(stmt, typeof q !== "string" && q.rowsAsArray === true), []];
     }
     const res = stmt.run();
     return [{ affectedRows: Number(res.changes), insertId: Number(res.lastInsertRowid) }, []];
@@ -111,14 +131,16 @@ export function memoryDb(tables: MySqlTable[]) {
       const names: string[] = [];
       const values: (string | number | null)[] = [];
       for (const [key, value] of Object.entries(row)) {
-        names.push(`\`${byKey.get(key)!.name}\``);
+        const column = byKey.get(key);
+        if (!column) throw new Error(`memoryDb.put: в таблице ${cfg.name} нет поля «${key}»`);
+        names.push(`\`${column.name}\``);
         values.push(value instanceof Date ? iso(value) : typeof value === "boolean" ? Number(value) : (value as string | number | null));
       }
       raw.prepare(`INSERT INTO \`${cfg.name}\` (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...values);
     },
     /** Что лежит в таблице — именами колонок базы. */
     rows(table: MySqlTable): Record<string, string | number | null>[] {
-      return raw.prepare(`SELECT * FROM \`${getTableConfig(table).name}\` ORDER BY id`).all() as never;
+      return read(raw.prepare(`SELECT * FROM \`${getTableConfig(table).name}\` ORDER BY id`), false) as never;
     },
   };
 }
