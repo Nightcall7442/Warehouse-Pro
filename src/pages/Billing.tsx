@@ -1,6 +1,7 @@
-import { CreditCard } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
+import { PageHead } from "@/components/PageHead";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { usePlanRequest } from "@/components/billing/usePlanRequest";
 import { HeroStatusCard } from "@/components/billing/HeroStatusCard";
 import { UsageSection } from "@/components/billing/UsageSection";
@@ -32,49 +33,26 @@ import { SkeletonBlock } from "@/components/billing/SkeletonBlock";
  * HeroStatusCard показывает и дату, и сумму.
  */
 export default function BillingPage() {
-  const { data: billing, isLoading } = trpc.billing.status.useQuery();
+  const { data: billing, isLoading, isLoadingError, refetch } = trpc.billing.status.useQuery();
   const { lang } = useLang();
   const { request: upgrade } = usePlanRequest();
 
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
-  if (isLoading) {
-    return (
-      <div style={{ maxWidth: "820px", margin: "0 auto", width: "100%" }}>
-        <SkeletonBlock height={128} style={{ marginBottom: "24px" }} />
-        <SkeletonBlock height={200} style={{ marginBottom: "24px" }} />
-        <SkeletonBlock height={420} />
-      </div>
-    );
-  }
+  // Раньше на обрыве связи экран был просто пустым: ни тарифа, ни кнопки оплатить.
+  if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
-  if (!billing) return null;
+  const head = <PageHead quiet title={t("Подписка и тарифы", "Obuna va tariflar")} subtitle={t("Платите только за тех, кто в поле", "Faqat dalada ishlaydiganlar uchun to'laysiz")} />;
+  if (isLoading || !billing) {
+    return <div className="page-stack bill-page">{head}<SkeletonBlock height={128} /><SkeletonBlock height={420} /></div>;
+  }
 
   const grandfathered = billing.pricing.model === "legacy";
   const legacy = billing.plans.find(p => p.legacy);
 
   return (
-    <div className="animate-fade-up" style={{ maxWidth: "820px", margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: "24px" }}>
-
-      {/* ── Шапка ────────────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-        <div style={{
-          width: "46px", height: "46px", borderRadius: "16px", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          background: "linear-gradient(135deg, var(--color-primary), var(--accent-teal, #3a9a8a))",
-          color: "var(--color-on-primary)", boxShadow: "var(--shadow-sm)",
-        }}>
-          <CreditCard size={21} />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: "21px", fontWeight: 700, letterSpacing: "-0.02em", color: "var(--color-text-primary)", lineHeight: 1.2 }}>
-            {t("Подписка и тарифы", "Obuna va tariflar")}
-          </h1>
-          <p style={{ fontSize: "12.5px", color: "var(--color-text-secondary)", marginTop: "3px" }}>
-            {t("Платите только за тех, кто в поле", "Faqat dalada ishlaydiganlar uchun to'laysiz")}
-          </p>
-        </div>
-      </div>
+    <div className="page-stack bill-page">
+      {head}
 
       <HeroStatusCard
         daysLeft={billing.daysLeft}
