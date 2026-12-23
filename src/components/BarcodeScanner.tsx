@@ -1,20 +1,22 @@
 /**
- * BarcodeScanner — uses the browser's camera via BarcodeDetector API.
- * Falls back to manual input if BarcodeDetector is not supported.
+ * Окно сканера: код с камеры телефона или руками.
  *
- * Compatible with: Chrome 83+, Edge 83+, Opera 69+, Android Chrome.
- * Safari iOS 17.4+ also supports BarcodeDetector.
+ * Коды распознаёт сам браузер (BarcodeDetector). Умеет это Chrome на Android;
+ * на Windows и iPhone такой возможности нет — там окно сразу открывает ручной
+ * ввод и говорит об этом словами. Сканер-клавиатура печатает в то же поле.
  */
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Keyboard, CheckCircle2 } from "lucide-react";
+import { X, CheckCircle2, CameraOff } from "lucide-react";
 import { useTranslate } from "@/i18n";
 import { useOverlay } from "@/lib/overlay";
+import { CAMERA_READS_CODES } from "@/lib/camera-codes";
 
 interface Props {
   onScan:   (code: string) => void;
   onClose:  () => void;
-  label?:   string;
+  /** Что делать: «Наведите камеру на штрих-код». */
+  label:    string;
   /**
    * Не закрываться после первого кода. Приёмка и сборка заказа — это
    * двадцать товаров подряд; открывать окно на каждый значит вернуть
@@ -26,93 +28,97 @@ interface Props {
   lastResult?: string | null;
 }
 
+type Detector = { detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> };
+
 const REPEAT_COOLDOWN_MS = 1500;
+const FORMATS = ["qr_code", "ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf"];
 
-const SUPPORTED = typeof window !== "undefined" && "BarcodeDetector" in window;
-
-export function BarcodeScanner({ onScan, onClose, label = "Scan barcode", continuous = false, lastResult = null }: Props) {
-  useOverlay({ open: true, onClose: onClose });
+export function BarcodeScanner({ onScan, onClose, label, continuous = false, lastResult = null }: Props) {
+  useOverlay({ open: true, onClose });
   const t = useTranslate();
-  const videoRef    = useRef<HTMLVideoElement>(null);
-  const streamRef   = useRef<MediaStream | null>(null);
-  const [manual, setManual]   = useState(!SUPPORTED);
-  const [input,  setInput]    = useState("");
-  const [error,  setError]    = useState("");
-  const [scanned, setScanned] = useState<string | null>(null);
-  const scanning = useRef(true);
-  const lastSeen = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const titleId = useId();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [manual, setManual] = useState(!CAMERA_READS_CODES);
+  const [refused, setRefused] = useState(false);
+  const [input, setInput] = useState("");
+  const [seen, setSeen] = useState<string | null>(null);
 
-  const stopCamera = useCallback(() => {
-    scanning.current = false;
-    streamRef.current?.getTracks().forEach(t => t.stop());
-    streamRef.current = null;
-  }, []);
-
-  const handleDetected = useCallback((code: string) => {
-    if (!scanning.current) return;
-    if (continuous) {
-      const now = Date.now();
-      if (code === lastSeen.current.code && now - lastSeen.current.at < REPEAT_COOLDOWN_MS) return;
-      lastSeen.current = { code, at: now };
-      setScanned(code);
-      onScan(code);
-      // Камера продолжает работать; зелёная вспышка гаснет сама.
-      setTimeout(() => setScanned(null), 700);
-      return;
-    }
-    scanning.current = false;
-    setScanned(code);
-    // Short delay so user sees the result before closing
-    setTimeout(() => { onScan(code); stopCamera(); }, 600);
-  }, [continuous, onScan, stopCamera]);
+  /*
+    Последний onScan — через ссылку, а не в зависимостях камеры. Экран-хозяин
+    перерисовывается после каждого кода и передаёт новую стрелку: камера
+    перезапускалась, и дальше первого товара сканер уже не читал.
+  */
+  const onScanRef = useRef(onScan);
+  useEffect(() => { onScanRef.current = onScan; });
 
   useEffect(() => {
-    if (manual || !SUPPORTED) return;
+    if (manual) return;
+    let alive = true, frame = 0, timer = 0;
+    let stream: MediaStream | null = null;
+    let last = { code: "", at: 0 };
+    const stop = () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      stream?.getTracks().forEach(track => track.stop());
+    };
 
-    let rafId: number;
-
-    navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
-    }).then(stream => {
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
+    const caught = (code: string) => {
+      const now = Date.now();
+      if (continuous && code === last.code && now - last.at < REPEAT_COOLDOWN_MS) return;
+      last = { code, at: now };
+      setSeen(code);
+      clearTimeout(timer);
+      if (continuous) {
+        onScanRef.current(code);
+        timer = window.setTimeout(() => setSeen(null), 700);
+        return;
       }
+      // Дать увидеть, что прочиталось, — и отдать код.
+      timer = window.setTimeout(() => onScanRef.current(code), 600);
+    };
 
-      const detector = new (window as unknown as { BarcodeDetector: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector({
-        formats: ["qr_code", "ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e", "itf"],
-      });
+    void (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+      } catch {
+        if (alive) { setRefused(true); setManual(true); }
+        return;
+      }
+      // Окно закрыли, пока браузер спрашивал разрешение: камеру не оставляем включённой.
+      if (!alive || !videoRef.current) { stop(); return; }
+      const video = videoRef.current;
+      video.srcObject = stream;
+      void video.play()?.catch(() => { /* вкладку свернули — кадры пойдут, когда вернутся */ });
 
+      const detector = new (window as unknown as { BarcodeDetector: new (o: { formats: string[] }) => Detector }).BarcodeDetector({ formats: FORMATS });
       const tick = async () => {
-        if (!scanning.current || !videoRef.current) return;
-        if (videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
+        if (!alive) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
           try {
-            const barcodes = await detector.detect(videoRef.current);
-            if (barcodes.length > 0) {
-              handleDetected(barcodes[0].rawValue);
+            const code = (await detector.detect(video))[0]?.rawValue;
+            if (alive && code) {
+              caught(code);
               if (!continuous) return;
             }
-          } catch { /* ignore detection errors */ }
+          } catch { /* кадр не прочитался — будет следующий */ }
         }
-        rafId = requestAnimationFrame(tick);
+        if (alive) frame = requestAnimationFrame(tick);
       };
+      frame = requestAnimationFrame(tick);
+    })();
 
-      videoRef.current?.addEventListener("playing", () => { rafId = requestAnimationFrame(tick); }, { once: true });
-    }).catch(() => {
-      setError(t("Нет доступа к камере. Используйте ручной ввод.", "Kameraga ruxsat yo'q. Kodni qo'lda kiriting."));
-      setManual(true);
-    });
+    return stop;
+  }, [manual, continuous]);
 
-    return () => {
-      cancelAnimationFrame(rafId);
-      stopCamera();
-    };
-  }, [manual, continuous, handleDetected, stopCamera, t]);
-
-  useEffect(() => {
-    return () => stopCamera();
-  }, [stopCamera]);
+  const submit = () => {
+    const code = input.trim();
+    if (!code) return;
+    onScan(code);
+    if (continuous) setInput("");
+  };
 
   /*
     Сканер открывается ИЗ окон — из формы прихода (слой 9999/10000) и из
@@ -120,103 +126,55 @@ export function BarcodeScanner({ onScan, onClose, label = "Scan barcode", contin
     камеры не было. Подтверждение (ConfirmDialog, 99999) остаётся выше.
   */
   return createPortal(
-    <div className="fixed inset-0 z-[20000] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm app-modal-shell">
-      <div className="relative w-full max-w-sm bg-surface rounded-xl overflow-hidden shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border-custom">
-          <span className="font-label text-text-primary tracking-wider text-sm">{label}</span>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setManual(v => !v)}
-              className={`p-1.5 rounded transition-colors ${manual ? "text-primary" : "text-text-secondary hover:text-text-primary"}`}
-              title={t("Ручной ввод", "Qo'lda kiritish")}
-            >
-              <Keyboard size={18}/>
-            </button>
-            <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1.5">
-              <X size={18}/>
-            </button>
+    <div className="fixed inset-0 z-[20000] app-modal-shell scan-shell">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="app-modal scan-window" data-testid="scanner">
+        <div className="app-modal-head">
+          <div>
+            <h2 id={titleId}>{t("Сканер", "Skaner")}</h2>
+            <p>{manual && !continuous ? t("Введите код вручную", "Kodni qo'lda kiriting") : label}</p>
           </div>
+          <button type="button" onClick={onClose} aria-label={t("Закрыть", "Yopish")} className="app-modal-close"><X size={20} /></button>
         </div>
 
-        {/* Camera or manual */}
-        {manual ? (
-          <div className="p-5 space-y-3">
-            <p className="text-sm text-text-secondary">{t("Введите штрих-код вручную:", "Shtrix-kodni qo'lda kiriting:")}</p>
-            <input
-              className="input-field w-full font-data text-lg"
-              placeholder={t("Код товара…", "Mahsulot kodi…")}
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              autoFocus
-              onKeyDown={e => { if (e.key === "Enter" && input.trim()) { onScan(input.trim()); if (continuous) setInput(""); } }}
-            />
-            <button
-              onClick={() => { if (input.trim()) { onScan(input.trim()); if (continuous) setInput(""); } }}
-              disabled={!input.trim()}
-              className="btn-primary w-full disabled:opacity-40"
-            >
-              {t("Применить", "Qo'llash")}
-            </button>
-            {!SUPPORTED && (
-              <p className="text-xs text-text-secondary text-center">
-                {t("BarcodeDetector не поддерживается в этом браузере", "Bu brauzerda BarcodeDetector qo'llab-quvvatlanmaydi")}
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="relative bg-black" style={{ height: 320 }}>
-            <video ref={videoRef} className="w-full h-full object-cover" muted playsInline/>
+        <div className="app-modal-body scan-body">
+          {CAMERA_READS_CODES && (
+            <div className="seg" data-fill>
+              <button type="button" aria-pressed={!manual} onClick={() => { setRefused(false); setManual(false); }}>{t("Камера", "Kamera")}</button>
+              <button type="button" aria-pressed={manual} onClick={() => setManual(true)}>{t("Вручную", "Qo'lda")}</button>
+            </div>
+          )}
 
-            {/* Scan overlay */}
-            {!scanned && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="relative w-56 h-36">
-                  {/* Corner brackets */}
-                  {[
-                    "top-0 left-0 border-t-2 border-l-2",
-                    "top-0 right-0 border-t-2 border-r-2",
-                    "bottom-0 left-0 border-b-2 border-l-2",
-                    "bottom-0 right-0 border-b-2 border-r-2",
-                  ].map((cls, i) => (
-                    <div key={i} className={`absolute w-6 h-6 border-primary ${cls}`}/>
-                  ))}
-                  {/* Scanning line */}
-                  <div className="absolute left-0 right-0 top-1/2 h-0.5 bg-primary/70 animate-pulse"/>
+          {manual ? (
+            <>
+              {(refused || !CAMERA_READS_CODES) && (
+                <div className="notice" data-tone={refused ? "warning" : undefined} data-testid="scanner-why">
+                  <CameraOff size={17} />
+                  <p>{refused
+                    ? t("Нет доступа к камере. Разрешите его в настройках браузера или введите код.", "Kameraga ruxsat yo'q. Brauzer sozlamalarida ruxsat bering yoki kodni kiriting.")
+                    : t("Этот браузер не читает коды камерой. Введите код или подключите сканер — он печатает код сам.", "Bu brauzer kodlarni kamera bilan o'qimaydi. Kodni kiriting yoki skaner ulang — u kodni o'zi yozadi.")}</p>
                 </div>
-              </div>
-            )}
+              )}
+              <label className="field">
+                <span>{t("Штрих-код или код товара", "Shtrix-kod yoki mahsulot kodi")}</span>
+                <input className="neo-input scan-code" value={input} autoFocus autoComplete="off" onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} data-testid="scanner-code" />
+              </label>
+              <button type="button" onClick={submit} disabled={!input.trim()} className="neo-btn-primary scan-submit">
+                {continuous ? t("Добавить", "Qo'shish") : t("Найти", "Topish")}
+              </button>
+            </>
+          ) : (
+            <div className="scan-view" data-seen={seen ? "" : undefined}>
+              <video ref={videoRef} muted playsInline />
+              <div className="scan-aim" aria-hidden><i /><i /><i /><i /></div>
+              {seen && <div className="scan-hit"><CheckCircle2 size={46} /><b>{seen}</b></div>}
+            </div>
+          )}
 
-            {/* Success overlay */}
-            {scanned && (
-              <div className="absolute inset-0 bg-success/20 flex flex-col items-center justify-center gap-2">
-                <CheckCircle2 size={48} className="text-success"/>
-                <p className="font-data text-white text-lg font-bold">{scanned}</p>
-              </div>
-            )}
-
-            {/* Error */}
-            {error && (
-              <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4">
-                <p className="text-warning text-sm text-center">{error}</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Camera mode hint; в режиме «много подряд» — что нашлось последним */}
-        {!manual && !scanned && !error && (
-          <div className="px-4 py-2 text-center">
-            <p className="text-xs text-text-secondary">{t("Наведите камеру на штрих-код", "Kamerani shtrix-kodga qarating")}</p>
-          </div>
-        )}
-        {continuous && lastResult && (
-          <div className="px-4 pb-3 text-center" data-testid="scanner-last-result">
-            <p className="text-sm font-semibold text-text-primary">{lastResult}</p>
-          </div>
-        )}
+          {continuous && lastResult && <p className="scan-last" data-testid="scanner-last-result">{lastResult}</p>}
+        </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

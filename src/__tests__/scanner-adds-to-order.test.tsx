@@ -92,7 +92,7 @@ describe("сканер-клавиатура: код + Enter", () => {
 
   it("быстрый заказ: Enter запоминает код, товар ложится, когда пришёл ответ на него", () => {
     const src = readFileSync("src/components/orders/QuickOrderModal.tsx", "utf-8");
-    expect(src).toContain('data-testid="quick-order-product-search"');
+    expect(src).toMatch(/testId="quick-order-product-search"/);
     expect(src).toContain("setPendingScan(productSearch)");
     expect(src).toContain("if (!pendingScan || !productsData || productSearch !== pendingScan) return;");
   });

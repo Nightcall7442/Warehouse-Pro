@@ -120,7 +120,8 @@ describe("деталь за деталью", () => {
     const src = strip(read("src/pages/Barcode.tsx"));
     expect(src).not.toContain("productCode=");
     expect(src).toContain('navigate("/orders/new?fromCart=1")');
-    expect(src).toContain("useState(phone)");
+    // Камера на телефоне открывается сразу — но только там, где браузер умеет ею читать.
+    expect(src).toContain("useState(phone && CAMERA_READS_CODES)");
   });
   it("мои заказы с магазином: order.myOrders отдаёт shopName", () => {
     const src = strip(read("api/services/order-read.ts"));
