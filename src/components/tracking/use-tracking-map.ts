@@ -164,9 +164,9 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
         const placemark = new ymaps.Placemark(
           [agent.lat as number, agent.lng as number],
           {
-            balloonContentHeader: `<b style="font-family:Inter,sans-serif;font-size:14px">${esc(name)}</b>`,
+            balloonContentHeader: `<b style="font-family:Manrope,sans-serif;font-size:14px">${esc(name)}</b>`,
             balloonContentBody: `
-              <div style="font-family:Inter,sans-serif;font-size:12px;color:#666;padding:4px 0">
+              <div style="font-family:Manrope,sans-serif;font-size:12px;color:#666;padding:4px 0">
                 ${agent.state === "online" ? t("На связи", "Aloqada") : t("Был здесь", "Shu yerda edi")}
                 ${agent.at ? ` — ${esc(format(agent.at, "dd.MM HH:mm"))}` : ""}
                 ${agent.batteryLevel != null ? `<br/>${t("Заряд", "Quvvat")}: ${agent.batteryLevel}%` : ""}
@@ -183,7 +183,7 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
                   <animate attributeName="r" from="18" to="24" dur="2s" repeatCount="indefinite"/>
                   <animate attributeName="opacity" from="0.3" to="0" dur="2s" repeatCount="indefinite"/>
                 </circle>
-                <text x="20" y="25" text-anchor="middle" fill="white" font-family="Inter,sans-serif" font-weight="700" font-size="15">${initial}</text>
+                <text x="20" y="25" text-anchor="middle" fill="white" font-family="Manrope,sans-serif" font-weight="700" font-size="15">${initial}</text>
               </svg>
             `)}`,
             iconImageSize: [40, 40],
@@ -246,9 +246,9 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
         const pm = new ymaps.Placemark(
           [shop.lat as number, shop.lng as number],
           {
-            balloonContentHeader: `<b style="font-family:Inter,sans-serif;font-size:14px">${esc(shop.name)}</b>`,
+            balloonContentHeader: `<b style="font-family:Manrope,sans-serif;font-size:14px">${esc(shop.name)}</b>`,
             balloonContentBody: `
-              <div style="font-family:Inter,sans-serif;font-size:12px;color:#666;padding:4px 0;line-height:1.6">
+              <div style="font-family:Manrope,sans-serif;font-size:12px;color:#666;padding:4px 0;line-height:1.6">
                 <div><b style="color:${color}">${esc(t(TIER_LABEL[tier].ru, TIER_LABEL[tier].uz))}</b> — ${esc(shop.reason)}</div>
                 <div>${esc(t("Принёс за всё время", "Butun davr uchun keltirgan"))}: <b>${esc(fmt(shop.ltv))}</b></div>
                 <div>${esc(t("Заказов", "Buyurtmalar"))}: ${shop.orderCount}${shop.debt > 0 ? ` · ${esc(t("долг", "qarz"))} ${esc(fmt(shop.debt))}` : ""}</div>

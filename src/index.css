@@ -3863,7 +3863,7 @@ select:autofill {
   .rate-input { height: 44px; padding: 0 10px; border-radius: 13px; text-align: center; outline: none; font: 700 14px 'Manrope', sans-serif; font-variant-numeric: tabular-nums; color: var(--color-text-primary); background: var(--color-canvas, var(--color-bg)); box-shadow: var(--shadow-pressed); border: 1px solid transparent; }
   .rate-input:focus { border-color: var(--color-primary); }
   .recalc { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 14px 14px 14px 20px; border-radius: 20px; background: var(--color-primary-subtle); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent); }
-  .recalc p { flex: 1 1 280px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
+  .recalc p { flex: 1 1 200px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
   .recalc .neo-btn-primary { min-height: 44px; }
   .pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
   .pick-list button { min-height: 44px; padding: 8px 14px; border-radius: 13px; text-align: left; font-size: 14px; font-weight: 600; color: var(--color-text-primary); background: color-mix(in srgb, var(--color-text-primary) 4%, transparent); }
@@ -4196,6 +4196,9 @@ select:autofill {
     .rate-row-field[data-pair] .rate-field { flex-direction: column-reverse; align-items: stretch; gap: 5px; }
     .rate-row-field[data-pair] .rate-input { width: 100% !important; }
     .recalc { padding: 14px; }
+    .recalc p { flex-basis: 100%; }
+    /* Пояснение на телефоне — пять строк: значок держится у имени раздела, а не посреди них. */
+    .section-card-head .card-title:has(p) { align-items: flex-start; }
     .recalc .neo-btn-primary { width: 100%; }
   }
 

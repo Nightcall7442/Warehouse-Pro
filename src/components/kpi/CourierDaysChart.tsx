@@ -49,7 +49,7 @@ export function CourierDaysChart({ days, t }: {
           <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 11, fill: "var(--color-text-tertiary)" }}
+            tick={{ fontSize: 12, fill: "var(--color-text-tertiary)" }}
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
@@ -57,7 +57,7 @@ export function CourierDaysChart({ days, t }: {
           />
           <YAxis
             allowDecimals={false}
-            tick={{ fontSize: 11, fill: "var(--color-text-tertiary)" }}
+            tick={{ fontSize: 12, fill: "var(--color-text-tertiary)" }}
             tickLine={false}
             axisLine={false}
             width={38}

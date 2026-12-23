@@ -102,7 +102,7 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
-function Bar({ label, pct, color, width = 64 }: { label: string; pct: number; color: string; width?: number }) {
+function Bar({ label, pct, color, width = 76 }: { label: string; pct: number; color: string; width?: number }) {
   return (
     <div className="flex items-center gap-2 mt-1.5">
       <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, lineHeight: 1.25, color: "var(--color-text-secondary)", width }}>{label}</span>

@@ -10,7 +10,7 @@ import { KpiIcon, type KpiColor } from "./KpiIcon";
  */
 export function SectionCard({ icon, color = "amber", title, note, actions, children, testId, alert }: {
   icon: LucideIcon; color?: KpiColor; title: ReactNode; note?: ReactNode; actions?: ReactNode; children?: ReactNode; testId?: string;
-  /** Полоса по левому краю: раздел требует внимания. */
+  /** Красная рамка: раздел требует внимания. */
   alert?: boolean;
 }) {
   return (
