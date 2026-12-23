@@ -35,6 +35,7 @@ import { DemandForecast } from "@/components/warehouse/DemandForecast";
 import { ExpiringBatches } from "@/components/warehouse/ExpiringBatches";
 import WarehouseReports from "@/pages/WarehouseReports";
 import { errorText } from "@/lib/error-text";
+import { isLowStock } from "@/lib/low-stock";
 
 // warehouseMulti.getStock is raw SQL behind db.execute, so tRPC infers its rows
 // as `unknown` — these two mirror the SELECT lists in that procedure. Decimal
@@ -66,7 +67,7 @@ type Tab = "stock" | "reorder" | "expiry" | "deadstock" | "forecast" | "reports"
 const TABS: readonly Tab[] = ["stock", "reorder", "expiry", "deadstock", "forecast", "reports", "compare", "transfers", "counts", "vans"];
 
 /** Порог — тот же, что у сервера (lowStockCondition): свободный остаток не выше порога, порог задан. */
-const isLow = (r: StockRow) => Number(r.reorderPoint ?? 0) > 0 && Number(r.available ?? 0) <= Number(r.reorderPoint ?? 0);
+const isLow = (r: StockRow) => isLowStock(r.available, r.reorderPoint);
 
 /** Карточка-обёртка таблицы — та же, что у заказов: поверхность, радиус 24, мягкая тень. */
 const TABLE_CARD: React.CSSProperties = { background: COLORS.surface, borderRadius: "24px", overflow: "hidden", boxShadow: SHADOW };

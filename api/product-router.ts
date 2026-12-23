@@ -18,7 +18,7 @@ import { isDuplicateOf } from "./lib/db-errors";
 import { existingSpelling } from "./lib/category";
 import { TRPCError } from "@trpc/server";
 import { recordAudit, auditActor, changedFields } from "./services/audit-log";
-import { defaultReorderPoint } from "./services/reorder";
+import { defaultReorderPoint, lowStockCondition } from "./services/reorder";
 import { resolveCatalog } from "./services/price-resolver";
 import { activeMarkdowns, capAtMarkdown, type ActiveMarkdown } from "./services/markdown";
 import { invalidateReports } from "./lib/report-cache";
@@ -241,7 +241,7 @@ export const productRouter = createRouter({
         eq(warehouseStock.warehouseId, warehouseId ?? 0),
       );
 
-      const [data, countResult] = await Promise.all([
+      const [data, countResult, lowResult] = await Promise.all([
         db.select({
           id:           products.id,
           code:         products.code,
@@ -273,6 +273,8 @@ export const productRouter = createRouter({
           .offset(offset)
           .orderBy(products.name),
         db.select({ count: sql<number>`count(*)` }).from(products).where(where),
+        // «Низкий остаток» — по всему каталогу под фильтром, а не по странице, и тем же правилом, что у склада.
+        db.select({ count: sql<number>`count(*)` }).from(products).innerJoin(warehouseStock, stockJoinCond).where(and(where, lowStockCondition())),
       ]);
 
       // Blanked rather than zeroed: a cost of "0.00" is a claim the item was
@@ -296,7 +298,7 @@ export const productRouter = createRouter({
           markdown: markdownView(r?.markdown ?? null),
         };
       });
-      return { data: visible, total: Number(countResult[0]?.count ?? 0), page, pageSize };
+      return { data: visible, total: Number(countResult[0]?.count ?? 0), lowStock: Number(lowResult[0]?.count ?? 0), page, pageSize };
       });
     }),
 

@@ -1,6 +1,7 @@
 import { Package } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { ProductCard } from "./ProductCard";
-import { COLORS, SHADOW } from "./constants";
+import { ProductPhoneCard } from "./ProductPhoneCard";
 
 export interface ProductListProps {
   products: Record<string, unknown>[];
@@ -19,29 +20,23 @@ export interface ProductListProps {
 
 export function ProductList({ products, isLoading, lang, fmt, onProductClick, onDelete, selected, onToggleSelect, canEdit = true }: ProductListProps) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const phone = useIsMobile();
+  const Card = phone ? ProductPhoneCard : ProductCard;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+    <div className="list-stack">
       {isLoading ? (
         Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} style={{
-            height: "120px", borderRadius: "16px",
-            background: COLORS.surfaceLight, animation: `slideUp ${0.4 + i * 0.05}s ease`,
-          }} />
+          <div key={i} className="animate-pulse" style={{ height: phone ? 100 : 120, borderRadius: 18, background: "var(--color-surface-light)" }} />
         ))
       ) : products.length === 0 ? (
-        <div style={{
-          background: COLORS.surface, borderRadius: "24px", padding: "48px",
-          boxShadow: SHADOW, textAlign: "center",
-        }}>
-          <Package size={48} style={{ color: COLORS.textTertiary, margin: "0 auto 16px" }} />
-          <p style={{ color: COLORS.textSecondary, fontSize: "14px", margin: 0 }}>
-            {t("Нет товаров", "Mahsulot yo'q")}
-          </p>
+        <div className="table-card" style={{ padding: "48px 24px", textAlign: "center" }}>
+          <Package size={44} style={{ color: "var(--color-text-tertiary)", margin: "0 auto 14px" }} />
+          <p style={{ color: "var(--color-text-secondary)", fontSize: 14, margin: 0 }}>{t("Нет товаров", "Mahsulot yo'q")}</p>
         </div>
       ) : (
         products.map((p) => (
-          <ProductCard key={p.id as number} p={p} lang={lang} fmt={fmt}
+          <Card key={p.id as number} p={p} lang={lang} fmt={fmt}
             onClick={() => onProductClick(p)}
             onDelete={canEdit ? (id) => onDelete(id, String(p.name)) : undefined}
             selected={selected.has(p.id as number)}

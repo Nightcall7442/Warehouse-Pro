@@ -10,10 +10,15 @@ import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { useNavigate, useSearchParams } from "react-router";
 import { Plus, Upload, FileDown, Box, Tag, AlertTriangle, Trash2, CheckSquare, Square } from "lucide-react";
+import { ActionBar } from "@/components/ActionBar";
+import { PageHead } from "@/components/PageHead";
+import { Pager } from "@/components/Pager";
+import { StatTile } from "@/components/StatTile";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { ExcelImport } from "@/components/ExcelImport";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { exportToExcel, formatProductsForExport } from "@/lib/excel";
-import { ProductForm, ProductList, ProductFilters, KpiCard, F, COLORS } from "@/components/products";
+import { ProductForm, ProductList, ProductFilters } from "@/components/products";
 import { CategoryManager } from "@/components/products/CategoryManager";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 
@@ -97,7 +102,8 @@ export default function Products() {
   const t = useCallback((ru: string, uz: string) => lang === "uz" ? uz : ru, [lang]);
 
   const totalCount = data?.total ?? 0;
-  const lowStockCount = data?.data?.filter((p) => Number(p.available ?? 0) < Number(p.reorderPoint)).length ?? 0;
+  // Считает сервер по всему каталогу под фильтром: по строкам страницы выходило «3» из первых двадцати пяти товаров.
+  const lowStockCount = data?.lowStock ?? 0;
   const categoryCount = categories?.length ?? 0;
 
   const handleDelete = async (id: number, name: string) => {
@@ -143,115 +149,49 @@ export default function Products() {
     }
   };
 
+  const phone = useIsMobile();
+  const exportAll = async () => {
+    const { data: exported } = await refetchAllProducts();
+    // Пустой список не отсекается здесь: выгрузка называет это
+    // отказом словами, а тихий выход неотличим от сломанной кнопки.
+    const allProds = exported?.data ?? [];
+    await exportToExcel(formatProductsForExport(allProds), `products-all`, "Товары", `Все товары (${allProds.length})`);
+  };
+
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
 
   return (
-    <>
-    <style>{`
-      @keyframes slideUp {
-        from { opacity: 0; transform: translateY(20px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-    `}</style>
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div className="page-stack">
       <div key="confirm-dialog">{dialog}</div>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h1 style={{ fontFamily: F.display, fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", margin: 0 }}>
-            {t("Товары", "Mahsulotlar")}
-          </h1>
-          <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-            {canEdit
-              ? t("Управление каталогом товаров", "Mahsulotlar katalogini boshqarish")
-              : t("Каталог товаров: цены и остатки", "Mahsulotlar katalogi: narxlar va qoldiqlar")}
-          </p>
-        </div>
-        {/* Кнопки правки — только тем, кому сервер это позволит. Агент
-            открывает ту же страницу как каталог: смотрит цены и остатки. */}
-        {canEdit && (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          {can("import.run") && <button
-            onClick={() => setShowImport(v => !v)}
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-              fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-              border: `1px solid ${COLORS.border}`, cursor: "pointer",
-              background: COLORS.surface, color: COLORS.textSecondary,
-            }}
-          >
-            <Upload size={14} /><span className="hidden sm:inline">{t("Импорт", "Import")}</span>
-          </button>}
-          <button
-            onClick={async () => {
-              const { data: exported } = await refetchAllProducts();
-              // Пустой список не отсекается здесь: выгрузка называет это
-              // отказом словами, а тихий выход неотличим от сломанной кнопки.
-              const allProds = exported?.data ?? [];
-              await exportToExcel(formatProductsForExport(allProds), `products-all`, "Товары", `Все товары (${allProds.length})`);
-            }}
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-              fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-              border: `1px solid ${COLORS.border}`, cursor: "pointer",
-              background: COLORS.surface, color: COLORS.textSecondary,
-            }}
-          >
-            <FileDown size={14} /><span className="hidden sm:inline">Excel</span>
-          </button>
-          <button
-            data-testid="product-new"
-            onClick={() => setShowForm(!showForm)}
-            className="neo-btn-primary"
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-            }}
-          >
-            <Plus size={14} /><span className="hidden sm:inline">{t("Добавить", "Qo'shish")}</span>
-          </button>
-        </div>
-        )}
-      </div>
+      {/* Кнопки правки — только тем, кому сервер это позволит. Агент открывает
+          ту же страницу как каталог: смотрит цены и остатки. На телефоне они
+          стоят в строке поиска: добавить — рядом, импорт и выгрузка — в «Фильтрах». */}
+      <PageHead quiet title={t("Товары", "Mahsulotlar")}
+        subtitle={canEdit
+          ? t("Управление каталогом товаров", "Mahsulotlar katalogini boshqarish")
+          : t("Каталог товаров: цены и остатки", "Mahsulotlar katalogi: narxlar va qoldiqlar")}
+        actions={!phone && canEdit && (
+          <ActionBar actions={[
+            can("import.run") && { icon: Upload, label: t("Импорт", "Import"), onClick: () => setShowImport(v => !v), pressed: showImport },
+            { icon: FileDown, label: "Excel", onClick: exportAll },
+            { icon: Plus, label: t("Добавить", "Qo'shish"), onClick: () => setShowForm(v => !v), primary: true, testId: "product-new" },
+          ]} />
+        )} />
 
-      {/* Import Section */}
       <div key="import-section">
         {showImport && can("import.run") && <ExcelImport type="products" onDone={() => { setShowImport(false); utils.product.list.invalidate(); }} onCancel={() => setShowImport(false)} />}
       </div>
 
-      {/* Form Section */}
       <div key="form-section">
         {showForm && <ProductForm isPending={createMutation.isPending} lang={lang} categories={(categories ?? []).map(c => String(c))} onSave={d => createMutation.mutate(d)} onCancel={() => setShowForm(false)} />}
       </div>
 
-      {/* KPI Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
-        <KpiCard
-          label={t("ВСЕГО ТОВАРОВ", "JAMI MAHSULOTLAR")}
-          value={String(totalCount)}
-          delta={null}
-          icon={<Box size={20} color="#fff" />}
-          gradient="var(--color-primary)"
-          delay={0}
-        />
-        <KpiCard
-          label={t("С КАТЕГОРИЯМИ", "KATEGORIYALI")}
-          value={String(categoryCount)}
-          delta={null}
-          icon={<Tag size={20} color="#fff" />}
-          gradient="linear-gradient(135deg, #16a34a, #22c47a)"
-          delay={0.05}
-        />
-        <KpiCard
-          label={t("НИЗКИЙ ОСТАТОК", "KAM QOLDIQ")}
-          value={String(lowStockCount)}
-          delta={null}
-          icon={<AlertTriangle size={20} color="#fff" />}
-          gradient="linear-gradient(135deg, #fb923c, #f97316)"
-          delay={0.1}
-        />
+      <div className="kpi-strip" data-fit="">
+        <StatTile icon={Box} color="amber" label={t("Всего товаров", "Jami mahsulotlar")} value={totalCount} loading={isLoading} />
+        <StatTile icon={Tag} color="green" label={t("Категорий", "Kategoriyalar")} value={categoryCount} />
+        <StatTile icon={AlertTriangle} color={lowStockCount > 0 ? "orange" : "green"} label={t("Низкий остаток", "Kam qoldiq")} value={lowStockCount} loading={isLoading} />
       </div>
 
-      {/* Search and Filter */}
       <ProductFilters
         search={search}
         onSearchChange={v => { setSearch(v); updatePage(1); }}
@@ -260,54 +200,40 @@ export default function Products() {
         categories={(categories ?? []).map(c => String(c))}
         lang={lang}
         onManageCategories={() => setShowCategoryManager(true)}
+        total={totalCount}
+        tools={canEdit && <>
+          {can("import.run") && <button type="button" className="tool-btn tool-btn-wide" onClick={() => setShowImport(v => !v)}><Upload size={16} />{t("Импорт", "Import")}</button>}
+          <button type="button" className="tool-btn tool-btn-wide" onClick={exportAll}><FileDown size={16} />Excel</button>
+        </>}
+        cta={canEdit && <button type="button" className="neo-btn-primary tool-btn-cta" onClick={() => setShowForm(v => !v)} aria-label={t("Добавить товар", "Mahsulot qo'shish")} data-testid="product-new"><Plus size={21} /></button>}
       />
 
-      {/* Selection bar */}
       <div key="selection-bar">
-      {canEdit && selected.size > 0 && (
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-          padding: "12px 20px", borderRadius: "14px",
-          background: "var(--color-primary-subtle)",
-          border: "1px solid color-mix(in srgb, var(--color-primary) 20%, transparent)",
-        }}>
-          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--color-primary-text)" }}>
-            {selected.size} {t("выбрано", "tanlangan")}
-          </span>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button onClick={() => setSelected(new Set())} className="neo-btn text-xs py-1.5 px-3">
-              {t("Сбросить", "Bekor qilish")}
-            </button>
-            <button onClick={handleBulkDelete} disabled={bulkDeleteMutation.isPending}
-              style={{
-                display: "flex", alignItems: "center", gap: "5px", padding: "6px 14px",
-                fontSize: "12px", fontWeight: 600, borderRadius: "8px",
-                border: "none", cursor: "pointer", color: "#fff",
-                background: "var(--color-danger)", opacity: bulkDeleteMutation.isPending ? 0.5 : 1,
-              }}>
-              <Trash2 size={13} />{t("Удалить", "O'chirish")}
-            </button>
+        {canEdit && selected.size > 0 && (
+          <div className="select-bar">
+            <b>{selected.size} {t("выбрано", "tanlangan")}</b>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSelected(new Set())} className="neo-btn">{t("Сбросить", "Bekor qilish")}</button>
+              <button type="button" onClick={handleBulkDelete} disabled={bulkDeleteMutation.isPending} className="neo-btn" style={{ background: "var(--color-danger-strong, var(--color-danger))", color: "#fff" }}>
+                <Trash2 size={15} />{t("Удалить", "O'chirish")}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-
+        )}
       </div>
 
-      {/* Select all — выделение нужно только ради массового удаления. */}
+      {/* Выбрать все — выделение нужно только ради массового удаления. */}
       {canEdit && data && data.data.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <button onClick={toggleSelectAll}
-            style={{ background: "none", border: "none", cursor: "pointer", padding: "4px", display: "flex", alignItems: "center", gap: "6px" }}>
+        <div className="list-line" style={{ marginBottom: -8 }}>
+          <button type="button" onClick={toggleSelectAll} className="check-all" role="checkbox" aria-checked={allSelected}>
             {allSelected
-              ? <CheckSquare size={16} style={{ color: COLORS.primaryText }} />
-              : <Square size={16} style={{ color: COLORS.textTertiary }} />
-            }
-            <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("Выбрать все", "Barchasini tanlash")}</span>
+              ? <CheckSquare size={18} color="var(--color-primary-text)" />
+              : <Square size={18} color="var(--color-text-tertiary)" />}
+            {t("Выбрать все", "Barchasini tanlash")}
           </button>
         </div>
       )}
 
-      {/* Product List */}
       <ProductList
         products={data?.data ?? []}
         isLoading={isLoading}
@@ -320,45 +246,11 @@ export default function Products() {
         canEdit={canEdit}
       />
 
-      {/* Pagination */}
-      {data && data.total > 25 && (
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-          background: COLORS.surface, borderRadius: "16px", padding: "16px 20px",
-        }}>
-          <span style={{ fontSize: "13px", color: COLORS.textSecondary, fontFamily: F.body }}>
-            {data.total} {t("всего", "jami")}
-          </span>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              onClick={() => updatePage(p => Math.max(1, p - 1))} disabled={page === 1}
-              style={{
-                padding: "8px 16px", fontSize: "13px", fontWeight: 500, fontFamily: F.body,
-                borderRadius: "8px", border: `1px solid ${COLORS.border}`, cursor: "pointer",
-                background: COLORS.surface, color: page === 1 ? COLORS.textTertiary : COLORS.textPrimary,
-                opacity: page === 1 ? 0.5 : 1,
-              }}
-            >
-              {t("Назад", "Orqaga")}
-            </button>
-            <button
-              onClick={() => updatePage(p => p + 1)} disabled={page * 25 >= data.total}
-              className="neo-btn-primary"
-              style={{
-                padding: "8px 16px",
-                opacity: page * 25 >= data.total ? 0.5 : 1,
-              }}
-            >
-              {t("Далее", "Keyingi")}
-            </button>
-          </div>
-        </div>
-      )}
+      <Pager page={page} pageSize={25} total={data?.total ?? 0} onPage={updatePage} />
 
       <div key="category-manager">
         {showCategoryManager && <CategoryManager lang={lang} onClose={() => setShowCategoryManager(false)} />}
       </div>
     </div>
-    </>
   );
 }

@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from "react-router";
 import fs from "node:fs";
 import path from "node:path";
 import { LangProvider } from "@/i18n";
+import { isLowStock } from "@/lib/low-stock";
 import { productInitials, shopInitials } from "@/lib/shop-avatar";
 
 /**
@@ -230,8 +231,18 @@ describe("одни детали на обе стороны", () => {
   });
 
   it("фильтры товаров лежат на той же панели, что фильтры магазинов", () => {
-    const filters = read("src/components/products/ProductFilters.tsx");
-    expect(filters).toContain('background: COLORS.surface, borderRadius: "16px", padding: "16px 20px"');
-    expect(filters).toContain("boxShadow: SHADOW");
+    // Панель одна на все списки — класс .tool-row, а не набор стилей в каждом файле.
+    for (const file of ["src/components/products/ProductFilters.tsx", "src/components/shops/ShopFilters.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain('className="tool-row"');
+      expect(src, file).toContain('className="tool-search"');
+      expect(src, file).not.toContain("COLORS.surface");
+    }
+  });
+
+  it("«мало» в строке — то же правило, что у склада: на пороге уже мало, без порога — никогда", () => {
+    expect(isLowStock("10.00", "10.00")).toBe(true);
+    expect(isLowStock("10.01", "10.00")).toBe(false);
+    expect(isLowStock("0", "0")).toBe(false);
   });
 });

@@ -3015,6 +3015,125 @@ select:autofill {
     .status-strip-scroll::-webkit-scrollbar { display: none; }
   }
 
+  /* ── Каркас страницы: заголовок, действия, блоки ── */
+  .page-stack { display: flex; flex-direction: column; gap: 20px; }
+  /* Пустые обёртки (окна, формы, выбор) занимали по отступу каждая — между заголовком и плитками зияла дыра. */
+  .page-stack > :empty { display: none; }
+  .page-narrow { width: 100%; max-width: 1080px; margin-left: auto; margin-right: auto; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
+  .page-head-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+  .page-head h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .page-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
+  .page-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .page-action { min-height: 44px; padding: 0 16px; font-size: 13px; }
+  .page-action[data-tone="danger"], .dark .page-action[data-tone="danger"], .light .page-action[data-tone="danger"] { color: var(--color-danger-text); }
+
+  /* Плитки показателей в ряд; data-fit — короткие числа, на телефоне помещаются все сразу. */
+  .kpi-strip { align-items: stretch; }
+
+  /* ── Отчёты, финансы, журнал ── */
+
+
+  /* Строка списка на телефоне (RowCard). */
+  .row-card {
+    position: relative; display: flex; align-items: flex-start; gap: 12px; overflow: hidden; padding: 13px 16px; border-radius: 18px;
+    background: var(--color-surface); box-shadow: var(--shadow-sm); border: 1px solid rgba(255,255,255,.1);
+  }
+  .dark .row-card { border-color: rgba(255,255,255,.05); }
+  .row-card[role="link"] { cursor: pointer; }
+  .row-card[role="link"]:active { opacity: .85; }
+  .row-card[data-dim] { opacity: .6; }
+  .row-card[data-selected] { box-shadow: 0 0 0 1.5px var(--color-primary); }
+  .row-card[data-strip]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--strip); }
+  .row-card-body { flex: 1; min-width: 0; }
+  .row-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .row-card-title { min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .row-card-value { flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .row-card-note { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--color-text-secondary); }
+  .row-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .row-letter {
+    width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+    font: 800 15px 'Manrope', sans-serif; color: var(--color-primary-text); background: var(--color-primary-subtle);
+  }
+  .list-stack { display: flex; flex-direction: column; gap: 10px; }
+
+  /* Товар на телефоне. */
+  .product-phone { padding: 12px 14px 12px 0; gap: 12px; }
+  .product-phone > .product-phone-check { width: 46px; min-height: 72px; margin-right: -12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .product-phone:not(:has(> .product-phone-check)) { padding-left: 14px; }
+  .product-phone-delete { width: 40px; height: 40px; margin: -10px -12px -10px 0; flex-shrink: 0; align-self: flex-start; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--color-text-tertiary); }
+  .product-phone-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; font-variant-numeric: tabular-nums; }
+  .product-phone-price { font-size: 16.5px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; color: var(--color-primary-text); }
+  .product-phone-stock { font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-text-secondary); }
+  .product-phone-low { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--color-danger-text); background: var(--color-danger-subtle); }
+  .product-phone-cost { margin-top: 1px; font-size: 12px; color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
+
+  /* Территории: клеткой, а не строкой во весь экран. */
+  .territory-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+  .territory {
+    display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 12px 14px 12px 16px; border-radius: 18px; cursor: pointer; text-align: left;
+    color: inherit; background: var(--color-surface); box-shadow: var(--shadow-sm); border: 1px solid rgba(255,255,255,.1); transition: border-color .15s ease;
+  }
+  .dark .territory { border-color: rgba(255,255,255,.05); }
+  .territory:hover { border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+  .territory-mark { width: 12px; height: 12px; margin: 0 13px 0 11px; border-radius: 50%; flex-shrink: 0; background: var(--dot); box-shadow: 0 0 0 5px color-mix(in srgb, var(--dot) 18%, transparent); }
+  .territory-mark[data-all] { width: 36px; height: 36px; margin: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; box-shadow: none; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .territory-name { flex: 1; min-width: 0; }
+  .territory-name b { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .territory-name small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--color-text-secondary); }
+  .territory-debt { flex-shrink: 0; text-align: right; font-size: 13.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-danger-text); }
+  .territory-debt small { display: block; font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
+  .territory-go { flex-shrink: 0; color: var(--color-text-tertiary); }
+  .territory-empty { grid-column: 1 / -1; margin: 0; padding: 32px 20px; text-align: center; font-size: 13.5px; color: var(--color-text-tertiary); }
+
+  /* Листание списка и строка над ним. */
+  .pager { display: flex; align-items: center; gap: 10px; }
+  .pager-total { flex: 1; min-width: 0; font-size: 13px; color: var(--color-text-secondary); }
+  .pager-now { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-primary); white-space: nowrap; }
+  .pager .tool-btn:disabled { opacity: .4; cursor: default; }
+  .list-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: 13px; color: var(--color-text-secondary); }
+  .check-all { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; font: 600 13px 'Manrope', sans-serif; color: var(--color-text-secondary); cursor: pointer; }
+
+  /* Отмеченные строки: сколько и что с ними сделать. */
+  .select-bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 10px 10px 18px; border-radius: 18px;
+    background: var(--color-primary-subtle); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+  }
+  .select-bar > b { font-size: 14px; font-weight: 700; color: var(--color-primary-text); }
+  .select-bar .neo-btn, .select-bar .neo-btn-primary { min-height: 40px; padding: 0 16px; }
+
+  /* Метка состояния: точка и слово на подложке того же оттенка. */
+  .state-pill {
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    font-size: 12px; font-weight: 600; line-height: 1.35; color: var(--pill, var(--color-text-secondary));
+    background: color-mix(in srgb, var(--pill, var(--color-text-secondary)) 11%, transparent);
+  }
+  .state-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .state-pill[data-plain]::before { display: none; }
+
+  /* ── Команда, агент, курьер ── */
+
+
+  @media (max-width: 767.98px) {
+    .page-stack { gap: 14px; }
+    .page-head h1, .page-head[data-quiet] p { display: none; }
+    .page-head[data-quiet][data-bare] { display: none; }
+    .page-head-actions { width: 100%; }
+    .page-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+    .page-actions[data-many] { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .page-action { flex-direction: column; gap: 5px; min-height: 60px; padding: 0 3px; border-radius: 16px; font-size: 12px; line-height: 1.15; text-align: center; white-space: normal; }
+    .kpi-strip[data-fit] { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; margin: 0; padding: 0; }
+    .kpi-strip[data-fit] > .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "value icon" "label label"; align-items: center; gap: 8px 4px; padding: 12px; border-radius: 18px; }
+    .kpi-strip[data-fit] .stat-head { display: contents; }
+    .kpi-strip[data-fit] .icon-tile { grid-area: icon; width: 28px !important; height: 28px !important; border-radius: 9px !important; }
+    .kpi-strip[data-fit] .icon-tile svg { width: 15px; height: 15px; }
+    .kpi-strip[data-fit] .stat-label { grid-area: label; font-size: 12px; line-height: 1.25; }
+    .kpi-strip[data-fit] .stat-body { grid-area: value; }
+    .kpi-strip[data-fit] .stat-value { font-size: 22px; }
+    .kpi-strip[data-fit] .stat-note, .kpi-strip[data-fit] .stat-side { display: none; }
+  }
+
   /* Заголовок карточки: значок-плитка, название, подпись. */
   .card-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .card-title h2 { font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: var(--color-text-primary); margin: 0; }

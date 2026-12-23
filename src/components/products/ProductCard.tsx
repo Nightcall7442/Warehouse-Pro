@@ -3,6 +3,7 @@ import { Tag, Scale, Boxes, Trash2, CheckSquare, Square, AlertCircle } from "luc
 import { ProductPhoto } from "./ProductPhoto";
 import { F, COLORS } from "./constants";
 import { formatQty } from "@/lib/format";
+import { isLowStock } from "@/lib/low-stock";
 import { unitShort } from "@/lib/units";
 
 export interface ProductCardProps {
@@ -34,7 +35,7 @@ export interface ProductCardProps {
 export const ProductCard = memo(function ProductCard({ p, onClick, onDelete, selected, onToggleSelect, lang, fmt }: ProductCardProps) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const available = Number(p.available ?? 0);
-  const low = available < Number(p.reorderPoint);
+  const low = isLowStock(available, p.reorderPoint);
   const empty = !(available > 0);
   // Короткая единица: «134 шт», а не «134 штук» — в строке она стоит трижды.
   const u = unitShort(p.unit as string, lang);
