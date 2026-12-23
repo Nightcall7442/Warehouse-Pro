@@ -2,7 +2,10 @@ import { useParams, useNavigate, useSearchParams } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useTranslate } from "@/i18n";
 import { useState, useEffect } from "react";
-import { ArrowLeft, Camera, CheckCircle2, Circle, Save, Trash2 } from "lucide-react";
+import { Camera, CheckCircle2, Circle, ClipboardList, Eye, Loader2, Save, Store, Trash2 } from "lucide-react";
+import { PageHead } from "@/components/PageHead";
+import { SectionCard } from "@/components/SectionCard";
+import { compressImage } from "@/lib/compress-image";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 
@@ -13,6 +16,10 @@ interface ChecklistItem {
   price?: string;
   promoNote?: string;
 }
+
+/** Снимков в отчёте не больше двадцати, и все они уходят одним запросом до 10 МБ — отсюда предел одного снимка. */
+const MAX_PHOTOS = 20;
+const PHOTO_CHARS = 480_000;
 
 export default function MerchandiserVisit() {
   const { id: planId } = useParams<{ id: string }>();
@@ -54,6 +61,21 @@ export default function MerchandiserVisit() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products]);
 
+  /*
+    Снимок сжимается, как у агента: сервер берёт не больше двух мегабайт, а
+    камера телефона отдаёт четыре–пять, и отчёт с фото не уходил вовсе. Сторона
+    1600, а не 800: по снимку полки читают ценники.
+  */
+  const addPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const shot = await compressImage(file, { maxDimension: 1600, maxChars: PHOTO_CHARS });
+      setPhotos(prev => [...prev, shot]);
+    } catch {
+      notify.error(t("Не удалось обработать снимок", "Rasmni qayta ishlab bo'lmadi"));
+    }
+  };
+
   const toggleChecklist = (productId: number) => {
     setChecklist(prev => prev.map(item =>
       item.productId === productId ? { ...item, present: !item.present } : item
@@ -87,142 +109,100 @@ export default function MerchandiserVisit() {
   const totalItems = checklist.length;
   const completionPct = totalItems > 0 ? Math.round((presentCount / totalItems) * 100) : 0;
 
+  const back = { label: t("Визиты", "Tashriflar"), onClick: () => navigate(-1) };
+
   if (!shopId) {
     return (
-      <div className="max-w-3xl mx-auto p-4 text-center py-20">
-        <p className="text-secondary">{t("Магазин не выбран", "Do'kon tanlanmagan")}</p>
-        <button onClick={() => navigate(-1)} className="neo-btn-primary mt-4">{t("Назад", "Orqaga")}</button>
+      <div className="empty-card">
+        <Store size={36} />
+        <p>{t("Магазин не выбран", "Do'kon tanlanmagan")}</p>
+        <button type="button" onClick={() => navigate(-1)} className="neo-btn-primary mt-3" style={{ minHeight: 44 }}>{t("Назад", "Orqaga")}</button>
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 p-4">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="p-2 hover:bg-surface-light rounded-lg hidden md:inline-flex">
-          <ArrowLeft size={20} />
-        </button>
-        <div>
-          <div className="hidden md:flex" style={{ gap: "6px", marginBottom: "4px" }}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-pink, #c06080)", boxShadow: "var(--shadow-xs)" }} />
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-orange, #c49530)", boxShadow: "var(--shadow-xs)" }} />
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-teal, #3a9a8a)", boxShadow: "var(--shadow-xs)" }} />
-          </div>
-          <h1 className="hidden md:block text-lg font-bold">{t("Отчёт о визите", "Tashrif hisoboti")}</h1>
-          <p className="text-sm text-secondary">{shopName}</p>
-        </div>
-      </div>
+    <div className="page-stack">
+      <PageHead quiet title={t("Отчёт о визите", "Tashrif hisoboti")} subtitle={shopName || undefined} back={back} />
+      {shopName && <p className="detail-title md:hidden" style={{ margin: 0 }}>{shopName}</p>}
 
-      {/* Photos */}
-      <div className="neo-card" style={{ padding: "16px" }}>
-        <h2 className="font-semibold flex items-center gap-2">
-          <Camera size={18} />
-          {t("Фотографии", "Rasmlar")}
-        </h2>
-        <div className="flex flex-wrap gap-2">
+      <SectionCard icon={Camera} color="blue" title={t("Фотографии", "Rasmlar")} note={t("Полка, витрина, ценники", "Javon, vitrina, narx yorliqlari")}>
+        <div className="snap-grid">
           {photos.map((photo, i) => (
-            <div key={i} className="relative w-20 h-20 rounded-lg overflow-hidden border">
-              <img src={photo} alt="" className="w-full h-full object-cover" />
-              <button
-                onClick={() => setPhotos(prev => prev.filter((_, j) => j !== i))}
-                className="absolute top-1 right-1 bg-danger/80 rounded-full p-0.5"
-              >
-                <Trash2 size={12} className="text-white" />
+            <div key={i} className="snap">
+              <img src={photo} alt={t(`Снимок ${i + 1}`, `${i + 1}-rasm`)} />
+              <button type="button" onClick={() => setPhotos(prev => prev.filter((_, j) => j !== i))} aria-label={t(`Удалить снимок ${i + 1}`, `${i + 1}-rasmni o'chirish`)}>
+                <Trash2 size={17} />
               </button>
             </div>
           ))}
-          <label className="w-20 h-20 rounded-lg border-2 border-dashed border-border flex items-center justify-center cursor-pointer hover:border-primary">
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  if (reader.result) setPhotos(prev => [...prev, reader.result as string]);
-                };
-                reader.readAsDataURL(file);
-              }}
-            />
-            <Camera size={20} className="text-secondary" />
-          </label>
+          {photos.length < MAX_PHOTOS && (
+            <label className="snap snap-add">
+              <input type="file" accept="image/*" capture="environment" className="hidden"
+                onChange={e => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+              <Camera size={22} />
+              {t("Снять", "Suratga olish")}
+            </label>
+          )}
         </div>
-      </div>
+      </SectionCard>
 
-      {/* Checklist */}
-      <div className="neo-card" style={{ padding: "16px" }}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">{t("Чек-лист товаров", "Mahsulotlar ro'yxati")}</h2>
-          <span className="text-sm text-secondary">
-            {presentCount}/{totalItems} ({completionPct}%)
-          </span>
-        </div>
-        <div className="w-full bg-surface-light rounded-full h-2">
-          <div
-            className="bg-primary h-2 rounded-full transition-all"
-            style={{ width: `${completionPct}%` }}
-          />
-        </div>
+      <SectionCard icon={ClipboardList} color="amber" title={t("Чек-лист товаров", "Mahsulotlar ro'yxati")}
+        note={t(`На полке ${presentCount} из ${totalItems} · ${completionPct}%`, `Javonda ${presentCount}/${totalItems} · ${completionPct}%`)}>
+        <div className="meter mb-2"><span style={{ width: `${completionPct}%`, background: "var(--color-primary)" }} /></div>
         {/* Без своей прокрутки: страница и так прокручивается, а вложенная
             область на телефоне ловит палец и не пускает дальше по экрану. */}
-        <div className="space-y-2">
+        <div>
           {checklist.map(item => (
-            <div key={item.productId} className="flex flex-wrap items-center gap-3 p-2 rounded-lg hover:bg-surface-light">
-              <button
-                onClick={() => toggleChecklist(item.productId)}
-                className={`tap flex items-center justify-center flex-shrink-0 ${item.present ? "text-success" : "text-secondary"}`}
-              >
-                {item.present ? <CheckCircle2 size={20} /> : <Circle size={20} />}
+            <div key={item.productId} className="check-row">
+              <button type="button" aria-pressed={item.present} onClick={() => toggleChecklist(item.productId)}>
+                {item.present ? <CheckCircle2 size={22} /> : <Circle size={22} />}
+                <span>{item.productName}</span>
               </button>
-              <span className={`flex-1 min-w-[140px] text-sm ${item.present ? "" : "text-secondary"}`}>
-                {item.productName}
-              </span>
               <input
                 type="text"
+                inputMode="decimal"
                 placeholder={t("Цена", "Narxi")}
+                aria-label={t(`Цена: ${item.productName}`, `Narxi: ${item.productName}`)}
                 value={item.price ?? ""}
                 onChange={(e) => updateChecklistPrice(item.productId, e.target.value)}
-                className="neo-input tap flex-1 sm:flex-none sm:w-24 px-2"
+                className="neo-input"
               />
               <input
                 type="text"
                 placeholder={t("Акция", "Aksiya")}
+                aria-label={t(`Акция: ${item.productName}`, `Aksiya: ${item.productName}`)}
                 value={item.promoNote ?? ""}
                 onChange={(e) => updateChecklistPromo(item.productId, e.target.value)}
-                className="neo-input tap flex-1 sm:flex-none sm:w-28 px-2"
+                className="neo-input"
               />
             </div>
           ))}
         </div>
-      </div>
+      </SectionCard>
 
-      {/* Competitor Notes */}
-      <div className="neo-card" style={{ padding: "16px" }}>
-        <h2 className="font-semibold">{t("Заметки о конкурентах", "Raqobatchilar haqida eslatmalar")}</h2>
-        <textarea
-          value={competitorNotes}
-          onChange={(e) => setCompetitorNotes(e.target.value)}
-          rows={4}
-          placeholder={t("Что видно на полках конкурентов...", "Raqobatchilar polkalarida nima bor...")}
-          className="w-full px-3 py-2 neo-input text-sm resize-none"
-        />
-      </div>
+      <SectionCard icon={Eye} color="teal" title={t("Конкуренты", "Raqobatchilar")}>
+        <label className="field">
+          <span>{t("Заметки о конкурентах", "Raqobatchilar haqida eslatmalar")}</span>
+          <textarea
+            value={competitorNotes}
+            onChange={(e) => setCompetitorNotes(e.target.value)}
+            rows={4}
+            placeholder={t("Что видно на полках конкурентов...", "Raqobatchilar polkalarida nima bor...")}
+            className="neo-input resize-none"
+            style={{ height: "auto", minHeight: 96, paddingTop: 11 }}
+          />
+        </label>
+      </SectionCard>
 
-      {/* Submit */}
-      <button
-        onClick={handleSubmit}
-        disabled={submitReport.isPending}
-        className="w-full py-3 neo-btn-primary font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
-      >
-        <Save size={18} />
-        {submitReport.isPending
-          ? t("Отправка...", "Yuborilmoqda...")
-          : t("Завершить визит", "Tashrifni yakunlash")}
-      </button>
+      <div className="form-end" style={{ marginTop: 0 }}>
+        <button type="button" onClick={handleSubmit} disabled={submitReport.isPending} className="neo-btn-primary form-submit inline-flex items-center">
+          {submitReport.isPending ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+          {submitReport.isPending
+            ? t("Отправка...", "Yuborilmoqda...")
+            : t("Завершить визит", "Tashrifni yakunlash")}
+        </button>
+      </div>
     </div>
   );
 }

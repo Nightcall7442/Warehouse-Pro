@@ -5,7 +5,7 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { format } from "@/lib/business-time";
 import { TIER_COLOR, TIER_LABEL, TIER_ORDER, shopPinSvg, PIN_SIZE, PIN_ANCHOR, PIN_ANIMATION_LIMIT, PIN_FOOTPRINT, type ShopTier } from "@/lib/shop-tier";
 import { drawTrail } from "@/lib/tracking-motion";
-import { YANDEX_MAPS_API_KEY, escapeHtml as esc, loadYandexMaps } from "@/lib/yandex-maps";
+import { YANDEX_MAPS_API_KEY, escapeHtml as esc, followSize, loadYandexMaps } from "@/lib/yandex-maps";
 import { visiblePins, boundsOf } from "./map-declutter";
 import type { TrackedAgent } from "./agent-roster";
 
@@ -63,6 +63,7 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
   useEffect(() => {
     if (!YANDEX_MAPS_API_KEY) return;
     let cancelled = false;
+    let stopFollowing: (() => void) | undefined;
 
     const start = () => {
       const ymaps = window.ymaps;
@@ -78,6 +79,7 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
         map.controls.get("zoomControl")?.options.set({ position: { right: 10, top: 10 } });
         map.controls.get("fullscreenControl")?.options.set({ position: { right: 10, top: 50 } });
         mapRef.current = map;
+        stopFollowing = followSize(map, div);
         setMapReady(true);
       });
     };
@@ -92,7 +94,7 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
       () => { if (!cancelled) start(); },
       () => { if (!cancelled) setMapError("script"); },
     );
-    return () => { cancelled = true; };
+    return () => { cancelled = true; stopFollowing?.(); };
   }, []);
 
   /**

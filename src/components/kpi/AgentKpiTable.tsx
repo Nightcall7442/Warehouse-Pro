@@ -8,7 +8,7 @@ import { FORECAST_TONE_COLOR, type ForecastLine } from "@contracts/plan-forecast
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-width";
 import { plural } from "@/lib/plural";
-import { GRADES, noGps, type AgentListEntry, type Fmt, type Tr } from "./kpi-types";
+import { GRADES, noGps, pct, type AgentListEntry, type Fmt, type Tr } from "./kpi-types";
 
 /**
  * Агенты: место, балл, заказы, выручка, визиты, прогноз месяца, след GPS.
@@ -60,7 +60,7 @@ export function AgentKpiTable({ rows, selectedId, onSelect, forecastBy, fmt, t, 
             {score(a)}
             {line && (
               <span className="state-pill" data-plain="" style={{ "--pill": FORECAST_TONE_COLOR[line.tone] } as CSSProperties}>
-                {t("прогноз", "prognoz")} {fmt(line.forecast, true)}{line.forecastPct != null && ` · ${line.forecastPct}%`}
+                {t("прогноз", "prognoz")} {fmt(line.forecast, true)}{line.forecastPct != null && ` · ${pct(line.forecastPct)}`}
               </span>
             )}
           </RowCard>

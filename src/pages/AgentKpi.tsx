@@ -12,7 +12,7 @@ import { AgentKpiView } from "@/components/kpi/AgentKpiView";
 import { CourierKpiView } from "@/components/kpi/CourierKpiView";
 import { TeamKpiView } from "@/components/kpi/TeamKpiView";
 import { Waiting } from "@/components/kpi/parts";
-import { PERIODS, noGps, type KpiPeriod } from "@/components/kpi/kpi-types";
+import { PERIODS, noGps, periodText, type KpiPeriod } from "@/components/kpi/kpi-types";
 
 /*
   Показатели: агент видит себя, курьер — свои доставки, руководитель — команду.
@@ -156,7 +156,7 @@ export default function AgentKpi() {
               <KpiIcon icon={Wallet} color="green" size={40} iconSize={19} />
               <div className="flex-1 min-w-0">
                 <p className="hint-title">{t("Мой оклад", "Mening maoshim")}</p>
-                <p className="hint-text">{mySalary.period}</p>
+                <p className="hint-text">{periodText(mySalary.period)}</p>
               </div>
               <b data-testid="operator-salary" className="card-figure" style={{ color: "var(--color-primary-text)" }}>{fmt(mySalary.totalSalary)}</b>
             </div>

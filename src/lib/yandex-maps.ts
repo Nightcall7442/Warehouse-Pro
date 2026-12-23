@@ -51,6 +51,18 @@ export function loadYandexMaps(): Promise<YandexMaps> {
 }
 
 /**
+ * Карта держит размер своего блока.
+ *
+ * Сама она меряет блок один раз, при создании: планшет повернули или окно
+ * сузили — и сбоку оставалась пустая полоса.
+ */
+export function followSize(map: YandexMap, box: HTMLElement): () => void {
+  const watch = new ResizeObserver(() => map.container.fitToViewport());
+  watch.observe(box);
+  return () => watch.disconnect();
+}
+
+/**
  * Подписи в подсказках карты собираются строкой и уходят в innerHTML самой
  * карты. Имя магазина и имя сотрудника вводит человек, и кавычка в названии
  * («Магазин "Меркурий"») ломала бы разметку подсказки, а угловая скобка — не
@@ -90,7 +102,7 @@ declare global {
     setBounds(bounds: number[][], options?: { checkZoomRange?: boolean; zoomMargin?: number }): void;
     setCenter(center: number[], zoom?: number): void;
     getZoom(): number;
-    container: { getSize(): number[] };
+    container: { getSize(): number[]; fitToViewport(): void };
     converter: { globalToPage(globalPixels: number[]): number[] };
     options: { get(name: "projection"): YandexProjection };
     events: {

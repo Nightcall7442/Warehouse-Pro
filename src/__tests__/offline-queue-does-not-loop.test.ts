@@ -78,8 +78,11 @@ describe("удаление и место отправки", () => {
   });
 
   it("кнопки строки — полноразмерные цели", () => {
-    const row = page.slice(page.indexOf('<div className="flex gap-2 flex-shrink-0">'));
-    expect(row.slice(0, 900)).toContain("tap");
+    const row = page.slice(page.indexOf('<div className="place-actions">'), page.indexOf('<div className="hint-card">'));
+    const buttons = row.match(/<button/g) ?? [];
+    expect(buttons.length, "кнопок строки не нашлось — проверка стережёт пустоту").toBeGreaterThanOrEqual(3);
+    expect(row.match(/row-btn-tall/g) ?? [], "кнопка строки мельче 44 точек").toHaveLength(buttons.length);
+    expect(read("src/index.css")).toMatch(/\.row-btn-tall \{ min-width: 44px; height: 44px;/);
   });
 
   it("отправка включена на всё приложение, а не только на своём экране", () => {

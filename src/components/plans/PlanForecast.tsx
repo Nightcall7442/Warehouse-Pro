@@ -74,7 +74,7 @@ function CompanyLine({ line, days, early, lang, fmt }: { line: ForecastLine; day
     <div data-testid="forecast-company" data-tone={line.tone}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="font-data" style={{ fontFamily: F.display, fontSize: 26, fontWeight: 800, color: line.tone === "early" || line.tone === "none" ? COLORS.textPrimary : color, letterSpacing: "-0.03em" }}>
-          {line.forecastPct != null ? `${line.forecastPct}%` : fmt(line.forecast)}
+          {line.forecastPct != null ? pctText(line.forecastPct) : fmt(line.forecast)}
         </span>
         <span style={{ fontSize: 12, fontWeight: 700, color }}>
           {forecastToneLabel(line.tone, lang)}
@@ -134,8 +134,8 @@ export function PlanForecastCompact({ to = "/reports?tab=agents" }: { to?: strin
           {lagging.length === 0 ? (
             <p style={{ fontSize: 13, color: "var(--color-success-text)", margin: 0 }}>{t("Все с планом идут на выполнение", "Rejali hammasi bajarish yo'lida")}</p>
           ) : lagging.map(a => (
-            <div key={a.userId} className="flex items-center justify-between gap-3" style={{ padding: "7px 0", fontSize: 13 }} data-testid="forecast-lagging-row">
-              <span className="min-w-0 truncate" style={{ color: COLORS.textPrimary, fontWeight: 600 }}>{a.name}</span>
+            <div key={a.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5" style={{ padding: "7px 0", fontSize: 13 }} data-testid="forecast-lagging-row">
+              <span className="min-w-0" style={{ color: COLORS.textPrimary, fontWeight: 600, overflowWrap: "anywhere" }}>{a.name}</span>
               <span className="font-data flex-shrink-0" style={{ color: FORECAST_TONE_COLOR[a.tone], fontWeight: 700 }}>
                 {pctText(a.forecastPct)} <span style={{ color: COLORS.textTertiary, fontWeight: 500 }}>· {t("нужно", "kerak")} {needPerDayText(a, lang, money)}</span>
               </span>

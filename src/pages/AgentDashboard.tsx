@@ -58,22 +58,18 @@ function PlanRow({ plan, first, onDone, onSkip, isPending }: {
       </span>
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <p className="truncate" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>
-            {plan.shopName ?? t("Магазин", "Do'kon")}
-          </p>
-          {hasDebt && (
-            <span
-              className="flex items-center gap-1 flex-shrink-0 font-data rounded-full px-2 py-0.5"
-              style={{ fontSize: 10, fontWeight: 600, background: "var(--color-danger-subtle)", color: "var(--color-danger-text)" }}
-            >
-              <AlertCircle size={9} />
-              {fmt(plan.shopDebt)}
-            </span>
-          )}
-        </div>
+        {/* Имя — в две строки, долг — под ним: рядом с двумя кнопками от имени оставались три буквы. */}
+        <p className="line-clamp-2" style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>
+          {plan.shopName ?? t("Магазин", "Do'kon")}
+        </p>
         {address && (
-          <p className="truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{address}</p>
+          <p className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{address}</p>
+        )}
+        {hasDebt && (
+          <p className="flex items-center gap-1 font-data" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-danger-text)", margin: "3px 0 0" }}>
+            <AlertCircle size={13} className="flex-shrink-0" />
+            {t("Долг", "Qarz")} {fmt(plan.shopDebt)}
+          </p>
         )}
       </div>
 
@@ -87,20 +83,19 @@ function PlanRow({ plan, first, onDone, onSkip, isPending }: {
             title={t("Пропустить", "O'tkazib yuborish")}
             aria-label={t("Пропустить", "O'tkazib yuborish")}
           >
-            <Clock size={15} />
+            <Clock size={17} />
           </button>
           <button
             type="button"
             onClick={onDone}
             disabled={isPending}
-            className="neo-btn-primary min-w-[44px] min-h-[44px] px-3"
-            style={{ fontSize: 12 }}
+            className="row-btn row-btn-main row-btn-tall"
           >
             {t("Готово", "Bajarildi")}
           </button>
         </div>
       ) : (
-        <span className="flex-shrink-0" style={{ fontSize: 11, fontWeight: 600, color: s.text }}>
+        <span className="flex-shrink-0" style={{ fontSize: 12.5, fontWeight: 600, color: s.text }}>
           {s.label}
         </span>
       )}
@@ -163,13 +158,13 @@ export default function AgentDashboard() {
   ];
 
   return (
-    <div className="space-y-5 animate-fade-up">
+    <div className="field-home">
 
       <HomeGreeting title={t("Мой день", "Mening kunim")} />
       {gate.dialog}
 
       {/* ── Визиты сегодня ── */}
-      <section>
+      <section className="field-home-main">
         <SectionHead
           icon={MapPin}
           title={t("Визиты сегодня", "Bugungi tashriflar")}
@@ -198,6 +193,7 @@ export default function AgentDashboard() {
         </ListCard>
       </section>
 
+      <div className="field-home-side">
       {/* ── Динамика продаж: выручка за неделю ── */}
       {sells && (
         <section style={{ ...CARD, borderRadius: 24, padding: 20 }} data-testid="agent-trend">
@@ -216,17 +212,16 @@ export default function AgentDashboard() {
         <div className="flex gap-3">
           {sells && <CtaTile icon={Plus} label={t("Новый заказ", "Yangi buyurtma")} onClick={() => navigate("/orders/new")} testId="agent-new-order" />}
           <Tile big icon={ShoppingBag} label={t("Магазины", "Do'konlar")} tint="var(--color-primary-text)" onClick={() => navigate("/agent/shops")} />
+          {!sells && <Tile big icon={User} label={t("Профиль", "Profil")} tint="var(--color-info-text)" onClick={() => navigate("/settings")} />}
         </div>
-        <div className="flex gap-3">
-          {/* GPS открыт только агенту (RoleGuard /agent/gps) — мерчендайзеру плитку не рисуем. */}
-          {user?.role !== "merchandiser" && (
+        {/* GPS открыт только агенту (RoleGuard /agent/gps), сканер — тому, кто продаёт. */}
+        {sells && (
+          <div className="flex gap-3">
             <Tile icon={Navigation} label="GPS" tint="var(--color-success-text)" onClick={() => navigate("/agent/gps")} />
-          )}
-          {sells && (
             <Tile icon={Maximize} label={t("Штрих-код", "Shtrix-kod")} tint="var(--color-primary-text)" onClick={() => navigate("/barcode")} />
-          )}
-          <Tile icon={User} label={t("Профиль", "Profil")} tint="var(--color-info-text)" onClick={() => navigate("/settings")} />
-        </div>
+            <Tile icon={User} label={t("Профиль", "Profil")} tint="var(--color-info-text)" onClick={() => navigate("/settings")} />
+          </div>
+        )}
       </div>
 
       {/* ── Мои долги: к кому ехать собирать. Вход есть всегда, и при нуле.
@@ -257,12 +252,13 @@ export default function AgentDashboard() {
         <ChevronRight size={16} color="var(--color-text-tertiary)" className="flex-shrink-0" />
       </button>
       )}
+      </div>
 
       {/* ── Мои заказы сегодня: плашка главной цифры и сами заказы ──
           Сбой связи НЕ рисуется нулём: «0 сум» и «не пришёл ответ» на экране
           выглядят одинаково, и агент решил бы, что день пустой. */}
       {sells && (
-        <section>
+        <section className="field-home-orders">
           <SectionHead
             icon={Clipboard}
             title={t("Мои заказы сегодня", "Bugungi buyurtmalarim")}
@@ -285,7 +281,7 @@ export default function AgentDashboard() {
                 <div className="h-8 w-40 mt-1.5 rounded-lg animate-pulse" style={{ background: "color-mix(in srgb, var(--color-on-hero) 14%, transparent)" }} />
               ) : (
                 <>
-                  <p className="font-data truncate" style={{ fontSize: 32, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.15, color: "var(--color-on-hero)", margin: "4px 0 0" }}>
+                  <p className="font-data" style={{ fontSize: "clamp(25px, 7vw, 32px)", fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.15, color: "var(--color-on-hero)", margin: "4px 0 0" }}>
                     {fmt(kpis?.todayRevenue ?? 0)}
                   </p>
                   <p style={{ fontSize: 13, color: "var(--color-on-hero-soft)", margin: "2px 0 0" }}>
@@ -312,11 +308,11 @@ export default function AgentDashboard() {
             ) : todayOrders.map((o, i) => (
               <ListRow key={o.id} first={i === 0} onClick={() => navigate(`/orders/${o.id}`)} testId="agent-today-order">
                 <div className="flex-1 min-w-0">
-                  <p className="truncate" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.orderNumber}</p>
+                  <p className="line-clamp-2" style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.orderNumber}</p>
                   <div style={{ marginTop: 2 }}>
                     <span className="inline-flex items-center gap-1.5 min-w-0">
                       <span className="flex-shrink-0 rounded-full" style={{ width: 6, height: 6, background: orderTone(o.status).dot }} />
-                      <span className="truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{orderStatusWord(o.status, lang)}</span>
+                      <span className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>{orderStatusWord(o.status, lang)}</span>
                     </span>
                   </div>
                 </div>

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { CheckCircle2, ChevronDown, Clock, ImageOff } from "lucide-react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { format } from "@/lib/business-time";
-import { PLAN_STATUS_LABEL, labelled } from "@/lib/entity-labels";
+import { planStatus } from "@/components/phone/tones";
 import { plural } from "@/lib/plural";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import type { Lang } from "@/i18n";
@@ -14,12 +14,6 @@ export interface DayPlan {
   shopName: string | null; shopCity?: string | null; shopDebt?: string | number | null;
   visitedAt?: Date | string | null; photoUrl?: string | null;
 }
-
-const STATUS_TONE: Record<string, string> = {
-  planned: "var(--kpi-indigo)",
-  visited: "var(--color-success-text)",
-  skipped: "var(--color-warning-text)",
-};
 
 /** День одного агента: сколько закрыто, разбор по координатам и его магазины. */
 export function AgentDay({ agentId, agentName, shops, visited, day, lang, geoOpen, onGeo, busy, onStatus }: {
@@ -101,8 +95,8 @@ export function AgentDay({ agentId, agentName, shops, visited, day, lang, geoOpe
                 </a>
               )}
               {/* Неизвестное состояние не притворяется запланированным: словарь отдаёт его как есть. */}
-              <span className="state-pill" style={{ "--pill": STATUS_TONE[plan.status] ?? "var(--color-text-secondary)" } as CSSProperties}>
-                {labelled(PLAN_STATUS_LABEL, plan.status, lang)}
+              <span className="state-pill" style={{ "--pill": planStatus(plan.status, lang).text } as CSSProperties}>
+                {planStatus(plan.status, lang).label}
               </span>
               {/*
                 Две кнопки были значками в десять пикселей без

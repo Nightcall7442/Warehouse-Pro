@@ -33,7 +33,7 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
   );
   const cls = `row-btn${tablet ? " row-btn-tall" : ""}`;
   const action = (label: string, icon: React.ReactNode, onClick: () => void, extra = "", style?: CSSProperties) => (
-    <button type="button" className={`${cls}${extra}`} title={label} aria-label={label} onClick={onClick} style={style}>{icon}</button>
+    <button type="button" className={`${cls}${extra}`} data-icon="" title={label} aria-label={label} onClick={onClick} style={style}>{icon}</button>
   );
   const actions = (u: User) => (
     <>

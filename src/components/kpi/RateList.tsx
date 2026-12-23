@@ -119,7 +119,7 @@ export function RateList({ t, icon, color, people, savingId, title, hint, empty,
         const busy = savingId === person.id;
         const edited = fields.some(k => drafts[keyOf(person.id, k)] !== undefined);
         return (
-          <div key={person.id} className="rate-row">
+          <div key={person.id} className="rate-row" data-slim={fields.length === 1 && !onMode ? "" : undefined}>
             <span className="row-letter">{person.name.charAt(0).toUpperCase()}</span>
             <span className="rate-row-name">
               {person.name}
@@ -128,7 +128,7 @@ export function RateList({ t, icon, color, people, savingId, title, hint, empty,
               {busy ? <Loader2 size={14} className="animate-spin" style={{ color: "var(--color-text-tertiary)" }} aria-hidden />
                 : edited && <small>{t("не сохранено", "saqlanmadi")}</small>}
             </span>
-            <span className="rate-row-field">
+            <span className="rate-row-field" data-pair={fields.length > 1 ? "" : undefined}>
               {/* Смена вида сбрасывает черновик: «5» как процент и «5» как сумма за
                   доставку — разные деньги, и отправлять одно вместо другого нельзя. */}
               {kinds.length > 1 && onMode && (

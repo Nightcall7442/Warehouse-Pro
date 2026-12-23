@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { AlertCircle, Camera, CheckCircle2, Crosshair, FileText, Loader2, MapPin, Navigation, Phone, ShoppingCart, User, WifiOff, Search } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -7,8 +7,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
 import { compressImage } from "@/lib/compress-image";
+import { usePageTitle } from "@/lib/page-title";
+import { PageHead } from "@/components/PageHead";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
-import { ListCard, ListRow, EmptyState, StatusPill } from "@/components/phone/kit";
+import { ListCard, ListRow, EmptyState } from "@/components/phone/kit";
 import { CARD } from "@/components/phone/tones";
 import { ShopLightPanel } from "@/components/shops/ShopLight";
 import { errorText } from "@/lib/error-text";
@@ -40,6 +42,7 @@ export default function AgentShopDetail() {
   const utils = trpc.useUtils();
 
   const { data: shop, isLoading, isError, refetch } = trpc.agent.getShopById.useQuery({ id: shopId }, { enabled: Number.isFinite(shopId) });
+  usePageTitle(shop?.name);
   const photo = trpc.agent.uploadMyShopPhoto.useMutation({
     onSuccess: () => {
       utils.agent.getShopById.invalidate({ id: shopId });
@@ -86,25 +89,19 @@ export default function AgentShopDetail() {
   const sells = user?.role !== "merchandiser";
 
   return (
-    <div className="space-y-4 animate-fade-up" data-testid="agent-shop-detail">
+    <div className="page-stack" style={{ gap: 16 }} data-testid="agent-shop-detail">
+      <PageHead quiet title={shop.name} subtitle={place || undefined} back={{ label: t("Магазины", "Do'konlar"), onClick: () => navigate("/agent/shops") }} />
+      <div className="two-cols">
+      <div>
       {/* ── Фото шапкой: нажатие — снять или выбрать новое ── */}
-      <button
-        type="button"
-        onClick={() => file.current?.click()}
-        disabled={photo.isPending}
-        className="relative w-full overflow-hidden block text-left"
-        style={{ height: 200, borderRadius: 24, background: "var(--color-primary)" }}
-        aria-label={t("Фото магазина", "Do'kon rasmi")}
-      >
+      <button type="button" onClick={() => file.current?.click()} disabled={photo.isPending} className="shop-hero" data-photo={shop.photoUrl ? "" : undefined}
+        aria-label={shop.photoUrl ? t("Сменить фото магазина", "Do'kon rasmini almashtirish") : t("Добавить фото магазина", "Do'kon rasmini qo'shish")}>
         {shop.photoUrl && <PhotoOrIcon src={shop.photoUrl} alt={shop.name ?? ""} className="absolute inset-0 w-full h-full object-cover" fallback={null} />}
-        <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.55) 100%)" }} />
-        <span className="absolute top-3 right-3 flex items-center justify-center rounded-full" style={{ width: 36, height: 36, background: "rgba(0,0,0,.4)", color: "#fff" }}>
-          {photo.isPending ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+        <span className="shop-hero-cam">
+          {photo.isPending ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
+          <span>{t("Добавить фото магазина", "Do'kon rasmini qo'shish")}</span>
         </span>
-        <span className="absolute left-4 right-4 bottom-4">
-          <span className="block" style={{ fontSize: 24, fontWeight: 800, color: "#fff", lineHeight: 1.2 }}>{shop.name}</span>
-          {place && <span className="block" style={{ fontSize: 13, color: "rgba(255,255,255,.85)", marginTop: 2 }}>{place}</span>}
-        </span>
+        <span className="shop-hero-name"><b>{shop.name}</b>{place && <small>{place}</small>}</span>
       </button>
       <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
 
@@ -115,7 +112,7 @@ export default function AgentShopDetail() {
         data-testid="agent-shop-debt"
       >
         <div>
-          <p style={{ fontSize: 13, color: hasDebt ? "var(--color-danger-text)" : "var(--color-success-text)", margin: "0 0 4px" }}>
+          <p style={{ fontSize: 13, fontWeight: 600, color: hasDebt ? "var(--color-danger-text)" : "var(--color-success-text)", margin: "0 0 4px" }}>
             {hasDebt ? t("Текущий долг", "Joriy qarz") : t("Задолженность", "Qarz")}
           </p>
           <p className="font-data" style={{ fontSize: 26, fontWeight: 800, color: hasDebt ? "var(--color-danger-text)" : "var(--color-success-text)", margin: 0 }}>{fmt(debt)}</p>
@@ -125,16 +122,18 @@ export default function AgentShopDetail() {
 
       {/* ── Светофор: можно ли грузить; долг уже показан выше ── */}
       <ShopLightPanel shopId={shop.id} hideDebt />
+      </div>
 
+      <div>
       {/* ── Сведения ── */}
       <ListCard>
         {[
           shop.ownerName && <Info key="o" icon={<User size={16} />} label={t("Владелец", "Egasi")} value={shop.ownerName} />,
-          shop.phone && <Info key="p" icon={<Phone size={16} />} label={t("Телефон", "Telefon")} value={<a href={`tel:${shop.phone}`} style={{ color: "var(--color-primary-text)" }}>{shop.phone}</a>} />,
+          shop.phone && <Info key="p" icon={<Phone size={16} />} label={t("Телефон", "Telefon")} value={<a href={`tel:${shop.phone}`} style={LINK}>{shop.phone}</a>} />,
           shop.address && <Info key="a" icon={<MapPin size={16} />} label={t("Адрес", "Manzil")} value={shop.address} />,
           shop.city && <Info key="c" icon={<Navigation size={16} />} label={t("Город", "Shahar")} value={place} />,
           hasGps && <Info key="g" icon={<Crosshair size={16} />} label={t("Геолокация", "Joylashuv")} value={
-            <a href={`https://maps.google.com/?q=${shop.gpsLat},${shop.gpsLng}`} target="_blank" rel="noopener noreferrer" style={{ color: "var(--color-primary-text)" }}>
+            <a href={`https://maps.google.com/?q=${shop.gpsLat},${shop.gpsLng}`} target="_blank" rel="noopener noreferrer" style={LINK}>
               {Number(shop.gpsLat).toFixed(6)}, {Number(shop.gpsLng).toFixed(6)}
             </a>
           } />,
@@ -145,11 +144,9 @@ export default function AgentShopDetail() {
       {/* ── Состояние ── */}
       <div className="flex items-center justify-between" style={{ ...CARD, borderRadius: 20, padding: 16 }}>
         <span style={{ fontSize: 15, fontWeight: 500, color: "var(--color-text-primary)" }}>{t("Статус", "Holat")}</span>
-        <StatusPill
-          dot={active ? "var(--color-success)" : "var(--color-text-tertiary)"}
-          text={active ? "var(--color-success-text)" : "var(--color-text-secondary)"}
-          label={active ? t("Активен", "Faol") : t("Неактивен", "Faol emas")}
-        />
+        <span className="state-pill" style={{ "--pill": active ? "var(--color-success-text)" : "var(--color-text-secondary)" } as CSSProperties}>
+          {active ? t("Активен", "Faol") : t("Неактивен", "Faol emas")}
+        </span>
       </div>
 
       {/* ── Новый заказ ── */}
@@ -157,24 +154,29 @@ export default function AgentShopDetail() {
         <button
           type="button"
           onClick={() => navigate(`/orders/new?shopId=${shop.id}`)}
-          className="w-full flex items-center justify-center gap-2.5 active:scale-[0.99] transition-transform"
-          style={{ background: "var(--color-primary)", color: "var(--color-on-primary)", borderRadius: 20, padding: "16px 20px", fontSize: 15, fontWeight: 700 }}
+          className="neo-btn-primary w-full flex items-center justify-center gap-2.5"
+          style={{ minHeight: 54, borderRadius: 18, fontSize: 15 }}
           data-testid="agent-shop-order"
         >
           <ShoppingCart size={20} />
           {t("Новый заказ", "Yangi buyurtma")}
         </button>
       )}
+      </div>
+      </div>
     </div>
   );
 }
+
+/** Ссылка в строке: нажимается на 40 точек, а строку не раздвигает. */
+const LINK: CSSProperties = { display: "inline-block", padding: "10px 0", margin: "-10px 0", color: "var(--color-primary-text)" };
 
 function Info({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
     <>
       <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 10, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)" }}>{icon}</span>
       <span className="flex-1 min-w-0">
-        <span className="block" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{label}</span>
+        <span className="block" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{label}</span>
         <span className="block break-words" style={{ fontSize: 15, fontWeight: 500, color: "var(--color-text-primary)", marginTop: 2 }}>{value}</span>
       </span>
     </>

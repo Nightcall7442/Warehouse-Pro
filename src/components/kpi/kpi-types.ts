@@ -63,5 +63,10 @@ export const GRADES: Record<string, { color: string; ru: string; uz: string }> =
   F: { color: "var(--color-danger-text)", ru: "Критично", uz: "Juda yomon" },
 };
 
+/** Период с сервера «2026-12-01 — 2026-12-31» — привычными датами: «01.12 — 31.12.2026». */
+export const periodText = (period: string) =>
+  period.replace(/^(\d{4})-(\d{2})-(\d{2}) — (\d{4})-(\d{2})-(\d{2})$/, (_all, y1, m1, d1, y2, m2, d2) =>
+    `${d1}.${m1}${y1 === y2 ? "" : `.${y1}`} — ${d2}.${m2}.${y2}`);
+
 /** «85,7%» — с запятой, как пишут по-русски и по-узбекски. */
 export const pct = (v: number) => `${v.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%`;

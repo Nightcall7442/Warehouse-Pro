@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { bizTime, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { Wallet, Phone, MapPin, Loader2, CheckCircle2 } from "lucide-react";
+import { Banknote, CheckCircle2, Loader2, MapPin, Phone, Wallet } from "lucide-react";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
@@ -10,8 +10,9 @@ import { notify } from "@/lib/toast";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { AppModal } from "@/components/ui/AppModal";
+import { PageHead } from "@/components/PageHead";
 import { SearchField } from "@/components/phone/kit";
-import { CARD } from "@/components/phone/tones";
+import { plural } from "@/lib/plural";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -79,95 +80,73 @@ export default function AgentDebts() {
     и число точек, поиск, карточка долга с возрастом в днях и строкой звонка;
     нажатие открывает заказ. «Принять оплату» — своё у веба, остаётся.
   */
+  const summary = isLoading
+    ? t("Считаем…", "Hisoblanmoqda…")
+    : t(`${fmt(total)} · ${shops} ${plural(shops, "точка", "точки", "точек")}`, `${fmt(total)} · ${shops} ta do'kon`);
   return (
-    <div className="space-y-3 max-w-lg mx-auto" data-testid="agent-debts">
-      <div>
-        <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">
-          {t("Мои долги", "Mening qarzlarim")}
-        </h1>
-        <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
-          {isLoading
-            ? t("Считаем…", "Hisoblanmoqda…")
-            : t(`${fmt(total)} · ${shops} точек`, `${fmt(total)} · ${shops} ta do'kon`)}
-        </p>
-      </div>
+    <div className="page-stack" style={{ gap: 14 }} data-testid="agent-debts">
+      <PageHead quiet title={t("Мои долги", "Mening qarzlarim")} subtitle={summary} />
+      <p className="md:hidden" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-secondary)", margin: 0 }}>{summary}</p>
 
       {debts.length > 0 && (
-        <SearchField value={search} onChange={setSearch} placeholder={t("Магазин или номер заказа", "Do'kon yoki buyurtma raqami")} />
+        <div className="flex" style={{ maxWidth: 520 }}>
+          <SearchField value={search} onChange={setSearch} placeholder={t("Магазин или номер заказа", "Do'kon yoki buyurtma raqami")} />
+        </div>
       )}
 
       {isLoading && (
-        <div className="space-y-3">
-          {[0, 1, 2].map(i => (
-            <div key={i} className="rounded-2xl h-[104px] animate-pulse" style={{ background: "var(--color-surface-light)" }} />
-          ))}
+        <div className="place-grid">
+          {[0, 1, 2].map(i => <div key={i} className="rounded-3xl h-[124px] animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}
         </div>
       )}
 
       {!isLoading && shown.length === 0 && (
-        <div style={{ ...CARD, borderRadius: 24, padding: 32, textAlign: "center" }}>
-          <CheckCircle2 size={40} style={{ color: search ? "var(--color-text-tertiary)" : "var(--color-success-text)", margin: "0 auto 10px", display: "block" }} />
-          <p style={{ margin: 0, fontWeight: 600, color: "var(--color-text-primary)" }}>
-            {search ? t("Ничего не нашлось", "Hech narsa topilmadi") : t("Долгов нет", "Qarz yo'q")}
-          </p>
-          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--color-text-tertiary)" }}>
-            {search ? t("Попробуйте другое название", "Boshqa nom bilan urinib ko'ring") : t("По вашим заказам всё оплачено", "Buyurtmalaringiz bo'yicha hammasi to'langan")}
-          </p>
+        <div className="empty-card">
+          <CheckCircle2 size={38} color={search ? undefined : "var(--color-success-text)"} />
+          <p>{search ? t("Ничего не нашлось", "Hech narsa topilmadi") : t("Долгов нет", "Qarz yo'q")}</p>
+          <small>{search ? t("Попробуйте другое название", "Boshqa nom bilan urinib ko'ring") : t("По вашим заказам всё оплачено", "Buyurtmalaringiz bo'yicha hammasi to'langan")}</small>
         </div>
       )}
 
-      {shown.map(d => {
-        const remaining = Number(d.remaining);
-        const paid = Number(d.paid);
-        const created = bizTime(d.createdAt);
-        // Сколько дней висит: «вчера отгрузили» и «забыли полгода назад» по сумме одинаковы.
-        const days = Math.max(0, Math.floor((now - created.getTime()) / 86_400_000));
-        return (
-          <div key={d.orderId} style={{ ...CARD, borderRadius: 24, padding: 16 }} data-testid="agent-debt-card">
-            <button type="button" onClick={() => navigate(`/orders/${d.orderId}`)} className="w-full text-left flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <span className="block" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>{d.shopName}</span>
-                <span className="block font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                  {d.orderNumber} · {format(created, "d MMMM", { locale: dateLocale(lang) })}{days > 0 ? t(` · ${days} дн.`, ` · ${days} kun`) : ""}
+      <div className="place-grid">
+        {shown.map(d => {
+          const paid = Number(d.paid);
+          const created = bizTime(d.createdAt);
+          // Сколько дней висит: «вчера отгрузили» и «забыли полгода назад» по сумме одинаковы.
+          const days = Math.max(0, Math.floor((now - created.getTime()) / 86_400_000));
+          return (
+            <article key={d.orderId} className="place-card" data-testid="agent-debt-card">
+              <button type="button" onClick={() => navigate(`/orders/${d.orderId}`)} className="place-top">
+                <span className="place-main">
+                  <span className="place-name">{d.shopName}</span>
+                  <small>{d.orderNumber} · {format(created, "d MMMM", { locale: dateLocale(lang) })}{days > 0 ? t(` · ${days}\u00a0дн.`, ` · ${days}\u00a0kun`) : ""}</small>
                 </span>
-                {d.shopAddress && (
-                  <span className="flex items-center gap-1 truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                    <MapPin size={12} className="flex-shrink-0" /> {d.shopAddress}
-                  </span>
-                )}
-              </span>
-              <span className="text-right flex-shrink-0">
-                <span className="block font-data" style={{ fontSize: 17, fontWeight: 800, color: "var(--color-danger-text)", whiteSpace: "nowrap" }}>{fmt(remaining)}</span>
-                {/* Частично оплаченное отличается от неоплаченного: «внесли половину» — другой разговор в точке. */}
-                {paid > 0 && (
-                  <span className="block font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                    {t(`из ${fmt(Number(d.total))}`, `${fmt(Number(d.total))} dan`)}
-                  </span>
-                )}
-              </span>
-            </button>
-            <div className="flex gap-2 mt-3">
-              <button
-                onClick={() => setCollecting(d)}
-                className="neo-btn-primary tap flex-1 text-sm"
-                data-testid={`collect-${d.orderId}`}
-              >
-                {t("Принять оплату", "To'lovni qabul qilish")}
+                <span className="place-sum" data-tone="danger">
+                  {fmt(Number(d.remaining))}
+                  {/* Частично оплаченное отличается от неоплаченного: «внесли половину» — другой разговор в точке. */}
+                  {paid > 0 && <small>{t(`из ${fmt(Number(d.total))}`, `${fmt(Number(d.total))} dan`)}</small>}
+                </span>
               </button>
-              {d.shopPhone && (
-                <a
-                  href={`tel:${d.shopPhone}`}
-                  aria-label={t(`Позвонить в ${d.shopName}`, `${d.shopName} ga qo'ng'iroq`)}
-                  className="tap flex items-center justify-center gap-1.5 rounded-xl px-3"
-                  style={{ minHeight: 44, background: "var(--color-surface-light)", color: "var(--color-text-secondary)", fontSize: 13, fontWeight: 600, textDecoration: "none" }}
-                >
-                  <Phone size={14} /> {d.shopPhone}
-                </a>
+              {(d.shopAddress || d.shopPhone) && (
+                <div className="place-facts">
+                  {d.shopAddress && <p><MapPin size={15} />{d.shopAddress}</p>}
+                  {d.shopPhone && <p><Phone size={15} />{d.shopPhone}</p>}
+                </div>
               )}
-            </div>
-          </div>
-        );
-      })}
+              <div className="place-actions">
+                <button type="button" onClick={() => setCollecting(d)} className="row-btn row-btn-main row-btn-tall" data-testid={`collect-${d.orderId}`}>
+                  <Banknote size={17} />{t("Принять оплату", "To'lovni qabul qilish")}
+                </button>
+                {d.shopPhone && (
+                  <a href={`tel:${d.shopPhone}`} aria-label={t(`Позвонить в ${d.shopName}`, `${d.shopName} ga qo'ng'iroq`)} className="row-btn row-btn-tall" data-icon="">
+                    <Phone size={17} />
+                  </a>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
       {collecting && (
         <CollectModal
@@ -222,58 +201,7 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
       title={t("Принять оплату", "To'lovni qabul qilish")}
       subtitle={`${debt.shopName} · ${debt.orderNumber}`}
       maxWidth={420}
-    >
-      <div className="space-y-4" style={{ padding: "20px" }}>
-        <div>
-          <label className="font-label text-secondary text-xs block mb-1">
-            {t("СУММА", "SUMMA")}
-          </label>
-          <input
-            className="neo-input"
-            type="number"
-            inputMode="decimal"
-            value={amount}
-            onChange={e => setAmount(e.target.value)}
-            data-testid="collect-amount"
-          />
-          <p style={{ margin: "6px 0 0", fontSize: "12px", color: tooMuch ? "var(--color-danger-text)" : "var(--color-text-tertiary)" }}>
-            {tooMuch
-              ? t(`Больше остатка: ${fmt(remaining)}`, `Qoldiqdan ko'p: ${fmt(remaining)}`)
-              : `${t("Остаток", "Qoldiq")}: ${fmt(remaining)}`}
-          </p>
-        </div>
-
-        <div>
-          <label className="font-label text-secondary text-xs block mb-1">
-            {t("СПОСОБ", "USUL")}
-          </label>
-          <div className="flex gap-2">
-            {(["cash", "card", "transfer"] as const).map(m => (
-              <button
-                key={m}
-                onClick={() => setMethod(m)}
-                className="tap flex-1 rounded-xl text-sm font-medium"
-                style={
-                  method === m
-                    ? { background: "var(--color-primary)", color: "var(--color-on-primary, #fff)" }
-                    : { border: "1px solid var(--color-border)", color: "var(--color-text-secondary)" }
-                }
-              >
-                {m === "cash" ? t("Наличные", "Naqd") : m === "card" ? t("Карта", "Karta") : t("Перевод", "O'tkazma")}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Говорим прямо, что оплата уйдёт в офис. Не угроза, а честность:
-            человек должен знать, что действие видно, — и тогда у него нет
-            повода думать, будто оно незаметно. */}
-        <p style={{ margin: 0, fontSize: "12px", color: "var(--color-text-tertiary)", display: "flex", gap: "6px", alignItems: "flex-start" }}>
-          <Wallet size={14} style={{ flexShrink: 0, marginTop: "1px" }} />
-          {t("Оплата записывается на ваше имя, офис получает уведомление.",
-             "To'lov sizning nomingizga yoziladi, ofis xabar oladi.")}
-        </p>
-
+      footer={
         <button
           onClick={() => record.mutate({ orderId: debt.orderId, paidAmount: String(value), method, idempotencyKey })}
           disabled={!valid || record.isPending}
@@ -284,6 +212,45 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
             ? <Loader2 size={16} className="animate-spin" />
             : t("Принять", "Qabul qilish")}
         </button>
+      }
+    >
+      <div className="form-stack">
+        <label className="field">
+          <span>{t("Сумма", "Summa")}</span>
+          <input
+            className="neo-input"
+            type="number"
+            inputMode="decimal"
+            value={amount}
+            onChange={e => setAmount(e.target.value)}
+            data-testid="collect-amount"
+          />
+          <small style={tooMuch ? { fontWeight: 600, color: "var(--color-danger-text)" } : undefined}>
+            {tooMuch
+              ? t(`Больше остатка: ${fmt(remaining)}`, `Qoldiqdan ko'p: ${fmt(remaining)}`)
+              : `${t("Остаток", "Qoldiq")}: ${fmt(remaining)}`}
+          </small>
+        </label>
+
+        <div className="field">
+          <span>{t("Способ", "Usul")}</span>
+          <div className="seg" style={{ display: "flex" }} role="group" aria-label={t("Способ оплаты", "To'lov usuli")}>
+            {(["cash", "card", "transfer"] as const).map(m => (
+              <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} style={{ flex: 1, minHeight: 44, padding: "0 8px" }}>
+                {m === "cash" ? t("Наличные", "Naqd") : m === "card" ? t("Карта", "Karta") : t("Перевод", "O'tkazma")}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Говорим прямо, что оплата уйдёт в офис. Не угроза, а честность:
+            человек должен знать, что действие видно, — и тогда у него нет
+            повода думать, будто оно незаметно. */}
+        <p className="quiet-line flex gap-2">
+          <Wallet size={16} className="flex-shrink-0" style={{ marginTop: 2 }} />
+          {t("Оплата записывается на ваше имя, офис получает уведомление.",
+             "To'lov sizning nomingizga yoziladi, ofis xabar oladi.")}
+        </p>
       </div>
     </AppModal>
   );

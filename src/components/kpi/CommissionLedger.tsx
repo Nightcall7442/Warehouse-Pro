@@ -8,6 +8,7 @@ import { notify } from "@/lib/toast";
 import { Amount } from "@/components/Amount";
 import { RowCard } from "@/components/RowCard";
 import { SectionCard } from "@/components/SectionCard";
+import { pct } from "./kpi-types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-width";
 import { format } from "@/lib/business-time";
@@ -129,7 +130,7 @@ export function CommissionLedger({ t }: { t: (ru: string, uz: string) => string 
           </button>
         )}
         {st !== "pending" && (
-          <button type="button" className={cls} disabled={move.isPending} aria-label={t("Вернуть в расчёт", "Hisobga qaytarish")} title={t("Вернуть в расчёт", "Hisobga qaytarish")} onClick={() => reopen(c.id, nameOf(c))}>
+          <button type="button" className={cls} data-icon="" disabled={move.isPending} aria-label={t("Вернуть в расчёт", "Hisobga qaytarish")} title={t("Вернуть в расчёт", "Hisobga qaytarish")} onClick={() => reopen(c.id, nameOf(c))}>
             <Undo2 size={16} />
           </button>
         )}
@@ -172,7 +173,7 @@ export function CommissionLedger({ t }: { t: (ru: string, uz: string) => string 
         <div className="list-stack">
           {rows.map(c => (
             <RowCard key={c.id} title={nameOf(c)} value={<Amount value={Number(c.commissionAmount ?? 0)} />}
-              note={`${periodOf(c)} · ${fmt(Number(c.salesAmount ?? 0), true)} × ${Number(c.commissionRate ?? 0)}%`}>
+              note={`${periodOf(c)} · ${fmt(Number(c.salesAmount ?? 0), true)} × ${pct(Number(c.commissionRate ?? 0))}`}>
               {pill(c)}<span className="flex-1" />{actions(c)}
             </RowCard>
           ))}
@@ -200,7 +201,7 @@ export function CommissionLedger({ t }: { t: (ru: string, uz: string) => string 
                   {!tablet && <td className="tabular-nums">{periodOf(c)}</td>}
                   {!tablet && <td className="tabular-nums" style={{ textAlign: "right" }}>{fmt(Number(c.salesAmount ?? 0))}</td>}
                   <td className="cell-sum" style={{ textAlign: "right" }}>
-                    {fmt(Number(c.commissionAmount ?? 0))}<span className="cell-sub">{Number(c.commissionRate ?? 0)}%</span>
+                    {fmt(Number(c.commissionAmount ?? 0))}<span className="cell-sub">{pct(Number(c.commissionRate ?? 0))}</span>
                   </td>
                   <td>{pill(c)}</td>
                   <td><div className="flex items-center justify-end gap-2">{actions(c)}</div></td>
