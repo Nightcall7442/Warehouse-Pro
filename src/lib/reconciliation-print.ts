@@ -157,6 +157,5 @@ export function reconciliationHtml(input: ReconciliationPrintInput): string {
     <span class="line"></span> ${input.shop.ownerName ? `(${esc(input.shop.ownerName)})` : "(<span class=\"line\" style=\"min-width:28mm\"></span>)"}<br>
     <span class="mp">М.П.</span></div>
 </div>
-<script>window.onload=()=>{window.focus();window.onafterprint=()=>window.close();window.print()}</script>
 </body></html>`;
 }

@@ -22,13 +22,20 @@
  * открывается асинхронно, и человек в нём выбирает принтер, ориентацию,
  * «Сохранить как PDF». Окно закрывалось у него под руками вместе с диалогом:
  * документ не печатался и не сохранялся, а выглядело это как сломанная
- * кнопка. Закрывать нужно по afterprint — он приходит и после печати, и
- * после отказа.
+ * кнопка. С 23.12.2026 окна нет вовсе (правило 5), закрывать нечего.
  *
  * ── Правило 3: шапка таблицы повторяется ────────────────────────────────────
  *
  * Без `thead { display: table-header-group }` накладная на сорок позиций со
  * второй страницы превращается в столбцы безымянных чисел.
+ *
+ * ── Правило 5: печатаем из рамки на странице, без нового окна и скриптов ────
+ *
+ * Владелец, 23.12.2026: «при печати накладных пустое окно», в адресе —
+ * about:blank#blocked. Окно могли открыть, но не связать с сайтом — тогда
+ * документ писать некуда. А скрипт внутри документа, который должен был
+ * запустить печать, правила безопасности сайта не выполняют вовсе. Документ
+ * отдают printDocument (lib/print.ts): она печатает сама.
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -50,6 +57,12 @@ function walk(dir: string, out: string[] = []): string[] {
 const FILES = walk(SRC)
   .filter(f => !relative(SRC, f).includes("__tests__"))
   .map(f => ({ rel: relative(SRC, f), text: readFileSync(f, "utf8") }));
+
+/** Комментарии снимаются: прежний вид кода описан словами прямо в них, и без
+    этого правила ловили бы собственное объяснение. */
+const withoutComments = (text: string) => text
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/^[ \t]*\/\/.*$/gm, "");
 
 describe("печать документов", () => {
   it("ни один @page не закрепляет размер бумаги", () => {
@@ -79,6 +92,21 @@ describe("печать документов", () => {
       offenders,
       "окно закрывается раньше, чем человек успевает выбрать принтер — " +
       "закрывать нужно по afterprint:\n" + offenders.join("\n"),
+    ).toEqual([]);
+  });
+
+  it("документ печатается без нового окна и без скрипта внутри", () => {
+    const offenders: string[] = [];
+    for (const { rel, text } of FILES) {
+      const code = withoutComments(text);
+      for (const m of code.matchAll(/window\.open\(\s*(""|''|``|"about:blank")|\.document\.write\(|<script[\s>]/g)) {
+        offenders.push(`${rel}: ${code.slice(m.index, m.index + 60).replace(/\s+/g, " ")}`);
+      }
+    }
+    expect(
+      offenders,
+      "окно может открыться пустым, а скрипт в документе сайт не выполнит — " +
+      "документ отдают printDocument из lib/print.ts:\n" + offenders.join("\n"),
     ).toEqual([]);
   });
 
@@ -123,11 +151,7 @@ describe("печать документов", () => {
     */
     const offenders: string[] = [];
     for (const { rel, text } of FILES) {
-      // Комментарии снимаются: прежний вид кода описан словами прямо в них, и
-      // без этого правило ловило бы собственное объяснение.
-      const code = text
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^[ \t]*\/\/.*$/gm, "");
+      const code = withoutComments(text);
       for (const m of code.matchAll(/if\s*\(!\w+\)\s*\{\s*window\.print\(\)/g)) {
         offenders.push(`${rel}: ${m[0].replace(/\s+/g, " ")}`);
       }

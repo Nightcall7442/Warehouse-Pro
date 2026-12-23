@@ -1,51 +1,92 @@
+import { tt } from "@/i18n";
 import { notify } from "./toast";
 
-/**
- * Print utility — injects print-only CSS and triggers window.print().
- * The printed content is rendered into a hidden div that becomes visible
- * only during print via @media print rules.
- */
+/*
+  Печать — одна дверь на все бумаги: накладные, счета, загрузочные листы,
+  этикетки, акты сверки, чеки, расходные ордера, отчёты.
 
-/**
- * Окно для документа — или внятный отказ.
- *
- * ── Что здесь было ──────────────────────────────────────────────────────────
- *
- * `if (!w) { window.print(); return; }` — при заблокированном окне на принтер
- * уходила САМА СТРАНИЦА приложения: тёмная заливка во весь лист, боковое
- * меню, кнопки, обрезанные графики. Человек нажимал «печать накладной» и
- * получал снимок экрана, без единого слова о том, что случилось.
- *
- * В четвёртом месте (exportToPDF) стоял молчаливый `return`: не происходило
- * вообще ничего, и кнопка выглядела сломанной.
- *
- * Оба ответа неверны по одной причине: браузер заблокировал всплывающее окно,
- * и чинится это одной галочкой в адресной строке. Об этом и говорится.
- */
-export function openPrintWindowOrExplain(): Window | null {
-  const w = window.open("", "_blank", "width=900,height=700");
-  if (!w) {
-    notify.error(
-      "Браузер заблокировал окно печати. Разрешите всплывающие окна для этого сайта — " +
-      "значок в адресной строке — и нажмите ещё раз.",
-    );
-    return null;
+  ── Что здесь было ──────────────────────────────────────────────────────────
+
+  Документ писали в новое окно: window.open("") и document.write. Владелец,
+  23.12.2026: «при печати накладных пустое окно», в адресе — about:blank#blocked.
+  Сломано оказалось в двух местах:
+
+    · вкладку открывает браузер, и связывать её с сайтом он не обязан:
+      встроенные браузеры и защита от всплывающих окон отдают пустую. Писать
+      накладную некуда, и человек остаётся перед белой страницей;
+    · отчёты, список заказов, акты сверки и ордера запускали печать скриптом
+      внутри документа, а правила безопасности сайта (script-src без
+      'unsafe-inline', api/boot.ts) таких скриптов не выполняют: окно с
+      документом открывалось, печать не начиналась. На машине разработчика
+      этих правил нет, поэтому там всё печаталось.
+
+  ── Как теперь ──────────────────────────────────────────────────────────────
+
+  Документ ложится в скрытую рамку на этой же странице, и печать запускает
+  сама программа, когда рамка загрузилась. Нового окна нет — блокировать и
+  терять нечего. На бумагу уходит только документ, а не экран программы.
+*/
+
+const FRAME_ID = "print-frame";
+
+/** Напечатать готовый документ — полный HTML со своими стилями. */
+export function printDocument(html: string): void {
+  /*
+    Прошлый документ убирается здесь, а не сразу после печати: на iPhone и
+    Android листы готовятся, когда print() уже вернулся, и без рамки на
+    бумагу вышел бы пустой лист.
+  */
+  document.getElementById(FRAME_ID)?.remove();
+
+  const frame = document.createElement("iframe");
+  frame.id = FRAME_ID;
+  frame.title = tt("Документ для печати", "Chop etiladigan hujjat");
+  // Рамка остаётся до следующей печати, но человеку не мешает: клавишей Tab в
+  // неё не попасть, поиск по странице (Ctrl+F) не находит в ней номера уже
+  // напечатанных заказов. На печать inert, в отличие от visibility, не влияет.
+  frame.setAttribute("inert", "");
+  // За краем экрана, но с размерами листа: рамку без размеров или с
+  // display:none часть браузеров печатает пустой.
+  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0";
+  /*
+    Печать — следующим шагом, а не прямо в load: внутри него рамка для Chrome
+    ещё загружается, print() там откладывается и возвращается сразу, и имя
+    файла берётся уже от вкладки. Рамки может не быть: «Печать» нажали второй
+    раз, и её сменила новая.
+  */
+  frame.onload = () => {
+    setTimeout(() => { if (frame.isConnected) sendToPrinter(frame); }, 0);
+  };
+  frame.srcdoc = html;
+  document.body.appendChild(frame);
+}
+
+function sendToPrinter(frame: HTMLIFrameElement): void {
+  const w = frame.contentWindow;
+  if (typeof w?.print !== "function") {
+    // Браузер внутри мессенджера: печати в нём нет вовсе. Молчать нельзя —
+    // кнопка выглядела бы сломанной.
+    notify.error(tt(
+      "Этот браузер не умеет печатать. Откройте программу в Chrome или Edge и нажмите ещё раз.",
+      "Bu brauzer chop eta olmaydi. Dasturni Chrome yoki Edge'da oching va yana bosing.",
+    ));
+    return;
   }
-  return w;
+
+  // Имя файла для «Сохранить как PDF» браузер берёт с заголовка всей страницы,
+  // а не документа в рамке: на время печати заголовок — от документа.
+  const title = document.title;
+  document.title = frame.contentDocument?.title || title;
+  w.print();
+  document.title = title;
 }
 
 /**
  * Чек 58 мм: HTML приходит с сервера целиком (services/receipt.ts — один
- * источник для веба, телефона и страницы по QR), сюда — только окно и печать.
+ * источник для веба, телефона и страницы по QR), сюда — только печать.
  */
 export function printReceiptHtml(html: string): void {
-  const w = openPrintWindowOrExplain();
-  if (!w) return;
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  setTimeout(() => w.print(), 300);
+  printDocument(html);
 }
 
 function sanitizeHtml(str: string): string {
@@ -61,11 +102,7 @@ export function printElement(elementId: string, title: string) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
-  const printWindow = openPrintWindowOrExplain();
-  if (!printWindow) return;
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
+  printDocument(`<!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8"/>
@@ -121,28 +158,9 @@ export function printElement(elementId: string, title: string) {
       </style>
     </head>
     <body>
-      <div id="print-content"></div>
-      <script>
-        /*
-          Окно закрывается ПОСЛЕ печати. Стоял таймер на полсекунды: человек
-          не успевал даже выбрать принтер, окно закрывалось у него под руками
-          вместе с диалогом, и это выглядело как «кнопка не работает».
-        */
-        window.onload = function() {
-          window.focus();
-          window.onafterprint = function() { window.close(); };
-          window.print();
-        };
-      </script>
+      <div id="print-content">${el.outerHTML}</div>
     </body>
-    </html>
-  `);
-  printWindow.document.close();
-
-  const container = printWindow.document.getElementById("print-content");
-  if (container) {
-    container.appendChild(el.cloneNode(true));
-  }
+    </html>`);
 }
 
 /**
@@ -157,7 +175,7 @@ export function printElement(elementId: string, title: string) {
  *
  * Стили берутся те же, что у printElement выше: одно правило страницы, одна
  * шапка, повторяющаяся на каждом листе. Дублировать их незачем — функция
- * собирает разметку и отдаёт её тому же окну печати.
+ * собирает разметку и отдаёт её той же printDocument.
  */
 export function printSimpleReport(opts: {
   title: string;
@@ -168,8 +186,6 @@ export function printSimpleReport(opts: {
   numericFrom?: number;
 }) {
   const { title, subtitle, headers, rows, numericFrom = 1 } = opts;
-  const w = openPrintWindowOrExplain();
-  if (!w) return;
 
   const right = (i: number) => (i >= numericFrom ? ' class="text-right"' : "");
   const head = headers.map((h, i) => `<th${right(i)}>${sanitizeHtml(h)}</th>`).join("");
@@ -177,7 +193,7 @@ export function printSimpleReport(opts: {
     .map(r => `<tr>${r.map((c, i) => `<td${right(i)}>${sanitizeHtml(c)}</td>`).join("")}</tr>`)
     .join("");
 
-  w.document.write(`<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"/>
+  printDocument(`<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"/>
     <title>${sanitizeHtml(title)}</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -198,13 +214,5 @@ export function printSimpleReport(opts: {
     <h1>${sanitizeHtml(title)}</h1>
     ${subtitle ? `<div class="meta">${sanitizeHtml(subtitle)}</div>` : ""}
     <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-    <script>
-      window.onload = function() {
-        window.focus();
-        window.onafterprint = function() { window.close(); };
-        window.print();
-      };
-    </script>
     </body></html>`);
-  w.document.close();
 }
