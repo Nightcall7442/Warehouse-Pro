@@ -90,6 +90,8 @@ export async function list(db: Db, tenantId: number, filters: Record<string, unk
     notes: orders.notes,
     closedAt: orders.closedAt,
     createdAt: orders.createdAt,
+    // Пусто — дошёл сразу; иначе оформлен без связи, а сюда пришёл позже.
+    receivedAt: orders.receivedAt,
     shopId: orders.shopId,
     agentId: orders.agentId,
     shopName: shops.name,
@@ -177,7 +179,9 @@ function listOrder(sortBy: OrderSortKey | undefined, sortDir: OrderSortDir | und
     case "deliveredAt": return [emptyLast(orders.deliveredAt), dir(orders.deliveredAt), ...tie];
     case "courierName": return [emptyLast(courierName), dir(courierName), ...tie];
     case "status":      return [dir(STATUS_WORK_ORDER), ...tie];
-    default:            return [dir(orders.createdAt), dir(orders.id)];
+    // По дате — в порядке прихода: заказ, оформленный вчера без связи и
+    // дошедший утром, для офиса новый, и среди вчерашних его не заметили бы.
+    default:            return [dir(sql`COALESCE(${orders.receivedAt}, ${orders.createdAt})`), dir(orders.id)];
   }
 }
 
@@ -206,7 +210,7 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
   const [order] = await db.select({
     id: orders.id, orderNumber: orders.orderNumber, status: orders.status,
     total: orders.total, subtotal: orders.subtotal, discount: orders.discount,
-    notes: orders.notes, createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+    notes: orders.notes, createdAt: orders.createdAt, receivedAt: orders.receivedAt, updatedAt: orders.updatedAt,
     // Заполнена только у заказов, побывавших в архиве: тогда createdAt —
     // дата второго круга, и без первой даты карточка выглядит так, будто
     // январский заказ оформили сегодня, без единого объяснения.

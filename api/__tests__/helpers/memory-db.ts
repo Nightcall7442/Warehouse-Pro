@@ -13,8 +13,9 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { drizzle } from "drizzle-orm/mysql2";
-import { getTableConfig, type MySqlColumn, type MySqlTable } from "drizzle-orm/mysql-core";
+import { getTableConfig, MySqlTable, type MySqlColumn } from "drizzle-orm/mysql-core";
 import mysql from "mysql2";
+import * as schema from "@db/schema";
 import "../sqlite-engine";
 
 const iso = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
@@ -24,8 +25,10 @@ function toSqlite(q: string): string {
   return q
     .replace(/\\'/g, "''")
     .replace(/('\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.000'/g, "$1'")
+    .replace(/UTC_TIMESTAMP\(\)/g, "CURRENT_TIMESTAMP")
     .replace(/DATE_SUB\(([^,()]+), INTERVAL (\d+) MINUTE\)/g, "datetime($1, '-$2 minutes')")
     .replace(/DATE_ADD\(([^,()]+), INTERVAL (\d+) DAY\)/g, "datetime($1, '+$2 days')")
+    .replace(/\bDATE\(([\w`.]+) \+ INTERVAL 5 HOUR\)/g, "DATE($1, '+5 hours')")
     .replace(/\((COALESCE\([^()]*\)|[^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
     .replace(/(datetime\([^()]*\)|[\w`.]+) - INTERVAL 5 HOUR/g, "datetime($1, '-5 hours')")
     .replace(/ for update$/i, "") // SQLite замков строк не знает
@@ -61,6 +64,9 @@ function fillDefaults(text: string, defaults: Map<string, Map<string, string>>):
   });
   return m[1] + values;
 }
+
+/** Вся схема — когда проверка идёт через большую операцию и перечислять таблицы незачем. */
+export const everyTable = () => Object.values(schema as Record<string, unknown>).filter((v): v is MySqlTable => v instanceof MySqlTable);
 
 export function memoryDb(tables: MySqlTable[]) {
   const raw = new DatabaseSync(":memory:");

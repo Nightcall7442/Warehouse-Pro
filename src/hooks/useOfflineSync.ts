@@ -52,9 +52,13 @@ function toPaymentMethod(value: unknown): PaymentMethod {
  * По коду ответа различать нельзя: сервер отдаёт 500 и на деловой отказ —
  * «Магазин не найден в вашей организации» приходит именно так, проверено на
  * живом стенде. Поэтому смотрим только на сам факт ответа.
+ *
+ * Исключение — «сейчас не отвечаю» (503): так сервер говорит, когда база
+ * перезапускается. Это не ответ по заказу, и попытку он не тратит.
  */
 export function serverAnswered(error: unknown): boolean {
-  return Boolean((error as { data?: { code?: string } })?.data?.code);
+  const code = (error as { data?: { code?: string } })?.data?.code;
+  return Boolean(code) && code !== "SERVICE_UNAVAILABLE";
 }
 
 function reasonOf(error: unknown): string {
@@ -141,6 +145,8 @@ export function useOfflineSync(): OfflineSync {
               offline-queue-carries-every-field.
             */
             promisedDeliveryAt: (order.promisedDeliveryAt as string | undefined) || undefined,
+            // Когда заказ записали: иначе вечерний заказ стал бы завтрашним.
+            recordedAt: (order.savedAt as string | undefined) || undefined,
             // Ключ повторной отправки берётся сохранённый: без него повтор
             // после обрыва на полпути завёл бы второй такой же заказ.
             idempotencyKey: (order.idempotencyKey as string) || crypto.randomUUID(),

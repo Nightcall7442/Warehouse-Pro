@@ -69,3 +69,9 @@ export function businessDayStart(day: string): Date {
 export function businessDayEnd(day: string): Date {
   return new Date(businessDayStart(day).getTime() + 86_400_000 - 1);
 }
+
+/** «23.12, 19:05» — момент по нашим часам, для уведомлений. */
+export function businessStamp(at: Date | string | number): string {
+  const [day, time] = new Date(new Date(at).getTime() + 5 * 3_600_000).toISOString().split("T");
+  return `${day.slice(8)}.${day.slice(5, 7)}, ${time.slice(0, 5)}`;
+}

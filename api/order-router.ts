@@ -26,6 +26,7 @@ import { ORDER_SORT_KEYS, ORDER_SORT_DIRS } from "@contracts/order-list";
 import { holdReasonText } from "@contracts/hold-reason";
 import { overdueHold } from "./services/overdue-hold";
 import { sinceDay, untilDay } from "./lib/date-range";
+import { recordedAtInput } from "./lib/event-time";
 
 /**
  * Скидка — процент от суммы заказа, от нуля до ста.
@@ -366,6 +367,8 @@ export const orderRouter = createRouter({
         обещанием от его лица.
       */
       promisedDeliveryAt: z.string().datetime().optional(),
+      // Когда оформлен на самом деле — из очереди телефона, ждавшей связи.
+      recordedAt: recordedAtInput,
     }))
     .mutation(async ({ input, ctx }) => {
       try {
@@ -421,7 +424,10 @@ export const orderRouter = createRouter({
         if (discountPct > 0 && !["ceo", "operator"].includes(ctx.user.role)) {
           const [cfg] = await ctx.db.select({ max: settings.maxFieldDiscountPct }).from(settings)
             .where(eq(settings.tenantId, ctx.tenant.id)).limit(1);
-          if (cfg?.max != null && discountPct > Number(cfg.max)) {
+          // Запас в полсотой процента: скидку назвали суммой, и ровно 7%
+          // приходят с телефона как 7.000000000000001 — заказ вставал на
+          // утверждение офиса, хотя скидка разрешена (order-items — так же).
+          if (cfg?.max != null && discountPct > Number(cfg.max) + 0.005) {
             /*
               Не отказ, а ожидание. Отказ у прилавка означал: агент либо
               торгуется заново, либо звонит в офис и ждёт. Теперь заказ
@@ -429,7 +435,7 @@ export const orderRouter = createRouter({
               причиной; офис подтверждает переводом в «новый» или отменяет.
               Снять ожидание могут только ceo/operator (updateStatus).
             */
-            holdReason = `Скидка ${discountPct}% выше порога ${Number(cfg.max)}% для полевых сотрудников`;
+            holdReason = `Скидка ${Number(discountPct.toFixed(2))}% выше порога ${Number(cfg.max)}% для полевых сотрудников`;
           }
         }
 
@@ -441,6 +447,9 @@ export const orderRouter = createRouter({
         */
         const limits = await monthlyOrderRoom(ctx.db, ctx.tenant.id, ctx.tenant.plan);
         if (!limits.allowed) {
+          // Повтор уже созданного заказа — не новый заказ: он сам и занял последнее место.
+          const known = input.idempotencyKey ? await OrderService.findByKey(ctx.db, ctx.tenant.id, input.idempotencyKey) : null;
+          if (known) return known;
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: `Достигнут предел тарифа по заказам за месяц (${limits.current} из ${limits.limit}). Перейдите на старший тариф.`,
@@ -461,7 +470,7 @@ export const orderRouter = createRouter({
           shopPriceListsOnly: !["ceo", "operator"].includes(ctx.user.role),
         });
         // Итоговая причина — от службы: к скидке могла добавиться просрочка.
-        const heldFor = "holdReason" in created ? created.holdReason : null;
+        const heldFor = created.holdReason;
 
         // Офису — уведомление: заказ ждёт решения, и без него не поедет.
         if (heldFor && !created.idempotent) {
@@ -487,7 +496,7 @@ export const orderRouter = createRouter({
           await recordAudit(ctx.db, {
             tenantId: ctx.tenant.id, actorId: ctx.user.id, actorName: ctx.user.name,
             action: "order.create", targetType: "order", targetId: created.id,
-            meta: { orderNumber: created.orderNumber, shopId: input.shopId, agentId, discountPct, paymentMethod: input.paymentMethod ?? "cash", actorRole: ctx.user.role },
+            meta: { orderNumber: created.orderNumber, shopId: input.shopId, agentId, discountPct, paymentMethod: input.paymentMethod ?? "cash", actorRole: ctx.user.role, ...(input.recordedAt ? { recordedAt: input.recordedAt } : {}) },
           });
         }
         return created;

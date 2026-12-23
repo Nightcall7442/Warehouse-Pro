@@ -292,7 +292,13 @@ export const ProductService = {
     })
       .from(products)
       .leftJoin(warehouseStock, stockJoinCond)
-      .where(and(eq(products.tenantId, tenantId), eq(products.barcode, barcode)))
+      /*
+        Только действующий, и новый раньше старого. Штрихкод у снятого с
+        продажи товара и у его замены часто один: сканер находил старую
+        карточку со старой ценой, а заказ на неё сервер потом не принимал.
+      */
+      .where(and(eq(products.tenantId, tenantId), eq(products.barcode, barcode), eq(products.status, "active")))
+      .orderBy(desc(products.id))
       .limit(1);
     return result[0] ?? null;
   },

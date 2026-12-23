@@ -41,6 +41,12 @@ export const INTERNAL_ERROR_TEXT: Record<UiLang, string> = {
   uz: "Serverda ichki xatolik. Keyinroq urinib ko'ring.",
 };
 
+/** Сервер не смог ответить сейчас, а через минуту сможет: база перезапускается, все соединения заняты. */
+export const BUSY_ERROR_TEXT: Record<UiLang, string> = {
+  ru: "Сервер сейчас не отвечает. Попробуйте через минуту.",
+  uz: "Server hozir javob bermayapti. Bir daqiqadan so'ng urinib ko'ring.",
+};
+
 export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   // ── Вход, роль, подписка, частота ─────────────────────────────────────────
   [ErrorMessages.unauthenticated]: { ru: "Сессия закончилась. Войдите снова.", uz: "Sessiya tugadi. Qaytadan kiring." },
@@ -50,6 +56,7 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Это не песочница. Досевать демо можно только песочницу.": { uz: "Bu sandbox emas. Demo ma'lumotlarini faqat sandboxga qo'shish mumkin." },
   "В песочнице нет основного склада.": { uz: "Sandboxda asosiy ombor yo'q." },
   "Организация не найдена. Пожалуйста, войдите заново.": { uz: "Tashkilot topilmadi. Iltimos, qaytadan kiring." },
+  "Не удалось проверить сессию. Повторите попытку.": { uz: "Sessiyani tekshirib bo'lmadi. Qayta urinib ko'ring." },
   "Слишком много запросов. Подождите минуту.": { uz: "So'rovlar juda ko'p. Bir daqiqa kuting." },
   "Слишком много запросов. Попробуйте позже.": { uz: "So'rovlar juda ko'p. Keyinroq urinib ko'ring." },
   "Слишком много запросов.": { uz: "So'rovlar juda ko'p." },
