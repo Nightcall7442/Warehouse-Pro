@@ -55,6 +55,7 @@ const DOCUMENT_CALLERS = [
   "src/pages/OrderDetail.tsx",
   "src/pages/PnL.tsx",
   "src/pages/Salaries.tsx",
+  "src/components/salaries/PayoutDetail.tsx",
 ];
 
 /** Комментарий вправе рассказывать о прошлом — падать на объяснении глупо. */
