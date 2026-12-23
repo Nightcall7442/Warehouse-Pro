@@ -4418,7 +4418,7 @@ select:autofill {
   .set-label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--color-text-secondary); }
 
   /* Не больше двух полей в ряд: в три колонки счёт и адрес не помещались в свои поля. */
-  .set-fields { display: grid; gap: 16px 18px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(max(240px, calc(50% - 9px)), 1fr)); }
+  .set-fields { display: grid; gap: 16px 18px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc(50% - 9px)), 1fr)); }
   .set-fields > [data-wide] { grid-column: 1 / -1; }
   .field > label:first-child { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--color-text-secondary); }
   .set-fields .premium-select-trigger, .set-fields .neo-input:not(textarea) { min-height: 46px; }
@@ -4463,6 +4463,7 @@ select:autofill {
 
   .set-row { display: flex; align-items: center; gap: 14px; padding: 13px 0; }
   .set-row + .set-row, .set-person + .set-person { border-top: 1px solid var(--color-border-subtle); }
+  .set-row > .icon-tile { align-self: flex-start; }
   .set-row[data-dim] > :not(.set-row-acts) { opacity: .62; }
   .set-row-text { flex: 1; min-width: 0; text-align: left; }
   .set-row-text > p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin: 0; color: var(--color-text-tertiary); }

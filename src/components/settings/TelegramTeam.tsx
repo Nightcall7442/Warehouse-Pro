@@ -2,9 +2,10 @@ import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { Users, Copy, Check, Loader2, BellRing, Unlink, Link2, X } from "lucide-react";
+import { Copy, Check, BellRing, Unlink, Link2, Users, X } from "lucide-react";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
-import { FieldGroup } from "./ui";
+import { KpiIcon } from "@/components/KpiIcon";
+import { Field, FieldGroup, SetRow, SetWait } from "./ui";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -100,209 +101,111 @@ export function TelegramTeam() {
   return (
     <>
       {/* ── Общий чат смены ─────────────────────────────────────────────── */}
-      <FieldGroup title={t("Группа сотрудников", "Xodimlar guruhi")}>
-        <p className="text-[13px] text-secondary mb-3" style={{ maxWidth: "62ch" }}>
-          {t(
-            "Подключать людей по одному не нужно. Заведите чат в Telegram, добавьте туда бота и вставьте код — рабочие события увидит вся смена. Личное (зарплата, свои задачи) в общий чат не уходит.",
-            "Odamlarni bittalab ulash shart emas. Telegramda chat yarating, botni qo'shing va kodni joylang — ish hodisalarini butun smena ko'radi. Shaxsiy narsalar umumiy chatga bormaydi.",
-          )}
-        </p>
-
+      <FieldGroup title={t("Группа сотрудников", "Xodimlar guruhi")}
+        note={t(
+          "Подключать людей по одному не нужно. Заведите чат в Telegram, добавьте туда бота и вставьте код — рабочие события увидит вся смена. Личное (зарплата, свои задачи) в общий чат не уходит.",
+          "Odamlarni bittalab ulash shart emas. Telegramda chat yarating, botni qo'shing va kodni joylang — ish hodisalarini butun smena ko'radi. Shaxsiy narsalar umumiy chatga bormaydi.",
+        )}>
         {group.data?.linked ? (
-          <div className="rounded-xl px-3.5 py-3" style={{ background: "var(--color-surface-light)" }}>
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <p className="text-sm font-medium text-primary">
-                  {group.data.title || t("Группа подключена", "Guruh ulangan")}
-                </p>
-                <p className="text-xs text-secondary mt-0.5">
-                  {t("События приходят в этот чат", "Hodisalar shu chatga keladi")}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="neo-btn"
-                style={{ fontSize: "12px", padding: "6px 12px" }}
-                disabled={unlink.isPending}
-                onClick={() => unlink.mutate()}
-              >
-                <Unlink size={13} /> {t("Отключить", "Uzish")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="neo-btn-primary" onClick={() => setShowCode(true)}>
+          <SetRow lead={<KpiIcon icon={Users} color="green" size={42} iconSize={19} />} title={group.data.title || t("Группа подключена", "Guruh ulangan")} note={t("События приходят в этот чат", "Hodisalar shu chatga keladi")}>
+            <button type="button" className="row-btn" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
+              <Unlink size={16} />{t("Отключить", "Uzish")}
+            </button>
+          </SetRow>
+        ) : !showCode && (
+          <button type="button" className="neo-btn set-btn" data-full="" onClick={() => setShowCode(true)}>
             {t("Получить код для группы", "Guruh uchun kod olish")}
           </button>
         )}
 
-        {showCode && !group.data?.linked && (
-          <div className="rounded-xl px-3.5 py-3.5 mt-3" style={{ background: "var(--color-surface-light)" }}>
-            {code.isLoading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <>
-                <ol className="text-[13px] text-secondary" style={{ paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <li>{t("Создайте группу в Telegram и добавьте в неё сотрудников", "Telegramda guruh yarating va xodimlarni qo'shing")}</li>
-                  <li>{t("Добавьте туда бота Warehouse Pro", "Warehouse Pro botini qo'shing")}</li>
-                  <li>{t("Отправьте в группе:", "Guruhga yuboring:")} <code>/link {code.data?.code?.slice(0, 12)}…</code></li>
-                </ol>
-
-                <div className="flex items-center gap-2 mt-3 flex-wrap">
-                  <code className="text-xs" style={{ wordBreak: "break-all", flex: "1 1 260px", color: "var(--color-text-primary)" }}>
-                    /link {code.data?.code}
-                  </code>
-                  <button
-                    type="button"
-                    className="neo-btn"
-                    style={{ fontSize: "12px", padding: "6px 12px" }}
-                    onClick={() => {
-                      navigator.clipboard.writeText(`/link ${code.data?.code ?? ""}`)
-                        .then(() => { setCopied(true); notify.success(t("Скопировано", "Nusxalandi")); })
-                        .catch(() => notify.error(t("Скопируйте вручную", "Qo'lda nusxalang")));
-                    }}
-                  >
-                    {copied ? <Check size={13} /> : <Copy size={13} />}
-                    {t("Скопировать", "Nusxalash")}
-                  </button>
-                </div>
-
-                <p className="text-xs text-tertiary mt-2">
-                  {t(
-                    `Код действует ${code.data?.minutes ?? 15} минут. Он даёт право слать события организации в тот чат, куда его вставят, — не пересылайте его посторонним.`,
-                    `Kod ${code.data?.minutes ?? 15} daqiqa amal qiladi. Uni begonalarga yubormang.`,
-                  )}
-                </p>
-              </>
-            )}
+        {showCode && !group.data?.linked && (code.isLoading ? <SetWait rows={3} /> : (
+          <div className="set-manual" data-only="">
+            <ol>
+              <li>{t("Создайте группу в Telegram и добавьте в неё сотрудников", "Telegramda guruh yarating va xodimlarni qo'shing")}</li>
+              <li>{t("Добавьте туда бота Warehouse Pro", "Warehouse Pro botini qo'shing")}</li>
+              <li>{t("Отправьте в группе:", "Guruhga yuboring:")}</li>
+            </ol>
+            <p className="set-secret" data-left="">/link {code.data?.code}</p>
+            <div className="set-acts">
+              <button type="button" className="neo-btn"
+                onClick={() => {
+                  navigator.clipboard.writeText(`/link ${code.data?.code ?? ""}`)
+                    .then(() => { setCopied(true); notify.success(t("Скопировано", "Nusxalandi")); })
+                    .catch(() => notify.error(t("Скопируйте вручную", "Qo'lda nusxalang")));
+                }}>
+                {copied ? <Check size={16} /> : <Copy size={16} />}{t("Скопировать", "Nusxalash")}
+              </button>
+            </div>
+            <p className="set-hint">
+              {t(
+                `Код действует ${code.data?.minutes ?? 15} минут. Он даёт право слать события организации в тот чат, куда его вставят, — не пересылайте его посторонним.`,
+                `Kod ${code.data?.minutes ?? 15} daqiqa amal qiladi. Uni begonalarga yubormang.`,
+              )}
+            </p>
           </div>
-        )}
+        ))}
       </FieldGroup>
 
       {/* ── Кто подключён лично ─────────────────────────────────────────── */}
-      <FieldGroup title={t("Сотрудники", "Xodimlar")}>
-        {team.isLoading ? (
-          <div className="h-12 bg-surface-light animate-pulse rounded-xl" />
-        ) : rows.length === 0 ? (
-          <p className="text-sm text-tertiary">{t("Сотрудников нет", "Xodimlar yo'q")}</p>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-              <p className="text-[13px] text-secondary">
-                <Users size={13} style={{ display: "inline", marginRight: "6px" }} />
-                {t(
-                  `Подключены ${connected.length} из ${rows.length}`,
-                  `${rows.length} dan ${connected.length} ulangan`,
-                )}
-              </p>
-              {pending.length > 0 && (
-                <button
-                  type="button"
-                  className="neo-btn"
-                  style={{ fontSize: "12px", padding: "6px 12px" }}
-                  disabled={remind.isPending}
-                  onClick={() => remind.mutate()}
-                >
-                  <BellRing size={13} /> {t("Напомнить неподключённым", "Ulanmaganlarga eslatish")}
+      <FieldGroup title={t("Сотрудники", "Xodimlar")}
+        note={rows.length > 0 && t(`Подключены ${connected.length} из ${rows.length}`, `${rows.length} dan ${connected.length} ulangan`)}
+        aside={pending.length > 0 && (
+          <button type="button" className="row-btn" disabled={remind.isPending} onClick={() => remind.mutate()}>
+            <BellRing size={15} />{t("Напомнить неподключённым", "Ulanmaganlarga eslatish")}
+          </button>
+        )}>
+        {team.isLoading ? <SetWait rows={3} /> : rows.length === 0 ? (
+          <p className="set-hint">{t("Сотрудников нет", "Xodimlar yo'q")}</p>
+        ) : rows.map(r => (
+          <div key={r.id} className="set-person">
+            <SetRow title={r.name} note={labelled(ROLE_LABEL, r.role, lang)}
+              badge={<span className="state-pill" data-ok={r.connected ? "" : undefined}>{r.connected ? t("подключён", "ulangan") : t("не подключён", "ulanmagan")}</span>}>
+              <button type="button" className="row-btn" aria-expanded={editing === r.id}
+                aria-label={t(`Telegram сотрудника: ${r.name}`, `Xodim Telegrami: ${r.name}`)}
+                onClick={() => {
+                  setEditing(editing === r.id ? null : r.id);
+                  setIdInput("");
+                }}>
+                {r.connected ? <X size={17} /> : <Link2 size={17} />}
+              </button>
+            </SetRow>
+
+            {editing === r.id && (r.connected ? (
+              <div className="set-sub">
+                <button type="button" className="neo-btn" disabled={setChat.isPending} onClick={() => setChat.mutate({ userId: r.id, chatId: "" })}>
+                  {t("Отвязать Telegram", "Telegramni uzish")}
                 </button>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              {rows.map(r => (
-                <div
-                  key={r.id}
-                  className="rounded-xl px-3 py-2"
-                  style={{ background: "var(--color-surface-light)" }}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div style={{ minWidth: 0 }}>
-                      <p className="text-sm text-primary truncate">{r.name}</p>
-                      <p className="text-xs text-tertiary">{labelled(ROLE_LABEL, r.role, lang)}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className="text-xs"
-                        style={{ color: r.connected ? "var(--color-success-text)" : "var(--color-text-tertiary)" }}
-                      >
-                        {r.connected ? t("подключён", "ulangan") : t("нет", "yo'q")}
-                      </span>
-                      <button
-                        type="button"
-                        className="neo-btn"
-                        style={{ fontSize: "12px", padding: "5px 9px" }}
-                        aria-label={t(`Telegram сотрудника: ${r.name}`, `Xodim Telegrami: ${r.name}`)}
-                        onClick={() => {
-                          setEditing(editing === r.id ? null : r.id);
-                          setIdInput("");
-                        }}
-                      >
-                        {r.connected ? <X size={13} /> : <Link2 size={13} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {editing === r.id && (
-                    <div className="mt-2 pt-2" style={{ borderTop: "1px solid var(--color-border)" }}>
-                      {r.connected ? (
-                        <button
-                          type="button"
-                          className="neo-btn"
-                          style={{ fontSize: "12px", padding: "6px 12px" }}
-                          disabled={setChat.isPending}
-                          onClick={() => setChat.mutate({ userId: r.id, chatId: "" })}
-                        >
-                          {t("Отвязать Telegram", "Telegramni uzish")}
-                        </button>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <input
-                              className="neo-input"
-                              inputMode="numeric"
-                              /*
-                                «Telegram ID», а не «номер»: под номером
-                                человек понимает телефон и вписывает его —
-                                а это другое число, и подключение молча не
-                                сработает.
-                              */
-                              placeholder={t("Telegram ID (не телефон), только цифры", "Telegram ID (telefon emas), faqat raqamlar")}
-                              aria-label={t("Telegram ID сотрудника", "Xodimning Telegram ID'si")}
-                              value={idInput}
-                              onChange={e => setIdInput(e.target.value.replace(/\D/g, ""))}
-                              style={{ flex: "1 1 200px" }}
-                            />
-                            <button
-                              type="button"
-                              className="neo-btn-primary"
-                              style={{ fontSize: "12px", padding: "8px 14px" }}
-                              disabled={setChat.isPending || idInput.length < 5}
-                              onClick={() => setChat.mutate({ userId: r.id, chatId: idInput })}
-                            >
-                              {t("Подключить", "Ulash")}
-                            </button>
-                          </div>
-                          {/*
-                            Сказано прямо, а не мелким шрифтом внизу: без этого
-                            шага доставки не будет, и директор решит, что
-                            сломалось у нас.
-                          */}
-                          <p className="text-xs text-tertiary mt-1.5">
-                            {t(
-                              "Где взять: сотрудник открывает бота и нажимает «Запустить» — бот в ответ пишет его Telegram ID. Пусть перешлёт это сообщение вам. Это не номер телефона. Пока он не нажал «Запустить», Telegram не даёт боту написать первым.",
-                              "Qayerdan olish: xodim botni ochib «Ishga tushirish»ni bosadi — bot javobida uning Telegram ID'sini yozadi. O'sha xabarni sizga yuborsin. Bu telefon raqami emas. U bosmaguncha Telegram botga birinchi bo'lib yozishga ruxsat bermaydi.",
-                            )}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  )}
+              </div>
+            ) : (
+              <div className="set-sub">
+                <div className="set-inline">
+                  {/*
+                    «Telegram ID», а не «номер»: под номером человек понимает
+                    телефон и вписывает его — а это другое число, и подключение
+                    молча не сработает.
+                  */}
+                  <Field label={t("Telegram ID сотрудника", "Xodimning Telegram ID'si")}>
+                    <input className="neo-input font-data" inputMode="numeric" placeholder={t("Не телефон, только цифры", "Telefon emas, faqat raqamlar")}
+                      value={idInput} onChange={e => setIdInput(e.target.value.replace(/\D/g, ""))} />
+                  </Field>
+                  <button type="button" className="neo-btn" disabled={setChat.isPending || idInput.length < 5} onClick={() => setChat.mutate({ userId: r.id, chatId: idInput })}>
+                    {t("Подключить", "Ulash")}
+                  </button>
                 </div>
-              ))}
-            </div>
-          </>
-        )}
+                {/*
+                  Сказано прямо, а не мелким шрифтом внизу: без этого шага
+                  доставки не будет, и директор решит, что сломалось у нас.
+                */}
+                <p className="set-hint">
+                  {t(
+                    "Где взять: сотрудник открывает бота и нажимает «Запустить» — бот в ответ пишет его Telegram ID. Пусть перешлёт это сообщение вам. Это не номер телефона. Пока он не нажал «Запустить», Telegram не даёт боту написать первым.",
+                    "Qayerdan olish: xodim botni ochib «Ishga tushirish»ni bosadi — bot javobida uning Telegram ID'sini yozadi. O'sha xabarni sizga yuborsin. Bu telefon raqami emas. U bosmaguncha Telegram botga birinchi bo'lib yozishga ruxsat bermaydi.",
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        ))}
       </FieldGroup>
     </>
   );

@@ -109,16 +109,16 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
 
   const mustHave = role === "ceo" || role === "superadmin";
   const pill = on
-    ? <Pill tone="ok" testId="totp-state">{t("Включён", "Yoqilgan")}</Pill>
-    : <Pill tone={mustHave ? "warn" : "muted"} testId="totp-state">{t("Выключен", "O'chirilgan")}</Pill>;
+    ? <span className="state-pill" data-ok="" data-testid="totp-state">{t("Включён", "Yoqilgan")}</span>
+    : <span className="state-pill" data-tone={mustHave ? "warning" : undefined} data-testid="totp-state">{t("Выключен", "O'chirilgan")}</span>;
 
   const onCode = (v: string) => { setCode(v.replace(/\D/g, "").slice(0, 6)); setMsg(null); };
 
   let body: ReactNode;
   if (on) {
     body = (
-      <div data-testid="totp-enabled" className="space-y-4">
-        <p className="text-secondary max-w-prose" style={{ fontSize: 13, lineHeight: 1.5 }}>
+      <div data-testid="totp-enabled">
+        <p className="set-text">
           {t("При входе, кроме пароля, нужен код из приложения-аутентификатора на вашем телефоне.",
              "Kirishda paroldan tashqari telefoningizdagi autentifikator ilovasining kodi kerak.")}
         </p>
@@ -126,35 +126,34 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
         {/* Выключение — отдельным шагом: сразу после включения поле кода
             «чтобы выключить» читалось как продолжение мастера. */}
         {offOpen ? (
-          <div>
-            <label htmlFor="totp-off-code" className="block text-[13px] font-medium text-secondary mb-1.5">
-              {t("Чтобы выключить, введите код из приложения", "O'chirish uchun ilovadagi kodni kiriting")}
-            </label>
-            <div className="flex flex-wrap gap-3 items-center">
+          <div className="field set-acts">
+            <label htmlFor="totp-off-code">{t("Чтобы выключить, введите код из приложения", "O'chirish uchun ilovadagi kodni kiriting")}</label>
+            <div className="set-code">
               <CodeInput id="totp-off-code" value={code} onChange={onCode} testId="totp-off-code" />
               <ActionButton testId="totp-disable" primary={false} pending={disable.isPending} disabled={code.length < 6}
                 onClick={() => disable.mutate({ code })}>
                 {t("Выключить", "O'chirish")}
               </ActionButton>
             </div>
-            <button type="button" className="text-secondary underline mt-3" style={{ fontSize: 13, minHeight: 44 }}
-              onClick={() => { setOffOpen(false); setCode(""); setMsg(null); }}>
+            <button type="button" className="set-undo" onClick={() => { setOffOpen(false); setCode(""); setMsg(null); }}>
               {t("Не выключать", "O'chirmaslik")}
             </button>
           </div>
         ) : (
-          <ActionButton testId="totp-disable-open" primary={false} onClick={() => { setOffOpen(true); setMsg(null); }}>
-            {t("Выключить…", "O'chirish…")}
-          </ActionButton>
+          <div className="set-acts">
+            <ActionButton testId="totp-disable-open" primary={false} full onClick={() => { setOffOpen(true); setMsg(null); }}>
+              {t("Выключить…", "O'chirish…")}
+            </ActionButton>
+          </div>
         )}
       </div>
     );
   } else if (setup) {
     body = (
       <div data-testid="totp-setup">
-        <ol className="space-y-6">
+        <ol className="set-steps">
           <Step n={1} title={t("Установите приложение-аутентификатор", "Autentifikator ilovasini o'rnating")}>
-            <p className="text-secondary" style={{ fontSize: 13, lineHeight: 1.5 }}>
+            <p className="set-text">
               {t("Google Authenticator или Microsoft Authenticator — из App Store или Google Play. На iPhone подходит и встроенное приложение «Пароли».",
                  "Google Authenticator yoki Microsoft Authenticator — App Store yoki Google Play'dan. iPhone'da o'rnatilgan «Parollar» ilovasi ham mos keladi.")}
             </p>
@@ -163,7 +162,7 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
             <KeyStep t={t} setup={setup} />
           </Step>
           <Step n={3} title={t("Введите 6 цифр из приложения", "Ilovadagi 6 ta raqamni kiriting")}>
-            <div className="flex flex-wrap gap-3 items-center">
+            <div className="set-code">
               <CodeInput id="totp-code" value={code} onChange={onCode} testId="totp-code"
                 label={t("Код из приложения", "Ilovadagi kod")} />
               <ActionButton testId="totp-enable" pending={enable.isPending} disabled={code.length < 6}
@@ -172,7 +171,7 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
               </ActionButton>
             </div>
             <Note msg={msg} testId="totp-note" />
-            <button type="button" className="text-secondary underline mt-3" style={{ fontSize: 13, minHeight: 44 }}
+            <button type="button" className="set-undo"
               onClick={() => { setSetup(null); setCode(""); setMsg(null); }} data-testid="totp-cancel">
               {t("Отменить", "Bekor qilish")}
             </button>
@@ -182,8 +181,8 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
     );
   } else {
     body = (
-      <div className="space-y-4">
-        <p className="max-w-prose" style={{ fontSize: 13, lineHeight: 1.5, color: mustHave ? "var(--color-warning-text)" : "var(--color-text-secondary)" }} data-testid="totp-why">
+      <>
+        <p className="set-text" data-tone={mustHave ? "warning" : undefined} data-testid="totp-why">
           {role === "superadmin"
             ? t("Без кода из приложения подсмотренного пароля хватит, чтобы войти в платформу со всеми организациями. А удалить организацию или очистить обращения без него нельзя вовсе.",
                 "Ilova kodisiz ko'rib qolingan parol barcha tashkilotlari bilan platformaga kirish uchun yetadi. Tashkilotni o'chirish yoki murojaatlarni tozalash esa usiz umuman mumkin emas.")
@@ -193,16 +192,18 @@ export function TotpBlock({ t, role, userId, totpOn }: { t: T; role: string; use
               : t("Дополнительная защита: при входе, кроме пароля, нужен код из приложения на телефоне.",
                   "Qo'shimcha himoya: kirishda paroldan tashqari telefondagi ilova kodi kerak.")}
         </p>
-        <ActionButton testId="totp-start" full pending={start.isPending} onClick={() => start.mutate()}>
-          {t("Включить", "Yoqish")}
-        </ActionButton>
+        <div className="set-acts">
+          <ActionButton testId="totp-start" full primary={mustHave} pending={start.isPending} onClick={() => start.mutate()}>
+            {t("Включить", "Yoqish")}
+          </ActionButton>
+        </div>
         <Note msg={msg} testId="totp-note" />
-      </div>
+      </>
     );
   }
 
   return (
-    <Block id="totp" icon={ShieldCheck} title={t("Вход с кодом из приложения", "Ilova kodi bilan kirish")} aside={pill}>
+    <Block id="totp" icon={ShieldCheck} color="green" title={t("Вход с кодом из приложения", "Ilova kodi bilan kirish")} aside={pill}>
       {body}
     </Block>
   );
@@ -226,55 +227,51 @@ function KeyStep({ t, setup }: { t: T; setup: Setup }) {
     компьютере QR слева, ключ справа: телефоном сканируют экран.
   */
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)] gap-5 md:gap-6">
-      <div className="order-3 md:order-1 md:row-span-2">
-        <p className="text-secondary mb-2 md:hidden" style={{ fontSize: 13, lineHeight: 1.5 }}>
+    <div className="set-key">
+      <div className="set-key-qr">
+        <p className="set-text md:hidden">
           {t("Настраиваете на компьютере? Откройте приложение на телефоне, нажмите «+» и наведите камеру на этот код.",
              "Kompyuterda sozlayapsizmi? Telefondagi ilovani oching, «+» ni bosing va kamerani shu kodga qarating.")}
         </p>
         <TotpQr url={setup.url} alt={t("QR-код для приложения-аутентификатора", "Autentifikator ilovasi uchun QR-kod")} />
-        <p className="text-secondary mt-2 hidden md:block" style={{ fontSize: 12, lineHeight: 1.45, maxWidth: 192 }}>
+        <p className="set-hint hidden md:block">
           {t("Откройте приложение на телефоне, нажмите «+» и наведите камеру на код.",
              "Telefondagi ilovani oching, «+» ni bosing va kamerani kodga qarating.")}
         </p>
       </div>
 
-      <div className="order-2 md:order-2 min-w-0">
-        <p className="text-[13px] font-medium text-secondary mb-1.5">{t("Ключ настройки", "Sozlash kaliti")}</p>
-        <div className="rounded-xl px-3 py-3" style={{ background: "var(--color-canvas)", boxShadow: "var(--shadow-pressed), inset 0 0 0 1px var(--color-border)" }}>
-          <p data-testid="totp-secret" className="font-mono text-primary text-center"
-            style={{ fontSize: 16, fontWeight: 600, letterSpacing: "0.02em", wordSpacing: "0.15em", lineHeight: 1.6, overflowWrap: "anywhere", userSelect: "all", WebkitUserSelect: "all" }}>
-            {/* По четыре группы в строке: 32 знака встают ровно в две. */}
-            {keyRows(setup.secret).map((row, i, all) => (
-              <span key={i} className="block">{row}{i < all.length - 1 ? " " : ""}</span>
-            ))}
-          </p>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="set-key-text">
+        <span className="set-label">{t("Ключ настройки", "Sozlash kaliti")}</span>
+        <p data-testid="totp-secret" className="set-secret">
+          {/* По четыре группы в строке: 32 знака встают ровно в две. */}
+          {keyRows(setup.secret).map((row, i, all) => (
+            <span key={i}>{row}{i < all.length - 1 ? " " : ""}</span>
+          ))}
+        </p>
+        <div className="set-acts">
           <ActionButton testId="totp-copy" primary={false} onClick={() => void copy()}>
             {copied === "yes" ? <Check size={16} /> : <Copy size={16} />}
             {copied === "yes" ? t("Скопировано", "Nusxalandi") : t("Скопировать ключ", "Kalitni nusxalash")}
           </ActionButton>
         </div>
         {copied === "no" && (
-          <p role="alert" className="mt-2" style={{ fontSize: 13, color: "var(--color-danger-text)" }} data-testid="totp-copy-failed">
+          <p role="alert" className="set-hint" data-tone="danger" data-testid="totp-copy-failed">
             {t("Не получилось скопировать — нажмите на ключ, чтобы выделить его, и скопируйте сами.",
                "Nusxalab bo'lmadi — kalitni belgilash uchun ustiga bosing va o'zingiz nusxalang.")}
           </p>
         )}
-        <p className="text-tertiary mt-2" style={{ fontSize: 12, lineHeight: 1.45 }}>
+        <p className="set-hint">
           {t("В приложении выберите «Ввести ключ настройки» и вставьте его. Название — любое, например Warehouse Pro.",
              "Ilovada «Sozlash kalitini kiritish»ni tanlang va uni qo'ying. Nomi — istalgan, masalan Warehouse Pro.")}
         </p>
       </div>
 
-      <div className="order-1 md:order-3 min-w-0">
-        <a href={setup.url} data-testid="totp-open-app" className={`${phone ? "neo-btn-primary w-full" : "neo-btn"}`}
-          style={{ minHeight: 44, fontSize: 14, whiteSpace: "normal", textAlign: "center", textDecoration: "none" }}>
+      <div className="set-key-app">
+        <a href={setup.url} data-testid="totp-open-app" data-full className={`${phone ? "neo-btn-primary" : "neo-btn"} set-btn`}>
           {phone ? <ExternalLink size={16} /> : <Smartphone size={16} />}
           {t("Открыть в приложении-аутентификаторе", "Autentifikator ilovasida ochish")}
         </a>
-        <p className="text-tertiary mt-2" style={{ fontSize: 12, lineHeight: 1.45 }}>
+        <p className="set-hint">
           {t("На телефоне откроет установленное приложение, и оно само добавит ключ. Вернитесь сюда и введите код. На компьютере удобнее QR-код.",
              "Telefonda o'rnatilgan ilovani ochadi va u kalitni o'zi qo'shadi. Bu yerga qayting va kodni kiriting. Kompyuterda QR-kod qulayroq.")}
         </p>
@@ -301,10 +298,10 @@ export function TotpQr({ url, alt }: { url: string; alt: string }) {
   // Светлое поле вокруг кода (margin) рисует сама библиотека, и оно светлое
   // в любой теме: тёмные модули на светлом — то, что читают камеры.
   return (
-    <div className="rounded-2xl overflow-hidden flex items-center justify-center" style={{ width: 192, height: 192, background: "var(--color-surface-light)", boxShadow: "var(--shadow-sm)" }}>
+    <div className="set-qr">
       {svg
-        ? <img data-testid="totp-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} alt={alt} width={192} height={192} style={{ display: "block" }} />
-        : <span className="text-tertiary" style={{ fontSize: 12 }}>…</span>}
+        ? <img data-testid="totp-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} alt={alt} width={192} height={192} />
+        : <span className="set-hint">…</span>}
     </div>
   );
 }
@@ -313,12 +310,11 @@ export function TotpQr({ url, alt }: { url: string; alt: string }) {
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
-    <li className="flex gap-3" data-testid={`totp-step-${n}`}>
-      <span className="flex items-center justify-center flex-shrink-0 rounded-full font-semibold"
-        style={{ width: 28, height: 28, fontSize: 13, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)" }}>{n}</span>
-      <div className="flex-1 min-w-0">
-        <p className="font-semibold text-primary" style={{ fontSize: 14, lineHeight: 1.4, paddingTop: 4 }}>{title}</p>
-        <div className="mt-1.5">{children}</div>
+    <li data-testid={`totp-step-${n}`}>
+      <i>{n}</i>
+      <div>
+        <b>{title}</b>
+        {children}
       </div>
     </li>
   );
@@ -326,15 +322,8 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 function CodeInput({ id, value, onChange, testId, label }: { id: string; value: string; onChange: (v: string) => void; testId: string; label?: string }) {
   return (
-    <input id={id} className="neo-input font-mono text-center" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*"
+    <input id={id} className="neo-input set-digits" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*"
       aria-label={label} placeholder="000000" maxLength={6} data-testid={testId}
-      style={{ width: 168, fontSize: 20, letterSpacing: "0.25em", minHeight: 48 }}
       value={value} onChange={e => onChange(e.target.value)} />
   );
-}
-
-function Pill({ tone, children, testId }: { tone: "ok" | "warn" | "muted"; children: ReactNode; testId: string }) {
-  const bg = tone === "ok" ? "var(--color-success-subtle)" : tone === "warn" ? "var(--color-warning-subtle)" : "var(--color-surface-light)";
-  const fg = tone === "ok" ? "var(--color-success-text)" : tone === "warn" ? "var(--color-warning-text)" : "var(--color-text-secondary)";
-  return <span data-testid={testId} className="rounded-full px-3 py-1 flex-shrink-0 font-semibold" style={{ fontSize: 12, background: bg, color: fg }}>{children}</span>;
 }

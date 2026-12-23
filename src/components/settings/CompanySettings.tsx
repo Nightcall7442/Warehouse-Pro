@@ -1,12 +1,11 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { compressImage, LOGO_LIMITS } from "@/lib/compress-image";
-import { Upload } from "lucide-react";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
-import { FieldGroup, Field, FieldRow, SaveBar } from "./ui";
+import { FieldGroup, Field, FieldRow, ImagePick, SaveBar, SetWait, SwitchRow } from "./ui";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -67,7 +66,6 @@ const MAX_LOGO_MB = 10;
 export function CompanySettings() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const logoRef = useRef<HTMLInputElement>(null);
   const { data: settings, isLoading, isLoadingError, refetch } = trpc.settings.get.useQuery();
   const utils = trpc.useUtils();
   const [form, setForm] = useState<CompanyForm | null>(null);
@@ -106,7 +104,7 @@ export function CompanySettings() {
   };
 
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
-  if (isLoading || !form) return <div className="h-40 bg-surface-light animate-pulse rounded-2xl" />;
+  if (isLoading || !form) return <SetWait rows={6} />;
 
   const set = (key: keyof CompanyForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [key]: e.target.value });
@@ -127,26 +125,11 @@ export function CompanySettings() {
   return (
     <div>
       <FieldGroup first>
-        <div className="flex items-center gap-4 flex-wrap">
-          <button type="button" onClick={() => logoRef.current?.click()}
-            aria-label={t("Загрузить логотип", "Logotipni yuklash")}
-            className="w-20 h-20 rounded-2xl flex items-center justify-center overflow-hidden cursor-pointer transition-colors"
-            style={{ border: "2px dashed var(--color-border)", background: "var(--color-surface-light)" }}>
-            {form.logoUrl
-              ? <img src={form.logoUrl} alt="" className="w-full h-full object-contain p-1" />
-              : <Upload size={20} className="text-secondary" />}
-          </button>
-          <div>
-            <button type="button" onClick={() => logoRef.current?.click()} className="neo-btn">
-              <Upload size={14} />{form.logoUrl ? t("Заменить логотип", "Logotipni almashtirish") : t("Загрузить логотип", "Logotipni yuklash")}
-            </button>
-            <p className="text-xs text-tertiary mt-1.5">
-              {t(`PNG или JPG, до ${MAX_LOGO_MB} МБ. Печатается в шапке счёта на оплату.`,
-                 `PNG yoki JPG, ${MAX_LOGO_MB} MB gacha. Hisob-faktura sarlavhasida chop etiladi.`)}
-            </p>
-          </div>
-          <input ref={logoRef} type="file" accept="image/*" className="hidden" onChange={handleLogo} />
-        </div>
+        <ImagePick src={form.logoUrl} onChange={handleLogo}
+          label={t("Загрузить логотип", "Logotipni yuklash")}
+          button={form.logoUrl ? t("Заменить логотип", "Logotipni almashtirish") : t("Загрузить логотип", "Logotipni yuklash")}
+          hint={t(`PNG или JPG, до ${MAX_LOGO_MB} МБ. Печатается в шапке счёта на оплату.`,
+                  `PNG yoki JPG, ${MAX_LOGO_MB} MB gacha. Hisob-faktura sarlavhasida chop etiladi.`)} />
       </FieldGroup>
 
       <FieldGroup title={t("Реквизиты", "Rekvizitlar")}>
@@ -166,14 +149,12 @@ export function CompanySettings() {
           <Field label={t("Телефон", "Telefon")}>
             <input className="neo-input font-data" type="tel" value={form.companyPhone} onChange={set("companyPhone")} />
           </Field>
-          <div>
+          <div className="field">
             {/* Здесь не <input>, а собственный компонент, поэтому подпись не
                 оборачивается вокруг него: имя контролу даётся через aria-label.
                 Раньше на подписи висел id="currency-label", на который никто не
                 ссылался, — то есть селект оставался безымянным. */}
-            <p className="text-[13px] font-medium text-secondary mb-1.5">
-              {t("Валюта", "Valyuta")}
-            </p>
+            <span>{t("Валюта", "Valyuta")}</span>
             <PremiumSelect value={form.currency}
               aria-label={t("Валюта", "Valyuta")}
               onChange={v => setForm({ ...form, currency: v })}
@@ -187,11 +168,9 @@ export function CompanySettings() {
         </FieldRow>
       </FieldGroup>
 
-      <FieldGroup title={t("Банковские реквизиты", "Bank rekvizitlari")}>
-        <p className="text-sm text-secondary -mt-2 mb-4">
-          {t("Печатаются в счёте на оплату. Пока не заполнены — счёт уходит клиенту без них.",
-             "To'lov hisobida chop etiladi. To'ldirilmaguncha hisob ularsiz ketadi.")}
-        </p>
+      <FieldGroup title={t("Банковские реквизиты", "Bank rekvizitlari")}
+        note={t("Печатаются в счёте на оплату. Пока не заполнены — счёт уходит клиенту без них.",
+                "To'lov hisobida chop etiladi. To'ldirilmaguncha hisob ularsiz ketadi.")}>
         <FieldRow>
           <Field label={t("Банк", "Bank")}>
             <input className="neo-input" value={form.companyBank} onChange={set("companyBank")} />
@@ -205,18 +184,18 @@ export function CompanySettings() {
         </FieldRow>
       </FieldGroup>
 
-      <FieldGroup>
+      <FieldGroup title={t("Скидки и остатки", "Chegirma va qoldiq")}>
         <FieldRow>
           {/* Пусто — порога нет: агент, мерчандайзер и супервайзер могут дать любую
               скидку, как и раньше. Число — скидка выше него отказывается у прилавка,
               оформить такой заказ может только офис, и это остаётся в журнале. */}
-          <Field label={t("Порог скидки для полевых сотрудников, % (пусто — без порога)", "Dala xodimlari uchun chegirma chegarasi, % (bo'sh — chegarasiz)")}>
+          <Field label={t("Порог скидки для полевых сотрудников, %", "Dala xodimlari uchun chegirma chegarasi, %")} hint={t("Пусто — без порога", "Bo'sh — chegarasiz")}>
             <input className="neo-input font-data" inputMode="decimal" placeholder="10" value={form.maxFieldDiscountPct} onChange={set("maxFieldDiscountPct")} />
           </Field>
           {/* Одно правило на склад, бота и уведомления: товар «заканчивается», когда
               остаток на основном складе не выше его точки заказа. Здесь — какой
               порог получает новый товар, если в карточке его не указали. */}
-          <Field label={t("Точка заказа для новых товаров (пусто — 10)", "Yangi tovarlar uchun buyurtma nuqtasi (bo'sh — 10)")}>
+          <Field label={t("Точка заказа для новых товаров", "Yangi tovarlar uchun buyurtma nuqtasi")} hint={t("Пусто — 10", "Bo'sh — 10")}>
             <input className="neo-input font-data" inputMode="decimal" placeholder="10" value={form.defaultReorderPoint} onChange={set("defaultReorderPoint")} data-testid="default-reorder-point" />
           </Field>
         </FieldRow>
@@ -227,20 +206,16 @@ export function CompanySettings() {
           порога. Отсрочка — сколько дней после доставки долг ещё не просрочен,
           если срок оплаты не назначили явно; у магазина можно задать свою. */}
       <FieldGroup title={t("Просроченный долг", "Muddati o'tgan qarz")}>
-        <label className="flex items-center gap-3 text-sm text-primary cursor-pointer" style={{ minHeight: "44px" }}>
-          <input type="checkbox" className="neo-toggle" data-testid="overdue-hold-enabled"
-            checked={form.overdueHoldEnabled}
-            onChange={e => setForm({ ...form, overdueHoldEnabled: e.target.checked })} />
-          {t("Заказ магазину с просроченным долгом ждёт решения офиса",
-             "Muddati o'tgan qarzi bor do'kon buyurtmasi ofis qarorini kutadi")}
-        </label>
+        <SwitchRow data-testid="overdue-hold-enabled" checked={form.overdueHoldEnabled} onChange={on => setForm({ ...form, overdueHoldEnabled: on })}
+          label={t("Заказ магазину с просроченным долгом ждёт решения офиса",
+                   "Muddati o'tgan qarzi bor do'kon buyurtmasi ofis qarorini kutadi")} />
         <FieldRow>
           <Field label={t("Отсрочка оплаты по умолчанию, дней", "Standart to'lov muddati, kun")}>
             <input className="neo-input font-data" inputMode="numeric" placeholder="14" data-testid="overdue-grace-days"
               value={form.overdueGraceDays} onChange={set("overdueGraceDays")} />
           </Field>
         </FieldRow>
-        <p className="text-xs text-tertiary mt-1.5">
+        <p className="set-hint">
           {t("Считается от доставки, если срок оплаты не назначен явно. У магазина можно задать свою отсрочку в его карточке.",
              "Muddat aniq belgilanmagan bo'lsa, yetkazilgan kundan hisoblanadi. Do'kon kartasida o'z muddatini belgilash mumkin.")}
         </p>

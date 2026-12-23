@@ -2,8 +2,11 @@ import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { Loader2, Warehouse, Plus, Star, Pencil, MapPin } from "lucide-react";
+import { Warehouse, Plus, Star, Pencil } from "lucide-react";
 import { errorText } from "@/lib/error-text";
+import { KpiIcon } from "@/components/KpiIcon";
+import { SectionNotice } from "@/components/SectionNotice";
+import { FieldGroup, Field, FieldRow, SaveBar, SetRow, SetWait } from "./ui";
 
 export function WarehouseSettings() {
   const { lang } = useLang();
@@ -71,141 +74,68 @@ export function WarehouseSettings() {
     setForm({ name: "", address: "", city: "" });
   };
 
-  if (isLoading) return <div className="h-32 bg-surface-light animate-pulse rounded-xl" />;
+  if (isLoading) return <SetWait rows={4} />;
 
   return (
-    <div className="space-y-4">
+    <div>
       {/* Себестоимость при приходе: последняя закупка или средняя по остатку */}
-      <div className="p-4 rounded-xl" style={{ background: "var(--color-surface-light)" }} data-testid="cost-method">
-        <div className="font-semibold text-primary text-sm">{t("Себестоимость при приходе", "Kirimda tannarx")}</div>
-        <p className="text-xs text-tertiary mt-1 mb-3">{t("Что писать в карточку товара, когда приход пришёл по другой цене.", "Kirim boshqa narxda kelganda tovar kartochkasiga nima yozish.")}</p>
-        <div className="space-y-2 text-sm">
+      <FieldGroup first title={t("Себестоимость при приходе", "Kirimda tannarx")}
+        note={t("Что писать в карточку товара, когда приход пришёл по другой цене.", "Kirim boshqa narxda kelganda tovar kartochkasiga nima yozish.")}>
+        <div className="set-choice" data-testid="cost-method">
           {([
             ["last", t("Последняя закупка", "Oxirgi xarid"), t("Пришло по 60 000 — в карточке 60 000. Как было всегда.", "60 000 dan keldi — kartochkada 60 000. Avvalgidek.")],
             ["average", t("Средняя по остатку", "Qoldiq bo'yicha o'rtacha"), t("100 шт. по 55 000 на складе и 10 шт. по 60 000 в приходе → 55 455. Считается по количеству, а не «пополам».", "Omborda 100 dona 55 000 dan va kirimda 10 dona 60 000 dan → 55 455. Miqdor bo'yicha, «yarmiga» emas.")],
           ] as const).map(([value, label, hint]) => (
-            <label key={value} className="flex items-start gap-3 cursor-pointer">
+            <label key={value} data-on={costMethod === value || undefined}>
               <input type="radio" name="costMethod" value={value} checked={costMethod === value} disabled={saveCost.isPending} data-testid={`cost-method-${value}`}
-                onChange={() => saveCost.mutate({ costMethod: value })} style={{ marginTop: 3, accentColor: "var(--color-primary)" }} />
-              <span><span className="text-primary font-medium">{label}</span><span className="block text-xs text-tertiary">{hint}</span></span>
+                onChange={() => saveCost.mutate({ costMethod: value })} />
+              <span><b>{label}</b><small>{hint}</small></span>
             </label>
           ))}
         </div>
-      </div>
+      </FieldGroup>
 
-      {/* Warehouse list */}
-      {warehouses && warehouses.length > 0 && (
-        <div className="space-y-2">
-          {warehouses.map((wh) => (
-            <div key={wh.id} className="flex items-center gap-3 px-4 py-3 rounded-lg"
-              style={{
-                background: wh.isDefault ? "color-mix(in srgb, var(--color-primary) 8%, transparent)" : "var(--color-surface-light, #f6f4f0)",
-                border: `1px solid ${wh.isDefault ? "color-mix(in srgb, var(--color-primary) 20%, transparent)" : "var(--color-border, #d8d5cd)"}`,
-              }}>
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ background: wh.isDefault ? "color-mix(in srgb, var(--color-primary) 15%, transparent)" : "var(--color-surface, #efedea)" }}>
-                <Warehouse size={16} className={wh.isDefault ? "text-primary" : "text-secondary"} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-primary truncate">{wh.name}</p>
-                  {wh.isDefault && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded"
-                      style={{ background: "var(--color-primary)", color: "var(--color-on-primary)" }}>
-                      {t("Основной", "Asosiy")}
-                    </span>
-                  )}
-                </div>
-                {(wh.address || wh.city) && (
-                  <p className="text-xs text-secondary mt-0.5 truncate flex items-center gap-1">
-                    <MapPin size={11} className="flex-shrink-0 opacity-60" />
-                    {[wh.address, wh.city].filter(Boolean).join(", ")}
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                {!wh.isDefault && (
-                  <button onClick={() => setDefault.mutate({ id: wh.id })}
-                    disabled={setDefault.isPending}
-                    className="neo-btn w-9 h-9 p-0 disabled:opacity-40"
-                    aria-label={t("Сделать основным складом", "Asosiy ombor qilish")}
-                    title={t("Сделать основным", "Asosiy qilish")}>
-                    <Star size={14} />
-                  </button>
-                )}
-                <button onClick={() => handleEdit(wh)}
-                  className="neo-btn w-9 h-9 p-0"
-                  aria-label={t("Редактировать склад", "Omborxonani tahrirlash")}
-                  title={t("Редактировать", "Tahrirlash")}>
-                  <Pencil size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <FieldGroup title={t("Склады организации", "Tashkilot omborxonalari")}
+        aside={!showForm && (
+          <button type="button" onClick={() => setShowForm(true)} className="neo-btn">
+            <Plus size={16} />{t("Добавить склад", "Omborxona qo'shish")}
+          </button>
+        )}>
+        {warehouses?.map(wh => (
+          <SetRow key={wh.id} lead={<KpiIcon icon={Warehouse} color={wh.isDefault ? "teal" : "gray"} size={42} iconSize={19} />}
+            title={wh.name} badge={wh.isDefault && <span className="state-pill" data-ok="">{t("Основной", "Asosiy")}</span>}
+            note={[wh.address, wh.city].filter(Boolean).join(", ")}>
+            {!wh.isDefault && (
+              <button type="button" onClick={() => setDefault.mutate({ id: wh.id })} disabled={setDefault.isPending} className="row-btn"
+                aria-label={t("Сделать основным складом", "Asosiy ombor qilish")} title={t("Сделать основным", "Asosiy qilish")}>
+                <Star size={17} />
+              </button>
+            )}
+            <button type="button" onClick={() => handleEdit(wh)} className="row-btn"
+              aria-label={t("Редактировать склад", "Omborxonani tahrirlash")} title={t("Редактировать", "Tahrirlash")}>
+              <Pencil size={17} />
+            </button>
+          </SetRow>
+        ))}
+        {warehouses?.length === 0 && !showForm && <SectionNotice kind="empty" message={t("Склады не добавлены", "Omborxonalar qo'shilmagan")} />}
+      </FieldGroup>
 
-      {/* Empty state */}
-      {warehouses && warehouses.length === 0 && !showForm && (
-        <div className="text-center py-8">
-          <Warehouse size={32} className="mx-auto text-secondary opacity-40 mb-3" />
-          <p className="text-sm text-secondary">{t("Склады не добавлены", "Omborxonalar qo'shilmagan")}</p>
-        </div>
-      )}
-
-      {/* Add / Edit form */}
       {showForm && (
-        <div className="p-4 rounded-lg space-y-3" style={{ background: "var(--color-surface-light, #f6f4f0)", border: "1px solid var(--color-border, #d8d5cd)" }}>
-          <p className="text-sm font-semibold text-primary">
-            {editId ? t("Редактировать склад", "Omborxonani tahrirlash") : t("Новый склад", "Yangi omborxona")}
-          </p>
-          <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
-            <div>
-              <label className="block text-[13px] font-medium text-secondary mb-1.5">
-                {t("Название", "Nomi")}
-              </label>
-              <input className="neo-input w-full" value={form.name}
-                onChange={e => setForm({ ...form, name: e.target.value })}
-                placeholder={t("Например: Основной склад", "Masalan: Asosiy omborxona")} />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-secondary mb-1.5">
-                {t("Адрес", "Manzil")}
-              </label>
-              <input className="neo-input w-full" value={form.address}
-                onChange={e => setForm({ ...form, address: e.target.value })}
-                placeholder={t("Улица, дом", "Ko'cha, uy")} />
-            </div>
-            <div>
-              <label className="block text-[13px] font-medium text-secondary mb-1.5">
-                {t("Город", "Shahar")}
-              </label>
-              <input className="neo-input w-full" value={form.city}
-                onChange={e => setForm({ ...form, city: e.target.value })}
-                placeholder={t("Ташкент", "Toshkent")} />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={handleSubmit}
-              disabled={!form.name || createWarehouse.isPending || updateWarehouse.isPending}
-              className="neo-btn-primary flex items-center gap-2 text-sm disabled:opacity-40">
-              {(createWarehouse.isPending || updateWarehouse.isPending) && <Loader2 size={13} className="animate-spin" />}
-              {editId ? t("Сохранить", "Saqlash") : t("Добавить", "Qo'shish")}
-            </button>
-            <button onClick={handleCancel} className="neo-btn text-sm">
-              {t("Отмена", "Bekor qilish")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Add button */}
-      {!showForm && (
-        <button onClick={() => setShowForm(true)}
-          className="neo-btn flex items-center gap-2 text-sm">
-          <Plus size={14} />
-          {t("Добавить склад", "Omborxona qo'shish")}
-        </button>
+        <FieldGroup title={editId ? t("Редактировать склад", "Omborxonani tahrirlash") : t("Новый склад", "Yangi omborxona")}>
+          <FieldRow>
+            <Field label={t("Название", "Nomi")}>
+              <input className="neo-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={t("Например: Основной склад", "Masalan: Asosiy omborxona")} />
+            </Field>
+            <Field label={t("Город", "Shahar")}>
+              <input className="neo-input" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder={t("Ташкент", "Toshkent")} />
+            </Field>
+            <Field label={t("Адрес", "Manzil")}>
+              <input className="neo-input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder={t("Улица, дом", "Ko'cha, uy")} />
+            </Field>
+          </FieldRow>
+          <SaveBar onSave={handleSubmit} isPending={createWarehouse.isPending || updateWarehouse.isPending} disabled={!form.name}
+            label={editId ? t("Сохранить", "Saqlash") : t("Добавить", "Qo'shish")} onCancel={handleCancel} cancelLabel={t("Отмена", "Bekor qilish")} />
+        </FieldGroup>
       )}
     </div>
   );

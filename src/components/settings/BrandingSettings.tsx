@@ -1,13 +1,13 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { compressImage, LOGO_LIMITS, FAVICON_LIMITS } from "@/lib/compress-image";
-import { Upload, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { colorMix } from "@/lib/color-mix";
 import { derivePalette, CARD, PREVIEW, type Theme } from "@/lib/brand-palette";
-import { FieldGroup, Field, FieldRow, SaveBar } from "./ui";
+import { FieldGroup, Field, FieldRow, ImagePick, SaveBar, SetWait } from "./ui";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -62,8 +62,6 @@ const DEFAULTS = {
 export function BrandingSettings() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const logoRef = useRef<HTMLInputElement>(null);
-  const faviconRef = useRef<HTMLInputElement>(null);
 
   const { data: branding, isLoading, isLoadingError, refetch } = trpc.branding.get.useQuery();
   const utils = trpc.useUtils();
@@ -123,7 +121,7 @@ export function BrandingSettings() {
   };
 
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
-  if (isLoading || !form) return <div className="h-48 bg-surface-light animate-pulse rounded-2xl" />;
+  if (isLoading || !form) return <SetWait rows={6} />;
 
   const p = form.primaryColor;
   const set = (key: keyof typeof DEFAULTS) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -135,84 +133,46 @@ export function BrandingSettings() {
     <div>
       {/* ── Логотип и favicon ─────────────────────────────────────────────── */}
       <FieldGroup first title={t("Логотип", "Logotip")}>
-        <div className="flex flex-wrap items-start gap-8">
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => logoRef.current?.click()}
-              aria-label={t("Загрузить логотип", "Logotipni yuklash")}
-              className="w-20 h-20 rounded-2xl flex items-center justify-center overflow-hidden"
-              style={{ border: "2px dashed var(--color-primary-muted)", background: "var(--color-primary-subtle)" }}>
-              {form.logoUrl
-                ? <img src={form.logoUrl} alt="" className="w-full h-full object-contain p-1" />
-                : <Upload size={20} style={{ color: "var(--color-primary-text)" }} />}
-            </button>
-            <div>
-              <button type="button" onClick={() => logoRef.current?.click()} className="neo-btn">
-                <Upload size={14} />{form.logoUrl ? t("Заменить", "Almashtirish") : t("Логотип", "Logotip")}
-              </button>
-              <p className="text-xs text-tertiary mt-1.5">PNG, JPG · {t("до 5 МБ", "5 MB gacha")}</p>
-            </div>
-            <input ref={logoRef} type="file" accept="image/*" className="hidden" onChange={e => handleImage(e, "logoUrl", 5)} />
-          </div>
-
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => faviconRef.current?.click()}
-              aria-label={t("Загрузить favicon", "Favicon yuklash")}
-              className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden"
-              style={{ border: "2px dashed var(--color-border)", background: "var(--color-surface-light)" }}>
-              {form.faviconUrl
-                ? <img src={form.faviconUrl} alt="" className="w-full h-full object-contain p-0.5" />
-                : <Upload size={14} className="text-tertiary" />}
-            </button>
-            <div>
-              <button type="button" onClick={() => faviconRef.current?.click()} className="neo-btn neo-btn-sm">
-                <Upload size={12} />Favicon
-              </button>
-              <p className="text-xs text-tertiary mt-1.5">ICO, PNG · 32×32</p>
-            </div>
-            <input ref={faviconRef} type="file" accept="image/*,.ico" className="hidden" onChange={e => handleImage(e, "faviconUrl", 1)} />
-          </div>
+        <div className="set-images">
+          <ImagePick src={form.logoUrl} onChange={e => handleImage(e, "logoUrl", 5)}
+            label={t("Загрузить логотип", "Logotipni yuklash")}
+            button={form.logoUrl ? t("Заменить", "Almashtirish") : t("Логотип", "Logotip")}
+            hint={`PNG, JPG · ${t("до 5 МБ", "5 MB gacha")}`} />
+          <ImagePick small src={form.faviconUrl} accept="image/*,.ico" onChange={e => handleImage(e, "faviconUrl", 1)}
+            label={t("Загрузить favicon", "Favicon yuklash")} button="Favicon" hint="ICO, PNG · 32×32" />
         </div>
       </FieldGroup>
 
       {/* ── Цвет ──────────────────────────────────────────────────────────── */}
-      <FieldGroup title={t("Фирменный цвет", "Firma rangi")}>
-        <div className="flex items-start justify-between gap-4 flex-wrap mb-4 -mt-2">
-          <p className="text-sm text-secondary max-w-prose">
-            {t("Один цвет — оттенок фирмы. Кнопки, ссылки, активные пункты меню и наведение приложение подбирает само, отдельно под светлую и тёмную тему: тон ваш, светлота — под фон.",
-               "Bitta rang — firma ohangi. Tugmalar, havolalar, faol menyu va hover ranglarini ilova o'zi tanlaydi — yorug' va qorong'i mavzu uchun alohida: ohang sizniki, yorqinlik — fonga mos.")}
-          </p>
-          {/*
-            Возврат к стандартным СНИМАЕТ цвет, а не вписывает светлый: пустое
-            значение приложение понимает как «цвет решает таблица стилей» — у
-            неё он объявлен и для светлой темы, и для тёмной.
-          */}
-          <button type="button"
-            onClick={() => setForm(f => f ? { ...f, primaryColor: "", secondaryColor: "" } : f)}
-            className="neo-btn neo-btn-sm">
-            <RotateCcw size={12} />{t("Вернуть стандартные", "Standartga qaytarish")}
+      {/*
+        Возврат к стандартным СНИМАЕТ цвет, а не вписывает светлый: пустое
+        значение приложение понимает как «цвет решает таблица стилей» — у
+        неё он объявлен и для светлой темы, и для тёмной.
+      */}
+      <FieldGroup title={t("Фирменный цвет", "Firma rangi")}
+        aside={(
+          <button type="button" className="row-btn" onClick={() => setForm(f => f ? { ...f, primaryColor: "", secondaryColor: "" } : f)}>
+            <RotateCcw size={15} />{t("Вернуть стандартные", "Standartga qaytarish")}
           </button>
-        </div>
-
-        <div className="grid gap-5 grid-cols-1 xl:grid-cols-[minmax(280px,360px)_1fr]">
-          <div className="flex items-center gap-4 p-3 rounded-xl self-start" style={{ background: "var(--color-surface-light)" }}>
+        )}
+        note={t("Один цвет — оттенок фирмы. Кнопки, ссылки, активные пункты меню и наведение приложение подбирает само, отдельно под светлую и тёмную тему: тон ваш, светлота — под фон.",
+                "Bitta rang — firma ohangi. Tugmalar, havolalar, faol menyu va hover ranglarini ilova o'zi tanlaydi — yorug' va qorong'i mavzu uchun alohida: ohang sizniki, yorqinlik — fonga mos.")}>
+        <div className="set-brand">
+          <div className="set-color">
             {/* Поле выбора цвета не умеет быть пустым — без значения браузер
                 показывает чёрный. Пустая форма показывает стандартный цвет,
                 но в базу уходит пустота. */}
             <input type="color" value={brand} onChange={set("primaryColor")}
               aria-label={t("Фирменный цвет", "Firma rangi")}
-              className="w-14 h-14 rounded-xl cursor-pointer flex-shrink-0"
-              style={{ border: "1px solid var(--color-border)" }} data-testid="brand-color" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-primary">{t("Оттенок", "Ohang")}</p>
-              <p className="text-xs text-tertiary mt-0.5">{p ? t("Свой цвет", "O'z rangingiz") : t("Стандартный: цвет темы", "Standart: mavzu rangi")}</p>
-            </div>
-            <input className="neo-input font-data w-28 text-center flex-shrink-0"
+              data-testid="brand-color" />
+            <p><b>{t("Оттенок", "Ohang")}</b><small>{p ? t("Свой цвет", "O'z rangingiz") : t("Стандартный: цвет темы", "Standart: mavzu rangi")}</small></p>
+            <input className="neo-input font-data"
               aria-label={t("Фирменный цвет — HEX", "Firma rangi — HEX")}
               value={form.primaryColor} onChange={set("primaryColor")} placeholder={DEFAULTS.primaryColor} />
           </div>
 
           {/* Предпросмотр: обе темы, настоящими производными цветами — то, что увидят сотрудники. */}
-          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]" data-testid="brand-preview">
+          <div className="set-themes" data-testid="brand-preview">
             {(["light", "dark"] as Theme[]).map(theme => {
               const pal = PAL[theme];
               if (!pal) return null;
@@ -226,7 +186,7 @@ export function BrandingSettings() {
                         : <div className="w-5 h-5 rounded" style={{ background: pal.primary }} />}
                       <span className="text-sm font-semibold truncate" style={{ color: ink }}>{form.appName || "Warehouse Pro"}</span>
                     </div>
-                    <span style={{ fontSize: "10px", letterSpacing: "0.08em", textTransform: "uppercase", color: sub }}>{theme === "light" ? t("Светлая", "Yorug'") : t("Тёмная", "Qorong'i")}</span>
+                    <span className="text-xs" style={{ color: sub }}>{theme === "light" ? t("Светлая", "Yorug'") : t("Тёмная", "Qorong'i")}</span>
                   </div>
                   <div className="p-4 space-y-3">
                     <div className="flex items-center gap-2">
@@ -257,11 +217,9 @@ export function BrandingSettings() {
       </FieldGroup>
 
       {/* ── Тексты ────────────────────────────────────────────────────────── */}
-      <FieldGroup title={t("Тексты и контакты", "Matnlar va kontaktlar")}>
-        <p className="text-sm text-secondary max-w-prose mb-4 -mt-2">
-          {t("Контакты поддержки видны внизу меню — там их ищут, когда что-то не работает. Текст в подвале печатается на накладных и счетах и стоит на экране входа.",
-             "Qo'llab-quvvatlash kontaktlari menyu pastida ko'rinadi. Pastki matn hujjatlarda va kirish ekranida chiqadi.")}
-        </p>
+      <FieldGroup title={t("Тексты и контакты", "Matnlar va kontaktlar")}
+        note={t("Контакты поддержки видны внизу меню — там их ищут, когда что-то не работает. Текст в подвале печатается на накладных и счетах и стоит на экране входа.",
+                "Qo'llab-quvvatlash kontaktlari menyu pastida ko'rinadi. Pastki matn hujjatlarda va kirish ekranida chiqadi.")}>
         <FieldRow>
           <Field label={t("Название приложения", "Ilova nomi")}>
             <input className="neo-input" value={form.appName} onChange={set("appName")} placeholder="Warehouse Pro" />
@@ -278,12 +236,10 @@ export function BrandingSettings() {
           <Field label={t("Телефон поддержки", "Qo'llab-quvvatlash telefoni")}>
             <input className="neo-input font-data" type="tel" value={form.supportPhone} onChange={set("supportPhone")} placeholder="+998 XX XXX XX XX" />
           </Field>
-        </FieldRow>
-        <div className="mt-4 max-w-md">
           <Field label={t("Текст в подвале", "Pastki matn")}>
             <input className="neo-input" value={form.footerText} onChange={set("footerText")} placeholder="© 2026 Company Name" />
           </Field>
-        </div>
+        </FieldRow>
       </FieldGroup>
 
       <SaveBar
