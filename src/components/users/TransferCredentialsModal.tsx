@@ -71,7 +71,7 @@ export function TransferCredentialsModal({ userId, userName, userEmail, onClose,
           <span><label htmlFor="transfer-password">{t("Новый пароль", "Yangi parol")}</label></span>
           <PasswordField id="transfer-password" value={newPassword} onChange={setNewPassword} />
         </div>
-        <label className="check-line" data-on={deactivateAfter || undefined}>
+        <label className="tick-card" data-on={deactivateAfter || undefined}>
           <input type="checkbox" checked={deactivateAfter} onChange={e => setDeactivateAfter(e.target.checked)} />
           <span>
             {t("Деактивировать после смены", "O'zgartirishdan keyin deaktiv qilish")}

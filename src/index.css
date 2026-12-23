@@ -4678,10 +4678,10 @@ select:autofill {
   .form-hint { margin: 0; padding: 12px 14px; border-radius: 14px; font-size: 13px; line-height: 1.5; color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-warning) 9%, transparent); border: 1px solid color-mix(in srgb, var(--color-warning) 22%, transparent); }
   .form-submit { min-height: 48px; margin-top: 16px; padding: 0 22px; justify-content: center; gap: 8px; }
   .form-submit:disabled { opacity: .5; cursor: not-allowed; }
-  .check-line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 14px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-text-primary); border: 1px solid var(--color-border); }
-  .check-line input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
-  .check-line small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
-  .check-line[data-on] { background: var(--color-primary-subtle); border-color: color-mix(in srgb, var(--color-primary) 35%, transparent); }
+  .tick-card { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 14px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-text-primary); border: 1px solid var(--color-border); }
+  .tick-card input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
+  .tick-card small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .tick-card[data-on] { background: var(--color-primary-subtle); border-color: color-mix(in srgb, var(--color-primary) 35%, transparent); }
   @media (max-width: 767.98px) { .form-submit { width: 100%; } }
 
   /* Человек в списке: место, имя, число. */
@@ -4912,22 +4912,22 @@ select:autofill {
   .place-group > span { font-size: 13px; font-weight: 600; color: var(--color-text-tertiary); }
   .delivery-map { height: 320px; overflow: hidden; border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-raised); }
   /* Фото магазина шапкой: на снимке — затемнение и белое, без снимка — фирменный цвет и текст к нему. */
-  .shop-hero { position: relative; display: block; width: 100%; height: 200px; overflow: hidden; border-radius: 24px; text-align: left; font: inherit; color: var(--color-on-primary); background: var(--color-primary); cursor: pointer; }
-  .shop-hero[data-photo] { color: white; }
-  .shop-hero[data-photo]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, color-mix(in srgb, black 62%, transparent) 100%); }
-  .shop-hero-cam { position: absolute; z-index: 1; top: 12px; right: 12px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
-  .shop-hero[data-photo] .shop-hero-cam { background: color-mix(in srgb, black 45%, transparent); }
-  .shop-hero-cam > span { display: none; }
-  .shop-hero-name { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 16px; }
-  .shop-hero-name b { display: block; font-size: 24px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
-  .shop-hero-name small { display: block; margin-top: 2px; font-size: 13px; }
+  .shop-cover { position: relative; display: block; width: 100%; height: 200px; overflow: hidden; border-radius: 24px; text-align: left; font: inherit; color: var(--color-on-primary); background: var(--color-primary); cursor: pointer; }
+  .shop-cover[data-photo] { color: white; }
+  .shop-cover[data-photo]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, color-mix(in srgb, black 62%, transparent) 100%); }
+  .shop-cover-cam { position: absolute; z-index: 1; top: 12px; right: 12px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .shop-cover[data-photo] .shop-cover-cam { background: color-mix(in srgb, black 45%, transparent); }
+  .shop-cover-cam > span { display: none; }
+  .shop-cover-name { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 16px; }
+  .shop-cover-name b { display: block; font-size: 24px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .shop-cover-name small { display: block; margin-top: 2px; font-size: 13px; }
   @media (min-width: 768px) {
-    .shop-hero { height: 240px; }
-    .shop-hero-name { display: none; }
-    .shop-hero[data-photo]::after { content: none; }
-    .shop-hero:not([data-photo]) { height: 108px; color: var(--color-primary-text); background: var(--color-primary-subtle); border: 1.5px dashed color-mix(in srgb, var(--color-primary) 45%, transparent); }
-    .shop-hero:not([data-photo]) .shop-hero-cam { inset: 0; width: auto; height: auto; gap: 10px; border-radius: 0; background: none; }
-    .shop-hero:not([data-photo]) .shop-hero-cam > span { display: inline; font-size: 14px; font-weight: 600; }
+    .shop-cover { height: 240px; }
+    .shop-cover-name { display: none; }
+    .shop-cover[data-photo]::after { content: none; }
+    .shop-cover:not([data-photo]) { height: 108px; color: var(--color-primary-text); background: var(--color-primary-subtle); border: 1.5px dashed color-mix(in srgb, var(--color-primary) 45%, transparent); }
+    .shop-cover:not([data-photo]) .shop-cover-cam { inset: 0; width: auto; height: auto; gap: 10px; border-radius: 0; background: none; }
+    .shop-cover:not([data-photo]) .shop-cover-cam > span { display: inline; font-size: 14px; font-weight: 600; }
   }
   .two-cols { display: grid; gap: 16px; align-items: start; }
   .two-cols > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

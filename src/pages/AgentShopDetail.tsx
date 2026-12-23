@@ -94,14 +94,14 @@ export default function AgentShopDetail() {
       <div className="two-cols">
       <div>
       {/* ── Фото шапкой: нажатие — снять или выбрать новое ── */}
-      <button type="button" onClick={() => file.current?.click()} disabled={photo.isPending} className="shop-hero" data-photo={shop.photoUrl ? "" : undefined}
+      <button type="button" onClick={() => file.current?.click()} disabled={photo.isPending} className="shop-cover" data-photo={shop.photoUrl ? "" : undefined}
         aria-label={shop.photoUrl ? t("Сменить фото магазина", "Do'kon rasmini almashtirish") : t("Добавить фото магазина", "Do'kon rasmini qo'shish")}>
         {shop.photoUrl && <PhotoOrIcon src={shop.photoUrl} alt={shop.name ?? ""} className="absolute inset-0 w-full h-full object-cover" fallback={null} />}
-        <span className="shop-hero-cam">
+        <span className="shop-cover-cam">
           {photo.isPending ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
           <span>{t("Добавить фото магазина", "Do'kon rasmini qo'shish")}</span>
         </span>
-        <span className="shop-hero-name"><b>{shop.name}</b>{place && <small>{place}</small>}</span>
+        <span className="shop-cover-name"><b>{shop.name}</b>{place && <small>{place}</small>}</span>
       </button>
       <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
 

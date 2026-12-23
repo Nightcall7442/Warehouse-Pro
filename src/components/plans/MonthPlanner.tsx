@@ -189,7 +189,7 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
         {(!byTemplate || isCurrentMonth) && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {!byTemplate && (
-              <label className="check-line" data-on={saveTemplate || undefined}>
+              <label className="tick-card" data-on={saveTemplate || undefined}>
                 <input type="checkbox" checked={saveTemplate} onChange={e => setSaveTemplate(e.target.checked)} />
                 <span>
                   {t("Запомнить расписанием", "Jadval sifatida eslab qolish")}
@@ -198,7 +198,7 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
               </label>
             )}
             {isCurrentMonth && (
-              <label className="check-line" data-on={skipPast || undefined}>
+              <label className="tick-card" data-on={skipPast || undefined}>
                 <input type="checkbox" checked={skipPast} onChange={e => setSkipPast(e.target.checked)} />
                 <span>
                   {t("Не заполнять прошедшие дни", "O'tgan kunlarni to'ldirmaslik")}
