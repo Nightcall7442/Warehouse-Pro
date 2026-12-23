@@ -16,6 +16,12 @@ import { F, COLORS } from "./report-constants";
  */
 export type KpiTone = "indigo" | "blue" | "teal" | "green" | "amber" | "orange" | "red" | "purple";
 
+/** «53,8 млн сум»: число — крупно, слова после него — мельче, иначе «сум» уезжало на вторую строку. */
+export function KpiFigure({ text }: { text: string }) {
+  const m = /^([\d\s.,−-]*\d)(\s*[^\d\s].*)$/u.exec(text);
+  return m ? <>{m[1]}<span className="stat-suffix">{m[2]}</span></> : <>{text}</>;
+}
+
 /** Точка отсчёта для числа. */
 export interface KpiComparison {
   /**
@@ -55,8 +61,6 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
   const pct = comparison?.pct ?? null;
   const dir = pct === null ? "flat" : pct > 0.5 ? "up" : pct < -0.5 ? "down" : "flat";
   const dirColor = dir === "up" ? COLORS.successText : dir === "down" ? COLORS.dangerText : COLORS.textTertiary;
-  // «53,8 млн сум»: число — крупно, слова после него — мельче, чтобы плитка не расползалась.
-  const number = /^([\d\s.,−-]*\d)(\s*[^\d\s].*)$/u.exec(value);
   const DirIcon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus;
 
   return (
@@ -71,7 +75,7 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
       </div>
 
       <div className="stat-value kpi-box-value">
-        {number ? <>{number[1]}<span className="stat-suffix">{number[2]}</span></> : value}
+        <KpiFigure text={value} />
       </div>
 
       {comparison && (

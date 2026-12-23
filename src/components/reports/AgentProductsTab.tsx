@@ -1,10 +1,13 @@
 import { memo, useMemo, useState } from "react";
-import { Users, FileDown, Package } from "lucide-react";
-import { F, COLORS, tableMinWidth, thStyle, tdStyle } from "./report-constants";
-import { GlassPanel, SectionError } from "./ReportCharts";
+import { ChevronDown, FileDown } from "lucide-react";
+import { COLORS } from "./report-constants";
+import { SectionError } from "./ReportCharts";
 import { formatQty } from "@/lib/format";
 import { unitShort, qtyByUnit } from "@/lib/units";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { RowCard } from "@/components/RowCard";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { useLang } from "@/i18n";
 
 /*
@@ -46,6 +49,8 @@ export const AgentProductsTab = memo(function AgentProductsTab({
 }: AgentProductsTabProps) {
   // Единицы — на языке экрана: «12 шт» на узбекском читалось чужим словом.
   const { lang } = useLang();
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
   const [agentFilter, setAgentFilter] = useState<string>("all");
 
   const agentOptions = useMemo(() => {
@@ -98,168 +103,134 @@ export const AgentProductsTab = memo(function AgentProductsTab({
 
   // Агенту с отрицательным итогом (только возвраты прошлых продаж) доля не
   // показывается вовсе: со знаковым знаменателем выходило «125%» и «−25%».
+  const shareOf = (sum: number) => (grandTotal > 0 && sum > 0 ? (sum / grandTotal) * 100 : null);
+  const product = (r: AgentProductRow) => r.productName ?? (r.productId == null
+    ? t("Возврат без строк товара", "Mahsulot qatorisiz qaytarish")
+    : t("Без товара", "Mahsulotsiz"));
+  const sold = (r: AgentProductRow) => `${formatQty(r.totalQty)} ${unitShort(r.unit, lang)}`;
+  const back = (r: AgentProductRow) => (Number(r.returnedQty ?? 0) > 0 ? `${formatQty(r.returnedQty ?? 0)} ${unitShort(r.unit, lang)}` : null);
+  const backSum = (r: AgentProductRow) => (Number(r.returnedAmount ?? 0) > 0 ? `−${fmt(r.returnedAmount ?? 0)}` : null);
+  const rowKey = (r: AgentProductRow, i: number) => r.productId ?? `${r.productName}-${i}`;
+  const red = { color: "var(--color-danger-text)" };
+
+  /** Итог агента одной строкой: позиции, количество, возвраты, выручка и доля. */
+  const facts = (agent: (typeof grouped)[number]) => {
+    const share = shareOf(agent.totalRevenue);
+    return (
+      <>
+        <span>{t("Позиций", "Pozitsiya")}: <b>{agent.rows.length}</b></span>
+        <span>{t("Продано", "Sotildi")}: <b data-testid="agent-qty-by-unit">{qtyByUnit(agent.rows, lang)}</b></span>
+        {agent.returnedAmount > 0 && <span>{t("Возвраты", "Qaytarish")}: <b style={red}>−{fmt(agent.returnedAmount)}</b></span>}
+        <strong>{fmt(agent.totalRevenue)}</strong>
+        {share !== null && <span>({share.toFixed(1)}%)</span>}
+        {/* Отчёт сходится с P&L и потому уходит в минус; KPI и зарплата ниже
+            нуля не опускаются. Сказать это здесь — иначе «−500 000» рядом с
+            «KPI: 0» читается как ошибка. */}
+        {agent.totalRevenue < 0 && <span data-testid="agent-returns-exceed">{t("возвраты больше продаж — в KPI 0", "qaytarish sotuvdan ko'p — KPI da 0")}</span>}
+      </>
+    );
+  };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      <GlassPanel style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", padding: "18px 24px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          {/* Значок цветом на бледной подложке, а не белым по заливке:
-              «#fff» на цветном фоне — тот же приём, что уже подводил в
-              брендинге, когда фирменный цвет арендатора оказывался светлым. */}
-          <div style={{
-            width: "40px", height: "40px", borderRadius: "12px", flexShrink: 0,
-            background: "var(--kpi-blue-track)", color: "var(--kpi-blue)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <Users size={18} aria-hidden />
-          </div>
-          <div>
-            <p style={{ fontFamily: F.body, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-              {t("Продажи по агентам и товарам", "Agent va mahsulot bo'yicha sotuvlar")}
-            </p>
-            <p style={{ fontSize: "12px", color: COLORS.textTertiary, margin: "2px 0 0" }}>
-              {t("Кто сколько какого товара продал", "Kim qancha qaysi mahsulotni sotgan")}
-            </p>
-            {/* Откуда числа — одной строкой: директор сверяет этот блок с KPI
-                и зарплатой, и сходиться они обязаны. */}
-            <p data-testid="agent-products-basis" style={{ fontSize: "12px", color: COLORS.textTertiary, margin: "2px 0 0" }}>
-              {t("Суммы — после скидки заказа, за вычетом возвратов периода, как в P&L и KPI агента",
-                 "Summalar — buyurtma chegirmasidan keyin, davr qaytarishlari ayirilgan, P&L va agent KPI dagidek")}
-            </p>
-          </div>
-        </div>
+    <div className="agent-goods">
+      <div className="agent-goods-bar">
+        {/* Откуда числа — одной строкой: директор сверяет этот блок с KPI и
+            зарплатой, и сходиться они обязаны. */}
+        <p data-testid="agent-products-basis">
+          {t("Суммы — после скидки заказа, за вычетом возвратов периода, как в P&L и KPI агента",
+             "Summalar — buyurtma chegirmasidan keyin, davr qaytarishlari ayirilgan, P&L va agent KPI dagidek")}
+        </p>
+        {/* Своих полей дат больше нет: период — переключатель страницы. */}
+        <PremiumSelect
+          value={agentFilter}
+          onChange={setAgentFilter}
+          width={phone ? "100%" : "190px"}
+          aria-label={t("Агент", "Agent")}
+          options={[
+            { value: "all", label: t("Все агенты", "Barcha agentlar") },
+            ...agentOptions.map(([id, name]) => ({ value: id, label: name })),
+          ]}
+        />
+        <button type="button" data-testid="agent-products-export"
+          onClick={() => onExport(agentFilter === "all" ? null : {
+            id: agentFilter === "0" ? null : Number(agentFilter),
+            name: agentOptions.find(([id]) => id === agentFilter)?.[1] ?? "",
+          })}
+          className={"tool-btn" + (phone ? "" : " tool-btn-wide")} aria-label="Excel">
+          <FileDown size={phone ? 18 : 15} aria-hidden />{!phone && "Excel"}
+        </button>
+      </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {/* Своих полей дат больше нет: период — переключатель страницы над
-              вкладкой (7/30/90), тот же, что у таблицы «Агенты». */}
-          <PremiumSelect
-            value={agentFilter}
-            onChange={setAgentFilter}
-            width="170px"
-            aria-label={t("Агент", "Agent")}
-            options={[
-              { value: "all", label: t("Все агенты", "Barcha agentlar") },
-              ...agentOptions.map(([id, name]) => ({ value: id, label: name })),
-            ]}
-          />
-          <button type="button" data-testid="agent-products-export"
-            onClick={() => onExport(agentFilter === "all" ? null : {
-              id: agentFilter === "0" ? null : Number(agentFilter),
-              name: agentOptions.find(([id]) => id === agentFilter)?.[1] ?? "",
-            })}
-            className="neo-btn neo-btn-sm tap" style={{ padding: "0 14px" }}>
-            <FileDown size={13} aria-hidden /> Excel
-          </button>
-        </div>
-      </GlassPanel>
-
-      {/* Отказ показывался как «Нет данных за период» — то есть упавший
-          запрос выглядел ровно как честный ответ «за эти даты не продавали».
-          Директор в такой день делает вывод о работе агентов, а не о сети. */}
+      {/* Отказ показывался как «Нет данных за период»: упавший запрос выглядел
+          ровно как честный ответ «за эти даты не продавали». */}
       {isError && onRetry ? (
         <SectionError onRetry={onRetry} t={t} />
       ) : isLoading ? (
-        <p style={{ color: COLORS.textSecondary, fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
-          {t("Загрузка…", "Yuklanmoqda…")}
-        </p>
+        <p className="report-empty">{t("Загрузка…", "Yuklanmoqda…")}</p>
       ) : grouped.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "48px 0" }}>
-          <Package size={32} style={{ color: COLORS.textTertiary, margin: "0 auto 12px", opacity: 0.3 }} aria-hidden />
-          <p style={{ fontSize: "14px", color: COLORS.textSecondary }}>
-            {agentFilter === "all"
-              ? t("За выбранные даты продаж не было", "Tanlangan sanalarda sotuv bo'lmagan")
-              : t("У этого агента за выбранные даты продаж не было", "Bu agentda tanlangan sanalarda sotuv bo'lmagan")}
-          </p>
-        </div>
-      ) : (
-        grouped.map(agent => {
-          const share = grandTotal > 0 && agent.totalRevenue > 0 ? (agent.totalRevenue / grandTotal) * 100 : null;
-          return (
-            // Ключ — по идентификатору агента, а не по имени: двух Азизов в
-            // списке React считал одной и той же панелью.
-            <GlassPanel key={agent.key}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px", flexWrap: "wrap", gap: "8px" }}>
-                <h2 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary, margin: 0 }}>
-                  {agent.agentName}
-                </h2>
-                {/* С переносом: с «Возвратами» шапка на телефоне не помещалась
-                    в строку, и доля уезжала за край карточки. */}
-                <div style={{ display: "flex", alignItems: "center", gap: "6px 16px", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                    {t("Позиций", "Pozitsiya")}: <b style={{ color: COLORS.textPrimary }}>{agent.rows.length}</b>
-                  </span>
-                  <span style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                    {t("Продано", "Sotildi")}: <b data-testid="agent-qty-by-unit" style={{ color: COLORS.textPrimary }}>{qtyByUnit(agent.rows, lang)}</b>
-                  </span>
-                  {agent.returnedAmount > 0 && (
-                    <span style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                      {t("Возвраты", "Qaytarish")}: <b style={{ color: "var(--color-danger-text)" }}>−{fmt(agent.returnedAmount)}</b>
-                    </span>
-                  )}
-                  <span style={{ fontFamily: F.display, fontSize: "16px", fontWeight: 700, color: COLORS.primaryText }}>
-                    {fmt(agent.totalRevenue)}
-                  </span>
-                  {share !== null && <span style={{ fontSize: "11px", color: COLORS.textTertiary }}>({share.toFixed(1)}%)</span>}
-                  {/* Отчёт сходится с P&L и потому уходит в минус; KPI и
-                      зарплата ниже нуля не опускаются. Сказать это здесь —
-                      иначе «−500 000» рядом с «KPI: 0» читается как ошибка. */}
-                  {agent.totalRevenue < 0 && (
-                    <span data-testid="agent-returns-exceed" style={{ fontSize: "11px", color: COLORS.textTertiary }}>
-                      {t("возвраты больше продаж — в KPI 0", "qaytarish sotuvdan ko'p — KPI da 0")}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", minWidth: tableMinWidth, borderCollapse: "separate", borderSpacing: 0 }}>
-                  <thead>
-                    <tr>
-                      <th style={thStyle}>{t("Товар", "Mahsulot")}</th>
-                      <th style={thStyle}>{t("Код", "Kod")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Продано", "Sotildi")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Вернули", "Qaytdi")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Заказов", "Buyurtma")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Продажи", "Sotuv")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Возвраты", "Qaytarish")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("Чистыми", "Sof")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {agent.rows.map((r, i) => (
-                      <tr key={r.productId ?? `${r.productName}-${i}`}>
-                        <td style={tdStyle}>{r.productName ?? (r.productId == null
-                          ? t("Возврат без строк товара", "Mahsulot qatorisiz qaytarish")
-                          : t("Без товара", "Mahsulotsiz"))}</td>
-                        <td style={{ ...tdStyle, color: COLORS.textTertiary, fontSize: "12px" }}>{r.productCode ?? "—"}</td>
-                        {/* Единица печаталась кодом из базы — «pcs», «box»,
-                            «pack». Это те же внутренние слова, из-за которых
-                            выгрузку движений назвали нечитаемой; словарь на
-                            них один и лежит в lib/units. */}
-                        <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {formatQty(r.totalQty)} {unitShort(r.unit, lang)}
-                        </td>
-                        <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", color: Number(r.returnedQty ?? 0) > 0 ? "var(--color-danger-text)" : COLORS.textTertiary }}>
-                          {Number(r.returnedQty ?? 0) > 0 ? `${formatQty(r.returnedQty ?? 0)} ${unitShort(r.unit, lang)}` : "—"}
-                        </td>
-                        <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{r.orderCount}</td>
-                        <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {fmt(r.salesRevenue ?? r.totalRevenue)}
-                        </td>
-                        <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", color: Number(r.returnedAmount ?? 0) > 0 ? "var(--color-danger-text)" : COLORS.textTertiary }}>
-                          {Number(r.returnedAmount ?? 0) > 0 ? `−${fmt(r.returnedAmount ?? 0)}` : "—"}
-                        </td>
-                        <td style={{ ...tdStyle, textAlign: "right", fontWeight: 600, color: COLORS.primaryText, fontVariantNumeric: "tabular-nums" }}>
-                          {fmt(r.totalRevenue)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </GlassPanel>
-          );
-        })
-      )}
+        <p className="report-empty">
+          {agentFilter === "all"
+            ? t("За выбранные даты продаж не было", "Tanlangan sanalarda sotuv bo'lmagan")
+            : t("У этого агента за выбранные даты продаж не было", "Bu agentda tanlangan sanalarda sotuv bo'lmagan")}
+        </p>
+      ) : grouped.map((agent, n) => (
+        // Ключ — по идентификатору агента, а не по имени: двух Азизов React
+        // считал одной и той же панелью.
+        phone ? (
+          // На телефоне видны все агенты сразу, товары — по касанию: иначе до
+          // третьего агента надо пролистать два десятка строк.
+          <details key={agent.key} className="agent-goods-one" open={n === 0}>
+            <summary>
+              <h3>{agent.agentName}<ChevronDown size={16} aria-hidden /></h3>
+              <div className="agent-goods-facts">{facts(agent)}</div>
+            </summary>
+            <div className="list-flat">
+              {agent.rows.map((r, i) => (
+                <RowCard key={rowKey(r, i)} title={product(r)} value={fmt(r.totalRevenue)}
+                  note={<>
+                    {[r.productCode, sold(r), `${r.orderCount} ${t("заказов", "buyurtma")}`].filter(Boolean).join(" · ")}
+                    {(back(r) || backSum(r)) && <div style={red}>{t("вернули", "qaytdi")} {[back(r), backSum(r)].filter(Boolean).join(" · ")}</div>}
+                  </>} />
+              ))}
+            </div>
+          </details>
+        ) : (
+          <section key={agent.key} className="agent-goods-one">
+            <div className="report-head">
+              <h3>{agent.agentName}</h3>
+              <div className="agent-goods-facts">{facts(agent)}</div>
+            </div>
+            <table className="report-table">
+              <thead>
+                <tr>
+                  <th>{t("Товар", "Mahsulot")}</th>
+                  {!tablet && <th>{t("Код", "Kod")}</th>}
+                  <th className="num">{t("Продано", "Sotildi")}</th>
+                  {!tablet && <th className="num">{t("Вернули", "Qaytdi")}</th>}
+                  <th className="num">{t("Заказов", "Buyurtma")}</th>
+                  <th className="num">{t("Продажи", "Sotuv")}</th>
+                  {!tablet && <th className="num">{t("Возвраты", "Qaytarish")}</th>}
+                  <th className="num">{t("Чистыми", "Sof")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {agent.rows.map((r, i) => (
+                  <tr key={rowKey(r, i)}>
+                    <td>{product(r)}{tablet && r.productCode && <small>{r.productCode}</small>}</td>
+                    {!tablet && <td data-quiet>{r.productCode ?? "—"}</td>}
+                    <td className="num">{sold(r)}{tablet && back(r) && <small style={red}>{t("вернули", "qaytdi")} {back(r)}</small>}</td>
+                    {!tablet && <td className="num" style={back(r) ? red : undefined} data-quiet={back(r) ? undefined : ""}>{back(r) ?? "—"}</td>}
+                    <td className="num">{r.orderCount}</td>
+                    <td className="num">{fmt(r.salesRevenue ?? r.totalRevenue)}{tablet && backSum(r) && <small style={red}>{backSum(r)}</small>}</td>
+                    {!tablet && <td className="num" style={backSum(r) ? red : undefined} data-quiet={backSum(r) ? undefined : ""}>{backSum(r) ?? "—"}</td>}
+                    <td className="num" style={{ fontWeight: 700, color: COLORS.primaryText }}>{fmt(r.totalRevenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )
+      ))}
     </div>
   );
 });

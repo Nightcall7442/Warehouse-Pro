@@ -1,7 +1,9 @@
-import { FileDown, FileSpreadsheet } from "lucide-react";
+import { FileDown, Printer } from "lucide-react";
 import { bizToday } from "@/lib/business-time";
+import { rangeText } from "@/lib/date-range";
+import { ActionBar } from "@/components/ActionBar";
 import { DateRangePicker } from "@/components/DateRangePicker";
-import { F, COLORS } from "./styles";
+import { PageHead } from "@/components/PageHead";
 import type { Lang } from "@/i18n";
 
 export type Range = "7d" | "30d" | "90d" | "12m" | "ytd" | "custom";
@@ -21,118 +23,48 @@ interface PnLPeriodSelectorProps {
   onCustomRange: (from: string, to: string) => void;
   onExportExcel: () => void;
   onExportPDF: () => void;
+  /** Пока цифр нет, выгружать нечего. */
+  ready: boolean;
   from: string;
   to: string;
   t: (ru: string, uz: string) => string;
   lang: Lang;
 }
 
-const human = (iso: string) => iso.split("-").reverse().join(".");
-
+/** Верх страницы — той же сеткой, что у «Отчётов»: имя, срок, выгрузки. */
 export function PnLPeriodSelector({
-  range,
-  onRangeChange,
-  onCustomRange,
-  onExportExcel,
-  onExportPDF,
-  from,
-  to,
-  t,
-  lang,
+  range, onRangeChange, onCustomRange, onExportExcel, onExportPDF, ready, from, to, t, lang,
 }: PnLPeriodSelectorProps) {
-  const ranges: Exclude<Range, "custom">[] = ["7d", "30d", "90d", "12m", "ytd"];
-
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: "12px",
-      }}
-    >
-      <div>
-        <h1
-          style={{
-            fontFamily: F.display,
-            fontSize: "24px",
-            fontWeight: 700,
-            color: COLORS.textPrimary,
-            letterSpacing: "-0.025em",
-            margin: 0,
-          }}
-        >
-          {t("Доходы и расходы", "Foyda va zarar")}
-        </h1>
-        <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-          {/* Даты стояли машинным «2026-08-14»: шапка отчёта, который печатают
-              и показывают, читается человеком. */}
-          {human(from)} — {human(to)}
-        </p>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <div
-          role="group"
-          aria-label={t("Период", "Davr")}
-          style={{
-            display: "inline-flex",
-            background: COLORS.surfaceLight,
-            borderRadius: "12px",
-            padding: "3px",
-            gap: "2px",
-          }}
-        >
-          {ranges.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className="tap"
-              // Выбранный период читался только цветом фона. Программе чтения с
-              // экрана и клавиатуре нужно сказать словами, какая кнопка нажата.
-              aria-pressed={range === r}
-              onClick={() => onRangeChange(r)}
-              style={{
-                padding: "0 14px",
-                fontSize: "12px",
-                fontWeight: 600,
-                fontFamily: F.body,
-                borderRadius: "10px",
-                border: "none",
-                cursor: "pointer",
-                transition: "background 0.2s, color 0.2s",
-                background: range === r ? COLORS.surface : "transparent",
-                color: range === r ? COLORS.textPrimary : COLORS.textSecondary,
-                boxShadow: range === r ? "var(--shadow-xs)" : "none",
-              }}
-            >
+    <div className="report-top" data-plain>
+      <PageHead quiet title={t("Доходы и расходы", "Foyda va zarar")} subtitle={rangeText(from, to)} />
+      <div className="report-period">
+        <div role="group" aria-label={t("Период", "Davr")} className="range-pills">
+          {(Object.keys(RANGES) as Exclude<Range, "custom">[]).map(r => (
+            <button key={r} type="button" aria-pressed={range === r} onClick={() => onRangeChange(r)}
+              className={"range-pill tap" + (range === r ? " active" : "")}>
               {RANGES[r][lang]}
             </button>
           ))}
         </div>
-        {/* «Период» был кнопкой, которая открывала под шапкой отдельную
-            карточку с двумя полями даты — её не находили. Календарь стоит
-            рядом с отрезками и показывает тот период, что сейчас на экране:
-            «30 дней» видны в нём полосой, и поправить можно от них. */}
+        {/* Календарь показывает тот период, что сейчас на экране: «30 дней»
+            видны в нём полосой, и поправить можно от них. */}
         <DateRangePicker
           from={from}
           to={to}
           onChange={onCustomRange}
           max={bizToday()}
           active={range === "custom"}
+          compact={range === "custom"}
           aria-label={t("Период", "Davr")}
           testId="pnl-calendar"
         />
-        {/* Кнопки были собраны из инлайновых стилей заново — при том, что в
-            index.css для них есть .neo-btn: на этой странице они выглядели
-            плоскими рядом с такими же кнопками на соседних экранах. */}
-        <button type="button" className="neo-btn neo-btn-sm tap" onClick={onExportExcel}>
-          <FileSpreadsheet size={14} /> Excel
-        </button>
-        <button type="button" className="neo-btn neo-btn-sm tap" onClick={onExportPDF}>
-          <FileDown size={14} /> PDF
-        </button>
       </div>
+      <ActionBar actions={[
+        { icon: FileDown, label: "Excel", onClick: onExportExcel, disabled: !ready },
+        { icon: Printer, label: "PDF", onClick: onExportPDF, disabled: !ready,
+          hint: t("Откроется окно печати. Чтобы получить файл, выберите принтер «Сохранить как PDF».", "Chop etish oynasi ochiladi. Fayl olish uchun «PDF sifatida saqlash» printerini tanlang.") },
+      ]} />
     </div>
   );
 }

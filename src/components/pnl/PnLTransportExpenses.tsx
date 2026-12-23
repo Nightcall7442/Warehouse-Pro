@@ -1,7 +1,8 @@
 import { format } from "@/lib/business-time";
-import { CardTable } from "@/components/CardTable";
-import { COLORS, thStyle, tdStyle, numeric } from "./styles";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import type { ReactNode } from "react";
 import { SectionHeader } from "./SectionHeader";
 
@@ -51,19 +52,15 @@ export function PnLTransportExpenses({
 }: PnLTransportExpensesProps) {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
+
   /*
-    Отбор по периоду был потерян целиком.
+    Отбор — по тем же датам, что у «Расходов» наверху: раздел показывал
+    приходы за всё время работы, и две цифры об одном и том же расходились.
 
-    Раздел фильтровал приходы только по статусу «completed» и показывал первые
-    двадцать из последней тысячи — то есть за всё время работы, — а подпись под
-    пустым списком говорила «Нет завершённых приходов ЗА ПЕРИОД». Карточка
-    «Расходы на доставку» вверху страницы при этом считается сервером строго по
-    выбранным датам. Две цифры об одном и том же на одном экране расходились, и
-    сойтись не могли: в таблице лежал другой отрезок времени.
-
-    Потолок здесь остаётся: запрос берёт тысячу последних приходов без учёта
-    дат, поэтому для давнего периода нужных строк в этой тысяче может уже не
-    быть. Чинится это фильтром по датам в arrival.list — файл не наш.
+    Потолок остаётся: запрос берёт тысячу последних приходов без учёта дат,
+    поэтому для давнего периода нужных строк в ней может уже не быть.
   */
   const rows = (Array.isArray(arrivals) ? arrivals : [])
     .filter((a) => {
@@ -77,8 +74,20 @@ export function PnLTransportExpenses({
   const total = rows.reduce((s, a) => s + a.expense, 0);
   const shown = rows.slice(0, SHOWN);
 
+  // «Прочее» стоит рядом, только если оно есть: без него «Топливо» и «Дорога» не сходились с «Итого».
+  const hasOther = shown.some(a => Number(a.otherCost) > 0);
+  const when = (a: Arrival) => (a.arrivalDate ? format(new Date(a.arrivalDate), "dd.MM.yyyy") : "—");
+  const cost = (v: number | string | undefined) => fmt(Number(v) || 0);
+  // Итог — по ВСЕМ приходам периода, а не только по показанным двадцати.
+  const totalLabel = <>
+    {t("Итого за период", "Davr uchun jami")}
+    {rows.length > shown.length && (
+      <small>{t(`показаны ${shown.length} из ${rows.length}`, `${rows.length} tadan ${shown.length} tasi ko'rsatilgan`)}</small>
+    )}
+  </>;
+
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "24px" }}>
+    <section className="report-panel">
       <SectionHeader
         title={t("Куда ушло на доставку", "Yetkazishga qayerga ketdi")}
         hint={t(
@@ -103,78 +112,56 @@ export function PnLTransportExpenses({
             "Tanlangan davrda yakunlangan kirim bo'lmagan."
           )}
         />
+      ) : phone ? (
+        <>
+          <div className="list-flat">
+            {shown.map(a => (
+              <RowCard key={a.id} title={a.arrivalNumber} value={fmt(a.expense)}
+                note={<>
+                  <span className="block">{when(a)}{a.truckId && ` · ${a.truckId}`}</span>
+                  <span className="block">
+                    {t("топливо", "yoqilg'i")} {cost(a.fuelCost)} · {t("дорога", "yo'l")} {cost(a.tollCost)}
+                    {Number(a.otherCost) > 0 && <> · {t("прочее", "boshqa")} {cost(a.otherCost)}</>}
+                  </span>
+                </>} />
+            ))}
+          </div>
+          <p className="report-sum"><span>{totalLabel}</span><b style={{ color: "var(--color-danger-text)" }}>{fmt(total)}</b></p>
+        </>
       ) : (
-        <CardTable style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
-            <thead>
-              <tr>
-                <th style={thStyle}>{t("Приход", "Kirim")}</th>
-                <th style={thStyle}>{t("Дата", "Sana")}</th>
-                <th style={thStyle}>{t("Машина", "Mashina")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Топливо", "Yoqilg'i")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Дорога", "Yo'l")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Итого", "Jami")}</th>
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>{t("Приход", "Kirim")}</th>
+              {!tablet && <th>{t("Дата", "Sana")}</th>}
+              {!tablet && <th>{t("Машина", "Mashina")}</th>}
+              <th className="num">{t("Топливо", "Yoqilg'i")}</th>
+              <th className="num">{t("Дорога", "Yo'l")}</th>
+              {hasOther && <th className="num">{t("Прочее", "Boshqa")}</th>}
+              <th className="num">{t("Итого", "Jami")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(a => (
+              <tr key={a.id}>
+                <td><b>{a.arrivalNumber}</b>{tablet && <small>{when(a)}{a.truckId && ` · ${a.truckId}`}</small>}</td>
+                {!tablet && <td data-quiet>{when(a)}</td>}
+                {!tablet && <td data-quiet>{a.truckId ?? "—"}</td>}
+                <td className="num" data-quiet>{cost(a.fuelCost)}</td>
+                <td className="num" data-quiet>{cost(a.tollCost)}</td>
+                {hasOther && <td className="num" data-quiet>{cost(a.otherCost)}</td>}
+                <td className="num" style={{ fontWeight: 700 }}>{fmt(a.expense)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {shown.map((a) => (
-                <tr
-                  key={a.id}
-                  style={{ transition: "background 0.15s" }}
-                  onMouseEnter={(e) =>
-                    (e.currentTarget.style.background =
-                      "color-mix(in srgb, var(--color-primary) 4%, transparent)")
-                  }
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                >
-                  <td style={{ ...tdStyle, fontWeight: 500 }}>{a.arrivalNumber}</td>
-                  <td style={{ ...tdStyle, color: COLORS.textSecondary }}>
-                    {a.arrivalDate ? format(new Date(a.arrivalDate), "dd.MM.yyyy") : "—"}
-                  </td>
-                  <td style={{ ...tdStyle, color: COLORS.textSecondary }}>{a.truckId ?? "—"}</td>
-                  <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                    {fmt(Number(a.fuelCost) || 0)}
-                  </td>
-                  <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                    {fmt(Number(a.tollCost) || 0)}
-                  </td>
-                  <td style={{ ...tdStyle, ...numeric, fontWeight: 700 }}>{fmt(a.expense)}</td>
-                </tr>
-              ))}
-              <tr style={{ background: COLORS.surfaceLight }}>
-                <td
-                  colSpan={5}
-                  style={{ ...tdStyle, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}
-                >
-                  {/* Итог считается по ВСЕМ приходам периода, а не только по
-                      показанным двадцати: иначе он расходился бы с карточкой
-                      «Расходы на доставку» наверху. */}
-                  {t("Итого за период", "Davr uchun jami")}
-                  {rows.length > shown.length && (
-                    <span style={{ fontWeight: 500, color: COLORS.textTertiary }}>
-                      {t(
-                        ` — показаны ${shown.length} прихода из ${rows.length}`,
-                        ` — ${rows.length} tadan ${shown.length} tasi ko'rsatilgan`
-                      )}
-                    </span>
-                  )}
-                </td>
-                <td
-                  style={{
-                    ...tdStyle,
-                    ...numeric,
-                    fontWeight: 700,
-                    borderTop: `2px solid ${COLORS.border}`,
-                    color: "var(--color-danger-text)",
-                  }}
-                >
-                  {fmt(total)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </CardTable>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={(tablet ? 3 : 5) + (hasOther ? 1 : 0)}>{totalLabel}</td>
+              <td className="num" style={{ color: "var(--color-danger-text)" }}>{fmt(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
       )}
-    </div>
+    </section>
   );
 }

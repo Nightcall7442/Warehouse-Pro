@@ -36,6 +36,8 @@ const DOCUMENT_MAKERS = [
   "src/lib/export.ts",
   "src/lib/excel.ts",
   "src/lib/print.ts",
+  "src/lib/pnl-export.ts",
+  "src/components/reports/report-snapshot.ts",
 ];
 
 /*
