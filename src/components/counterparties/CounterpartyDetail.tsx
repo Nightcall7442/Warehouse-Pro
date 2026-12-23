@@ -7,6 +7,7 @@ import { COLORS, F, money, PAYMENT_METHODS } from "./constants";
 import type { PayableSupply } from "./PaymentForm";
 
 import { useSellerCompany } from "@/hooks/useSellerCompany";
+import { printDocument } from "@/lib/print";
 import { DateRangePicker } from "@/components/DateRangePicker";
 
 type Tab = "debts" | "payments" | "reconciliation";
@@ -81,8 +82,6 @@ export function CounterpartyDetail({ supplierId, lang, onClose, onEdit, onPay, o
   */
   function printReconciliation() {
     if (!reconciliation) return;
-    const w = window.open("", "_blank");
-    if (!w) return;
 
     const period = reconciliation.from || reconciliation.to
       ? `за период ${reconciliation.from ? format(new Date(reconciliation.from), "dd.MM.yyyy") : "начала"} — ${reconciliation.to ? format(new Date(reconciliation.to), "dd.MM.yyyy") : "сегодня"}`
@@ -119,7 +118,7 @@ export function CounterpartyDetail({ supplierId, lang, onClose, onEdit, onPay, o
       <p class="total">Задолженность на конец периода: <b>${block.closing.toLocaleString("ru-RU")} ${esc(block.currency)}</b></p>`;
     }).join("");
 
-    w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
+    printDocument(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
       <title>Акт сверки — ${esc(reconciliation.supplier?.name)}</title>
       <style>
         body{font-family:Arial,sans-serif;font-size:12px;color:#111;padding:28px}
@@ -155,9 +154,7 @@ export function CounterpartyDetail({ supplierId, lang, onClose, onEdit, onPay, o
       <div class="meta">Составлен: ${format(new Date(), "dd.MM.yyyy")}</div>
       ${blocks || "<p>Движений за период не было.</p>"}
       <div class="sign"><div>${seller.name ? esc(seller.name) : "От нашей организации"}</div><div>${esc(reconciliation.supplier?.name) || "От контрагента"}</div></div>
-      <script>window.onload=()=>{window.focus();window.onafterprint=()=>window.close();window.print()}</script>
       </body></html>`);
-    w.document.close();
   }
 
   return (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { buildExcelSheets, buildPDFHtml, exportToPDF, type ReportData } from "@/lib/export";
 import { printElement } from "@/lib/print";
 
@@ -124,35 +124,18 @@ describe("выгрузка в PDF", () => {
   });
 });
 
-describe("окна печати", () => {
-  let written = "";
-  /** Узел #print-content открытого окна: printElement вставляет клон сюда. */
-  let container: HTMLElement;
+describe("что уходит на печать", () => {
+  /** Документ лежит в рамке на странице (lib/print.ts). */
+  const printed = () => (document.getElementById("print-frame") as HTMLIFrameElement | null)?.srcdoc ?? "";
 
-  beforeEach(() => {
-    written = "";
-    container = document.createElement("div");
-    const fake = {
-      document: {
-        write: (h: string) => { written += h; },
-        close: () => {},
-        // printElement ищет контейнер в ОТКРЫТОМ окне и добавляет в него
-        // клон печатаемого узла. Без этого метода подделка не воспроизводит
-        // сам способ переноса содержимого, и проверка ничего не значит.
-        getElementById: (id: string) => (id === "print-content" ? container : null),
-      },
-      print: () => {}, close: () => {}, onload: null as unknown,
-    };
-    vi.stubGlobal("open", () => fake);
-    vi.stubGlobal("setTimeout", ((fn: () => void) => { void fn; return 0; }) as unknown as typeof setTimeout);
-  });
+  beforeEach(() => { document.body.innerHTML = ""; });
 
   it("PDF-выгрузка экранирует заголовок", () => {
     exportToPDF("<script>alert(1)</script>", "<p>тело</p>");
-    expect(written).not.toContain("<script>alert");
+    expect(printed()).not.toContain("<script>alert");
     // Само содержимое передаётся как разметка намеренно — его собирает
     // buildPDFHtml, а не пользователь.
-    expect(written).toContain("<p>тело</p>");
+    expect(printed()).toContain("<p>тело</p>");
   });
 
   it("печать элемента берёт содержимое именно указанного узла", () => {
@@ -161,14 +144,12 @@ describe("окна печати", () => {
       <div id="лишний">лишнее содержимое</div>`;
 
     printElement("нужный", "Отчёт");
-    expect(container.textContent).toContain("нужное содержимое");
-    expect(container.textContent).not.toContain("лишнее содержимое");
+    expect(printed()).toContain("нужное содержимое");
+    expect(printed()).not.toContain("лишнее содержимое");
   });
 
-  it("печать несуществующего элемента ничего не открывает", () => {
-    document.body.innerHTML = "";
+  it("печать несуществующего элемента ничего не печатает", () => {
     expect(() => printElement("нет-такого", "Отчёт")).not.toThrow();
-    expect(written).toBe("");
-    expect(container.childNodes).toHaveLength(0);
+    expect(printed()).toBe("");
   });
 });

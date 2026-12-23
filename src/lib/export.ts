@@ -1,5 +1,5 @@
 import { unitShort } from "./units";
-import { openPrintWindowOrExplain } from "./print";
+import { printDocument } from "./print";
 import { notify } from "./toast";
 import { tt } from "@/i18n";
 import { errorText } from "@/lib/error-text";
@@ -115,13 +115,7 @@ export async function exportToExcel(sheets: Array<{
   нужно.
 */
 export function exportToPDF(title: string, contentHtml: string) {
-  // Молчаливый return выглядел как сломанная кнопка: ничего не открылось и
-  // ничего не сказано. Причина обычная — браузер блокирует всплывающие окна.
-  const printWindow = openPrintWindowOrExplain();
-  if (!printWindow) return;
-
-  printWindow.document.write(`
-    <!DOCTYPE html>
+  printDocument(`<!DOCTYPE html>
     <html>
     <head>
       <meta charset="utf-8">
@@ -178,15 +172,8 @@ export function exportToPDF(title: string, contentHtml: string) {
       <h1>${escapeHtml(title)}</h1>
       <div class="subtitle">${bizDateText(Date.now(), "ru")}</div>
       ${contentHtml}
-      <script>
-        /* focus() до print(): без него окно печати в части сборок открывается
-           за родительским окном, и человек видит пустую вкладку. */
-        window.onload = () => { window.focus(); window.print(); };
-      </script>
     </body>
-    </html>
-  `);
-  printWindow.document.close();
+    </html>`);
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
