@@ -1,62 +1,47 @@
-import { useState } from "react";
-import { formatChartValue, truncateMiddle } from "@/lib/chart-value";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDownRight, ArrowUpRight, FileSpreadsheet, FileText, Minus, Star } from "lucide-react";
+import {
+  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
-import { ArrowUpRight, ArrowDownRight, Minus, FileSpreadsheet, FileText } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  CartesianGrid, Legend, LineChart, Line, PieChart, Pie, Cell,
-} from "recharts";
-import { exportToExcel, exportToPDF, buildExcelSheets, buildPDFHtml, type ReportData } from "@/lib/export";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useWarehouse } from "@/providers/WarehouseContext";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
+import { RowsWait } from "@/components/reports/ReportCharts";
+import { formatChartValue, truncateMiddle } from "@/lib/chart-value";
+import { compactNumber } from "@/lib/compact-number";
+import { exportToExcel, exportToPDF, buildExcelSheets, buildPDFHtml, type ReportData } from "@/lib/export";
 import { CHART_PALETTE } from "@/lib/chartTheme";
+import { plural } from "@/lib/plural";
 import { unitShort } from "@/lib/units";
 import { notify } from "@/lib/toast";
-import { useWarehouse } from "@/providers/WarehouseContext";
 
 /*
-  Цвета долей берутся из общей палитры, а не собираются здесь.
-
-  Стоял местный список из восьми значений, в котором «#c7c9f8» повторялось ТРИ
-  раза подряд, а «--color-primary-subtle» — дважды. Круговая диаграмма делит
-  склад по категориям, и три доли из восьми выходили одного цвета, ещё две —
-  другого одинакового: единственное, ради чего эта диаграмма нужна, она и не
-  делала. Плюс сам «#c7c9f8» — литерал, в тёмной теме он не меняется.
-
-  CHART_PALETTE (lib/chartTheme) — десять опознавательных оттенков, объявленных
-  в обеих темах и уже используемых на других экранах.
+  Цвета долей берутся из общей палитры, а не собираются здесь: в местном списке
+  один цвет повторялся трижды, и три доли из восьми выходили неотличимы.
 */
 const COLORS = CHART_PALETTE;
+/** Сколько долей называем по имени; прочие — одной долей «Остальные», иначе у цвета на круге нет подписи. */
+const NAMED = 5;
 
-const F = { display: "'Manrope', -apple-system, sans-serif", body: "'Manrope', -apple-system, sans-serif" };
-const THEME = {
-  primary: "var(--color-primary)",
-  // Accent-coloured *text* (a price, a code, a link). The fill colour above
-  // is a hair under 4.5:1 as text on a light card, so semantic text uses
-  // this darker sibling instead. See --color-primary-text in index.css.
-  primaryText: "var(--color-primary-text)", success: "var(--color-success)",
-  warning: "var(--color-warning)", danger: "var(--color-danger)",
-  surface: "var(--color-surface, #efedea)", surfaceLight: "var(--color-surface-light, #f6f4f0)",
-  textPrimary: "var(--color-text-primary, #2b2a28)", textSecondary: "var(--color-text-secondary, #5e5b54)",
-  textTertiary: "var(--color-text-tertiary, #6b6760)", border: "var(--color-border, #d8d5cd)",
-};
-const SHADOW = "var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04))";
+const AXIS = { fontSize: 11, fill: "var(--color-text-tertiary)" };
+/** «2026-11-24» → «24.11»: ось с датами по-машинному не читается. */
+const shortDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : iso);
+const qty = (v: unknown) => Number(v ?? 0).toLocaleString("ru");
 
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ dataKey?: string; name?: string; value?: number; color?: string }>; label?: string }) {
+type TipRow = { name?: string; value?: number | string; color?: string; payload?: { fill?: string } };
+
+function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: TipRow[]; label?: string }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="glass-panel p-3 text-xs" style={{ backdropFilter: "blur(16px)" }}>
-      <p className="font-medium mb-1.5" style={{ color: THEME.textSecondary }}>{label}</p>
+    <div className="chart-tip">
+      {label !== undefined && label !== "" && <p>{shortDate(String(label))}</p>}
       {payload.map((p, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-          <span style={{ color: THEME.textSecondary }}>{p.name}:</span>
-          <span className="font-semibold" style={{ color: THEME.textPrimary }}>
-            {formatChartValue(p.value)}
-          </span>
-        </div>
+        <span key={i}><i style={{ background: p.payload?.fill ?? p.color }} />{p.name}: <b>{formatChartValue(p.value)}</b></span>
       ))}
     </div>
   );
@@ -65,53 +50,39 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
 /**
  * Подпись категории на оси: одна строка, лишнее — из середины.
  *
- * recharts зовёт этот компонент для каждой засечки и передаёт координаты и
- * само значение. Своя отрисовка нужна ровно ради двух вещей: не переносить
- * текст на несколько строк и сокращать его по середине.
+ * Названия здесь различаются хвостом — «(для женщин)» и «(для мужчин)», — и
+ * обрезка с конца превратила бы их в две одинаковые подписи.
  */
-function CategoryTick(props: { x?: number; y?: number; payload?: { value?: string } }) {
-  const { x = 0, y = 0, payload } = props;
-  const text = String(payload?.value ?? "");
+function CategoryTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value?: string } }) {
   return (
-    <text
-      x={x - 6}
-      y={y}
-      dy={4}
-      textAnchor="end"
-      style={{ fontSize: 10, fill: "var(--color-text-secondary, #5e5b54)" }}
-    >
-      {truncateMiddle(text, 26)}
+    <text x={x - 8} y={y} dy={4} textAnchor="end" style={{ fontSize: 12, fill: "var(--color-text-secondary)" }}>
+      {truncateMiddle(String(payload?.value ?? ""), 24)}
     </text>
   );
 }
 
-function ChartPanel({ title, children, delay: _delay = 0 }: { title: string; children: React.ReactNode; delay?: number }) {
+function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div style={{
-      background: THEME.surface, borderRadius: "20px", padding: "24px",
-      boxShadow: SHADOW, position: "relative", overflow: "hidden",
-    }}>
-      <h2 style={{ fontFamily: F.display, fontSize: "16px", fontWeight: 600, color: THEME.textPrimary, margin: "0 0 20px" }}>
-        {title}
-      </h2>
+    <section className="report-panel">
+      <div className="report-head"><h2>{title}</h2></div>
       {children}
-    </div>
+    </section>
   );
 }
 
 /**
- * Что показать в панели: данные, пустоту или отказ.
+ * Что показать в панели: данные, ожидание, пустоту или отказ.
  *
- * Разделы этой страницы отличали только «есть данные» от «нет данных», а
- * `query.data` равен undefined в обоих случаях — и когда за период нечего
- * показать, и когда запрос упал. Человек читал «Нет данных за период» и делал
- * из этого вывод о складе, тогда как сервер просто не ответил.
+ * `query.data` равен undefined и пока запрос идёт, и когда он упал: человек
+ * читал «За период движений не было» и делал из этого вывод о складе, тогда
+ * как сервер просто не ответил.
  */
-function PanelBody({ error, empty, onRetry, errorText, emptyText, children }: {
-  error: boolean; empty: boolean; onRetry: () => void;
-  errorText: string; emptyText: string; children: React.ReactNode;
+function PanelBody({ wait, error, empty, onRetry, errorText, emptyText, children }: {
+  wait?: boolean; error: boolean; empty: boolean; onRetry: () => void;
+  errorText: string; emptyText: string; children: ReactNode;
 }) {
   if (error) return <SectionNotice kind="error" message={errorText} onRetry={onRetry} />;
+  if (wait) return <RowsWait />;
   if (empty) return <SectionNotice kind="empty" message={emptyText} />;
   return <>{children}</>;
 }
@@ -127,13 +98,13 @@ function PanelBody({ error, empty, onRetry, errorText, emptyText, children }: {
 export default function WarehouseReports() {
   const { lang } = useLang();
   const { fmt, symbol } = useCurrency();
+  const phone = useIsMobile();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const [days, setDays] = useState(30);
   /*
-    Склад для отчётов. При одном складе выбора нет. При нескольких — фишки
-    под заголовком: свой склад или «все вместе» — подписано явно, чтобы сумма
-    по всем складам не читалась как остаток, с которого можно продать.
-    Пусто — все склады.
+    Склад для отчётов. При одном складе выбора нет. При нескольких — лента:
+    свой склад или «все вместе» — подписано явно, чтобы сумма по всем складам
+    не читалась как остаток, с которого можно продать. Пусто — все склады.
   */
   const { warehouses, multi, selectedId } = useWarehouse();
   const [reportWarehouse, setReportWarehouse] = useState<number | null | undefined>(undefined);
@@ -141,18 +112,12 @@ export default function WarehouseReports() {
   const whArg = whId ? { warehouseId: whId } : {};
 
   /*
-    Отказ каждого запроса разбирается отдельно.
+    Отказ каждого запроса разбирается отдельно: упавший отдаёт undefined, и
+    итог по пустому массиву — ноль. Человек видел «Общая стоимость 0 сум» — то
+    есть страница уверенно сообщала, что склад пуст.
 
-    Здесь не проверялся НИ ОДИН из пяти. Упавший запрос отдаёт undefined, и
-    итоги ниже считались от него: сумма по пустому массиву — ноль. Человек
-    видел «Общая стоимость 0 сум» и «Низкие остатки 0» — то есть страница
-    уверенно сообщала, что склад пуст и всё в порядке, тогда как сервер просто
-    не ответил. Это не оформление, это неверный ответ на вопрос, ради которого
-    страницу открыли.
-
-    isLoadingError, а не isError: при обновлении уже показанных данных
-    (переключили период) отказ не должен стирать то, что человек читает, —
-    домашнее правило, закреплённое в refetch-error-keeps-data.test.ts.
+    isLoadingError, а не isError: отказ при обновлении не должен стирать то,
+    что человек читает (refetch-error-keeps-data.test.ts).
   */
   const cat      = trpc.warehouseReports.stockByCategory.useQuery(whArg);
   const trendsQ  = trpc.warehouseReports.movementTrends.useQuery({ days, ...whArg });
@@ -163,137 +128,102 @@ export default function WarehouseReports() {
   const byCategory   = cat.data;
   const trends       = trendsQ.data;
   const topByValue   = topQ.data;
-  const arrivalData  = arrivalQ.data;
   const turnoverData = turnQ.data;
+  const costs        = arrivalQ.data?.summary;
 
   // Выгрузки собирают все пять источников, поэтому кнопки ждут их все.
   const isLoading = cat.isLoading || trendsQ.isLoading || topQ.isLoading || arrivalQ.isLoading || turnQ.isLoading;
 
-  // Summary stats
-  const totalValue = byCategory?.reduce((s, c) => s + Number(c.totalValue ?? 0), 0) ?? 0;
-  const totalRetail = byCategory?.reduce((s, c) => s + Number(c.totalRetail ?? 0), 0) ?? 0;
-  const totalProducts = byCategory?.reduce((s, c) => s + Number(c.totalProducts ?? 0), 0) ?? 0;
-  const lowStockTotal = byCategory?.reduce((s, c) => s + Number(c.lowStockCount ?? 0), 0) ?? 0;
+  const sumOf = (key: "totalValue" | "totalRetail" | "totalProducts" | "lowStockCount") => byCategory?.reduce((s, c) => s + Number(c[key] ?? 0), 0) ?? 0;
+  const totalValue = sumOf("totalValue");
+  const totalProducts = sumOf("totalProducts");
+  const lowStockTotal = sumOf("lowStockCount");
+  const totalRetail = sumOf("totalRetail");
   const margin = totalRetail - totalValue;
 
-  // Pie chart data
-  const pieData = byCategory?.map(c => ({
-    name: c.category,
-    value: Number(c.totalValue ?? 0),
-  })).filter(d => d.value > 0) ?? [];
+  // Самые крупные категории — столбцами, все вместе — долями круга.
+  const bars = (byCategory ?? []).slice(0, 8).map(c => ({ category: c.category, value: Number(c.totalValue ?? 0) }));
+  const longest = Math.max(...bars.map(b => b.value), 1);
+  const shares = (byCategory ?? []).map(c => ({ name: c.category, value: Number(c.totalValue ?? 0) })).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
+  const rest = shares.slice(NAMED).reduce((s, d) => s + d.value, 0);
+  const slices = [...shares.slice(0, NAMED), ...(rest > 0 ? [{ name: t("Остальные", "Qolganlari"), value: rest }] : [])]
+    .map((d, i) => ({ ...d, fill: i < NAMED ? COLORS[i % COLORS.length] : "var(--color-text-tertiary)" }));
 
   /*
-    Скелет ждёт только тот запрос, из которого собраны плитки наверху.
-
-    Раньше он ждал ИЛИ по всем пяти: страница оставалась серой, пока не
-    ответит самый медленный, — а «оборачиваемость» за девяносто дней считается
-    заметно дольше остальных. Разделы ниже показывают своё состояние сами.
+    Скелет ждёт только тот запрос, из которого собрана строка оценки: когда он
+    ждал все пять, страница оставалась серой до самого медленного.
   */
   if (cat.isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="h-14 bg-surface-light animate-pulse rounded-xl" />
-        <div className="h-72 bg-surface-light animate-pulse rounded-xl" />
+      <div className="page-stack">
+        <div className="animate-pulse" style={{ height: 64, borderRadius: 20, background: "var(--color-surface-light)" }} />
+        <div className="animate-pulse" style={{ height: 300, borderRadius: 20, background: "var(--color-surface-light)" }} />
       </div>
     );
   }
 
-  // ── Export handlers ──────────────────────────────────────────────────────
-  const handleExcelExport = async () => {
-    /*
-      Отказ словами, а не тихий выход.
-
-      Здесь стояло `return`: при неприехавших данных нажатие не давало ничего
-      — ни файла, ни сообщения, — и отличить это от сломанной кнопки было
-      нельзя. Причин у пустоты две, и они разные: запрос ещё идёт или он
-      отказал. Обе видны на самой странице, а кнопка обязана хотя бы не
-      молчать.
-    */
+  /*
+    Отказ словами, а не тихий выход: при неприехавших данных нажатие не давало
+    ни файла, ни сообщения, и отличить это от сломанной кнопки было нельзя.
+  */
+  const collect = (): ReportData | null => {
     if (!byCategory || !topByValue || !turnoverData) {
       notify.info(t("Данные ещё не загрузились", "Ma'lumotlar hali yuklanmadi"));
-      return;
+      return null;
     }
-    const reportData: ReportData = {
-      byCategory: byCategory.map(c => ({ ...c, totalProducts: Number(c.totalProducts), totalUnits: Number(c.totalUnits), totalValue: Number(c.totalValue), totalRetail: Number(c.totalRetail), lowStockCount: Number(c.lowStockCount) })),
-      topByValue: topByValue.map(p => ({ ...p, productName: p.productName ?? "", productCode: p.productCode ?? "", unit: p.unit ?? "", currentStock: Number(p.currentStock), costValue: Number(p.costValue), retailValue: Number(p.retailValue), margin: Number(p.margin) })),
-      turnover: turnoverData.map(p => ({ ...p, productName: p.productName ?? "", productCode: p.productCode ?? "", currentStock: Number(p.currentStock), soldQty: Number(p.soldQty), daysToSell: Number(p.daysToSell) })),
-      arrivalSummary: arrivalData?.summary ? {
-        totalArrivals: Number(arrivalData.summary.totalArrivals),
-        totalFuelCost: Number(arrivalData.summary.totalFuelCost ?? 0),
-        totalTollCost: Number(arrivalData.summary.totalTollCost ?? 0),
-        totalOtherCost: Number(arrivalData.summary.totalOtherCost ?? 0),
-        totalExpense: Number(arrivalData.summary.totalExpense ?? 0),
-        totalUnits: Number(arrivalData.summary.totalUnits ?? 0),
-      } : undefined,
-      days,
-      currency: symbol,
-    };
-    await exportToExcel(buildExcelSheets(reportData));
-  };
-
-  const handlePDFExport = async () => {
-    // Та же причина, что у выгрузки в Excel выше.
-    if (!byCategory || !topByValue || !turnoverData) {
-      notify.info(t("Данные ещё не загрузились", "Ma'lumotlar hali yuklanmadi"));
-      return;
-    }
-    const reportData: ReportData = {
+    return {
       byCategory: byCategory.map(c => ({ ...c, totalProducts: Number(c.totalProducts), totalUnits: Number(c.totalUnits), totalValue: Number(c.totalValue), totalRetail: Number(c.totalRetail), lowStockCount: Number(c.lowStockCount) })),
       // product_id is a NOT NULL restricted FK, so the leftJoin never actually
       // misses — the ?? "" only fits the shape the report builders declare.
       topByValue: topByValue.map(p => ({ ...p, productName: p.productName ?? "", productCode: p.productCode ?? "", unit: p.unit ?? "", currentStock: Number(p.currentStock), costValue: Number(p.costValue), retailValue: Number(p.retailValue), margin: Number(p.margin) })),
       turnover: turnoverData.map(p => ({ ...p, productName: p.productName ?? "", productCode: p.productCode ?? "", currentStock: Number(p.currentStock), soldQty: Number(p.soldQty), daysToSell: Number(p.daysToSell) })),
-      arrivalSummary: arrivalData?.summary ? {
-        totalArrivals: Number(arrivalData.summary.totalArrivals),
-        totalFuelCost: Number(arrivalData.summary.totalFuelCost ?? 0),
-        totalTollCost: Number(arrivalData.summary.totalTollCost ?? 0),
-        totalOtherCost: Number(arrivalData.summary.totalOtherCost ?? 0),
-        totalExpense: Number(arrivalData.summary.totalExpense ?? 0),
-        totalUnits: Number(arrivalData.summary.totalUnits ?? 0),
+      arrivalSummary: costs ? {
+        totalArrivals: Number(costs.totalArrivals),
+        totalFuelCost: Number(costs.totalFuelCost ?? 0),
+        totalTollCost: Number(costs.totalTollCost ?? 0),
+        totalOtherCost: Number(costs.totalOtherCost ?? 0),
+        totalExpense: Number(costs.totalExpense ?? 0),
+        totalUnits: Number(costs.totalUnits ?? 0),
       } : undefined,
       days,
       currency: symbol,
     };
-    exportToPDF(t("Отчёт по складу", "Ombor hisoboti"), buildPDFHtml(reportData));
   };
+  const handleExcelExport = async () => { const data = collect(); if (data) await exportToExcel(buildExcelSheets(data)); };
+  const handlePDFExport = async () => { const data = collect(); if (data) exportToPDF(t("Отчёт по складу", "Ombor hisoboti"), buildPDFHtml(data)); };
+
+  const forDays = t(`за ${days} дней`, `${days} kun ichida`);
+  const signTone = (v: number) => v > 0 ? "var(--color-success-text)" : v < 0 ? "var(--color-danger-text)" : "var(--color-text-secondary)";
+  const rateTone = (rate: number) => rate >= 2 ? "success" as const : rate >= 1 ? "warning" as const : undefined;
+  const daysTone = (n: number) => n < 7 ? "var(--color-danger-text)" : n < 14 ? "var(--color-warning-text)" : undefined;
+  const rateText = (v: string) => `${Number(v).toLocaleString("ru", { maximumFractionDigits: 2 })}×`;
 
   return (
-    <div className="space-y-5">
-      {/* Фильтры — карточкой, как у остатков: склад (при нескольких), период, выгрузки. */}
-      <div style={{ background: THEME.surface, borderRadius: "16px", padding: "14px 18px", boxShadow: SHADOW, display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+    <div className="page-stack">
+      {/* Склад (при нескольких), период, выгрузки. */}
+      <div className="tool-row stock-tools">
         {multi && (
-          <div className="flex flex-wrap gap-2" role="tablist" data-testid="report-warehouse-chips">
-            {[...warehouses.map(w => ({ id: w.id as number | null, label: `${w.name}${w.isDefault ? " ★" : ""}` })), { id: null, label: t("Все склады вместе", "Barcha omborlar birga") }].map(c => {
-              const active = c.id === whId;
-              return (
-                <button key={String(c.id)} type="button" role="tab" aria-selected={active} onClick={() => setReportWarehouse(c.id)}
-                  className="tap text-xs font-semibold px-3 py-1.5 rounded-full transition-all"
-                  style={{ background: active ? "var(--color-primary)" : "var(--color-surface-light)", color: active ? "var(--color-on-primary)" : "var(--color-text-secondary)" }}>
-                  {c.label}
+          <div className="tabs-strip">
+            <div className="range-pills" role="tablist" aria-label={t("Склад отчёта", "Hisobot ombori")} data-testid="report-warehouse-chips">
+              {[...warehouses.map(w => ({ id: w.id as number | null, label: w.name, main: !!w.isDefault })), { id: null, label: t("Все склады вместе", "Barcha omborlar birga"), main: false }].map(c => (
+                <button key={String(c.id)} type="button" role="tab" aria-selected={c.id === whId} onClick={() => setReportWarehouse(c.id)}
+                  className={"range-pill tap" + (c.id === whId ? " active" : "")}>
+                  {c.label}{c.main && <Star size={12} fill="currentColor" aria-label={t("основной", "asosiy")} />}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
         )}
         <PremiumSelect
           value={String(days)}
           onChange={v => setDays(Number(v))}
-          width="120px"
+          width="124px"
           aria-label={t("Период", "Davr")}
-          options={[
-            { value: "7",  label: t("7 дней", "7 kun") },
-            { value: "14", label: t("14 дней", "14 kun") },
-            { value: "30", label: t("30 дней", "30 kun") },
-            { value: "90", label: t("90 дней", "90 kun") },
-          ]}
+          options={[7, 14, 30, 90].map(n => ({ value: String(n), label: t(`${n} дней`, `${n} kun`) }))}
         />
-        <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
-          <button onClick={handleExcelExport} disabled={isLoading} className="neo-btn neo-btn-sm tap" title="Excel">
-            <FileSpreadsheet size={14} /> Excel
-          </button>
-          <button onClick={handlePDFExport} disabled={isLoading} className="neo-btn neo-btn-sm tap" title="PDF">
-            <FileText size={14} /> PDF
-          </button>
+        <div className="stock-files">
+          <button type="button" onClick={handleExcelExport} disabled={isLoading} className="tool-btn tool-btn-wide tap"><FileSpreadsheet size={16} />Excel</button>
+          <button type="button" onClick={handlePDFExport} disabled={isLoading} className="tool-btn tool-btn-wide tap"><FileText size={16} />PDF</button>
         </div>
       </div>
 
@@ -302,29 +232,24 @@ export default function WarehouseReports() {
         нельзя: «Маржа 0» читается как «склад без наценки», а не «сервер молчит».
       */}
       {cat.isLoadingError ? (
-        <div className="neo-card-sm">
-          <SectionNotice
-            kind="error"
-            message={t("Не удалось загрузить остатки по категориям", "Kategoriyalar bo'yicha qoldiqni yuklab bo'lmadi")}
-            onRetry={() => cat.refetch()}
-            retryLabel={t("Повторить", "Qayta urinish")}
-          />
+        <div className="report-panel">
+          <SectionNotice kind="error" message={t("Не удалось загрузить остатки по категориям", "Kategoriyalar bo'yicha qoldiqni yuklab bo'lmadi")} onRetry={() => cat.refetch()} retryLabel={t("Повторить", "Qayta urinish")} />
         </div>
       ) : (
-        <div className="neo-card-sm" data-testid="valuation-strip" style={{ display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap", padding: "14px 18px", fontSize: "13px", fontFamily: F.body, color: THEME.textSecondary }}>
-          <span>{t("Розничная оценка", "Chakana baho")}: <b style={{ color: THEME.textPrimary, fontVariantNumeric: "tabular-nums" }}>{fmt(totalRetail)}</b></span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-            {t("Маржа", "Marja")}: <b style={{ color: margin >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)", fontVariantNumeric: "tabular-nums" }}>{fmt(margin)}</b>
+        <div className="report-facts" data-testid="valuation-strip">
+          <span>{t("Розничная оценка", "Chakana baho")} <b>{fmt(totalRetail)}</b></span>
+          <span>
+            {t("Маржа", "Marja")} <b style={{ color: signTone(margin) }}>{fmt(margin)}</b>
             {totalValue > 0 && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "2px", fontSize: "12px", fontWeight: 600, color: margin > 0 ? "var(--color-success-text)" : margin < 0 ? "var(--color-danger-text)" : THEME.textTertiary }}>
-                {margin > 0 ? <ArrowUpRight size={13} /> : margin < 0 ? <ArrowDownRight size={13} /> : <Minus size={13} />}
-                {Math.abs((margin / totalValue) * 100).toFixed(1)}%
-              </span>
+              <small className="stock-rate" style={{ color: signTone(margin) }}>
+                {margin > 0 ? <ArrowUpRight size={14} /> : margin < 0 ? <ArrowDownRight size={14} /> : <Minus size={14} />}
+                {Math.abs((margin / totalValue) * 100).toLocaleString("ru", { maximumFractionDigits: 1 })}%
+              </small>
             )}
           </span>
-          <span style={{ color: THEME.textTertiary, fontSize: "12px" }}>
-            {t("по себестоимости", "tannarx bo'yicha")} {fmt(totalValue)} · {totalProducts.toLocaleString("ru")} {t("наименований", "nom")} · {lowStockTotal} {t("ниже порога", "chegaradan past")}
-          </span>
+          <small>
+            {t("по себестоимости", "tannarx bo'yicha")} {fmt(totalValue)} · {totalProducts.toLocaleString("ru")} {t(plural(totalProducts, "наименование", "наименования", "наименований"), "nom")} · {lowStockTotal} {t("ниже порога", "chegaradan past")}
+          </small>
         </div>
       )}
 
@@ -333,11 +258,8 @@ export default function WarehouseReports() {
         это рабочее место с действием у каждой партии, а не отчёт. Здесь
         остаются вопросы «как идут дела».
       */}
-
-      {/* Charts Row 1 */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        {/* Stock by category bar chart */}
-        <ChartPanel title={t("Остатки по категориям", "Kategoriyalar bo'yicha qoldiq")}>
+      <div className="report-pair" data-even="" data-stack="">
+        <Panel title={t("Остатки по категориям", "Kategoriyalar bo'yicha qoldiq")}>
           <PanelBody
             error={cat.isLoadingError}
             empty={!byCategory?.length}
@@ -345,239 +267,191 @@ export default function WarehouseReports() {
             errorText={t("Не удалось загрузить остатки", "Qoldiqni yuklab bo'lmadi")}
             emptyText={t("Категорий с остатком нет", "Qoldiqli kategoriyalar yo'q")}
           >
-          <div style={{ height: 280 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byCategory?.slice(0, 8)} layout="vertical" margin={{ left: 8, right: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border, #d8d5cd)" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: "var(--color-text-tertiary, #6b6760)" }} />
-                {/* Подписи категорий рисуются своим значком, а не готовым.
-                    При width={75} и шрифте 11 длинное название переносилось на
-                    три строки, строки соседних категорий налезали друг на
-                    друга, и прочитать было нельзя ни одну.
-
-                    Теперь строка одна, ширины больше, а лишнее убирается из
-                    СЕРЕДИНЫ: названия здесь различаются хвостом — «(для
-                    женщин)» и «(для мужчин)», — и обрезка с конца превратила
-                    бы их в две одинаковые подписи. Полное название видно в
-                    подсказке при наведении. */}
-                <YAxis
-                  dataKey="category"
-                  type="category"
-                  width={150}
-                  tickLine={false}
-                  tick={<CategoryTick />}
-                />
-                <Tooltip cursor={false} content={<ChartTooltip />} />
-                <Bar dataKey="totalValue" name={t("Стоимость", "Qiymat")} fill="var(--color-primary)" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+            {phone ? bars.map(b => (
+              // На телефоне ось с подписями съедала половину ширины: имя и сумма стоят над полосой.
+              <div key={b.category} className="report-meter">
+                <span><b>{b.category}</b><span>{fmt(b.value)}</span></span>
+                <i><b style={{ width: `${Math.max(1, (b.value / longest) * 100)}%` }} /></i>
+              </div>
+            )) : (
+              <div style={{ height: 290 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={bars} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" horizontal={false} />
+                    <XAxis type="number" tick={AXIS} axisLine={false} tickLine={false} tickFormatter={(v: number) => v === 0 ? "0" : compactNumber(v, lang === "uz" ? "uz" : "ru")} />
+                    <YAxis dataKey="category" type="category" width={160} axisLine={false} tickLine={false} tick={<CategoryTick />} />
+                    <Tooltip cursor={false} content={<ChartTooltip />} />
+                    <Bar dataKey="value" name={t("Стоимость", "Qiymat")} fill="var(--color-primary)" radius={[0, 6, 6, 0]} maxBarSize={22} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </PanelBody>
-        </ChartPanel>
+        </Panel>
 
-        {/* Category pie chart */}
-        <ChartPanel title={t("Доля категорий", "Kategoriya ulushi")}>
+        <Panel title={t("Доля категорий", "Kategoriya ulushi")}>
           <PanelBody
             error={cat.isLoadingError}
-            empty={pieData.length === 0}
+            empty={slices.length === 0}
             onRetry={() => cat.refetch()}
             errorText={t("Не удалось загрузить остатки", "Qoldiqni yuklab bo'lmadi")}
             emptyText={t("Нечего делить: остатков со стоимостью нет", "Bo'lish uchun qoldiq yo'q")}
           >
-          <div className="flex items-center gap-6">
-            <div style={{ width: 200, height: 200, flexShrink: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={55} outerRadius={85} paddingAngle={3} dataKey="value">
-                    {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip cursor={false} content={<ChartTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
+            <div className="stock-pie">
+              <div>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={slices} cx="50%" cy="50%" innerRadius={58} outerRadius={90} paddingAngle={2} dataKey="value" stroke="none" isAnimationActive={false}>
+                      {slices.map(d => <Cell key={d.name} fill={d.fill} />)}
+                    </Pie>
+                    <Tooltip cursor={false} content={<ChartTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <ul>
+                {slices.map(d => (
+                  <li key={d.name}>
+                    <i style={{ background: d.fill }} /><span>{d.name}</span>
+                    <b>{fmt(d.value, true)}</b><small>{totalValue > 0 ? Math.round((d.value / totalValue) * 100) : 0}%</small>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="flex-1 space-y-2">
-              {pieData.slice(0, 5).map((d, i) => (
-                <div key={d.name} className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded" style={{ background: COLORS[i % COLORS.length] }} />
-                    <span style={{ color: "var(--color-text-secondary, #5e5b54)" }}>{d.name}</span>
-                  </div>
-                  <span className="font-semibold" style={{ color: "var(--color-text-primary, #2b2a28)" }}>
-                    {fmt(d.value)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
           </PanelBody>
-        </ChartPanel>
+        </Panel>
       </div>
 
-      {/* Movement trends */}
-      <ChartPanel title={`${t("Движение товаров", "Mahsulot harakati")} — ${t(`за ${days} дней`, `${days} kun ichida`)}`}>
+      <Panel title={`${t("Движение товаров", "Mahsulot harakati")} — ${forDays}`}>
         <PanelBody
+          wait={trendsQ.isLoading}
           error={trendsQ.isLoadingError}
           empty={!trends?.length}
           onRetry={() => trendsQ.refetch()}
           errorText={t("Не удалось загрузить движение товаров", "Mahsulot harakatini yuklab bo'lmadi")}
           emptyText={t("За период движений не было", "Davr ichida harakat bo'lmagan")}
         >
-        <div style={{ height: 280 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trends} margin={{ left: 0, right: 10 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border, #d8d5cd)" />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: "var(--color-text-tertiary, #6b6760)" }} />
-              <YAxis tick={{ fontSize: 10, fill: "var(--color-text-tertiary, #6b6760)" }} />
-              <Tooltip content={<ChartTooltip />} />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Line type="monotone" dataKey="inQty" name={t("Приход", "Kirish")} stroke="var(--color-success)" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="outQty" name={t("Расход", "Chiqish")} stroke="var(--color-danger)" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+          <div style={{ height: 280 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trends} margin={{ left: 0, right: 10, top: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                <XAxis dataKey="date" tick={AXIS} tickFormatter={shortDate} axisLine={{ stroke: "var(--color-border)" }} tickLine={false} minTickGap={18} />
+                <YAxis tick={AXIS} axisLine={false} tickLine={false} width={phone ? 44 : 60} tickFormatter={(v: number) => compactNumber(v, lang === "uz" ? "uz" : "ru")} />
+                <Tooltip content={<ChartTooltip />} />
+                <Legend wrapperStyle={{ fontSize: 12.5 }} />
+                <Line type="monotone" dataKey="inQty" name={t("Приход", "Kirish")} stroke="var(--color-success)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="outQty" name={t("Расход", "Chiqish")} stroke="var(--color-danger)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         </PanelBody>
-      </ChartPanel>
+      </Panel>
 
-      {/* Charts Row 2 */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        {/* Arrival costs */}
-        <ChartPanel title={t("Расходы на доставку", "Yetkazish xarajatlari")}>
-          {arrivalData?.summary ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl" style={{ background: "var(--color-surface-light, #f6f4f0)" }}>
-                  <div className="text-[10px] font-label uppercase" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-                    {t("Приходы", "Kirimlar")}
-                  </div>
-                  <div className="text-xl font-bold mt-1">{Number(arrivalData.summary.totalArrivals)}</div>
-                </div>
-                <div className="p-3 rounded-xl" style={{ background: "var(--color-surface-light, #f6f4f0)" }}>
-                  <div className="text-[10px] font-label uppercase" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-                    {t("Единицы", "Birliklar")}
-                  </div>
-                  <div className="text-xl font-bold mt-1">{Number(arrivalData.summary.totalUnits ?? 0).toLocaleString("ru")}</div>
-                </div>
-              </div>
-              <div className="space-y-2">
-                {[
-                  { label: t("Топливо", "Yoqilg'i"), value: Number(arrivalData.summary.totalFuelCost ?? 0), color: "var(--color-warning-text)" },
-                  { label: t("Платные дороги", "Pullik yo'llar"), value: Number(arrivalData.summary.totalTollCost ?? 0), color: "var(--color-primary-text)" },
-                  { label: t("Прочее", "Boshqa"), value: Number(arrivalData.summary.totalOtherCost ?? 0), color: "var(--color-text-tertiary, #6b6760)" },
-                ].map(c => (
-                  <div key={c.label} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <div className="w-2.5 h-2.5 rounded" style={{ background: c.color }} />
-                      <span style={{ color: "var(--color-text-secondary, #5e5b54)" }}>{c.label}</span>
-                    </div>
-                    <span className="font-semibold">{fmt(c.value)}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="pt-2 border-t" style={{ borderColor: "var(--color-border, #d8d5cd)" }}>
-                <div className="flex items-center justify-between text-sm font-semibold">
-                  <span style={{ color: "var(--color-text-primary, #2b2a28)" }}>{t("Итого", "Jami")}</span>
-                  <span>{fmt(Number(arrivalData.summary.totalExpense ?? 0))}</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <SectionNotice
-              kind={arrivalQ.isLoadingError ? "error" : "empty"}
-              message={arrivalQ.isLoadingError
-                ? t("Не удалось загрузить расходы на доставку", "Yetkazish xarajatlarini yuklab bo'lmadi")
-                : t("За период приходов не было", "Davr ichida kirim bo'lmagan")}
-              onRetry={() => arrivalQ.refetch()}
-              retryLabel={t("Повторить", "Qayta urinish")}
-            />
-          )}
-        </ChartPanel>
-
-        {/* Top products by value */}
-        <ChartPanel title={t("Топ товаров по стоимости", "Qiymat bo'yicha TOP mahsulotlar")}>
+      <div className="report-pair" data-stack="">
+        <Panel title={t("Расходы на доставку", "Yetkazish xarajatlari")}>
           <PanelBody
+            wait={arrivalQ.isLoading}
+            error={arrivalQ.isLoadingError}
+            empty={!costs}
+            onRetry={() => arrivalQ.refetch()}
+            errorText={t("Не удалось загрузить расходы на доставку", "Yetkazish xarajatlarini yuklab bo'lmadi")}
+            emptyText={t("За период приходов не было", "Davr ichida kirim bo'lmagan")}
+          >
+            <div className="wells">
+              <div><span>{t("Приходы", "Kirimlar")}</span><b>{Number(costs?.totalArrivals ?? 0)}</b></div>
+              <div><span>{t("Единицы", "Birliklar")}</span><b>{qty(costs?.totalUnits)}</b></div>
+            </div>
+            <div className="report-rows">
+              {[
+                { label: t("Топливо", "Yoqilg'i"), value: costs?.totalFuelCost, color: "var(--color-warning)" },
+                { label: t("Платные дороги", "Pullik yo'llar"), value: costs?.totalTollCost, color: "var(--color-primary)" },
+                { label: t("Прочее", "Boshqa"), value: costs?.totalOtherCost, color: "var(--color-text-tertiary)" },
+              ].map(c => (
+                <div key={c.label}><b className="report-dot" style={{ "--dot": c.color } as CSSProperties}>{c.label}</b><span>{fmt(Number(c.value ?? 0))}</span></div>
+              ))}
+            </div>
+            <p className="report-sum"><span>{t("Итого", "Jami")}</span><b>{fmt(Number(costs?.totalExpense ?? 0))}</b></p>
+          </PanelBody>
+        </Panel>
+
+        <Panel title={t("Топ товаров по стоимости", "Qiymat bo'yicha TOP mahsulotlar")}>
+          <PanelBody
+            wait={topQ.isLoading}
             error={topQ.isLoadingError}
             empty={!topByValue?.length}
             onRetry={() => topQ.refetch()}
             errorText={t("Не удалось загрузить топ товаров", "TOP mahsulotlarni yuklab bo'lmadi")}
             emptyText={t("Товаров с остатком нет", "Qoldiqli mahsulot yo'q")}
           >
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                  <th className="text-left py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>#</th>
-                  <th className="text-left py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Товар", "Mahsulot")}</th>
-                  <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Остаток", "Qoldiq")}</th>
-                  <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Стоимость", "Qiymat")}</th>
-                  <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Маржа", "Marja")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {topByValue?.map((p, i) => (
-                  <tr key={p.productId} style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                    <td className="py-2 font-data" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{i + 1}</td>
-                    <td className="py-2">
-                      <div className="font-medium" style={{ color: "var(--color-text-primary, #2b2a28)" }}>{p.productName ?? "—"}</div>
-                      <div style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{p.productCode ?? ""}</div>
-                    </td>
-                    <td className="py-2 text-right font-data">{Number(p.currentStock ?? 0).toLocaleString("ru")} {unitShort(p.unit, lang)}</td>
-                    <td className="py-2 text-right font-data font-semibold">{fmt(Number(p.costValue ?? 0))}</td>
-                    <td className="py-2 text-right font-data" style={{ color: Number(p.margin ?? 0) >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)" }}>
-                      {fmt(Number(p.margin ?? 0))}
-                    </td>
-                  </tr>
+            {phone ? (
+              <div className="list-flat">
+                {topByValue?.map(p => (
+                  <RowCard key={p.productId} title={p.productName ?? "—"} value={fmt(Number(p.costValue ?? 0))}
+                    note={<>{[p.productCode, `${qty(p.currentStock)} ${unitShort(p.unit, lang)}`].filter(Boolean).join(" · ")} · <span style={{ color: signTone(Number(p.margin ?? 0)) }}>{t("маржа", "marja")} {fmt(Number(p.margin ?? 0))}</span></>} />
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            ) : (
+              <table className="report-table">
+                <thead><tr><th>{t("Товар", "Mahsulot")}</th><th className="num">{t("Остаток", "Qoldiq")}</th><th className="num">{t("Стоимость · маржа", "Qiymat · marja")}</th></tr></thead>
+                <tbody>
+                  {topByValue?.map((p, i) => (
+                    <tr key={p.productId}>
+                      <td><span className="abc-name"><span className="report-place" data-top={i < 3 || undefined} style={{ marginRight: 0 }}>{i + 1}</span><span><b>{p.productName ?? "—"}</b><small>{p.productCode ?? ""}</small></span></span></td>
+                      <td className="num">{qty(p.currentStock)} {unitShort(p.unit, lang)}</td>
+                      <td className="num"><b>{fmt(Number(p.costValue ?? 0))}</b><small style={{ color: signTone(Number(p.margin ?? 0)) }}>{fmt(Number(p.margin ?? 0))}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </PanelBody>
-        </ChartPanel>
+        </Panel>
       </div>
 
-      {/* Turnover */}
-      <ChartPanel title={`${t("Оборачиваемость", "Aylanma")} — ${t(`за ${days} дней`, `${days} kun ichida`)}`}>
+      <Panel title={`${t("Оборачиваемость", "Aylanma")} — ${forDays}`}>
         <PanelBody
+          wait={turnQ.isLoading}
           error={turnQ.isLoadingError}
           empty={!turnoverData?.length}
           onRetry={() => turnQ.refetch()}
           errorText={t("Не удалось загрузить оборачиваемость", "Aylanmani yuklab bo'lmadi")}
           emptyText={t("За период продаж не было", "Davr ichida sotuv bo'lmagan")}
         >
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                <th className="text-left py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Товар", "Mahsulot")}</th>
-                <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Остаток", "Qoldiq")}</th>
-                <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Продано", "Sotilgan")}</th>
-                <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Коэфф.", "Koeff.")}</th>
-                <th className="text-right py-2 font-label" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{t("Дней до продажи", "Sotishgacha kun")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {turnoverData?.map((p) => {
-                const rate = Number(p.turnoverRate);
-                const color = rate >= 2 ? "var(--color-success-text)" : rate >= 1 ? "var(--color-warning-text)" : "var(--color-text-secondary, #5e5b54)";
-                return (
-                  <tr key={p.productId} style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                    <td className="py-2">
-                      <div className="font-medium" style={{ color: "var(--color-text-primary, #2b2a28)" }}>{p.productName ?? "—"}</div>
-                      <div style={{ color: "var(--color-text-tertiary, #6b6760)" }}>{p.productCode ?? ""}</div>
-                    </td>
-                    <td className="py-2 text-right font-data">{Number(p.currentStock ?? 0).toLocaleString("ru")}</td>
-                    <td className="py-2 text-right font-data font-semibold">{Number(p.soldQty).toLocaleString("ru")}</td>
-                    <td className="py-2 text-right font-data font-bold" style={{ color }}>{p.turnoverRate}x</td>
-                    <td className="py-2 text-right font-data" style={{ color: p.daysToSell < 7 ? "var(--color-danger-text)" : p.daysToSell < 14 ? "var(--color-warning-text)" : "var(--color-text-secondary, #5e5b54)" }}>
-                      {p.daysToSell < 999 ? p.daysToSell : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+          {phone ? (
+            <div className="list-flat">
+              {turnoverData?.map(p => (
+                <RowCard key={p.productId} title={p.productName ?? "—"} value={rateText(p.turnoverRate)} tone={rateTone(Number(p.turnoverRate))}
+                  note={<>
+                    {t("продано", "sotilgan")} {qty(p.soldQty)} · {t("остаток", "qoldiq")} {qty(p.currentStock)} {unitShort(p.unit, lang)}
+                    {p.daysToSell < 999 && <> · <span style={{ color: daysTone(p.daysToSell) }}>{t(`до продажи ${p.daysToSell} дн.`, `sotishgacha ${p.daysToSell} kun`)}</span></>}
+                  </>} />
+              ))}
+            </div>
+          ) : (
+            <table className="report-table">
+              <thead>
+                <tr>
+                  <th>{t("Товар", "Mahsulot")}</th><th className="num">{t("Остаток", "Qoldiq")}</th><th className="num">{t("Продано", "Sotilgan")}</th>
+                  <th className="num">{t("Коэфф.", "Koeff.")}</th><th className="num">{t("Дней до продажи", "Sotishgacha kun")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {turnoverData?.map(p => {
+                  const tone = rateTone(Number(p.turnoverRate));
+                  return (
+                    <tr key={p.productId}>
+                      <td><b>{p.productName ?? "—"}</b><small>{p.productCode ?? ""}</small></td>
+                      <td className="num" data-quiet="">{qty(p.currentStock)} {unitShort(p.unit, lang)}</td>
+                      <td className="num"><b>{qty(p.soldQty)}</b></td>
+                      <td className="num"><b style={tone && { color: `var(--color-${tone}-text)` }}>{rateText(p.turnoverRate)}</b></td>
+                      <td className="num" style={{ color: daysTone(p.daysToSell) }}>{p.daysToSell < 999 ? p.daysToSell : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </PanelBody>
-      </ChartPanel>
+      </Panel>
     </div>
   );
 }
