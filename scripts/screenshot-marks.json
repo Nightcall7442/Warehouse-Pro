@@ -662,7 +662,7 @@
    "barcode": [
     [
      "camera",
-     "text=/СКАНИРОВАТЬ КАМЕРОЙ|KAMERANI SKANERLASH/"
+     "role=button:/Сканировать камерой|Kamera bilan skanerlash/"
     ],
     [
      "search",

@@ -547,10 +547,10 @@ DOC = {
     ]},
     {"t": "h3", "x": T("Штрих-коды", "Shtrix-kodlar")},
     {"t": "fig", "fig": ("web", "operator", "barcode"), "cap": T("Экран «Штрих-коды» (/barcode)", "«Shtrix-kodlar» ekrani (/barcode)"),
-     "callouts": [["camera", T("«СКАНИРОВАТЬ КАМЕРОЙ» — ноутбук или телефон", "«KAMERA BILAN SKANERLASH» — noutbuk yoki telefon")], ["search", T("Поиск по коду или названию — покажет цену и остаток", "Kod yoki nom bo'yicha qidiruv — narx va qoldiqni ko'rsatadi")]]},
+     "callouts": [["camera", T("«Сканировать камерой» — телефон Android в Chrome", "«Kamera bilan skanerlash» — Android telefon, Chrome brauzeri")], ["search", T("Поиск по коду или названию — покажет цену и остаток", "Kod yoki nom bo'yicha qidiruv — narx va qoldiqni ko'rsatadi")]]},
     {"t": "bullets", "items": [
-      T("Найденный товар: «Заказ» — переход в мастер нового заказа (/orders/new), товар там выбирается заново; значок принтера — в «ОЧЕРЕДЬ НА ПЕЧАТЬ» → «Печать этикеток».", "Topilgan mahsulot: «Buyurtma» — yangi buyurtma ustasiga o'tish (/orders/new), mahsulot u yerda qaytadan tanlanadi. Printer belgisi — «CHOP ETISH NAVBATI»ga → «Yorliqlarni chop etish»."),
-      T("Форматы: EAN-13, EAN-8, Code 128, Code 39, QR, UPC-A, UPC-E. Камера работает в Chrome 83+, Edge 83+, Android Chrome, Safari iOS 17.4+.", "Formatlar: EAN-13, EAN-8, Code 128, Code 39, QR, UPC-A, UPC-E. Kamera Chrome 83+, Edge 83+, Android Chrome, Safari iOS 17.4+ da ishlaydi."),
+      T("Найденный товар: «Заказ» — открывает новый заказ (/orders/new), товар уже лежит в нём; значок принтера — в «Этикетки на печать» → «Печать этикеток».", "Topilgan mahsulot: «Buyurtma» — yangi buyurtmani ochadi (/orders/new), mahsulot allaqachon ichida. Printer belgisi — «Yorliqlar navbati»ga → «Yorliqlarni chop etish»."),
+      T("Форматы: EAN-13, EAN-8, Code 128, Code 39, QR, UPC-A, UPC-E. Камера читает коды в Chrome на телефоне Android; на Windows и iPhone введите код или подключите сканер.", "Formatlar: EAN-13, EAN-8, Code 128, Code 39, QR, UPC-A, UPC-E. Kamera kodlarni Android telefonidagi Chrome'da o'qiydi; Windows va iPhone'da kodni kiriting yoki skaner ulang."),
     ]},
     {"t": "tip", "x": T("Сканер-клавиатура работает везде, где есть поле поиска товара: в «Новом заказе», в приходе, в инвентаризации. Отсканируйте код — товар добавится, следующий скан добавит следующий. В приёмке это быстрее любого списка.", "Klaviatura-skaner mahsulot qidiruv maydoni bor har joyda ishlaydi: «Yangi buyurtma»da, kirimda, inventarizatsiyada. Kodni skanerlang — mahsulot qo'shiladi, keyingi skan keyingisini qo'shadi. Qabul qilishda bu har qanday ro'yxatdan tez.")},
     {"t": "h3", "x": T("Конец дня — проверьте", "Kun oxiri — tekshiring")},
