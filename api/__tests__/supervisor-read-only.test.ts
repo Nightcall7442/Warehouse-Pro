@@ -135,9 +135,10 @@ describe("магазины: смотреть можно, править нель
       неё не имело смысла ограничивать ролью — такого действия не должно быть
       ни у кого, включая руководителя.
     */
-    const toolbar = SHOPS.slice(SHOPS.indexOf("{canEdit && (<>"), SHOPS.indexOf("</>)}"));
-    expect(toolbar, "кнопка импорта осталась снаружи").toContain("setShowImport");
-    expect(toolbar, "добавление осталось снаружи").toContain("setShowForm");
+    // Действия страницы — список для ActionBar: у импорта и добавления условие стоит в самой записи.
+    const action = (setter: string) => SHOPS.split("\n").find(l => l.includes("icon:") && l.includes(setter)) ?? "";
+    expect(action("setShowImport"), "кнопка импорта осталась снаружи").toMatch(/^\s*canEdit && can\("import\.run"\) && \{ icon:/);
+    expect(action("setShowForm"), "добавление осталось снаружи").toMatch(/^\s*canEdit && \{ icon:/);
     expect(SHOPS).toContain("{canEdit && showForm && <ShopForm");
     // Рядом с ролью — настройка организации: загрузку из файла арендатор
     // может закрыть своему оператору (Настройки → Права оператора).
@@ -147,16 +148,16 @@ describe("магазины: смотреть можно, править нель
   it("территории остаются доступны — это его работа", () => {
     // territory.create и соседи — supervisorQuery.
     expect(rolesOf(kindOfCall("territory.create"))).toContain("supervisor");
-    const at = SHOPS.indexOf("setShowTerritoryManager(true)");
-    expect(at, "кнопка территорий пропала").toBeGreaterThan(0);
-    expect(SHOPS.slice(at - 400, at), "территории закрыли вместе с правкой").not.toContain("{canEdit && (<>");
+    const line = SHOPS.split("\n").find(l => l.includes("setShowTerritoryManager(true)")) ?? "";
+    expect(line, "кнопка территорий пропала").toContain("icon:");
+    expect(line, "территории закрыли вместе с правкой").not.toContain("canEdit");
   });
 
   it("галочки для удаления пачкой — только тем, кто удаляет", () => {
     expect(SHOPS).toContain("selectable={canEdit}");
     expect(SHOPS).toContain('{canEdit && can("shops.delete") && selected.size > 0 && (');
     expect(SHOP_LIST).toContain("selectable = true");
-    expect(SHOP_LIST).toContain("{selectable && data && data.length > 0 && (");
+    expect(SHOP_LIST).toContain("{selectable && data && data.length > 0 ? (");
     expect(SHOP_LIST).toContain("onToggleSelect={selectable ? () => onToggleSelect(s.id) : undefined}");
   });
 
@@ -169,7 +170,9 @@ describe("магазины: смотреть можно, править нель
 
   it("карточка магазина: правка, удаление, платёж и фото закрыты", () => {
     expect(SHOP_DETAIL).toContain("const canEdit = canOperate(user?.role);");
-    expect(SHOP_DETAIL).toContain("{canEdit && (\n        <div className=\"flex gap-2\">");
+    expect(SHOP_DETAIL).toContain('canEdit && { icon: Pencil, label: t("Изменить", ');
+    expect(SHOP_DETAIL).toContain("{editing && canEdit && <ShopEditForm ");
+    expect(SHOP_DETAIL).toContain("canEdit && canDeleteForever && { icon: Trash2,");
     expect(SHOP_DETAIL).toContain('onClick={canEdit ? () => fileRef.current?.click() : undefined}');
     const pay = SHOP_DETAIL.indexOf('data-testid="payment-open"');
     expect(pay, "кнопка платежа не найдена").toBeGreaterThan(0);

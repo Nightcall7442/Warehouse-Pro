@@ -7,7 +7,8 @@ import { formatChartValue } from "@/lib/chart-value";
 
 export type SalesPoint = { date: string; orders: number; revenue: number };
 
-const ChartTooltip = memo(function ChartTooltip({ active, payload, label, fmt, revenueWord, ordersWord }: {
+/** Подсказка дня — общая для графика главной и карточки магазина. */
+export const SalesTooltip = memo(function SalesTooltip({ active, payload, label, fmt, revenueWord, ordersWord }: {
   active?: boolean; payload?: Array<{ payload: SalesPoint }>; label?: string;
   fmt: (v: number, short?: boolean) => string; revenueWord: string; ordersWord: string;
 }) {
@@ -74,7 +75,7 @@ export function SalesChart({ data, phone }: { data: SalesPoint[]; phone?: boolea
           {/* Полосы, как у столбиков ниже: иначе точка дня стоит не над своей датой. */}
           <XAxis dataKey="date" scale="band" hide />
           <YAxis width={side} tick={axis} axisLine={false} tickLine={false} tickCount={phone ? 3 : 4} tickFormatter={v => fmt(v, true).replace(symbol, "").trim()} />
-          <Tooltip content={<ChartTooltip fmt={fmt} revenueWord={revenueWord} ordersWord={ordersWord} />} cursor={{ stroke: "var(--color-primary)", strokeOpacity: .5, strokeWidth: 1 }} />
+          <Tooltip content={<SalesTooltip fmt={fmt} revenueWord={revenueWord} ordersWord={ordersWord} />} cursor={{ stroke: "var(--color-primary)", strokeOpacity: .5, strokeWidth: 1 }} />
           <Area type="monotone" dataKey="revenue" stroke="var(--color-primary)" strokeWidth={2.5} fill="url(#gRevenue)" name={revenueWord} dot={false} activeDot={{ r: 5, fill: "var(--color-primary)", stroke: "var(--color-surface)", strokeWidth: 2 }} />
         </AreaChart>
       </ResponsiveContainer>

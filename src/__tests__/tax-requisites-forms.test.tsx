@@ -32,7 +32,7 @@ describe("форма магазина", () => {
   const mount = (lang = "ru") => {
     const onSave = vi.fn();
     render(<ShopForm onSave={onSave} onCancel={() => {}} isPending={false} lang={lang} agents={[]} />);
-    fireEvent.change(screen.getByPlaceholderText(lang === "uz" ? "Nomi *" : "Название *"), { target: { value: "ООО Ромашка" } });
+    fireEvent.change(screen.getByLabelText(lang === "uz" ? "Nomi *" : "Название *"), { target: { value: "ООО Ромашка" } });
     return onSave;
   };
 

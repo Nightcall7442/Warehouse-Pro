@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, OctagonAlert, RotateCw } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
@@ -45,11 +45,10 @@ function Dot({ light, size }: { light: ShopLight; size: number }) {
 
 function Figure({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) {
   return (
-    // Колодец на фоне холста: глубину даёт цвет, а не обводка.
-    <div className="min-w-0" style={{ padding: "12px 14px", borderRadius: 16, background: "var(--color-canvas)" }}>
-      <p className="font-label" style={{ fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--color-text-tertiary)", margin: 0 }}>{label}</p>
-      <p className="font-data truncate" style={{ fontSize: 17, fontWeight: 700, color: tone ?? "var(--color-text-primary)", margin: "4px 0 0" }}>{value}</p>
-      {sub && <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{sub}</p>}
+    <div>
+      <span>{label}</span>
+      <b style={tone ? { color: tone } : undefined}>{value}</b>
+      {sub && <small>{sub}</small>}
     </div>
   );
 }
@@ -66,37 +65,24 @@ export function ShopLightView({ light, hideDebt = false }: { light: ShopLight; h
   const last = light.lastNoOrder;
 
   return (
-    <section className="neo-card" style={{ padding: 20 }} data-testid="shop-light" data-color={light.color} aria-label={t("Светофор магазина", "Do'kon svetofori")}>
-      <div className="flex items-start gap-3">
-        <span className="flex items-center justify-center flex-shrink-0 rounded-full" style={{ width: 44, height: 44, background: tone.subtle }}>
-          <Icon size={22} color={tone.text} aria-hidden />
-        </span>
-        <div className="flex-1 min-w-0">
-          <p className="font-label" style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-text-tertiary)", margin: 0 }}>
-            {t("Можно ли грузить", "Yuklash mumkinmi")}
-          </p>
-          <p style={{ fontSize: 17, fontWeight: 700, color: tone.text, margin: "2px 0 0" }} data-testid="shop-light-label">
-            {lightColorLabel(light.color, lang)}
-          </p>
-          <ul className="space-y-1" style={{ margin: "8px 0 0", padding: 0, listStyle: "none" }} data-testid="shop-light-reasons">
-            {light.reasons.length === 0 ? (
-              <li style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{lightSummary(light, lang, money)}</li>
-            ) : light.reasons.map((r, i) => (
-              <li key={i} className="flex items-start gap-2" style={{ fontSize: 13, color: "var(--color-text-primary)" }}>
-                <span className="rounded-full flex-shrink-0" style={{ width: 6, height: 6, marginTop: 7, background: r.code === "overdue" || r.code === "over_limit" ? LIGHT_TONE.red.fill : LIGHT_TONE.yellow.fill }} />
-                <span>{lightReasonText(r, lang, money)}</span>
-              </li>
+    <section className="section-card" data-testid="shop-light" data-color={light.color} aria-label={t("Светофор магазина", "Do'kon svetofori")}>
+      <div className="light-head">
+        <span className="light-icon" style={{ color: tone.text, background: tone.subtle }}><Icon size={24} aria-hidden /></span>
+        <div className="min-w-0">
+          <p>{t("Можно ли грузить", "Yuklash mumkinmi")}</p>
+          <b style={{ color: tone.text }} data-testid="shop-light-label">{lightColorLabel(light.color, lang)}</b>
+          <ul data-testid="shop-light-reasons">
+            {light.reasons.length === 0 ? <li>{lightSummary(light, lang, money)}</li> : light.reasons.map((r, i) => (
+              <li key={i} data-dot="" style={{ "--dot": r.code === "overdue" || r.code === "over_limit" ? LIGHT_TONE.red.fill : LIGHT_TONE.yellow.fill } as CSSProperties}>{lightReasonText(r, lang, money)}</li>
             ))}
           </ul>
           {light.color === "red" && light.overdue > 0 && light.holdsOrders && (
-            <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "6px 0 0" }}>
-              {t("Новый заказ встанет на проверку офиса — включена «стоп отгрузки».", "Yangi buyurtma ofis tekshiruviga tushadi — «jo'natishni to'xtatish» yoqilgan.")}
-            </p>
+            <small>{t("Новый заказ встанет на проверку офиса — включена «стоп отгрузки».", "Yangi buyurtma ofis tekshiruviga tushadi — «jo'natishni to'xtatish» yoqilgan.")}</small>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" style={{ marginTop: 16 }} data-testid="shop-light-figures">
+      <div className="wells" data-testid="shop-light-figures">
         {!hideDebt && <Figure label={t("Долг", "Qarz")} value={money(light.debt)} tone={light.debt > 0 ? "var(--color-danger-text)" : undefined} />}
         <Figure
           label={t("Из них просрочено", "Shundan muddati o'tgan")}
@@ -139,10 +125,10 @@ export function ShopLightPanel({ shopId, hideDebt = false }: { shopId: number; h
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const q = trpc.shop.light.useQuery({ shopId }, { enabled: Number.isFinite(shopId) && shopId > 0, retry: false });
-  if (q.isLoading) return <div className="rounded-3xl animate-pulse" style={{ height: 180, background: "var(--color-surface-light)" }} />;
+  if (q.isLoading) return <div className="section-card animate-pulse" style={{ height: 180 }} />;
   if (q.isError) {
     return (
-      <div className="neo-card flex items-center justify-between gap-3" style={{ padding: 16 }}>
+      <div className="section-card flex items-center justify-between gap-3" style={{ padding: 16 }}>
         <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{t("Светофор не загрузился", "Svetofor yuklanmadi")}</span>
         <button type="button" onClick={() => void q.refetch()} className="neo-btn tap" style={{ minHeight: 44, padding: "0 14px", gap: 6 }}>
           <RotateCw size={14} aria-hidden />{t("Повторить", "Qayta urinish")}
