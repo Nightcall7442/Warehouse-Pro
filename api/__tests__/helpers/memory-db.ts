@@ -24,6 +24,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
 function toSqlite(q: string): string {
   return q
     .replace(/\\'/g, "''")
+    .replace(/\\"/g, '"')
     .replace(/('\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.000'/g, "$1'")
     .replace(/UTC_TIMESTAMP\(\)/g, "CURRENT_TIMESTAMP")
     .replace(/DATE_SUB\(([^,()]+), INTERVAL (\d+) MINUTE\)/g, "datetime($1, '-$2 minutes')")
@@ -32,6 +33,7 @@ function toSqlite(q: string): string {
     .replace(/\((COALESCE\([^()]*\)|[^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
     .replace(/(datetime\([^()]*\)|[\w`.]+) - INTERVAL 5 HOUR/g, "datetime($1, '-5 hours')")
     .replace(/ for update$/i, "") // SQLite замков строк не знает
+    .replace(/ on duplicate key update /i, " ON CONFLICT DO UPDATE SET ")
     .replace(/^(\s*UPDATE \w+) (\w)(\s+SET) \2\./i, "$1 AS $2$3 "); // у SQLite слева от «=» — имя без псевдонима
 }
 
@@ -81,11 +83,13 @@ export function memoryDb(tables: MySqlTable[]) {
   const defaults = new Map<string, Map<string, string>>();
   /** Знаков после запятой у колонок DECIMAL: «таблица.колонка» → 2. */
   const scales = new Map<string, number>();
+  const json = new Set<string>();
   for (const table of tables) {
     const cfg = getTableConfig(table);
     for (const c of cfg.columns) {
       const scale = /decimal\(\d+,\s*(\d+)\)/i.exec(c.getSQLType());
       if (scale) scales.set(`${cfg.name}.${c.name}`, Number(scale[1]));
+      if (c.getSQLType() === "json") json.add(`${cfg.name}.${c.name}`);
     }
     const cols = cfg.columns.map(c => {
       // Деньги и количества — числом: строкой «2» было бы больше «10».
@@ -94,10 +98,24 @@ export function memoryDb(tables: MySqlTable[]) {
     });
     defaults.set(cfg.name, new Map(cfg.columns.map(c => [c.name, defaultOf(c)])));
     raw.exec(`CREATE TABLE \`${cfg.name}\` (${cols.join(", ")})`);
+    // Время в колонку DATE MySQL не кладёт: из «2026-12-25 00:00:00» остаётся день.
+    for (const c of cfg.columns.filter(c => c.getSQLType() === "date")) {
+      for (const when of ["INSERT", `UPDATE OF \`${c.name}\``]) {
+        raw.exec(`CREATE TRIGGER \`${cfg.name}_${c.name}_${when.slice(0, 6)}\` AFTER ${when} ON \`${cfg.name}\` WHEN length(NEW.\`${c.name}\`) > 10
+          BEGIN UPDATE \`${cfg.name}\` SET \`${c.name}\` = substr(\`${c.name}\`, 1, 10) WHERE rowid = NEW.rowid; END`);
+      }
+    }
+    // Уникальные ключи: без них повторная вставка проходила бы молча.
+    const keys = [...cfg.indexes.filter(i => i.config.unique).map(i => i.config.columns), ...cfg.uniqueConstraints.map(u => u.columns)];
+    keys.forEach((columns, n) => {
+      const names = columns.map(c => (c as MySqlColumn).name);
+      if (names.every(Boolean)) raw.exec(`CREATE UNIQUE INDEX \`${cfg.name}_key${n}\` ON \`${cfg.name}\` (${names.map(c => `\`${c}\``).join(", ")})`);
+    });
   }
 
-  /** DECIMAL из MySQL приходит строкой со всеми знаками: «500000.00», а не 500000. */
-  const asDecimal = (key: string, v: unknown) => {
+  /** DECIMAL из MySQL приходит строкой со всеми знаками: «500000.00», а не 500000; JSON — разобранным. */
+  const asDriver = (key: string, v: unknown) => {
+    if (json.has(key)) return typeof v === "string" ? JSON.parse(v) : v;
     const scale = scales.get(key);
     return scale === undefined || v == null ? v : Number(v).toFixed(scale);
   };
@@ -105,8 +123,8 @@ export function memoryDb(tables: MySqlTable[]) {
     const cols = stmt.columns().map(c => ({ name: c.name, key: `${c.table}.${c.column}` }));
     if (asArray) stmt.setReturnArrays(true);
     return (stmt.all() as unknown[]).map(row => asArray
-      ? (row as unknown[]).map((v, i) => asDecimal(cols[i].key, v))
-      : Object.fromEntries(cols.map(c => [c.name, asDecimal(c.key, (row as Record<string, unknown>)[c.name])])));
+      ? (row as unknown[]).map((v, i) => asDriver(cols[i].key, v))
+      : Object.fromEntries(cols.map(c => [c.name, asDriver(c.key, (row as Record<string, unknown>)[c.name])])));
   };
 
   const run = (q: string | { sql: string; rowsAsArray?: boolean }, params: unknown[] = []) => {

@@ -51,7 +51,7 @@ vi.mock("@/providers/trpc", () => {
           },
         },
         myShops: q(h.shops),
-        listAgents: q([{ id: 7, name: "Агент Бобур" }]),
+        listVisitors: q([{ id: 7, name: "Агент Бобур", role: "agent" }]),
       },
       // Как было: 500 самых новых.
       shop: { list: q({ data: [...h.shops].reverse().slice(0, 500), total: 600 }) },
@@ -156,7 +156,7 @@ describe("отчёты: фильтр магазина", () => {
 describe("расписание визитов", () => {
   it("давний магазин ставится в расписание: он находится поиском", async () => {
     render(<LangProvider><ScheduleManager lang="ru" /></LangProvider>);
-    type(screen.getByLabelText("Агент"), "7");
+    type(screen.getByLabelText("Сотрудник"), "7");
     type(screen.getByPlaceholderText("Поиск магазина…"), "Старый");
     expect(await screen.findByTestId("schedule-1-1"), "давнего магазина нет в таблице").toBeTruthy();
     expect(h.calls.at(-1)).toMatchObject({ search: "Старый", limit: 50 });

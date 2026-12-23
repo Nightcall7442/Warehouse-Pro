@@ -235,6 +235,7 @@ export const T = {
   wPrice:     { ru: "цена",             uz: "narx" },
   wThreshold: { ru: "порог",            uz: "chegara" },
   wOf:        { ru: "из",               uz: "dan" },
+  wAndMore:   { ru: "и ещё",            uz: "va yana" },
   wNoSignal:  { ru: "нет сигнала",      uz: "signal yo'q" },
   wLastSeen:  { ru: "на связи",         uz: "aloqada" },
   wTotal:     { ru: "Итого",            uz: "Jami" },

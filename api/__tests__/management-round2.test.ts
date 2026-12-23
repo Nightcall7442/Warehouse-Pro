@@ -140,7 +140,7 @@ describe("пользователи", () => {
 
 describe("супервайзер: мелочи", () => {
   it("кнопки «посещён/пропущен» подписаны", () => {
-    const page = read("src/pages/SupervisorPlans.tsx");
+    const page = read("src/components/plans/DayGroup.tsx");
     expect(page).toContain('t("Посещён", "Tashrif")');
     expect(page).toContain('t("Пропущен", "O\'tkazildi")');
   });

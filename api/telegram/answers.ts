@@ -416,6 +416,10 @@ export async function answerDebts(scope: Scope): Promise<Reply> {
 /* ═══════════════════════════════════════════════════════════════════════════
    Визиты: по агентам для офиса, списком магазинов для агента.
    ═══════════════════════════════════════════════════════════════════════════ */
+/** Сколько строк плана помещается в одно сообщение; остальное — числом, а не молчанием. */
+const PLAN_SHOPS = 30;
+const PLAN_AGENTS = 40;
+
 export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply> {
   const { tenantId, lang, agentId, currency } = scope;
   const db = getDb();
@@ -425,11 +429,12 @@ export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply
   if (agentId) {
     const rows = await db.select({ status: dailyPlans.status, shop: shops.name, address: shops.address, debt: shops.debt })
       .from(dailyPlans).innerJoin(shops, eq(shops.id, dailyPlans.shopId))
-      .where(and(today, eq(dailyPlans.agentId, agentId))).orderBy(dailyPlans.id).limit(30);
+      .where(and(today, eq(dailyPlans.agentId, agentId))).orderBy(dailyPlans.id).limit(500);
     const mark: Record<string, string> = { visited: "✅", skipped: "⏭", planned: "⬜" };
-    const lines = rows.map(r =>
+    const lines = rows.slice(0, PLAN_SHOPS).map(r =>
       `${mark[r.status] ?? "⬜"} <b>${tgEscape(r.shop)}</b>${Number(r.debt) > 0 ? ` · 💰 ${fmtMoney(r.debt, currency)}` : ""}` +
       (r.address ? `\n   📍 ${tgEscape(r.address)}` : ""));
+    if (rows.length > PLAN_SHOPS) lines.push(`${T.wAndMore[lang]} ${rows.length - PLAN_SHOPS}`);
     const done = rows.filter(r => r.status === "visited").length;
     const sub = rows.length ? `${todayLabel(now)} · ${done} ${T.wOf[lang]} ${rows.length}` : todayLabel(now);
     return { text: card(`📍 ${T.hMyPlan[lang]}`, sub, lines, T.wNoPlans[lang]) };
@@ -441,12 +446,13 @@ export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply
     done: sql<number>`sum(case when ${dailyPlans.status} = 'visited' then 1 else 0 end)`,
   })
     .from(dailyPlans).innerJoin(users, eq(users.id, dailyPlans.agentId))
-    .where(today).groupBy(users.id, users.name).orderBy(users.name).limit(LIMIT + 4);
-  const lines = rows.map(r => {
+    .where(today).groupBy(users.id, users.name).orderBy(users.name).limit(500);
+  const lines = rows.slice(0, PLAN_AGENTS).map(r => {
     const t = Number(r.total ?? 0), d = Number(r.done ?? 0);
     const bar = t ? ` (${Math.round((d / t) * 100)}%)` : "";
     return `• ${tgEscape(shortName(r.agent))} — <b>${d}</b> ${T.wOf[lang]} ${t}${bar}`;
   });
+  if (rows.length > PLAN_AGENTS) lines.push(`${T.wAndMore[lang]} ${rows.length - PLAN_AGENTS}`);
   return { text: card(`📍 ${T.hPlans[lang]}`, todayLabel(now), lines, T.wNoPlans[lang]), extra: inlineKeyboard([[openButton(lang, "/supervisor/plans")]]) };
 }
 

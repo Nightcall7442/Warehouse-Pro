@@ -193,7 +193,7 @@ describe("товар, который привезли обратно", () => {
 
   it("офис уже закрыл заказ построчно — недовезённое он вписал сам", async () => {
     order();
-    mem.put(t.orderItems, { id: 3, orderId: 7, productId: 2, quantity: "1.00", unitPrice: "1.00", subtotal: "1.00", deliveredQuantity: "0.00" });
+    mem.put(t.orderItems, { id: 3, orderId: 7, productId: 3, quantity: "1.00", unitPrice: "1.00", subtotal: "1.00", deliveredQuantity: "0.00" });
     await back();
     expect(mem.rows(t.returns)).toEqual([]);
   });

@@ -223,14 +223,14 @@ function AgentRow({ agent, day, selected, onSelect, lang, t }: {
   return (
     <button
       type="button"
-      onClick={hasPoint ? onSelect : undefined}
-      disabled={!hasPoint}
+      onClick={onSelect}
       className="tap w-full text-left p-2 rounded-xl border transition-colors"
       style={{
         borderColor: selected ? "var(--color-primary)" : "var(--color-border-subtle)",
         background: selected ? "var(--color-primary-subtle)" : "transparent",
-        // Строка без точки никуда не ведёт, и притворяться кнопкой ей нечем.
-        cursor: hasPoint ? "pointer" : "default",
+        // Без точки карта не сдвинется, но день — визиты, снимки, норма — откроется:
+        // чаще всего спрашивают как раз про того, кто выключил геолокацию.
+        cursor: "pointer",
         opacity: hasPoint ? 1 : 0.75,
       }}
     >
@@ -285,16 +285,16 @@ function AgentRow({ agent, day, selected, onSelect, lang, t }: {
         одинаково. Полоска показывает долю обхода, число справа — норму за
         месяц; вместе они и есть ответ на «кто отстаёт».
       */}
-      {day && day.planned > 0 && (
+      {day && (day.planned > 0 || day.normPct != null) && (
         <div className="flex items-center gap-2 mt-1.5">
           <span className="text-[10px] font-data flex-shrink-0" style={{ color: "var(--color-text-tertiary)" }}>
-            {day.visited}/{day.planned}
+            {day.planned > 0 ? `${day.visited}/${day.planned}` : t("без плана", "rejasiz")}
           </span>
           <span className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--color-border-subtle)" }}>
             <span
               className="block h-full rounded-full"
               style={{
-                width: `${Math.min(100, Math.round((day.visited / day.planned) * 100))}%`,
+                width: `${day.planned > 0 ? Math.min(100, Math.round((day.visited / day.planned) * 100)) : 0}%`,
                 background: day.visited >= day.planned ? "var(--color-success)" : "var(--color-primary)",
                 transition: "width 400ms ease-out",
               }}

@@ -223,7 +223,11 @@ export default function ShopDetail() {
   const canDeleteForever = !!trace && trace.total === 0 && can("shops.delete");
 
   const archiveShop = trpc.shop.archive.useMutation({
-    onSuccess: () => { goBack(); notify.success(t("Магазин убран в архив", "Do'kon arxivga olindi")); },
+    onSuccess: r => {
+      goBack();
+      notify.success(t("Магазин убран в архив", "Do'kon arxivga olindi")
+        + (r.visits > 0 ? t(`. Снято визитов: ${r.visits}`, `. Olib tashlangan tashriflar: ${r.visits}`) : ""));
+    },
     onError:   (e: { message: string }) => notify.error(errorText(e)),
   });
   const restoreShopMutation = trpc.shop.restore.useMutation({
@@ -240,8 +244,8 @@ export default function ShopDetail() {
     const ok = await confirm({
       title: t("Убрать магазин в архив?", "Do'kon arxivga olinsinmi?"),
       message: [
-        t("Точка пропадёт из списков, планов визитов и карты. Заказы, оплаты и история остаются, вернуть можно в любой момент.",
-          "Do'kon ro'yxatlardan, tashrif rejalaridan va xaritadan yo'qoladi. Buyurtmalar, to'lovlar va tarix saqlanadi, istalgan vaqtda qaytarish mumkin."),
+        t("Точка пропадёт из списков и карты, запланированные в неё визиты будут сняты. Заказы, оплаты и история остаются, вернуть можно в любой момент.",
+          "Do'kon ro'yxatlardan va xaritadan yo'qoladi, unga rejalashtirilgan tashriflar olib tashlanadi. Buyurtmalar, to'lovlar va tarix saqlanadi, istalgan vaqtda qaytarish mumkin."),
         debt > 0
           ? t(`За точкой числится долг ${fmt(debt)} — он остаётся и из дебиторки не уходит.`,
               `Do'kon zimmasida ${fmt(debt)} qarz bor — u saqlanadi va qarzdorlardan chiqmaydi.`)

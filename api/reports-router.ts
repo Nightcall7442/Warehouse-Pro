@@ -328,6 +328,8 @@ export const reportsRouter = createRouter({
       ];
       if (input.agentId) conditions.push(eq(dailyPlans.agentId, input.agentId));
       if (input.shopId) conditions.push(eq(dailyPlans.shopId, input.shopId));
+      // Мерчендайзер видит свои визиты, а не чужой день с адресами и снимками.
+      if (ctx.user.role === "merchandiser") conditions.push(eq(dailyPlans.agentId, ctx.user.id));
 
       return getDb().select({
         planDate: dailyPlans.planDate,

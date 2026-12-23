@@ -504,8 +504,10 @@ export default function SupervisorTracking() {
   /** То же, что нужно строке списка: обход и норма без снимков. */
   const railDay = useMemo(() => {
     const map = new Map<number, { visited: number; planned: number; normPct: number | null }>();
-    for (const [agentId, d] of dayByAgent) {
-      map.set(agentId, { visited: d.visited, planned: d.planned, normPct: normByAgent.get(agentId) ?? null });
+    // И те, у кого на сегодня плана нет: норма месяца у них всё равно идёт.
+    for (const agentId of new Set([...dayByAgent.keys(), ...normByAgent.keys()])) {
+      const d = dayByAgent.get(agentId);
+      map.set(agentId, { visited: d?.visited ?? 0, planned: d?.planned ?? 0, normPct: normByAgent.get(agentId) ?? null });
     }
     return map;
   }, [dayByAgent, normByAgent]);
@@ -791,6 +793,7 @@ export default function SupervisorTracking() {
                 name={visibleRows.find(r => r.id === selected)?.name
                   ?? `${t("Агент", "Agent")} #${selected}`}
                 loading={plansQuery.isLoading}
+                onRetry={() => { void plansQuery.refetch(); void normsQuery.refetch(); }}
                 onPhotoOpen={url => window.open(url, "_blank", "noopener,noreferrer")}
                 t={t}
                 day={{
@@ -798,6 +801,8 @@ export default function SupervisorTracking() {
                   planned: dayByAgent.get(selected)?.planned ?? 0,
                   photos: dayByAgent.get(selected)?.photos ?? [],
                   normPct: normByAgent.get(selected) ?? null,
+                  plansFailed: plansQuery.isError && !plansQuery.data,
+                  normFailed: normsQuery.isError && !normsQuery.data,
                   battery: visibleRows.find(r => r.id === selected)?.batteryLevel ?? null,
                   distanceKm: trailKm,
                 }}

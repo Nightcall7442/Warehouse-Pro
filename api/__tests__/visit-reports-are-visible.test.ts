@@ -38,7 +38,12 @@ describe("снимки не ездят в ответах", () => {
       арендатора накопятся снимки.
     */
     const code = SERVICE.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-    expect(code, "снимки снова выбираются в запросе").not.toContain("visitReports.photos,");
+    // Одно место читает сами снимки — приём отчёта: повтор добавляет новые к
+    // прежним. Наружу они оттуда не выходят.
+    const methods = code.split(/\n {2}(?:async )?(?=\w+\()/);
+    const reading = methods.filter(m => /visitReports\.photos,/.test(m)).map(m => m.slice(0, m.indexOf("(")));
+    expect(methods.length, "разбор службы на ручки сломался").toBeGreaterThan(3);
+    expect(reading, "снимки снова выбираются в запросе").toEqual(["submitReport"]);
   });
 
   it("вместо них отдаётся число", () => {

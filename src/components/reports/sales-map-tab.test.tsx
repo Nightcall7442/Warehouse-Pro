@@ -38,7 +38,8 @@ vi.mock("@/providers/trpc", () => ({
     reports: { salesMap: { useQuery: (input: Record<string, unknown>) => { state.inputs.push(input); return { data: state.data, isError: false, refetch: () => {} }; } } },
     agent: {
       listAgents: { useQuery: () => ({ data: [{ id: 10, name: "Азиз" }, { id: 12, name: "Сардор" }] }) },
-      createPlans: { useMutation: (o: { onSuccess?: (r: unknown) => void }) => ({ isPending: false, mutate: (v: Record<string, unknown>) => { state.plans.push(v); o.onSuccess?.({ created: 1, skipped: 0, notFound: 0 }); } }) },
+      listVisitors: { useQuery: () => ({ data: [{ id: 10, name: "Азиз", role: "agent" }, { id: 12, name: "Сардор", role: "merchandiser" }] }) },
+      createPlans: { useMutation: (o: { onSuccess?: (r: unknown) => void }) => ({ isPending: false, mutate: (v: Record<string, unknown>) => { state.plans.push(v); o.onSuccess?.({ created: 1, skipped: 0, closed: 0, notFound: 0 }); } }) },
     },
     territory: { list: { useQuery: () => ({ data: [{ id: 1, name: "Юнусабад" }] }) } },
   },

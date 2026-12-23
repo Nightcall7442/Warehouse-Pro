@@ -10,6 +10,9 @@ import { cache, withTenantDataCache, CacheTTL } from "./lib/cache";
 import { verifyVisit } from "./services/anti-fraud";
 import { agentDebts } from "./services/agent-debts";
 import { teamStanding } from "./services/team-standing";
+import { auditActor, recordAudit } from "./services/audit-log";
+import { createVisitPlans, type Assigned } from "./services/visit-planning";
+import { movePlans, removePlans, requireVisitor, tellAssigned, visitorsOf } from "./services/visit-changes";
 import { latestPoints, MAX_POINTS, pointInput, savePoints, sentAtInput, trailOf } from "./services/agent-points";
 import { haversineKm } from "./lib/geo";
 import { onDate } from "./lib/date-range";
@@ -22,6 +25,9 @@ import { NO_ORDER_REASONS } from "@contracts/no-order-reason";
 import { visitHasOrderSql, noOrderFields } from "./services/no-order-visits";
 import { businessToday } from "@contracts/business-time";
 
+
+/** День визита — строкой «ГГГГ-ММ-ДД», какой его видит человек: в plan_date времени нет. */
+const planDayInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "День задаётся как ГГГГ-ММ-ДД");
 
 /**
  * Проверить, что территории из запроса принадлежат этой организации.
@@ -639,39 +645,31 @@ export const agentRouter = createRouter({
       return { success: true };
     }),
 
+  /** Кому назначают визиты: агенты и мерчендайзеры. listAgents — про заказы, там мерчендайзеру не место. */
+  listVisitors: supervisorQuery.query(({ ctx }) => visitorsOf(getDb(), ctx.tenant.id)),
+
   createPlan: supervisorQuery
-    .input(z.object({ agentId: z.number(), shopId: z.number(), planDate: z.string(), notes: z.string().optional() }))
+    .input(z.object({ agentId: z.number(), shopId: z.number(), planDate: planDayInput, notes: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      // Validate that agentId belongs to this tenant
-      const [agent] = await db.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, input.agentId), eq(users.tenantId, ctx.tenant.id))).limit(1);
-      if (!agent) throw new Error("Агент не найден в вашем тенанте");
-
-      // Validate that shopId belongs to this tenant
-      const [shop] = await db.select({ id: shops.id }).from(shops)
-        .where(and(eq(shops.id, input.shopId), eq(shops.tenantId, ctx.tenant.id))).limit(1);
+      const db = getDb(), tenantId = ctx.tenant.id;
+      await requireVisitor(db, tenantId, input.agentId);
+      const [shop] = await db.select({ status: shops.status }).from(shops)
+        .where(and(eq(shops.id, input.shopId), eq(shops.tenantId, tenantId))).limit(1);
       if (!shop) throw new Error("Магазин не найден в вашем тенанте");
+      if (shop.status !== "active") throw new TRPCError({ code: "BAD_REQUEST", message: "Магазин в архиве — визит туда не назначить" });
 
-      // Check for duplicate plan (same agent + shop + date)
-      const [existing] = await db.select({ id: dailyPlans.id }).from(dailyPlans)
-        .where(and(
-          eq(dailyPlans.tenantId, ctx.tenant.id),
-          eq(dailyPlans.agentId, input.agentId),
-          eq(dailyPlans.shopId, input.shopId),
-          eq(dailyPlans.planDate, new Date(input.planDate)),
-        )).limit(1);
-      if (existing) throw new Error("План для этого агента и магазина на эту дату уже существует");
-
-      const [result] = await db.insert(dailyPlans).values({
-        tenantId:  ctx.tenant.id,
-        agentId:   input.agentId,
-        shopId:    input.shopId,
-        planDate:  new Date(input.planDate),
-        notes:     input.notes ? sanitizeString(input.notes) : null,
-        createdBy: ctx.user.id,
+      const assigned: Assigned = new Map();
+      const { created } = await createVisitPlans(db, {
+        tenantId, createdBy: ctx.user.id, assigned, days: [input.planDate],
+        pairs: [{ agentId: input.agentId, shopId: input.shopId }],
+        notes: input.notes ? sanitizeString(input.notes) : null,
       });
-      return { id: Number(result.insertId) };
+      if (created === 0) throw new Error("План для этого агента и магазина на эту дату уже существует");
+      await tellAssigned(db, tenantId, assigned);
+      const [plan] = await db.select({ id: dailyPlans.id }).from(dailyPlans)
+        .where(and(eq(dailyPlans.tenantId, tenantId), eq(dailyPlans.agentId, input.agentId), eq(dailyPlans.shopId, input.shopId), onDate(dailyPlans.planDate, input.planDate)))
+        .limit(1);
+      return { id: Number(plan?.id ?? 0) };
     }),
 
   /**
@@ -695,63 +693,66 @@ export const agentRouter = createRouter({
     .input(z.object({
       agentId: z.number(),
       shopIds: z.array(z.number()).min(1).max(500),
-      planDate: z.string(),
+      planDate: planDayInput,
       notes: z.string().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      const planDate = new Date(input.planDate);
-      // TRPCError, а не throw new Error: обработчик ошибок подменяет текст у
-      // INTERNAL_SERVER_ERROR на «Внутренняя ошибка сервера», и отказ по делу
-      // становится неотличим от падения — ни пользователю, ни в разборе.
-      if (Number.isNaN(planDate.getTime())) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Некорректная дата плана" });
-      }
+      const db = getDb(), tenantId = ctx.tenant.id;
+      await requireVisitor(db, tenantId, input.agentId);
 
-      const [agent] = await db.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, input.agentId), eq(users.tenantId, ctx.tenant.id))).limit(1);
-      if (!agent) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Агент не найден в вашей организации" });
-      }
-
-      // Принадлежность проверяется по всем магазинам сразу, и дальше в работу
-      // идут только подтверждённые: чужой id из списка молча отбрасывается,
-      // а не создаёт план на магазин другого арендатора.
-      const uniqueShopIds = [...new Set(input.shopIds)];
-      const ownShops = await db.select({ id: shops.id }).from(shops)
-        .where(and(inArray(shops.id, uniqueShopIds), eq(shops.tenantId, ctx.tenant.id)));
-      if (ownShops.length === 0) {
+      // Чужой или выдуманный id из списка отбрасывается, а не создаёт план на
+      // магазин другого арендатора; сколько таких — сказано в ответе.
+      const wanted = [...new Set(input.shopIds)];
+      const own = (await db.select({ id: shops.id }).from(shops)
+        .where(and(inArray(shops.id, wanted), eq(shops.tenantId, tenantId)))).map(s => s.id);
+      if (own.length === 0) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Ни один из выбранных магазинов не найден в вашей организации" });
       }
 
-      const existing = await db.select({ shopId: dailyPlans.shopId }).from(dailyPlans)
-        .where(and(
-          eq(dailyPlans.tenantId, ctx.tenant.id),
-          eq(dailyPlans.agentId, input.agentId),
-          eq(dailyPlans.planDate, planDate),
-          inArray(dailyPlans.shopId, ownShops.map(s => s.id)),
-        ));
-      const alreadyPlanned = new Set(existing.map(e => e.shopId));
+      const assigned: Assigned = new Map();
+      const result = await createVisitPlans(db, {
+        tenantId, createdBy: ctx.user.id, assigned, days: [input.planDate],
+        pairs: own.map(shopId => ({ agentId: input.agentId, shopId })),
+        notes: input.notes ? sanitizeString(input.notes) : null,
+      });
+      if (result.closed === own.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Выбранные магазины в архиве — визиты туда не назначить" });
+      }
+      await tellAssigned(db, tenantId, assigned);
+      return { ...result, notFound: wanted.length - own.length };
+    }),
 
-      const toInsert = ownShops
-        .filter(s => !alreadyPlanned.has(s.id))
-        .map(s => ({
-          tenantId:  ctx.tenant.id,
-          agentId:   input.agentId,
-          shopId:    s.id,
-          planDate,
-          notes:     input.notes ? sanitizeString(input.notes) : null,
-          createdBy: ctx.user.id,
-        }));
+  /**
+   * Перенести визиты на другой день или отдать другому: только запланированные
+   * и не прошедшие. fromAgentId — всё, что впереди у одного сотрудника: он
+   * заболел или уходит.
+   */
+  movePlans: supervisorQuery
+    .input(z.object({
+      planIds: z.array(z.number().int().positive()).min(1).max(500).optional(),
+      fromAgentId: z.number().int().positive().optional(),
+      agentId: z.number().int().positive().optional(),
+      planDate: planDayInput.optional(),
+      from: planDayInput.optional(),
+      to: planDayInput.optional(),
+    }).refine(v => v.planIds || (v.fromAgentId && v.agentId)))
+    .mutation(async ({ input, ctx }) => {
+      const { people, ...result } = await movePlans(getDb(), { tenantId: ctx.tenant.id, ...input });
+      for (const { agentId, count } of people) {
+        await recordAudit(getDb(), { ...auditActor(ctx), action: "plans.moved", targetType: "user", targetId: agentId, meta: { count } });
+      }
+      return result;
+    }),
 
-      if (toInsert.length > 0) await db.insert(dailyPlans).values(toInsert);
-
-      return {
-        created: toInsert.length,
-        skipped: alreadyPlanned.size,
-        // Сколько id клиент прислал зря — чужие или несуществующие.
-        notFound: uniqueShopIds.length - ownShops.length,
-      };
+  /** Снять визиты, поставленные по ошибке. Отмеченные и прошедшие остаются историей. */
+  removePlans: supervisorQuery
+    .input(z.object({ planIds: z.array(z.number().int().positive()).min(1).max(500) }))
+    .mutation(async ({ input, ctx }) => {
+      const { people, ...result } = await removePlans(getDb(), { tenantId: ctx.tenant.id, planIds: input.planIds });
+      for (const { agentId, count } of people) {
+        await recordAudit(getDb(), { ...auditActor(ctx), action: "plans.removed", targetType: "user", targetId: agentId, meta: { count } });
+      }
+      return result;
     }),
 
   // Агент может добавить новый магазин — автоматически привязывается к нему

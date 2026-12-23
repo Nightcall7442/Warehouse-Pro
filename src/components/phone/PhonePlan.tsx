@@ -315,6 +315,12 @@ export function PhonePlan() {
                   </div>
                   {p.status !== "planned" && <StatusPill dot={meta.fill} text={meta.text} label={meta.label} />}
                 </div>
+                {p.status === "skipped" && (
+                  <button type="button" disabled={busy} onClick={() => update.mutate({ planId: p.id, status: "planned" })}
+                    className="rounded-lg mt-2.5" style={{ ...ghost, color: "var(--color-primary-text)" }}>
+                    {t("Вернуть в план", "Rejaga qaytarish")}
+                  </button>
+                )}
                 {p.status === "planned" && (
                   <div className="flex gap-1.5 mt-2.5">
                     <button type="button" disabled={busy} onClick={() => update.mutate({ planId: p.id, status: "skipped" })}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
+import { recordedAtInput } from "./lib/event-time";
 import { createRouter, merchQuery, reportsQuery } from "./middleware";
 import { MerchandiserService } from "./services/merchandiser";
 
@@ -23,6 +24,7 @@ export const merchandiserRouter = createRouter({
         promoNote: z.string().optional(),
       })).default([]),
       competitorNotes: z.string().max(5000).optional(),
+      recordedAt: recordedAtInput,
     }))
     .mutation(async ({ input, ctx }) => {
       return MerchandiserService.submitReport(ctx.db, ctx.tenant.id, ctx.user.id, input);

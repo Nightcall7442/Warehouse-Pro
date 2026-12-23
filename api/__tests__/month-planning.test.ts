@@ -26,6 +26,8 @@ import path from "node:path";
  */
 vi.mock("../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
+import * as t from "@db/schema";
+import { memoryDb } from "./helpers/memory-db";
 import {
   MAX_PLANS_PER_RUN, createVisitPlans, daysBetween, daysOnWeekdays, monthBounds, weekdayOf,
 } from "../services/visit-planning";
@@ -73,47 +75,36 @@ describe("календарь месяца", () => {
   });
 });
 
-// ── Стенд базы: помнит, что вставили, и что уже лежало ───────────────────────
-function makeDb(existing: Array<{ agentId: number; shopId: number; day: string }> = []) {
-  const inserts: Array<Record<string, unknown>[]> = [];
-  return {
-    inserts,
-    db: {
-      select: () => ({
-        from: () => ({ where: () => Promise.resolve(existing) }),
-      }),
-      insert: () => ({
-        values: (rows: Record<string, unknown>[]) => {
-          inserts.push(rows);
-          return Promise.resolve([{ insertId: 1 }]);
-        },
-      }),
-    } as never,
-  };
+// ── Стенд базы: настоящий запрос над строками в памяти (helpers/memory-db) ───
+function stand(existing: Array<{ agentId: number; shopId: number; day: string }> = []) {
+  const mem = memoryDb([t.dailyPlans, t.shops, t.users]);
+  mem.put(t.users, { id: 5, tenantId: 1, name: "Ахмад", role: "agent", status: "active" });
+  for (let id = 1; id <= 300; id++) mem.put(t.shops, { id, tenantId: 1, name: `№${id}`, status: "active" });
+  existing.forEach((e, i) => mem.put(t.dailyPlans, { id: i + 1, tenantId: 1, agentId: e.agentId, shopId: e.shopId, planDate: e.day, status: "visited" }));
+  const inserts = () => mem.log.filter(q => q.startsWith("insert into"));
+  return { db: mem.db as never, rows: () => mem.rows(t.dailyPlans), inserts };
 }
 
 describe("расстановка визитов", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("ставит каждую точку на каждый день", async () => {
-    const { db, inserts } = makeDb();
+    const { db, rows } = stand();
     const r = await createVisitPlans(db, {
       tenantId: 1, createdBy: 9,
       pairs: [{ agentId: 5, shopId: 100 }, { agentId: 5, shopId: 101 }],
       days: ["2026-10-05", "2026-10-12"],
     });
-    expect(r).toEqual({ created: 4, skipped: 0 });
-    const rows = inserts.flat();
-    expect(rows).toHaveLength(4);
-    // Дата уходит в базу тем же днём, что и просили: DATE-колонка времени не
+    expect(r).toEqual({ created: 4, skipped: 0, closed: 0 });
+    // Дата ложится в базу тем же днём, что и просили: DATE-колонка времени не
     // хранит, и сдвиг зоны здесь превратился бы в визит соседних суток.
-    expect((rows[0].planDate as Date).toISOString().slice(0, 10)).toBe("2026-10-05");
-    expect(rows.every(x => x.status === "planned" && x.tenantId === 1 && x.createdBy === 9)).toBe(true);
+    expect(rows().map(x => x.plan_date)).toEqual(["2026-10-05", "2026-10-05", "2026-10-12", "2026-10-12"]);
+    expect(rows().every(x => x.status === "planned" && x.tenant_id === 1 && x.created_by === 9)).toBe(true);
   });
 
   it("повтор ничего не удваивает", async () => {
     // Ровно то, что даёт вторая расстановка того же месяца: половина уже стоит.
-    const { db, inserts } = makeDb([
+    const { db, rows } = stand([
       { agentId: 5, shopId: 100, day: "2026-10-05" },
       { agentId: 5, shopId: 101, day: "2026-10-05" },
     ]);
@@ -122,8 +113,9 @@ describe("расстановка визитов", () => {
       pairs: [{ agentId: 5, shopId: 100 }, { agentId: 5, shopId: 101 }],
       days: ["2026-10-05", "2026-10-12"],
     });
-    expect(r).toEqual({ created: 2, skipped: 2 });
-    expect(inserts.flat().every(x => (x.planDate as Date).toISOString().startsWith("2026-10-12"))).toBe(true);
+    expect(r).toEqual({ created: 2, skipped: 2, closed: 0 });
+    // Посещённое осталось посещённым, новое встало только на второй день.
+    expect(rows().map(x => `${x.plan_date} ${x.status}`)).toEqual(["2026-10-05 visited", "2026-10-05 visited", "2026-10-12 planned", "2026-10-12 planned"]);
   });
 
   it("вставка идёт пачками, а не строкой за строкой", async () => {
@@ -132,29 +124,30 @@ describe("расстановка визитов", () => {
       Пятьсот строк на пачку; 600 визитов должны уложиться в два запроса, а не
       в шестьсот.
     */
-    const { db, inserts } = makeDb();
+    const { db, rows, inserts } = stand();
     const pairs = Array.from({ length: 60 }, (_, i) => ({ agentId: 5, shopId: 200 + i }));
     const days = daysOnWeekdays(monthBounds("2026-10").days, [1, 3, 5]); // 13 дней
     const r = await createVisitPlans(db, { tenantId: 1, createdBy: 9, pairs, days });
     expect(r.created).toBe(780);
-    expect(inserts.map(chunk => chunk.length)).toEqual([500, 280]);
+    expect(rows()).toHaveLength(780);
+    expect(inserts()).toHaveLength(2);
   });
 
   it("выше потолка — отказ с числом, а не тихая обрезка", async () => {
-    const { db, inserts } = makeDb();
+    const { db, rows } = stand();
     const pairs = Array.from({ length: 300 }, (_, i) => ({ agentId: 5, shopId: i + 1 }));
     await expect(createVisitPlans(db, {
       tenantId: 1, createdBy: 9, pairs, days: monthBounds("2026-10").days,
     })).rejects.toThrow(String(MAX_PLANS_PER_RUN));
     // Половины месяца в базе тоже не должно остаться.
-    expect(inserts).toHaveLength(0);
+    expect(rows()).toHaveLength(0);
   });
 
   it("пустой вход — пустой ответ, без запроса в базу", async () => {
-    const { db, inserts } = makeDb();
+    const { db, inserts } = stand();
     expect(await createVisitPlans(db, { tenantId: 1, createdBy: 9, pairs: [], days: ["2026-10-05"] }))
-      .toEqual({ created: 0, skipped: 0 });
-    expect(inserts).toHaveLength(0);
+      .toEqual({ created: 0, skipped: 0, closed: 0 });
+    expect(inserts()).toHaveLength(0);
   });
 });
 
@@ -173,7 +166,7 @@ describe("месячные ручки на месте и закрыты по о�
   it("сотрудник и магазины сверяются с организацией", () => {
     // Иначе месяц расставится на чужую точку: tenant_id пишется свой, а
     // agent_id и shop_id приходят из входа как есть.
-    expect(SRC).toContain("await requireAgent(db, tenantId, input.agentId)");
+    expect(SRC).toContain("await requireVisitor(db, tenantId, input.agentId)");
     expect(SRC).toMatch(/eq\(shops\.tenantId, tenantId\)/);
     expect(SRC).toMatch(/inArray\(shops\.id, \[\.\.\.new Set\(ids\)\]\), eq\(shops\.tenantId, tenantId\)/);
   });

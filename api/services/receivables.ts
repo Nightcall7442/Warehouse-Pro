@@ -26,6 +26,8 @@
  * хуже отсутствующего — однажды это уже случилось с плиткой «мало стока»,
  * которая считала одно, а окно показывало другое.
  *
+ * Обратный случай — заказов больше, чем долга, — разбирает cutToDebt.
+ *
  * Разница возвращается отдельной величиной `unattributed` и показывается на
  * экране своей строкой. Тогда корзины плюс она дают ровно shops.debt, и
  * человек видит не только «сколько старого», но и «сколько вообще не
@@ -70,7 +72,7 @@ export interface ShopAging {
   debt: number;
   /** Разбивка по возрасту неоплаченных заказов. */
   buckets: Record<AgeBucket, number>;
-  /** Долг, не привязанный ни к одному заказу: ручные начисления и возвраты. */
+  /** Долг, не привязанный ни к одному заказу: ручные начисления. Меньше нуля не бывает. */
   unattributed: number;
   /** Возраст самого старого неоплаченного заказа, дней. null — таких нет. */
   oldestDays: number | null;
@@ -98,6 +100,32 @@ interface RawRow {
   bucket: AgeBucket | null;
   amount: number | string | null;
   oldestDays: number | string | null;
+}
+
+const cents = (n: number) => Number(n.toFixed(2));
+
+/**
+ * Корзины магазина — не больше его долга.
+ *
+ * Возврат и оплата без заказа уменьшают долг целиком, а заказ, который они
+ * закрыли, продолжает висеть в своей корзине. Выходило «всего 100 000 · старше
+ * месяца 500 000» — часть больше целого, и «не привязано к заказу: −400 000».
+ * На телефоне это урезали ещё в октябре, на сайте осталось, и одно число было
+ * двух видов.
+ *
+ * Излишек снимается со СВЕЖИХ корзин: какой заказ закрыла такая оплата,
+ * неизвестно, а долг лучше показать старше, чем моложе, — первое зовёт
+ * разобраться, второе прячет.
+ */
+function cutToDebt(shop: ShopAging): void {
+  let excess = cents(AGE_BUCKETS.reduce((sum, b) => sum + shop.buckets[b], 0) - Math.max(0, shop.debt));
+  for (const b of AGE_BUCKETS) {
+    if (excess <= 0) break;
+    const cut = Math.min(shop.buckets[b], excess);
+    shop.buckets[b] = cents(shop.buckets[b] - cut);
+    excess = cents(excess - cut);
+  }
+  if (AGE_BUCKETS.every(b => shop.buckets[b] === 0)) shop.oldestDays = null;
 }
 
 /**
@@ -137,14 +165,9 @@ export function rollUp(rows: RawRow[]): ReceivablesAging {
 
   const shops: ShopAging[] = [];
   for (const shop of byShop.values()) {
+    cutToDebt(shop);
     const attributed = AGE_BUCKETS.reduce((sum, b) => sum + shop.buckets[b], 0);
-    /*
-      Остаток может выйти и отрицательным: возврат уменьшает долг магазина
-      целиком, а заказ, по которому он оформлен, продолжает висеть в своей
-      корзине. Показывать «минус» в строке «не привязано к заказу» правильно —
-      это и есть то, на что она указывает: долг закрыт не оплатой заказа.
-    */
-    shop.unattributed = Number((shop.debt - attributed).toFixed(2));
+    shop.unattributed = cents(shop.debt - attributed);
     shops.push(shop);
   }
 

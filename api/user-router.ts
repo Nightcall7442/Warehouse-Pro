@@ -14,6 +14,7 @@ import { generateTotpSecret, verifyTotpOnce, otpauthUrl } from "./lib/totp";
 import { seal, open as unseal } from "./lib/secret-box";
 import { ROLES } from "@contracts/types";
 import { invalidateAuthUser } from "./auth";
+import { dropOpenPlans } from "./services/visit-changes";
 import { signSessionToken, sessionCookie } from "./auth/session";
 import { checkTotpStepUp } from "./auth/step-up";
 import { inBackground } from "./lib/graceful-shutdown";
@@ -272,6 +273,7 @@ export const userRouter = createRouter({
       await db.update(users).set(data)
         .where(and(eq(users.id, id), eq(users.tenantId, ctx.tenant.id)));
       invalidateAuthUser(id);
+      if (data.status === "inactive") await dropOpenPlans(db, ctx.tenant.id, { agentId: id });
 
       // Audit: user updated (role/status change)
       if (data.role || data.status) {
@@ -337,6 +339,9 @@ export const userRouter = createRouter({
       await db.update(users).set({ status: "inactive" })
         .where(and(eq(users.id, input.id), eq(users.tenantId, ctx.tenant.id)));
       invalidateAuthUser(input.id);
+      // Ехать больше некому: визиты впереди снимаются. Передать их другому —
+      // заранее, на странице планов (agent.movePlans).
+      const visits = await dropOpenPlans(db, ctx.tenant.id, { agentId: input.id });
 
       await recordAudit(db, {
         tenantId: ctx.tenant.id,
@@ -345,10 +350,10 @@ export const userRouter = createRouter({
         action: "user.deactivated",
         targetType: "user",
         targetId: input.id,
-        meta: { userName: target?.name, role: target?.role },
+        meta: { userName: target?.name, role: target?.role, ...(visits > 0 ? { visits } : {}) },
         ip: getClientIp(ctx.req) ?? undefined,
       });
-      return { success: true };
+      return { success: true, visits };
     }),
 
   // Admin: transfer credentials (change email + password) — e.g. on employee departure
@@ -396,6 +401,7 @@ export const userRouter = createRouter({
       await db.update(users).set(updateData)
         .where(and(eq(users.id, id), eq(users.tenantId, ctx.tenant.id)));
       invalidateAuthUser(id);
+      if (deactivate) await dropOpenPlans(db, ctx.tenant.id, { agentId: id });
 
       await recordAudit(db, {
         tenantId: ctx.tenant.id,

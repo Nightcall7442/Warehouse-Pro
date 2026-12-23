@@ -72,20 +72,32 @@ describe("части сходятся с итогом", () => {
     expect(shop.unattributed).toBe(200);
   });
 
-  it("возврат делает неотнесённое отрицательным, и это верно", () => {
-    /*
-      Возврат уменьшает долг магазина целиком, а заказ, по которому он
-      оформлен, продолжает висеть в своей корзине. Минус в строке «не
-      привязано к заказу» — не ошибка, а ровно то, на что она указывает:
-      долг закрыт не оплатой заказа.
-    */
-    const out = rollUp([
-      row({ debt: 100, bucket: "d8_30", amount: 400, oldestDays: 15 }),
-    ]);
+  it("возврат закрыл часть долга — корзины не больше того, что магазин должен", () => {
+    // Было: «всего 100 · 8–30 дней: 400», а под ними «не привязано к заказу: −300».
+    const { shops: [shop] } = rollUp([row({ debt: 100, bucket: "d8_30", amount: 400, oldestDays: 15 })]);
+    expect([shop.buckets.d8_30, shop.unattributed, shop.oldestDays]).toEqual([100, 0, 15]);
+  });
 
-    const shop = out.shops[0];
-    expect(shop.unattributed).toBe(-300);
-    expect(sumBuckets(shop.buckets) + shop.unattributed).toBe(shop.debt);
+  it("что именно закрыто, неизвестно — снимается со свежего, старое остаётся на виду", () => {
+    const { shops: [shop] } = rollUp([
+      row({ debt: 250, bucket: "d0_7", amount: 100, oldestDays: 3 }),
+      row({ debt: 250, bucket: "d31_60", amount: 200, oldestDays: 45 }),
+      row({ debt: 250, bucket: "d60plus", amount: 100, oldestDays: 90 }),
+    ]);
+    expect(shop.buckets).toEqual({ d0_7: 0, d8_30: 0, d31_60: 150, d60plus: 100 });
+  });
+
+  it("долга нет, а заказ не разобран — возраст не показывается", () => {
+    const { shops: [shop] } = rollUp([row({ debt: 0, bucket: "d60plus", amount: 400, oldestDays: 90 })]);
+    expect([sumBuckets(shop.buckets), shop.oldestDays]).toEqual([0, null]);
+  });
+
+  it("излишек одного магазина не гасит старый долг другого", () => {
+    const out = rollUp([
+      row({ shopId: 1, debt: 0, bucket: "d0_7", amount: 500, oldestDays: 2 }),
+      row({ shopId: 2, debt: 300, bucket: "d60plus", amount: 300, oldestDays: 80 }),
+    ]);
+    expect([out.buckets.d0_7, out.buckets.d60plus, out.unattributed]).toEqual([0, 300, 0]);
   });
 
   it("итог по всем магазинам тоже сходится", () => {
