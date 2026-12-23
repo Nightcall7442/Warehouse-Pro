@@ -256,7 +256,7 @@ describe("экраны знают, что закрыто", () => {
       ["src/pages/ShopDetail.tsx", "shops.delete"],
       ["src/components/orders/OrderMoney.tsx", "payments.accept"],
       ["src/components/counterparties/CounterpartiesSection.tsx", "suppliers.manage"],
-      ["src/pages/AgentKpi.tsx", "commission.manage"],
+      ["src/components/kpi/TeamKpiView.tsx", "commission.manage"],
     ];
     const missing = pages.filter(([f, cap]) => !read(f).includes(`can("${cap}")`));
     expect(missing.map(([f]) => f), "экран не спрашивает про закрытое действие").toEqual([]);

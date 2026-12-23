@@ -1,7 +1,7 @@
 import { trpc } from "@/providers/trpc";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
-import { F, COLORS } from "@/components/users/types";
+import { SectionCard } from "@/components/SectionCard";
 import { format } from "@/lib/business-time";
 import { BadgeCheck, HandCoins, Loader2 } from "lucide-react";
 import { errorText } from "@/lib/error-text";
@@ -53,63 +53,29 @@ export function MyPayouts({ t }: { t: (ru: string, uz: string) => string }) {
   const total = rows.filter(r => r.inPeriod).reduce((s, r) => s + Number(r.amount ?? 0), 0);
 
   return (
-    <div className="neo-card p-5">
-      <div className="flex items-center gap-2 mb-1">
-        <HandCoins size={16} style={{ color: COLORS.textTertiary }} />
-        <h3 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary }}>
-          {t("Выдано на руки", "Qo'lga berilgan")}
-        </h3>
-      </div>
-      <p className="text-xs" style={{ color: COLORS.textTertiary, marginBottom: "14px" }}>
-        {t(`За месяц ${fmt(total)}`, `Oy uchun ${fmt(total)}`)}
-      </p>
-
-      <div className="space-y-2">
-        {rows.map(p => {
-          const confirmed = Boolean(p.confirmedAt);
-          return (
-            <div key={p.id} className="flex items-center justify-between gap-3 flex-wrap">
-              <div style={{ minWidth: 0 }}>
-                <span className="font-semibold" style={{ color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
-                  {fmt(Number(p.amount ?? 0))}
-                </span>
-                <span style={{ color: COLORS.textTertiary, fontSize: "12.5px" }}>
-                  {" · "}
-                  {p.paidAt ? format(new Date(p.paidAt), "dd.MM.yyyy") : "—"}
-                  {/*
-                    Аванс и выплата различаются только тем, что первый выдан до
-                    конца месяца. Показать их одинаково значило бы выдать аванс
-                    за полный расчёт.
-                  */}
-                  {!p.inPeriod && p.forDay ? ` · ${t("за период по", "davr oxiri")} ${p.forDay.split("-").reverse().join(".")}` : ""}
-                  {p.kind === "advance" ? ` · ${t("аванс", "avans")}` : ""}
-                  {p.note ? ` · ${p.note}` : ""}
-                </span>
-              </div>
-
-              {confirmed ? (
-                <span className="shrink-0 inline-flex items-center gap-1.5" style={{ fontSize: "12.5px", color: "var(--color-success-text)" }}>
-                  <BadgeCheck size={14} />
-                  {t("получение подтверждено", "olinganligi tasdiqlandi")}
-                  {" "}{format(new Date(p.confirmedAt!), "dd.MM.yyyy")}
-                </span>
-              ) : (
-                <button
-                  onClick={() => confirmMutation.mutate({ id: p.id })}
-                  disabled={confirmMutation.isPending}
-                  className="neo-btn-primary tap shrink-0 flex items-center gap-1.5"
-                  style={{ padding: "6px 12px", fontSize: "12px" }}
-                >
-                  {confirmMutation.isPending && confirmMutation.variables?.id === p.id
-                    ? <Loader2 size={13} className="animate-spin" />
-                    : <BadgeCheck size={13} />}
-                  {t("Деньги получил", "Pulni oldim")}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <SectionCard icon={HandCoins} color="green" title={t("Выдано на руки", "Qo'lga berilgan")} note={t(`За месяц ${fmt(total)}`, `Oy uchun ${fmt(total)}`)}>
+      {rows.map(p => (
+        <div key={p.id} className="split-row">
+          <span className="min-w-0">
+            <b>{fmt(Number(p.amount ?? 0))}</b>
+            <small>
+              {p.paidAt ? format(new Date(p.paidAt), "dd.MM.yyyy") : "—"}
+              {!p.inPeriod && p.forDay ? ` · ${t("за период по", "davr oxiri")} ${p.forDay.split("-").reverse().join(".")}` : ""}
+              {/* Аванс и выплата различаются только тем, что первый выдан до конца месяца: показать их одинаково — выдать аванс за полный расчёт. */}
+              {p.kind === "advance" ? ` · ${t("аванс", "avans")}` : ""}
+              {p.note && !(p.kind === "advance" && p.note.trim().toLowerCase() === "аванс") ? ` · ${p.note}` : ""}
+            </small>
+          </span>
+          {p.confirmedAt ? (
+            <span className="split-row-note" data-tone="success"><BadgeCheck size={15} />{t("подтверждено", "tasdiqlandi")} {format(new Date(p.confirmedAt), "dd.MM.yyyy")}</span>
+          ) : (
+            <button type="button" onClick={() => confirmMutation.mutate({ id: p.id })} disabled={confirmMutation.isPending} className="row-btn row-btn-main row-btn-tall">
+              {confirmMutation.isPending && confirmMutation.variables?.id === p.id ? <Loader2 size={15} className="animate-spin" /> : <BadgeCheck size={15} />}
+              {t("Деньги получил", "Pulni oldim")}
+            </button>
+          )}
+        </div>
+      ))}
+    </SectionCard>
   );
 }

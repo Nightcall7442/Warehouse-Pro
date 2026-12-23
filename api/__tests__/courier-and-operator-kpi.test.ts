@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { orderSource } from "./helpers/order-source";
+import { kpiScreen } from "./helpers/kpi-screen";
 
 /**
  * KPI у курьера и оператора: пункт меню не должен вести в отказ.
@@ -23,7 +24,7 @@ import { orderSource } from "./helpers/order-source";
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8");
 const MW = read("api/middleware.ts");
 const KPI = read("api/kpi-router.ts");
-const PAGE = read("src/pages/AgentKpi.tsx");
+const PAGE = kpiScreen();
 const SERVICE = read("api/services/kpi.ts");
 
 function rolesOf(kind: string): string[] {
@@ -260,7 +261,7 @@ describe("курьеру можно платить процентом", () => {
 
   it("способ задаётся в настройках зарплат", () => {
     // Ручка без экрана — то же самое, что ручки нет.
-    const page = read("src/pages/AgentKpi.tsx");
+    const page = kpiScreen();
     expect(page).toContain("courierPayMode");
     expect(page).toContain("saveCourierMode");
   });
@@ -325,12 +326,12 @@ describe("курьеры видны руководителю", () => {
       на курьере, которому не давали заявок, обвиняет его в чужом решении.
     */
     expect(list).toContain("assigned === 0 ? 0 :");
-    const page = read("src/pages/AgentKpi.tsx");
+    const page = kpiScreen();
     expect(page).toContain('assigned === 0 ? "—"');
   });
 
   it("у курьеров своя таблица и свои плитки", () => {
-    const page = read("src/pages/AgentKpi.tsx");
+    const page = kpiScreen();
     expect(page).toContain("CourierTable");
     expect(page).toContain('tab === "couriers"');
     // Агентские плитки курьеру не показываются: у него нет ни выручки, ни визитов.
@@ -346,7 +347,7 @@ describe("курьеры видны руководителю", () => {
   и выходил приговором работе, которой не было.
 */
 describe("балл не выносят приговор без данных", () => {
-  const page = read("src/pages/AgentKpi.tsx");
+  const page = kpiScreen();
 
   it("нет заказов и нет планов — вместо оценки сказано «нет данных»", () => {
     expect(page).toContain("a.orderCount > 0 || a.totalPlans > 0");
@@ -367,7 +368,7 @@ describe("балл не выносят приговор без данных", ()
   тогда как у агента разбор открывался кликом с самого начала.
 */
 describe("курьера можно разобрать отдельно", () => {
-  const page = read("src/pages/AgentKpi.tsx");
+  const page = kpiScreen();
 
   it("ручка отдаёт всё для карточки одним запросом", () => {
     // Три отдельных запроса на один клик — три ожидания вместо одного.

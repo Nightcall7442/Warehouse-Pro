@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { kpiScreen } from "./helpers/kpi-screen";
 
 /**
  * Что супервайзеру показывают — то он и может сделать.
@@ -20,7 +21,7 @@ import path from "node:path";
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const MW = read("api/middleware.ts");
 const APP = read("src/App.tsx");
-const KPI_PAGE = read("src/pages/AgentKpi.tsx");
+const KPI_PAGE = kpiScreen();
 const FILTERS = read("src/components/reports/ReportFilters.tsx");
 const REGISTRY = read("src/components/reports/report-registry.ts");
 const ROUTER = read("api/router.ts");

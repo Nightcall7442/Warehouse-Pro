@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { X, Loader2, MapPin, Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { COLORS, SHADOW, F } from "@/components/shops/constants";
-import { useOverlay } from "@/lib/overlay";
+import { AppModal } from "@/components/ui/AppModal";
 import { errorText } from "@/lib/error-text";
 
 interface WorkZoneSelectorProps {
@@ -16,7 +14,6 @@ interface WorkZoneSelectorProps {
 }
 
 export function WorkZoneSelector({ agentId, agentName, lang, onClose, onSaved }: WorkZoneSelectorProps) {
-  useOverlay({ open: true, onClose: onClose });
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const utils = trpc.useUtils();
 
@@ -57,76 +54,34 @@ export function WorkZoneSelector({ agentId, agentName, lang, onClose, onSaved }:
     });
   };
 
-  return createPortal(
-    <div style={{ position: "fixed", inset: 0, zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)" }} onClick={onClose} />
-      <div style={{
-        position: "relative", background: COLORS.surface, borderRadius: "20px", padding: "24px",
-        boxShadow: SHADOW, width: "400px", maxWidth: "90vw", maxHeight: "80vh", display: "flex", flexDirection: "column",
-      }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-          <h3 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-            <MapPin size={16} style={{ verticalAlign: "middle", marginRight: "6px" }} />
-            {t("Рабочая зона", "Ish zonasi")}: {agentName}
-          </h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", padding: "4px" }}>
-            <X size={18} style={{ color: COLORS.textSecondary }} />
-          </button>
+  return (
+    <AppModal open onClose={onClose} maxWidth={420} title={t("Рабочая зона", "Ish zonasi")} subtitle={agentName}
+      footer={<>
+        <button type="button" onClick={onClose} className="neo-btn flex-1">{t("Отмена", "Bekor")}</button>
+        <button type="button" onClick={() => saveMutation.mutate({ agentId, territoryIds: Array.from(selected) })} disabled={saveMutation.isPending || isLoading}
+          className="neo-btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-40">
+          {saveMutation.isPending && <Loader2 size={14} className="animate-spin" />}
+          {t("Сохранить", "Saqlash")}
+        </button>
+      </>}>
+      {isLoading ? (
+        <div className="flex justify-center" style={{ padding: 24 }}><Loader2 size={22} className="animate-spin" style={{ color: "var(--color-primary-text)" }} /></div>
+      ) : allTerritories.length === 0 ? (
+        <p className="quiet-line">{t("Нет территорий", "Territoriyalar yo'q")}</p>
+      ) : (
+        <div className="pick-list" style={{ maxHeight: "none" }}>
+          {allTerritories.map((ter: { id: number; name: string; color?: string | null }) => {
+            const on = selected.has(ter.id);
+            return (
+              <button key={ter.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(ter.id)} className="flex items-center gap-3">
+                <span className="tick-box" data-on={on || undefined}>{on && <Check size={14} strokeWidth={3} />}</span>
+                <span aria-hidden className="tint-dot" style={{ background: ter.color || undefined }} />
+                {ter.name}
+              </button>
+            );
+          })}
         </div>
-
-        {isLoading ? (
-          <div style={{ padding: "24px", textAlign: "center" }}>
-            <Loader2 size={20} className="animate-spin" style={{ color: COLORS.primaryText }} />
-          </div>
-        ) : (
-          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px" }}>
-            {allTerritories.map((ter: { id: number; name: string; color?: string | null }) => {
-              const isSelected = selected.has(ter.id);
-              return (
-                <div key={ter.id} onClick={() => toggle(ter.id)} style={{
-                  display: "flex", alignItems: "center", gap: "10px",
-                  padding: "10px 12px", borderRadius: "10px", cursor: "pointer",
-                  background: isSelected ? "color-mix(in srgb, var(--color-primary) 8%, transparent)" : "transparent",
-                  border: `1px solid ${isSelected ? COLORS.primary : "transparent"}`,
-                  transition: "all 0.15s",
-                }}>
-                  <div style={{
-                    width: "20px", height: "20px", borderRadius: "6px", flexShrink: 0,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    // Shared COLORS has no hover token, so the unchecked box
-                    // reads the variable directly rather than render unfilled.
-                    background: isSelected ? COLORS.primary : "var(--color-surface-hover, #e5e3de)",
-                    border: `2px solid ${isSelected ? COLORS.primary : COLORS.border}`,
-                    transition: "all 0.15s",
-                  }}>
-                    {isSelected && <Check size={12} color="#fff" />}
-                  </div>
-                  <div style={{ width: "10px", height: "10px", borderRadius: "50%", background: ter.color || "#5b6d8a", flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: "13px", color: COLORS.textPrimary }}>{ter.name}</span>
-                </div>
-              );
-            })}
-            {allTerritories.length === 0 && (
-              <div style={{ padding: "20px", textAlign: "center", color: COLORS.textTertiary, fontSize: "13px" }}>
-                {t("Нет территорий", "Territoriyalar yo'q")}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-          <button onClick={() => saveMutation.mutate({ agentId, territoryIds: Array.from(selected) })}
-            disabled={saveMutation.isPending}
-            className="neo-btn-primary" style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "13px" }}>
-            {saveMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
-            {t("Сохранить", "Saqlash")}
-          </button>
-          <button onClick={onClose} className="neo-btn" style={{ fontSize: "13px" }}>
-            {t("Отмена", "Bekor")}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+      )}
+    </AppModal>
   );
 }

@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { ArrowRight, CalendarClock, Target } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { CardTable } from "@/components/CardTable";
+import { useIsTablet } from "@/hooks/use-width";
+import { RowCard } from "@/components/RowCard";
+import { KpiIcon } from "@/components/KpiIcon";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
-import { F, COLORS, thStyle, tdStyle } from "@/components/users/types";
+import { F, COLORS } from "@/components/users/types";
 import { monthLabel } from "@/components/plans/month";
 import {
   FORECAST_RULES, FORECAST_TONE_COLOR, forecastToneLabel, needPerDayText,
@@ -38,7 +40,7 @@ export function ForecastCell({ line, lang, fmt }: { line: ForecastLine; lang: st
         {fmt(line.forecast)}{line.forecastPct != null && ` · ${pctText(line.forecastPct)}`}
       </span>
       {(line.tone === "early" || line.tone === "none") && (
-        <span style={{ fontSize: 11, color }}>{forecastToneLabel(line.tone, lang)}</span>
+        <span style={{ fontSize: 12, color }}>{forecastToneLabel(line.tone, lang)}</span>
       )}
     </span>
   );
@@ -85,7 +87,7 @@ function CompanyLine({ line, days, early, lang, fmt }: { line: ForecastLine; day
         <span>{t("Прогноз", "Prognoz")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{fmt(line.forecast)}</b></span>
         <span>{t("Нужно", "Kerak")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{needPerDayText(line, lang, fmt)}</b></span>
       </div>
-      <p style={{ fontSize: 11, color: COLORS.textTertiary, margin: "8px 0 0" }}>
+      <p style={{ fontSize: 12, color: COLORS.textTertiary, margin: "8px 0 0" }}>
         {daysText(days, lang)}
         {early && t(` · первые ${FORECAST_RULES.EARLY_WORKDAYS} рабочих дня — рано судить`, ` · birinchi ${FORECAST_RULES.EARLY_WORKDAYS} ish kuni — hukm qilishga erta`)}
       </p>
@@ -106,12 +108,12 @@ export function PlanForecastCompact({ to = "/reports?tab=agents" }: { to?: strin
   const lagging = f.agents.filter(a => a.tone === "red" || a.tone === "yellow").slice(0, 5);
   const money = (n: number) => fmt(n, true);
   return (
-    <section className="neo-card" style={{ padding: 20 }} data-testid="forecast-compact">
+    <section className="section-card" style={{ padding: 20 }} data-testid="forecast-compact">
       <div className="flex items-center justify-between gap-3" style={{ marginBottom: 12 }}>
-        <h3 className="flex items-center gap-2" style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: 0 }}>
-          <Target size={16} color="var(--color-primary-text)" aria-hidden />
-          {t("Прогноз плана", "Reja prognozi")} · {monthLabel(f.month, lang).toLowerCase()}
-        </h3>
+        <div className="card-title">
+          <KpiIcon icon={Target} color="amber" size={36} iconSize={17} />
+          <h2>{t("Прогноз плана", "Reja prognozi")} · {monthLabel(f.month, lang).toLowerCase()}</h2>
+        </div>
         <button type="button" onClick={() => navigate(to)} className="neo-btn tap" style={{ minHeight: 44, padding: "0 12px", gap: 6 }} aria-label={t("Все агенты", "Barcha agentlar")}>
           <ArrowRight size={15} aria-hidden />
         </button>
@@ -126,7 +128,7 @@ export function PlanForecastCompact({ to = "/reports?tab=agents" }: { to?: strin
       )}
       {!f.early && (
         <div data-testid="forecast-lagging">
-          <p className="font-label" style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: COLORS.textTertiary, margin: "0 0 4px" }}>
+          <p className="group-label" style={{ margin: "0 0 4px" }}>
             {t("Кто не дотягивает", "Kim yetishmayapti")}
           </p>
           {lagging.length === 0 ? (
@@ -154,70 +156,80 @@ export function PlanForecastCard() {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const { fmt } = useCurrency();
   const phone = useIsMobile();
+  const tablet = useIsTablet();
   const q = trpc.salesTarget.forecast.useQuery(undefined, { retry: false });
   const [tone, setTone] = useState<ForecastTone | "all">("all");
   if (q.isError) return <QueryErrorFallback onRetry={() => void q.refetch()} />;
   const f = q.data;
   if (!f) return <div className="rounded-3xl animate-pulse" style={{ height: 180, background: "var(--color-surface-light)" }} />;
   const rows = tone === "all" ? f.agents : f.agents.filter(a => a.tone === tone);
-  const cell = { ...tdStyle, fontVariantNumeric: "tabular-nums" as const, textAlign: "right" as const, whiteSpace: "nowrap" as const };
+  const right = { textAlign: "right" as const };
+  const short = (n: number) => fmt(n, true);
+  // План начали не с этого месяца — дата видна: иначе «плана не меняли» неотличимо от «план поставили сейчас».
+  const since = (a: (typeof rows)[number]) => a.planStart && a.planStart.slice(0, 7) !== f.month
+    ? t(`план с ${a.planStart.split("-").reverse().join(".")}`, `reja ${a.planStart.split("-").reverse().join(".")} dan`) : null;
+  const plan = (a: (typeof rows)[number], money: Fmt) => a.plan != null ? money(a.plan) : t("нет плана", "reja yo'q");
   return (
-    <section style={{ background: COLORS.surface, borderRadius: 24, boxShadow: "var(--shadow-raised)", overflow: "hidden" }} data-testid="forecast-card">
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-5" style={{ padding: 20 }}>
-        <div>
-          <h3 className="flex items-center gap-2" style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: "0 0 12px" }}>
-            <CalendarClock size={16} color="var(--color-primary-text)" aria-hidden />
-            {t("Прогноз плана", "Reja prognozi")} · {monthLabel(f.month, lang).toLowerCase()}
-          </h3>
-          <CompanyLine line={f.company} days={f.days} early={f.early} lang={lang} fmt={fmt} />
-        </div>
-        <div style={{ fontSize: 12, color: COLORS.textSecondary, lineHeight: 1.55, alignSelf: "end" }}>
-          {t("Прогноз = факт ÷ прошедшие рабочие дни × все рабочие дни месяца (выходной — воскресенье). Факт — выручка по доставленным заказам за вычетом возвратов, как в KPI. Зелёный — от 100% плана, жёлтый — 90–99%, красный — ниже 90%.",
-             "Prognoz = fakt ÷ o'tgan ish kunlari × oydagi barcha ish kunlari (dam olish — yakshanba). Fakt — yetkazilgan buyurtmalar tushumi, qaytarishlarsiz, KPI dagidek. Yashil — rejaning 100% dan, sariq — 90–99%, qizil — 90% dan past.")}
+    <section className="section-card" data-testid="forecast-card">
+      <div className="section-card-head">
+        <div className="card-title">
+          <KpiIcon icon={CalendarClock} color="amber" size={36} iconSize={17} />
+          <h2>{t("Прогноз плана", "Reja prognozi")} · {monthLabel(f.month, lang).toLowerCase()}</h2>
         </div>
       </div>
-      {f.agents.length > 0 && (
-        <>
-          {!f.early && (
-            <div role="radiogroup" aria-label={t("Цвет прогноза", "Prognoz rangi")} className="range-pills" style={{ margin: "0 20px 8px", flexWrap: "wrap", maxWidth: "calc(100% - 40px)" }}>
-              {TONE_FILTERS.map(x => (
-                <button key={x} type="button" role="radio" aria-checked={tone === x} onClick={() => setTone(x)}
-                  className={"range-pill tap" + (tone === x ? " active" : "")}>
-                  {x === "all" ? t("Все", "Barchasi") : forecastToneLabel(x, lang)}
-                </button>
-              ))}
-            </div>
-          )}
-          <CardTable style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }} data-testid="forecast-table">
-              <thead><tr>
-                {[t("АГЕНТ", "AGENT"), t("ФАКТ", "FAKT"), t("ПЛАН", "REJA"), t("ПРОГНОЗ", "PROGNOZ"), t("НУЖНО В ДЕНЬ", "KUNIGA KERAK")].map((h, i) => (
-                  <th key={h} style={{ ...thStyle, textAlign: i === 0 ? "left" : "right" }}>{h}</th>
-                ))}
-              </tr></thead>
-              <tbody>
-                {rows.map(a => (
-                  <tr key={a.userId} data-testid="forecast-row" data-tone={a.tone}>
-                    <td style={tdStyle}>
-                      <span>
-                        <span style={{ fontWeight: 600 }}>{a.name}</span>
-                        {a.planStart && a.planStart.slice(0, 7) !== f.month && (
-                          <span style={{ display: phone ? "inline" : "block", fontSize: 11, color: COLORS.textTertiary }}>
-                            {" "}{t(`план с ${a.planStart.split("-").reverse().join(".")}`, `reja ${a.planStart.split("-").reverse().join(".")} dan`)}
-                          </span>
-                        )}
-                      </span>
-                    </td>
-                    <td style={cell}>{fmt(a.fact)}</td>
-                    <td style={{ ...cell, color: a.plan == null ? COLORS.textTertiary : COLORS.textSecondary }}>{a.plan != null ? fmt(a.plan) : t("нет плана", "reja yo'q")}</td>
-                    <td style={cell}><ForecastCell line={a} lang={lang} fmt={fmt} /></td>
-                    <td style={{ ...cell, color: COLORS.textSecondary }}>{needPerDayText(a, lang, fmt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardTable>
-        </>
+      <div className="section-card-body">
+        <CompanyLine line={f.company} days={f.days} early={f.early} lang={lang} fmt={phone ? short : fmt} />
+        <details className="how-counted">
+          <summary>{t("Как считается прогноз", "Prognoz qanday hisoblanadi")}</summary>
+          {t("Прогноз = факт ÷ прошедшие рабочие дни × все рабочие дни месяца (выходной — воскресенье). Факт — выручка по доставленным заказам за вычетом возвратов, как в KPI. Зелёный — от 100% плана, жёлтый — 90–99%, красный — ниже 90%.",
+             "Prognoz = fakt ÷ o'tgan ish kunlari × oydagi barcha ish kunlari (dam olish — yakshanba). Fakt — yetkazilgan buyurtmalar tushumi, qaytarishlarsiz, KPI dagidek. Yashil — rejaning 100% dan, sariq — 90–99%, qizil — 90% dan past.")}
+        </details>
+        {f.agents.length > 0 && !f.early && (
+          <div role="radiogroup" aria-label={t("Цвет прогноза", "Prognoz rangi")} className="badge-row">
+            {TONE_FILTERS.map(x => (
+              <button key={x} type="button" role="radio" aria-checked={tone === x} data-on={tone === x || undefined} onClick={() => setTone(x)} className="pick-chip">
+                {x === "all" ? t("Все", "Barchasi") : forecastToneLabel(x, lang)}
+              </button>
+            ))}
+          </div>
+        )}
+        {f.agents.length > 0 && phone && (
+          <div className="list-stack" style={{ marginTop: 12 }}>
+            {rows.map(a => (
+              <RowCard key={a.userId} testId="forecast-row" title={a.name} value={pctText(a.forecastPct)} strip={FORECAST_TONE_COLOR[a.tone]}
+                note={`${t("Факт", "Fakt")} ${short(a.fact)} · ${t("План", "Reja").toLowerCase()} ${plan(a, short)}`}>
+                <span className="state-pill" data-plain="" style={{ "--pill": FORECAST_TONE_COLOR[a.tone] } as CSSProperties}>{t("прогноз", "prognoz")} {short(a.forecast)}</span>
+                {a.needPerDay != null && <span className="state-pill" data-plain="">{t("нужно", "kerak")} {needPerDayText(a, lang, short)}</span>}
+              </RowCard>
+            ))}
+          </div>
+        )}
+      </div>
+      {f.agents.length > 0 && !phone && (
+        <table className="orders-table" data-tight={tablet || undefined} data-testid="forecast-table">
+          <thead><tr>
+            <th style={{ textAlign: "left" }}>{t("Агент", "Agent")}</th>
+            {!tablet && <th style={right}>{t("Факт", "Fakt")}</th>}
+            {!tablet && <th style={right}>{t("План", "Reja")}</th>}
+            <th style={right}>{t("Прогноз", "Prognoz")}</th>
+            <th style={right}>{t("Нужно в день", "Kuniga kerak")}</th>
+          </tr></thead>
+          <tbody>
+            {rows.map(a => (
+              <tr key={a.userId} data-testid="forecast-row" data-tone={a.tone} style={{ cursor: "default" }}>
+                <td data-col="shopName">
+                  <b className="cell-name">{a.name}</b>
+                  {tablet ? <span className="cell-sub">{t("факт", "fakt")} {short(a.fact)} · {t("план", "reja")} {plan(a, short)}</span>
+                    : since(a) && <span className="cell-sub">{since(a)}</span>}
+                </td>
+                {!tablet && <td className="cell-sum" style={right}>{fmt(a.fact)}</td>}
+                {!tablet && <td className="cell-sum" style={right}>{plan(a, fmt)}</td>}
+                <td className="cell-sum" style={right}><ForecastCell line={a} lang={lang} fmt={tablet ? short : fmt} /></td>
+                <td className="tabular-nums" style={{ ...right, whiteSpace: "nowrap" }}>{needPerDayText(a, lang, tablet ? short : fmt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

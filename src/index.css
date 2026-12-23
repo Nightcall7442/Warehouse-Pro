@@ -3114,6 +3114,160 @@ select:autofill {
 
   /* ── Команда, агент, курьер ── */
 
+  /* Плитки человека: телефон — по две, планшет — по три или четыре, компьютер — в один ряд. */
+  .tile-grid { --n: 6; display: grid; gap: 14px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  .tile-grid[data-n="4"] { --n: 4; }
+  .tile-grid[data-n="3"] { --n: 3; }
+  .tile-grid[data-n="6"] .stat { padding: 16px; gap: 10px; }
+  .tile-grid[data-n="6"] .stat-value { font-size: 26px; }
+  .tile-grid[data-n="6"] .icon-tile { width: 36px !important; height: 36px !important; }
+  @media (min-width: 768px) and (max-width: 1279.98px) {
+    .tile-grid { gap: 12px; }
+    .tile-grid[data-n="6"] { --n: 3; }
+    .tile-grid .stat { padding: 14px; }
+    .tile-grid[data-n="4"] .stat-value { font-size: 24px; }
+    .tile-grid[data-n="4"] .icon-tile { width: 34px !important; height: 34px !important; border-radius: 10px !important; }
+  }
+  @media (max-width: 767.98px) {
+    .tile-grid { --n: 2 !important; gap: 10px; }
+    .tile-grid .stat, .tile-grid[data-n="6"] .stat { padding: 13px; gap: 9px; }
+    .tile-grid .stat-value, .tile-grid[data-n="6"] .stat-value { font-size: 22px; }
+    .tile-grid .icon-tile, .tile-grid[data-n="6"] .icon-tile { width: 32px !important; height: 32px !important; border-radius: 10px !important; }
+    .tile-grid .icon-tile svg { width: 16px; height: 16px; }
+    .tile-grid .stat-head { min-height: 32px; }
+  }
+
+  /* Переключатель на всю ширину телефона: доли равные. */
+  .seg[data-fill], .range-pills[data-fill] { display: flex; flex: 1; min-width: 0; }
+  .seg[data-fill] > button, .range-pills[data-fill] > button { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
+  .page-head-actions .range-pill { font-size: 13px; }
+
+  /* Главная сумма раздела — в строке заголовка. */
+  .card-figure { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .section-card[data-alert] { box-shadow: inset 4px 0 0 var(--color-danger), var(--shadow-raised); }
+  .detail-title { margin: 4px 0 14px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--color-text-primary); }
+  .group-label { margin: 18px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--color-text-tertiary); }
+  .quiet-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-tertiary); }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pick-chip[data-on] { color: var(--color-primary-text); background: var(--color-primary-subtle); border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+
+  /* Малые показатели внутри раздела. */
+  .mini-stats { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mini-stats[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mini-stat { min-width: 0; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--color-bg) 42%, transparent); border: 1px solid color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+  .mini-stat span { display: block; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--color-text-secondary); }
+  .mini-stat b { display: block; margin-top: 5px; font-size: 20px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+  .mini-stat b span { display: inline; font: inherit; color: inherit; }
+  .mini-stat small { display: block; margin-top: 3px; font-size: 12px; color: var(--color-text-tertiary); }
+
+  /* Полоса доли и строка над ней. */
+  .score-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; font-size: 13px; color: var(--color-text-secondary); }
+  .score-line small { font-size: 12px; color: var(--color-text-tertiary); }
+  .score-line b { font-weight: 700; color: var(--color-text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meter { height: 8px; border-radius: 99px; overflow: hidden; background: var(--color-surface-light); box-shadow: var(--shadow-pressed); }
+  .meter[data-tall] { height: 12px; }
+  .meter > span { display: block; height: 100%; border-radius: 99px; transition: width .4s ease; }
+
+  /* Расчёт денег построчно: за что и как посчитано — слева, сколько — справа. */
+  .pay-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; font-size: 14px; line-height: 1.35; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); }
+  .pay-row small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--color-text-tertiary); }
+  .pay-row b { flex-shrink: 0; max-width: 60%; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .pay-row[data-tone="danger"] b { color: var(--color-danger-text); }
+  .pay-row[data-tone="muted"] b { font-weight: 600; color: var(--color-text-tertiary); }
+  .pay-row[data-total] { padding: 13px 0 0; font-weight: 700; color: var(--color-text-primary); border-bottom: none; }
+  .pay-row[data-total] b { font-size: 17px; font-weight: 800; color: var(--color-success-text); }
+  .section-card-body > .pay-row:first-child { padding-top: 0; }
+
+  /* Строка раздела: что — слева, в каком состоянии или что сделать — справа. */
+  .split-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--color-border-subtle); }
+  .split-row:first-child { padding-top: 0; }
+  .split-row:last-child { padding-bottom: 0; border-bottom: none; }
+  .split-row b { display: block; font-size: 14px; font-weight: 700; color: var(--color-text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .split-row small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .split-row-note { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-secondary); }
+  .split-row-note[data-tone="success"] { color: var(--color-success-text); }
+  .split-row-note[data-tone="danger"] { color: var(--color-danger-text); }
+
+  /* Поля формы: подпись над полем, пояснение и согласие. */
+  .field-label { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary); }
+  .field-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; color: var(--color-text-tertiary); }
+  .field-eye:hover { color: var(--color-text-secondary); }
+  .form-stack { display: flex; flex-direction: column; gap: 16px; }
+  .form-hint { margin: 0; padding: 12px 14px; border-radius: 14px; font-size: 13px; line-height: 1.5; color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-warning) 9%, transparent); border: 1px solid color-mix(in srgb, var(--color-warning) 22%, transparent); }
+  .form-submit { min-height: 48px; margin-top: 16px; padding: 0 22px; justify-content: center; gap: 8px; }
+  .form-submit:disabled { opacity: .5; cursor: not-allowed; }
+  .check-line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 14px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-text-primary); border: 1px solid var(--color-border); }
+  .check-line input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
+  .check-line small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .check-line[data-on] { background: var(--color-primary-subtle); border-color: color-mix(in srgb, var(--color-primary) 35%, transparent); }
+  @media (max-width: 767.98px) { .form-submit { width: 100%; } }
+
+  /* Человек в списке: место, имя, число. */
+  .person-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; font-size: 14px; border-bottom: 1px solid var(--color-border-subtle); }
+  .person-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .person-row[data-best] { margin-top: 14px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--kpi-amber) 24%, transparent); background: color-mix(in srgb, var(--kpi-amber) 8%, transparent); }
+  .person-row-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .person-row-name small { display: block; font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
+  .person-row b { flex-shrink: 0; font-weight: 700; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+  .person-row b small { font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
+  .row-place { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; font-size: 13px; font-weight: 800; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .row-place[data-quiet], .row-letter[data-quiet] { color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+
+  /* Таблицы: имя — главным, число — строкой без переноса. */
+  .cell-name { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .orders-table td.cell-sum { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .orders-table[data-tight] td[data-col="shopName"] > .cell-sub { white-space: normal; }
+  .section-card > .orders-table { border-top: 1px solid var(--color-border-subtle); }
+  .inner-table { overflow: hidden; border-radius: 16px; border: 1px solid var(--color-border-subtle); }
+  .row-btn-tall { min-width: 44px; height: 44px; border-radius: 13px; font-size: 13px; }
+  .orders-table[data-tight] .row-btn-tall:not(:has(> svg:only-child)) { padding: 0 11px; }
+
+  /* Ставка человека: на телефоне имя — строкой, поля — под ним. */
+  .rate-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--color-border-subtle); }
+  .rate-row:first-child { padding-top: 0; }
+  .rate-row:last-child { padding-bottom: 0; border-bottom: none; }
+  .rate-row-name { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-size: 14px; font-weight: 600; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .rate-row small { font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .rate-row-field { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .rate-field { display: inline-flex; align-items: center; gap: 8px; }
+  .rate-input { height: 44px; padding: 0 10px; border-radius: 13px; text-align: center; outline: none; font: 700 14px 'Manrope', sans-serif; font-variant-numeric: tabular-nums; color: var(--color-text-primary); background: var(--color-canvas, var(--color-bg)); box-shadow: var(--shadow-pressed); border: 1px solid transparent; }
+  .rate-input:focus { border-color: var(--color-primary); }
+  .recalc { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 14px 14px 14px 20px; border-radius: 20px; background: var(--color-primary-subtle); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent); }
+  .recalc p { flex: 1 1 280px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
+  .recalc .neo-btn-primary { min-height: 44px; }
+  .pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+  .pick-list button { min-height: 44px; padding: 8px 14px; border-radius: 13px; text-align: left; font-size: 14px; font-weight: 600; color: var(--color-text-primary); background: color-mix(in srgb, var(--color-text-primary) 4%, transparent); }
+  .pick-list button:disabled { opacity: .45; }
+  .pick-list small { display: block; font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+  .pick-list small:empty { display: none; }
+
+  /* Территории: карточка агента, метки его зон и выбор. */
+  .zone-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+  .zone-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--color-bg) 42%, transparent); border: 1px solid color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+  .zone-card[data-on] { border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
+  .zone-picks { display: flex; flex-wrap: wrap; gap: 8px; max-height: 200px; overflow-y: auto; }
+  .zone-tag { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+  .tint-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--color-text-tertiary); }
+  .tick-box { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; color: var(--color-on-primary); border: 2px solid var(--color-border); }
+  .tick-box[data-on] { background: var(--color-primary); border-color: var(--color-primary); }
+  .pick-list button[aria-checked="true"] { background: var(--color-primary-subtle); }
+
+  .empty-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; border-radius: 22px; text-align: center; color: var(--color-text-tertiary); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+  .empty-card p { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+  .empty-card small { font-size: 13px; line-height: 1.45; }
+
+  @media (max-width: 767.98px) {
+    .mini-stats, .mini-stats[data-n="4"] { gap: 8px; }
+    .mini-stats[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mini-stat { padding: 10px 11px; border-radius: 14px; }
+    .mini-stat b { font-size: 17px; }
+    .card-figure { font-size: 18px; }
+    .rate-row { flex-wrap: wrap; }
+    .rate-row:not([data-slim]) .rate-row-field { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+    .recalc { padding: 14px; }
+    .recalc .neo-btn-primary { width: 100%; }
+  }
+
 
   @media (max-width: 767.98px) {
     .page-stack { gap: 14px; }
