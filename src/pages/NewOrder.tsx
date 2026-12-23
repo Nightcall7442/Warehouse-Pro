@@ -513,7 +513,8 @@ export default function NewOrder() {
     cartOpen, setCartOpen,
     cartFoot: nextInCart ? next : undefined,
     lastTime: repeatDraft?.lastTime,
-    assignableAgents, agentId, setAgentId,
+    // Не выбирали — заказ за создающим (см. payload); список обязан это и показывать, а не «Выберите…».
+    assignableAgents, agentId: agentId || (user?.id ?? 0), setAgentId,
   };
 
   return (

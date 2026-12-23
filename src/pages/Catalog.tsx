@@ -373,7 +373,8 @@ export default function Catalog() {
       {cart.positions > 0 && (
         <div className="goods-bar" data-testid="catalog-cart-bar">
           <p>
-            <small>{tr(`В заказе: ${cart.positions} ${plural(cart.positions, "товар", "товара", "товаров")}`, `Buyurtmada: ${cart.positions} ta tovar`)}</small>
+            {/* На узком телефоне остаётся число: «Buyurtmada: 12 ta tovar» рядом с кнопкой не помещается. */}
+            <small><span>{tr("В заказе: ", "Buyurtmada: ")}</span>{tr(`${cart.positions} ${plural(cart.positions, "товар", "товара", "товаров")}`, `${cart.positions} ta tovar`)}</small>
             <b>{fmt(cart.total)}</b>
           </p>
           <button type="button" className="goods-bar-x" aria-label={tr("Очистить корзину", "Savatni tozalash")} onClick={() => void dropCart()}><X size={18} /></button>

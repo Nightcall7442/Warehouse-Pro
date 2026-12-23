@@ -75,6 +75,7 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
       return s ? { ...p, unitPrice: s.unitPrice, tiers: s.tiers } : p;
     });
   }, [products, copy, shopPrices]);
+  const byId = useMemo(() => new Map((catalog ?? []).map(p => [p.id as number, p])), [catalog]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -243,7 +244,6 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
     if (ok) onChange([]);
   };
 
-  const byId = useMemo(() => new Map((catalog ?? []).map(p => [p.id as number, p])), [catalog]);
   const cart = (inSheet: boolean) => (
     <OrderCart
       items={items} inSheet={inSheet}

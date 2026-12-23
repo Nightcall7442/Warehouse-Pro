@@ -63,7 +63,8 @@ function PlanRow({ plan, first, onDone, onSkip, isPending }: {
           {plan.shopName ?? t("Магазин", "Do'kon")}
         </p>
         {address && (
-          <p className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{address}</p>
+          // Адрес — куда ехать: рядом с кнопками на узком телефоне от него оставалась одна улица без дома.
+          <p className="line-clamp-2" style={{ fontSize: 12.5, lineHeight: 1.35, overflowWrap: "anywhere", color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{address}</p>
         )}
         {hasDebt && (
           <p className="flex items-center gap-1 font-data" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-danger-text)", margin: "3px 0 0" }}>

@@ -1049,7 +1049,15 @@
   .order-cart-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 8px; text-align: center; color: var(--color-text-tertiary); }
   .order-cart-empty > p { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
   .order-cart-empty > small { font-size: 12.5px; line-height: 1.4; }
-  .order-cart-lines { flex: 0 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain; }
+  /* Тень у края видна, только когда строки уходят дальше: без неё четвёртая строка пряталась незаметно. */
+  .order-cart-lines {
+    flex: 0 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain;
+    background:
+      linear-gradient(var(--color-surface) 45%, transparent) top / 100% 30px no-repeat local,
+      linear-gradient(transparent, var(--color-surface) 55%) bottom / 100% 30px no-repeat local,
+      linear-gradient(rgba(0, 0, 0, .26), transparent) top / 100% 12px no-repeat scroll,
+      linear-gradient(transparent, rgba(0, 0, 0, .26)) bottom / 100% 12px no-repeat scroll;
+  }
   .order-cart-line { padding: 12px 0; border-top: 1px solid var(--color-border-subtle); }
   .order-cart-line > p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 14px; line-height: 1.35; color: var(--color-text-primary); }
   .order-cart-line > p > b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -1130,6 +1138,8 @@
   .order-bulk-actions-bar { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 
   @media (max-width: 379.98px) { .order-action-bar-summary > i { display: none; } .order-action-bar-summary { padding-left: 8px; } }
+  /* Значок над словом: «Перечисление» и «Plastik karta» не помещаются рядом с ним в половину телефона. */
+  @media (max-width: 767.98px) { .pay-tile { flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px 12px; } }
   @media (min-width: 768px) {
     .order-steps { display: flex; align-items: center; gap: 14px; }
     .order-steps-phone { display: none; }
@@ -1137,7 +1147,7 @@
     .shop-pick:hover { border-color: color-mix(in srgb, var(--color-primary) 45%, transparent); }
     .order-grid { grid-template-columns: minmax(0, 1fr) 300px; }
     .order-tools > .order-like-last { flex: 0 0 auto; }
-    .order-cart-panel { position: sticky; top: 20px; display: flex; flex-direction: column; max-height: max(400px, calc(100vh - 210px)); padding: 14px 16px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-raised); }
+    .order-cart-panel { position: sticky; top: 20px; display: flex; flex-direction: column; max-height: min(max(400px, calc(100vh - 210px)), calc(100vh - 40px)); padding: 14px 16px 16px; border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-raised); }
     /* Окно растянули с открытой шторкой: корзина уже стоит колонкой. */
     .order-cart-backdrop, .order-cart-sheet { display: none; }
     .order-action-bar { position: sticky; left: auto; right: auto; bottom: 12px; z-index: 5; padding: 10px 10px 10px 20px; }
@@ -5054,9 +5064,9 @@ select:autofill {
   .goods-card[data-out] .goods-shot { opacity: .42; }
   .goods-card[data-out] .goods-text > b { color: var(--color-text-secondary); }
   .goods-add { position: absolute; right: 3px; bottom: 3px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  .goods-add > i { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--color-primary-text); background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface)); box-shadow: var(--shadow-md); transition: transform .12s ease; }
+  .goods-add > i { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--color-primary-text); background: var(--color-surface); background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface)); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); transition: transform .12s ease; }
   .goods-add:active > i { transform: scale(.9); }
-  .goods-stepper { position: absolute; right: 6px; bottom: 6px; display: flex; align-items: center; height: 44px; border-radius: 22px; color: var(--color-on-primary); background: var(--color-primary); box-shadow: var(--shadow-md); cursor: default; }
+  .goods-stepper { position: absolute; right: 6px; bottom: 6px; display: flex; align-items: center; height: 44px; border-radius: 22px; color: var(--color-on-primary); background: var(--color-primary); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); cursor: default; }
   .goods-stepper > button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; cursor: pointer; }
   .goods-stepper > button:active { background: color-mix(in srgb, var(--color-on-primary) 14%, transparent); }
   .goods-stepper > span { min-width: 20px; text-align: center; font: 700 14px 'Manrope', sans-serif; font-variant-numeric: tabular-nums; }
@@ -5094,7 +5104,7 @@ select:autofill {
 
   /* Крупная карточка товара: телефон — шторка снизу, большой экран — окно в две колонки. */
   .goods-sheet-back { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .6); animation: sheetFade .15s ease; }
-  .goods-sheet { width: min(800px, 100%); max-height: 100%; display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden auto; overscroll-behavior: contain; border-radius: 26px; background: var(--color-surface); box-shadow: var(--shadow-lg); }
+  .goods-sheet { width: min(800px, 100%); max-height: 100%; display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden auto; overscroll-behavior: contain; border-radius: 26px; background: var(--color-surface); box-shadow: 0 25px 80px -12px rgba(0, 0, 0, .42); }
   .goods-sheet-top { grid-column: 2; position: relative; height: 52px; }
   .goods-sheet-top > i { display: none; }
   .goods-sheet-top > button { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--color-text-secondary); cursor: pointer; }
@@ -5125,7 +5135,8 @@ select:autofill {
   .goods-short { order: 3; flex-basis: 100%; margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--color-danger-text); }
 
   @media (min-width: 768px) {
-    .goods-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; }
+    /* Не меньше двух в ряд: рядом с корзиной на планшете в 768 точек сетка складывалась в одну колонку. */
+    .goods-grid { grid-template-columns: repeat(auto-fill, minmax(min(156px, calc(50% - 7px)), 1fr)); gap: 14px; }
     .goods-card[data-pick]:hover, .goods-card:has(> button:hover) { box-shadow: var(--shadow-raised), 0 0 0 1px color-mix(in srgb, var(--color-primary) 38%, transparent); }
   }
   @media (min-width: 1280px) { .goods-grid[data-wide] { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 16px; } }
@@ -5151,8 +5162,11 @@ select:autofill {
     .goods-short { order: 0; }
   }
   @media (max-width: 379.98px) {
+    /* «42,3 млн сум» шире трети узкого телефона: единица уходит под число. */
+    .mini-stats:not([data-n]):not([data-flow]) .mini-stat b > span > span { display: block; line-height: 1.25; }
     .goods-price > b { font-size: 15px; }
     .goods-bar b { font-size: 15.5px; }
+    .goods-bar small > span { display: none; }
     .goods-bar > .neo-btn-primary svg { display: none; }
   }
 
