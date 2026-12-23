@@ -12,6 +12,7 @@ import {
   STATEMENT_PRESETS, ALL_TIME, presetRange, dayToRu, type StatementPreset, type StatementPeriod,
 } from "@contracts/statement-period";
 import { reconciliationHtml, reconciliationConclusion, reconciliationDocLabel } from "@/lib/reconciliation-print";
+import { printDocument } from "@/lib/print";
 import { DateRangePicker } from "@/components/DateRangePicker";
 
 /**
@@ -150,12 +151,7 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
     Печатная форма по-русски и по образцу 1С — см. lib/reconciliation-print.ts:
     её подшивают в папку и сверяют со своей 1С, а не читают с экрана.
   */
-  const print = () => {
-    const w = window.open("", "_blank");
-    if (!w) return;
-    w.document.write(reconciliationHtml(printInput));
-    w.document.close();
-  };
+  const print = () => printDocument(reconciliationHtml(printInput));
 
   /*
     Выгрузка в Excel — по-русски и в той же раскладке, что бумага: сальдо

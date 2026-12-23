@@ -6,6 +6,9 @@ import {
   type OrderDocData, type ArrivalDocData, type BatchOrderData, type LoadingListData,
 } from "@/lib/documents";
 
+// То, что ушло бы на принтер. Объявлено выше импорта документов: подмена поднимается наверх файла.
+vi.mock("@/lib/print", async (orig) => ({ ...(await orig<object>()), printDocument: (html: string) => { written += html; } }));
+
 /**
  * Печатные документы: числа и экранирование.
  *
@@ -22,28 +25,15 @@ import {
  *
  * ── Как ──────────────────────────────────────────────────────────────────────
  *
- * Каждая функция открывает окно и пишет в него HTML. Здесь window.open
- * подменён, и написанное перехватывается целиком — то есть проверяется
- * настоящий вывод, а не отдельно вынутый кусок разметки.
+ * Каждая функция собирает HTML и отдаёт его printDocument (lib/print.ts). Здесь
+ * она подменена, и документ перехватывается целиком — то есть проверяется
+ * настоящий вывод, а не отдельно вынутый кусок разметки. Как документ уходит на
+ * печать, проверяет print-frame.test.ts.
  */
 
 let written = "";
 
-beforeEach(() => {
-  written = "";
-  const fakeWindow = {
-    document: {
-      write: (html: string) => { written += html; },
-      close: () => {},
-    },
-    print: () => {},
-    close: () => {},
-    onload: null as unknown,
-  };
-  vi.stubGlobal("open", () => fakeWindow);
-  // Окно печати закрывается по таймеру; в тесте он не нужен.
-  vi.stubGlobal("setTimeout", ((fn: () => void) => { void fn; return 0; }) as unknown as typeof setTimeout);
-});
+beforeEach(() => { written = ""; });
 
 /** Текст документа без разметки — для проверок «что увидит человек». */
 const text = () => written.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");

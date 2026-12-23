@@ -154,12 +154,11 @@ describe("раскладка экземпляров", () => {
   });
 });
 
+let written = "";
+vi.mock("@/lib/print", async (orig) => ({ ...(await orig<object>()), printDocument: (html: string) => { written += html; } }));
+
 describe("печать из карточки и из пачки идёт по шаблону", () => {
-  let written = "";
-  beforeEach(() => {
-    written = "";
-    vi.stubGlobal("open", () => ({ document: { write: (h: string) => { written += h; }, close: () => {} }, print: () => {}, close: () => {}, onload: null }));
-  });
+  beforeEach(() => { written = ""; });
   const doc = (): OrderDocData => ({
     number: "ORD-7", date: "01.09.2026", seller: { name: "ООО Ромашка" }, buyer: { name: "Альфа" }, shopPhone: "+998 90 000 00 00",
     items: [{ name: "Печенье", code: "P-1", unit: "pcs", qty: 10, price: 12000, total: 120000 }], subtotal: 120000, total: 120000, currency: "сум",
