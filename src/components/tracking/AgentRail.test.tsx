@@ -8,8 +8,8 @@
  * сотрудника, третье — связистом. Одно сообщение на три беды отправляет
  * человека чинить не то.
  */
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { AgentRail } from "./AgentRail";
 import type { TrackedAgent } from "./agent-roster";
 
@@ -114,9 +114,10 @@ describe("панель агентов", () => {
     expect(screen.getByRole("button", { name: /Показать всех/ })).toBeTruthy();
   });
 
-  it("строка без координат никуда не ведёт", () => {
-    renderRail({ rows: [agent({ id: 1, name: "Бек" })], silentCount: 1 });
-    const row = screen.getByText("Бек").closest("button");
-    expect((row as HTMLButtonElement).disabled, "по такой строке карте нечего показать").toBe(true);
+  it("строка без координат открывает день: визиты и норма есть и у того, кто без геолокации", () => {
+    const onSelect = vi.fn();
+    renderRail({ rows: [agent({ id: 1, name: "Бек" })], silentCount: 1, onSelect });
+    fireEvent.click(screen.getByText("Бек"));
+    expect(onSelect).toHaveBeenCalledWith(1);
   });
 });

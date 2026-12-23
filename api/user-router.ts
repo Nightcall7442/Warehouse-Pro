@@ -21,6 +21,23 @@ import { inBackground } from "./lib/graceful-shutdown";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { notifyAdmin, tgMessages } from "./telegram-router";
 
+/**
+ * Версия ключа поднята — все прежние входы погасли; этому выдаётся новый.
+ *
+ * Смена пароля гасила и того, кто его менял: приложение говорило «Пароль
+ * изменён» и на следующем же запросе выбрасывало на вход — посреди маршрута, с
+ * остановленным слежением и недописанным заказом.
+ *
+ * Сайту — кука. Телефон держит ключ у себя и шлёт его заголовком: ему он нужен
+ * в ответе, тем же полем, что и при входе (http/auth.ts).
+ */
+async function keepThisSession(ctx: { req: Request; resHeaders: Headers }, userId: number): Promise<{ token?: string }> {
+  const [fresh] = await getDb().select({ tokenVersion: users.tokenVersion }).from(users).where(eq(users.id, userId)).limit(1);
+  const token = await signSessionToken({ userId, tv: fresh?.tokenVersion ?? 0 });
+  ctx.resHeaders.append("set-cookie", sessionCookie(token));
+  return ctx.req.headers.get("authorization")?.startsWith("Bearer ") ? { token } : {};
+}
+
 export const userRouter = createRouter({
   /*
     Список людей — руководителю и оператору. Стоял adminQuery (один
@@ -143,7 +160,7 @@ export const userRouter = createRouter({
         tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`,
       }).where(eq(users.id, ctx.user.id));
       invalidateAuthUser(ctx.user.id);
-      return { success: true };
+      return { success: true, ...await keepThisSession(ctx, ctx.user.id) };
     }),
 
   /*
@@ -224,11 +241,7 @@ export const userRouter = createRouter({
       }
       invalidateAuthUser(me.id);
 
-      // Прочие сессии погасли вместе со старой версией ключа; этой вкладке —
-      // новая кука с новой версией, чтобы она не вылетела следом.
-      const [fresh] = await db.select({ tokenVersion: users.tokenVersion }).from(users).where(eq(users.id, me.id)).limit(1);
-      const token = await signSessionToken({ userId: me.id, tv: fresh?.tokenVersion ?? 0 });
-      ctx.resHeaders.append("set-cookie", sessionCookie(token));
+      await keepThisSession(ctx, me.id);
 
       await recordAudit(db, {
         ...auditActor(ctx),
