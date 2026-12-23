@@ -82,9 +82,7 @@ describe("подмена координат", () => {
   });
 
   it("карта «где все сейчас» отдаёт mocked, панель красит его красным", () => {
-    const router = read("api/agent-router.ts");
-    const get = router.slice(router.indexOf("getLocations:"), router.indexOf("getTrail:"));
-    expect(get).toContain("mocked: agentLocations.mocked");
+    // Что сервер его отдаёт — agent-points.test.ts.
     expect(read("src/components/tracking/agent-roster.ts")).toContain("mocked: p?.mocked === true");
     expect(read("src/components/tracking/AgentRail.tsx")).toContain('t("подмена координат", "koordinata almashtirilgan")');
   });

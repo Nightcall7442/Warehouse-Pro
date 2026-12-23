@@ -24,9 +24,10 @@
  */
 
 import { format } from "@/lib/business-time";
+import { ONLINE_MINUTES } from "@contracts/online";
 
 /** Сколько сигнал считается свежим. Дольше — человек уже мог уехать. */
-export const ONLINE_WINDOW_MS = 10 * 60_000;
+export const ONLINE_WINDOW_MS = ONLINE_MINUTES * 60_000;
 
 export type TrackedState = "online" | "stale" | "silent";
 

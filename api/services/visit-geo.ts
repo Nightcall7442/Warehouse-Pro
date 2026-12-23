@@ -117,11 +117,11 @@ export interface GeoDay {
  * прыжки, до которых доехать было невозможно. Порядок важен: неточная точка
  * часто и есть прыжок, и убрав её первой, мы не оборвём нормальный след.
  */
-export function cleanTrack(raw: Array<GeoPing & { accuracy?: number | null }>): GeoPing[] {
+export function cleanTrack<T extends GeoPing & { accuracy?: number | null }>(raw: readonly T[]): T[] {
   const byTime = [...raw].sort((a, b) => a.at.getTime() - b.at.getTime());
   const accurate = byTime.filter(p => isAccurate(p.accuracy));
 
-  const out: GeoPing[] = [];
+  const out: T[] = [];
   for (let i = 0; i < accurate.length; i++) {
     const p = accurate[i];
     const prev = out[out.length - 1];
@@ -149,6 +149,36 @@ function reachable(a: GeoPing, b: GeoPing): boolean {
 }
 
 /**
+ * Точки дня — по времени съёмки, как есть.
+ *
+ * Отбирали по времени получения: вчерашний вечер без связи, доехавший утром,
+ * попадал в сегодняшний день, а сегодняшний — в завтрашний. Первые два условия
+ * — для индекса: раньше съёмки точку не получить, позже недели — тоже.
+ */
+export async function dayPoints(db: Db, tenantId: number, agentId: number, day: string) {
+  const taken = sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`;
+  return db.select({
+    id: agentLocations.id,
+    lat: agentLocations.lat,
+    lng: agentLocations.lng,
+    accuracy: agentLocations.accuracy,
+    mocked: agentLocations.mocked,
+    createdAt: agentLocations.createdAt,
+    recordedAt: agentLocations.recordedAt,
+  }).from(agentLocations)
+    .where(and(
+      eq(agentLocations.tenantId, tenantId),
+      eq(agentLocations.agentId, agentId),
+      sql`${agentLocations.createdAt} >= DATE_SUB(${dayStartUtc(day)}, INTERVAL 5 MINUTE)`,
+      sql`${agentLocations.createdAt} <= DATE_ADD(${dayEndUtc(day)}, INTERVAL 7 DAY)`,
+      sql`${taken} >= ${dayStartUtc(day)}`,
+      sql`${taken} < ${dayEndUtc(day)}`,
+    ))
+    .orderBy(taken)
+    .limit(DAY_POINTS);
+}
+
+/**
  * Собрать день агента.
  *
  * Один запрос за пингами, один за планами, один за отчётами — независимо от
@@ -164,37 +194,12 @@ export async function buildGeoDay(
   // Сутки агента — ташкентские, на любом поясе сервера.
   const from = businessDayStart(day);
   const to = businessDayEnd(day);
-  // Время точки — когда её сняло устройство; так же берёт след getTrail.
-  const taken = sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`;
 
   const [agent] = await db.select({ name: users.name }).from(users)
     .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId))).limit(1);
 
   const [rawPings, plans, reports] = await Promise.all([
-    db.select({
-      lat: agentLocations.lat,
-      lng: agentLocations.lng,
-      accuracy: agentLocations.accuracy,
-      recordedAt: agentLocations.recordedAt,
-      createdAt: agentLocations.createdAt,
-      mocked: agentLocations.mocked,
-    }).from(agentLocations)
-      .where(and(
-        eq(agentLocations.tenantId, tenantId),
-        eq(agentLocations.agentId, agentId),
-        /*
-          День — по времени съёмки. Отбирали по времени получения: вчерашний
-          вечер без связи, доехавший утром, попадал в сегодняшний день, а
-          сегодняшний — в завтрашний. Первые два условия — для индекса:
-          раньше съёмки точку не получить, позже недели — тоже.
-        */
-        sql`${agentLocations.createdAt} >= DATE_SUB(${dayStartUtc(day)}, INTERVAL 5 MINUTE)`,
-        sql`${agentLocations.createdAt} <= DATE_ADD(${dayEndUtc(day)}, INTERVAL 7 DAY)`,
-        sql`${taken} >= ${dayStartUtc(day)}`,
-        sql`${taken} < ${dayEndUtc(day)}`,
-      ))
-      .orderBy(taken)
-      .limit(DAY_POINTS),
+    dayPoints(db, tenantId, agentId, day),
 
     db.select({
       id: dailyPlans.id,

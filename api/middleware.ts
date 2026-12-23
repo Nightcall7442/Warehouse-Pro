@@ -462,6 +462,17 @@ export const merchVisitQuery = authedQuery
   .use(requireRole(["ceo", "operator", "agent", "supervisor", "merchandiser"]))
   .use(mutationRateLimit("agent", 200));
 
+/*
+  Точки GPS — те же роли, но свой счётчик.
+
+  Счётчик был общим с работой: на ходу телефон шлёт точку каждые несколько
+  секунд, и через четверть часа за рулём агенту отвечали «слишком много
+  запросов» на заказ и отметку визита.
+*/
+export const pointsQuery = authedQuery
+  .use(requireRole(["ceo", "operator", "agent", "supervisor", "merchandiser"]))
+  .use(mutationRateLimit("gps", 900));
+
 // Legacy alias — kept for backward compatibility, prefer fieldSalesQuery/merchVisitQuery
 export const agentQuery = fieldSalesQuery;
 

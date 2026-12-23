@@ -13,8 +13,9 @@ import { eq, and, sql, gte, desc , inArray, isNull } from "drizzle-orm";
 import { movementReferenceNumber } from "./lib/movement-reference";
 import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
 import { subDays } from "date-fns";
-import { bizClock, onDate, sinceDay, untilDate, untilDay } from "./lib/date-range";
+import { bizClock, momentUtc, onDate, sinceDay, untilDate, untilDay } from "./lib/date-range";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
+import { ONLINE_MINUTES } from "@contracts/online";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 
 /** День «ГГГГ-ММ-ДД». */
@@ -52,6 +53,7 @@ export const reportsRouter = createRouter({
       const now      = new Date();
       const today    = businessToday(now);
       const d30ago   = subDays(now, 30).toISOString();
+      const onlineSince = new Date(now.getTime() - ONLINE_MINUTES * 60_000);
 
       const [
         agentCount, visitsToday, month, sub, activeNow,
@@ -69,13 +71,14 @@ export const reportsRouter = createRouter({
 
         db.select().from(subscriptions).where(eq(subscriptions.tenantId, tenantId)).limit(1),
 
-        // Active agents today (those with location pings in last 2h).
-        // Ждался отдельным await после Promise.all без причины — теперь в нём.
+        // На связи — тем же окном, что на карте (contracts/online). Время
+        // съёмки: иначе утренние точки, доехавшие сейчас, — «на связи».
         db.select({ agentId: agentLocations.agentId })
           .from(agentLocations)
           .where(and(
             eq(agentLocations.tenantId, tenantId),
-            gte(agentLocations.createdAt, new Date(now.getTime() - 2 * 3600_000)),
+            gte(agentLocations.createdAt, onlineSince),
+            sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}) >= ${momentUtc(onlineSince)}`,
           ))
           .groupBy(agentLocations.agentId),
       ]);

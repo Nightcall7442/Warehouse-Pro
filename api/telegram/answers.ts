@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import { orders, orderItems, products, shops, warehouseStock, users, dailyPlans, payments, agentLocations, settings } from "@db/schema";
+import { ONLINE_MINUTES } from "@contracts/online";
 import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "../lib/order-status";
 import { tgEscape, fmtMoney, fmtQty, inlineKeyboard, appLink, ORDER_STATE, PAY_LABEL } from "../lib/telegram";
 import { T, type Lang, type Period } from "./texts";
@@ -270,7 +271,8 @@ export async function answerAgents(scope: Scope, now = new Date()): Promise<Repl
     db.select({ agentId: dailyPlans.agentId, total: sql<number>`count(*)`, done: sql<number>`sum(case when ${dailyPlans.status} = 'visited' then 1 else 0 end)` })
       .from(dailyPlans).where(and(eq(dailyPlans.tenantId, tenantId), planBetween(from, to)))
       .groupBy(dailyPlans.agentId),
-    db.select({ agentId: agentLocations.agentId, last: sql<Date>`max(${agentLocations.createdAt})` })
+    // Когда человек был в точке, а не когда телефон дозвонился.
+    db.select({ agentId: agentLocations.agentId, last: sql<Date>`max(COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}))`.mapWith(agentLocations.createdAt) })
       .from(agentLocations).where(and(eq(agentLocations.tenantId, tenantId), gte(agentLocations.createdAt, from)))
       .groupBy(agentLocations.agentId),
   ]);
@@ -283,7 +285,9 @@ export async function answerAgents(scope: Scope, now = new Date()): Promise<Repl
       const vis = v.get(Number(a.id));
       const last = s.get(Number(a.id));
       const visitPart = vis ? `📍 ${Number(vis.done)}/${Number(vis.total)}` : `📍 —`;
-      const signal = last ? `🟢 ${hhmm(last)}` : `⚪ ${T.wNoSignal[lang]}`;
+      // Зелёный — на связи сейчас, тем же окном, что на карте; раньше утренняя
+      // точка светилась зелёным до вечера.
+      const signal = last ? `${now.getTime() - last.getTime() <= ONLINE_MINUTES * 60_000 ? "🟢" : "🟡"} ${hhmm(last)}` : `⚪ ${T.wNoSignal[lang]}`;
       return `👤 <b>${tgEscape(shortName(a.name))}</b> — ${Number(a.count)} · ${fmtMoney(a.total, currency)}\n   ${visitPart} · ${signal}`;
     });
   return { text: card(`👥 ${T.hAgents[lang]}`, todayLabel(now), lines, T.wNoAgents[lang]), extra: inlineKeyboard([[openButton(lang, "/supervisor")]]) };

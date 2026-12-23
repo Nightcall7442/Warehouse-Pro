@@ -1,17 +1,17 @@
 import { z } from "zod";
 import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
 import { TRPCError } from "@trpc/server";
-import { createRouter, fieldSalesQuery, merchVisitQuery, supervisorQuery, authedQuery, reportsQuery } from "./middleware";
+import { createRouter, fieldSalesQuery, merchVisitQuery, pointsQuery, supervisorQuery, authedQuery, reportsQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { agentLocations, dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
-import { eq, and, sql, desc, gte, inArray, isNull, type SQL } from "drizzle-orm";
+import { dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
+import { eq, and, sql, desc, inArray, isNull, type SQL } from "drizzle-orm";
 import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
-import { sseBus } from "./lib/sse";
 import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
 import { cache, withTenantDataCache, CacheTTL } from "./lib/cache";
 import { verifyVisit } from "./services/anti-fraud";
+import { latestPoints, MAX_POINTS, pointInput, savePoints, sentAtInput, trailOf } from "./services/agent-points";
 import { haversineKm } from "./lib/geo";
-import { bizClock, dayEndUtc, dayStartUtc, onDate } from "./lib/date-range";
+import { bizClock, onDate } from "./lib/date-range";
 import { photoRef } from "./lib/photo-url";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { affectedRows } from "./lib/db-rows";
@@ -20,37 +20,6 @@ import { NO_ORDER_REASONS } from "@contracts/no-order-reason";
 import { visitHasOrderSql, noOrderFields } from "./services/no-order-visits";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
 
-
-/**
- * Принять время съёмки от устройства — или отбросить его, оставив точку.
- *
- * Время приходит от клиента, и проверить его нечем: часы на телефоне ставит
- * владелец телефона. Поэтому здесь не «доверять или нет», а «в каких пределах
- * это вообще осмысленно».
- *
- * Из будущего — отбрасывается: точка не может быть снята позже, чем принята.
- * Небольшой запас оставлен на расхождение часов, оно бывает у всех.
- *
- * Старше недели — тоже отбрасывается: буфер устройства столько не живёт, и
- * такое значение говорит о сбитых часах, а не о долгом отсутствии связи.
- *
- * Негодное время НЕ отменяет саму точку. Координата — это факт, зафиксированный
- * устройством, и терять её из-за неверных часов хуже, чем потерять точность
- * времени: created_at всё равно останется, и на карте точка будет видна.
- */
-function sanitizeRecordedAt(value?: string): Date | undefined {
-  if (!value) return undefined;
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return undefined;
-
-  const now = Date.now();
-  const CLOCK_SKEW_MS = 5 * 60_000;
-  const MAX_BUFFER_AGE_MS = 7 * 24 * 60 * 60_000;
-
-  if (at.getTime() > now + CLOCK_SKEW_MS) return undefined;
-  if (at.getTime() < now - MAX_BUFFER_AGE_MS) return undefined;
-  return at;
-}
 
 /**
  * Проверить, что территории из запроса принадлежат этой организации.
@@ -459,141 +428,28 @@ export const agentRouter = createRouter({
       return listActiveShops(ctx.tenant.id, input);
     }),
 
-  saveLocation: fieldSalesQuery
-    .input(z.object({
-      lat: z.string().refine(v => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= -90 && n <= 90; }, "Широта должна быть от -90 до 90"),
-      lng: z.string().refine(v => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= -180 && n <= 180; }, "Долгота должна быть от -180 до 180"),
-      accuracy: z.string().optional(),
-      batteryLevel: z.number().optional(),
-      // Когда точка снята устройством. Приходит у точек, пролежавших в буфере
-      // без связи; у отправленных сразу его нет и оно не нужно.
-      recordedAt: z.string().datetime().optional(),
-      // Система телефона пометила координаты как подменённые (Android).
-      mocked: z.boolean().optional(),
-    }))
-    .mutation(async ({ input, ctx }) => {
-      await getDb().insert(agentLocations).values({
-        tenantId: ctx.tenant.id,
-        agentId:  ctx.user.id,
-        lat:      input.lat,
-        lng:      input.lng,
-        accuracy: input.accuracy,
-        batteryLevel: input.batteryLevel,
-        recordedAt: sanitizeRecordedAt(input.recordedAt),
-        mocked: input.mocked === true,
-      });
-
-      sseBus.emit({
-        type: "agent.location_updated",
-        tenantId: ctx.tenant.id,
-        userId: ctx.user.id,
-        data: { agentId: ctx.user.id, lat: input.lat, lng: input.lng, accuracy: input.accuracy, batteryLevel: input.batteryLevel },
-      });
-
+  // Точки GPS: приём и выдача карте — services/agent-points.
+  saveLocation: pointsQuery
+    .input(pointInput.extend({ sentAt: sentAtInput }))
+    .mutation(async ({ input: { sentAt, ...point }, ctx }) => {
+      await savePoints(getDb(), { tenantId: ctx.tenant.id, agentId: ctx.user.id }, [point], sentAt);
       return { success: true };
     }),
 
-  getLocations: supervisorQuery.query(async ({ ctx }) => {
-    // Get latest location per agent using a simpler approach
-    const db = getDb();
-    
-    // Окно в сутки.
-    //
-    // Раньше условия по времени тут не было, и max(id) на агента считался по
-    // всему диапазону индекса tenant_id. За год у клиента с тридцатью агентами
-    // в agent_locations накапливается порядка 2,4 млн строк (точка раз в две
-    // минуты × рабочий день × тридцать агентов), удалять их нечему. Экран
-    // трекинга опрашивает этот маршрут каждые 15 секунд с мобильного и каждые
-    // 30 с веба: два открытых экрана — примерно шесть полных проходов в минуту,
-    // непрерывно.
-    //
-    // Сутки, а не час: агент мог не выходить на связь с вечера, и вчерашняя
-    // точка на карте «где все сейчас» ещё что-то значит. Точка старше суток не
-    // значит уже ничего, зато условие по created_at ложится на существующий
-    // idx_locations_tenant_created и превращает полный проход в короткий срез.
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  // Накопленное без связи — пачкой: по одной точке за запрос рабочий день
+  // уходил частями и не успевал уйти за одно подключение.
+  saveLocations: pointsQuery
+    .input(z.object({ points: z.array(pointInput).min(1).max(MAX_POINTS), sentAt: sentAtInput }))
+    .mutation(async ({ input, ctx }) => {
+      await savePoints(getDb(), { tenantId: ctx.tenant.id, agentId: ctx.user.id }, input.points, input.sentAt);
+      return { success: true };
+    }),
 
-    // First get the max IDs per agent
-    const maxIds = await db.select({
-      agentId: agentLocations.agentId,
-      maxId: sql<number>`max(${agentLocations.id})`,
-    })
-      .from(agentLocations)
-      .where(and(
-        eq(agentLocations.tenantId, ctx.tenant.id),
-        gte(agentLocations.createdAt, since),
-      ))
-      .groupBy(agentLocations.agentId);
+  getLocations: supervisorQuery.query(({ ctx }) => latestPoints(getDb(), ctx.tenant.id)),
 
-    if (maxIds.length === 0) return [];
-
-    const ids = maxIds.map(m => m.maxId);
-
-    // Then get the full records for those IDs
-    const results = await db.select({
-      id: agentLocations.id, agentId: agentLocations.agentId,
-      lat: agentLocations.lat, lng: agentLocations.lng,
-      accuracy: agentLocations.accuracy, batteryLevel: agentLocations.batteryLevel,
-      createdAt: agentLocations.createdAt,
-      recordedAt: agentLocations.recordedAt,
-      // Время съёмки, если оно известно, иначе время получения сервером. У
-      // точек, пролежавших в буфере без связи, это разные вещи: карта должна
-      // показывать, когда агент там был, а не когда телефон дозвонился.
-      at: sql<Date>`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`,
-      // Телефон пометил координаты как подменённые. Писалось с первого дня,
-      // а читалось нигде: супервайзер видел метку «на связи» там, куда
-      // человека поставило приложение-подделка.
-      mocked: agentLocations.mocked,
-      agentName: users.name,
-    })
-      .from(agentLocations)
-      .leftJoin(users, and(eq(agentLocations.agentId, users.id), eq(users.tenantId, ctx.tenant.id)))
-      .where(sql`${agentLocations.id} IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})`)
-      .orderBy(desc(sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`));
-
-    return results;
-  }),
-
-  // ── GPS Trail History ───────────────────────────────────────────────────────
   getTrail: supervisorQuery
     .input(z.object({ agentId: z.number(), date: z.string().optional() }).optional())
-    .query(async ({ input, ctx }) => {
-      if (!input?.agentId) return [];
-      // День — ташкентский: от полуночи до полуночи по Ташкенту, строками в
-      // UTC, как их сравнивает сессия MySQL (lib/date-range).
-      const dateStr = input.date ?? businessToday();
-      const start = dayStartUtc(dateStr);
-      const end = dayEndUtc(dateStr);
-
-      return getDb().select({
-        id: agentLocations.id,
-        lat: agentLocations.lat,
-        lng: agentLocations.lng,
-        accuracy: agentLocations.accuracy,
-        createdAt: agentLocations.createdAt,
-        recordedAt: agentLocations.recordedAt,
-      // Время съёмки, если оно известно, иначе время получения сервером. У
-      // точек, пролежавших в буфере без связи, это разные вещи: карта должна
-      // показывать, когда агент там был, а не когда телефон дозвонился.
-        at: sql<Date>`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`,
-      })
-        .from(agentLocations)
-        .where(and(
-          eq(agentLocations.tenantId, ctx.tenant.id),
-          eq(agentLocations.agentId, input.agentId),
-          // Предусловие по created_at для индекса (COALESCE его не умеет).
-          // Границы точные из окна sanitizeRecordedAt: skew 5 мин, буфер 7 сут.
-          sql`${agentLocations.createdAt} >= DATE_SUB(${start}, INTERVAL 5 MINUTE)`,
-          sql`${agentLocations.createdAt} <= DATE_ADD(${end}, INTERVAL 7 DAY)`,
-          // Границы периода тоже по времени съёмки: иначе точка, снятая в два
-          // часа дня и залитая в шесть вечера, не попала бы в запрос за
-          // дневной отрезок — то есть именно тот случай, ради которого поле и
-          // заведено.
-          sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}) >= ${start}`,
-          sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}) < ${end}`,
-        ))
-        .orderBy(sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`);
-    }),
+    .query(({ input, ctx }) => (input?.agentId ? trailOf(getDb(), ctx.tenant.id, input.agentId, input.date ?? businessToday()) : [])),
 
   getPlans: fieldSalesQuery
     .input(z.object({ agentId: z.number().optional(), date: z.string().optional() }))

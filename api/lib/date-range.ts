@@ -43,6 +43,11 @@ function nextDay(day: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Момент строкой в UTC — чтобы сравнить с выражением, у которого нет колонки. */
+export function momentUtc(at: Date): string {
+  return at.toISOString().slice(0, 19).replace("T", " ");
+}
+
 /**
  * Полночь дня по Ташкенту — строкой в UTC, как её сравнивает сессия MySQL:
  * «2026-10-13» → «2026-10-12 19:00:00».
@@ -52,7 +57,7 @@ function nextDay(day: string): string {
  */
 export function dayStartUtc(day: string): string {
   if (!DAY_RE.test(day)) throw new Error(`dayStartUtc: ожидался день «ГГГГ-ММ-ДД», пришло «${day}»`);
-  return new Date(Date.parse(`${day}T00:00:00Z`) - BUSINESS_OFFSET_MS).toISOString().slice(0, 19).replace("T", " ");
+  return momentUtc(new Date(Date.parse(`${day}T00:00:00Z`) - BUSINESS_OFFSET_MS));
 }
 
 /** То же для конца дня: полночь следующего дня по Ташкенту (граница не включается). */
