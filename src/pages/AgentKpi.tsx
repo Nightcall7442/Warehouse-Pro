@@ -32,7 +32,7 @@ interface KpiData {
   deliveryCount: number; deliveredCount: number; failedCount: number; deliverySuccessRate: number; cashCollected: number;
   assignedShops: number; totalDebt: number; debtCollectionRate: number;
   kpiScore: number; kpiGrade: string;
-  gpsPings: number; lastGpsTime: string | null; isOnline: boolean;
+  gpsPings: number; lastGpsTime: Date | null; isOnline: boolean;
   visitReportCount: number; lastReportTime: string | null;
   suspiciousVisits: number; fraudRate: number; avgVisitDuration: number;
   targetRevenue: number; targetProgress: number;

@@ -2,13 +2,15 @@ import { sql, eq, and, gte, lte, inArray, isNull, isNotNull, desc } from "drizzl
 import { TRPCError } from "@trpc/server";
 import { dayKey, monthRange } from "../lib/period";
 import { REVENUE_ORDER_STATUSES, revenueOrderConditions } from "../lib/order-status";
-import { orders, dailyPlans, shops, salesTargets, commissions, agentLocations, visitReports, users, payments } from "@db/schema";
+import { orders, dailyPlans, shops, commissions, agentLocations, visitReports, users, payments } from "@db/schema";
 import { calculateFraudMetrics, calculateFraudMetricsForAgents, type FraudMetrics } from "./anti-fraud";
 import {
   returnsInPeriod, returnedByAgent, returnedOf, type ReturnedValue,
 } from "./revenue-returns";
 import { agentCommission } from "./commission-base";
 import { commissionDay } from "./commission-day";
+import { normsOf } from "./norms";
+import { ONLINE_MINUTES } from "@contracts/online";
 import { logger } from "../lib/logger";
 import { bizClock, untilDate } from "../lib/date-range";
 
@@ -45,7 +47,7 @@ export interface AgentKpiData {
   kpiGrade: "A" | "B" | "C" | "D" | "F";
 
   gpsPings: number;
-  lastGpsTime: string | null;
+  lastGpsTime: Date | null;
   isOnline: boolean;
 
   visitReportCount: number;
@@ -633,7 +635,7 @@ export async function calculateAgentKpi(
 
   const [gpsStats] = preloadedKpis?.gpsPings != null ? [{ pingCount: preloadedKpis.gpsPings, lastPing: preloadedKpis.lastGpsTime }] : await db.select({
     pingCount: sql<number>`count(*)`,
-    lastPing: sql<string>`MAX(created_at)`,
+    lastPing: sql<Date>`MAX(COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}))`.mapWith(agentLocations.createdAt),
   }).from(agentLocations)
     .where(and(
       eq(agentLocations.tenantId, tenantId),
@@ -644,8 +646,7 @@ export async function calculateAgentKpi(
 
   const gpsPings = Number(gpsStats?.pingCount ?? 0);
   const lastGpsTime = gpsStats?.lastPing ?? null;
-  const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
-  const isOnline = lastGpsTime ? new Date(lastGpsTime) > tenMinAgo : false;
+  const isOnline = lastGpsTime != null && lastGpsTime.getTime() >= Date.now() - ONLINE_MINUTES * 60_000;
 
   const [reportStats] = preloadedKpis?.visitReportCount != null ? [{ count: preloadedKpis.visitReportCount, lastReport: preloadedKpis.lastReportTime }] : await db.select({
     count: sql<number>`count(*)`,
@@ -672,22 +673,9 @@ export async function calculateAgentKpi(
     экране KPI могло показывать выручку за месяц против ДНЕВНОГО плана —
     или против плана позапрошлого месяца. Проценты выходили любые.
 
-    Правило то же, что у оклада в calculateSalary: последний месячный план,
-    начавшийся не позже конца показанного периода.
+    Правило общее с прогнозом и экраном агента — services/norms.ts.
   */
-  const [targetRecord] = preloadedKpis?.targetRevenue != null ? [{ targetAmount: preloadedKpis.targetRevenue }] : await db.select({
-    targetAmount: sql<string>`COALESCE(target_amount, '0')`,
-  }).from(salesTargets)
-    .where(and(
-      eq(salesTargets.tenantId, tenantId),
-      eq(salesTargets.userId, agentId),
-      eq(salesTargets.periodType, "monthly"),
-      untilDate(salesTargets.periodStart, dayKey(periodEnd)),
-    ))
-    .orderBy(desc(salesTargets.periodStart))
-    .limit(1);
-
-  const targetRevenue = Number(targetRecord?.targetAmount ?? 0);
+  const targetRevenue = preloadedKpis?.targetRevenue ?? (await normsOf(db, tenantId, dayKey(periodEnd), agentId)).get(agentId)?.amount ?? 0;
   const targetProgress = targetRevenue > 0 ? Math.min(100, Math.round((revenue / targetRevenue) * 100)) : 0;
 
   const kpiScore = kpiScoreOf({

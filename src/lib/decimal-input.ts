@@ -62,3 +62,19 @@ export function parseDecimalInput(raw: string | null | undefined): number | null
 export function isDecimalInput(raw: string | null | undefined): boolean {
   return parseDecimalInput(raw) !== null;
 }
+
+/**
+ * Сумма денег, как её набирают: «5 000 000», «5.000.000», «50.000», «5000,50».
+ *
+ * Точка или запятая перед ТРЕМЯ цифрами — разряды, а не дробь: сум с тремя
+ * знаками после запятой не бывает. Без этого «50.000» читалось как пятьдесят.
+ * Количеству это правило не годится — 2.500 кг бывают, — поэтому оно отдельно.
+ *
+ * null — поле пустое, NaN — в нём не число.
+ */
+export function parseSum(raw: string | null | undefined): number | null {
+  const s = String(raw ?? "").replace(SPACES, "");
+  if (s === "") return null;
+  const n = Number(s.replace(/[.,](?=\d{3}(?:\D|$))/g, "").replace(",", "."));
+  return n >= 0 ? n : NaN;
+}

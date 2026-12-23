@@ -36,6 +36,7 @@ function toSqlite(q: string): string {
 export function memoryDb(tables: MySqlTable[]) {
   const raw = new DatabaseSync(":memory:");
   raw.function("UNIX_TIMESTAMP", (v: unknown) => (v == null ? null : Date.parse(`${String(v).replace(" ", "T")}Z`) / 1000));
+  raw.function("DATE_FORMAT", (v: unknown, f: unknown) => (v == null ? null : String(v).slice(0, f === "%Y-%m" ? 7 : 10)));
   /** Все запросы, как их получила база. */
   const log: string[] = [];
   for (const table of tables) {

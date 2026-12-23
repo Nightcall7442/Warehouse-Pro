@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { agentLocations, users } from "@db/schema";
+import { ONLINE_MINUTES } from "@contracts/online";
 import { latitude, longitude } from "../lib/coords";
+import { momentUtc } from "../lib/date-range";
 import { cleanTrack, dayPoints } from "./visit-geo";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -117,6 +119,21 @@ export async function savePoints(db: Db, who: { tenantId: number; agentId: numbe
 }
 
 const TAKEN = sql<Date>`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`;
+
+/**
+ * Кто на связи — тем же окном, что на карте (contracts/online), и по времени
+ * съёмки: утренние точки, доехавшие только что, — не «на связи».
+ *
+ * Дашборд, отчёты и KPI считали это каждый по-своему — кто 10 минут, кто 15,
+ * кто по времени получения.
+ */
+export async function onlineAgents(db: Db, tenantId: number, now = new Date()): Promise<Set<number>> {
+  const since = new Date(now.getTime() - ONLINE_MINUTES * MINUTE);
+  const rows = await db.select({ agentId: agentLocations.agentId }).from(agentLocations)
+    .where(and(eq(agentLocations.tenantId, tenantId), gte(agentLocations.createdAt, since), sql`${TAKEN} >= ${momentUtc(since)}`))
+    .groupBy(agentLocations.agentId);
+  return new Set(rows.map(r => Number(r.agentId)));
+}
 
 /**
  * Последняя точка каждого сотрудника за сутки.

@@ -16,6 +16,7 @@ import { CARD } from "./tones";
 import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
 import type { NoOrderChoice } from "@/components/visits/NoOrderReason";
 import { noOrderReasonText } from "@contracts/no-order-reason";
+import { quotaOverall } from "@contracts/plan-forecast";
 import { errorText } from "@/lib/error-text";
 
 /*
@@ -117,12 +118,13 @@ export function QuotaCard() {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const { data: quota, isLoading } = trpc.salesTarget.myQuota.useQuery(undefined, { retry: false });
   if (isLoading) return <div className="h-40 rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />;
-  if (!quota) return null;
-  const overall = Math.round(quota.revenue.pct * 0.5 + quota.orders.pct * 0.3 + quota.visits.pct * 0.2);
+  const overall = quota ? quotaOverall(quota) : null;
+  if (!quota || overall === null) return null;
+  // Незаданную часть нормы не показываем: «0 из 0» читается как провал.
   const metrics: Array<{ icon: LucideIcon; label: string; actual: string; target: string; pct: number }> = [
-    { icon: DollarSign, label: t("Выручка", "Tushum"), actual: `${(quota.revenue.actual / 1000).toFixed(0)}K`, target: `${(quota.revenue.target / 1000).toFixed(0)}K`, pct: quota.revenue.pct },
-    { icon: ShoppingCart, label: t("Заказы", "Buyurtmalar"), actual: String(quota.orders.actual), target: String(quota.orders.target), pct: quota.orders.pct },
-    { icon: MapPin, label: t("Визиты", "Tashriflar"), actual: `${Math.round(quota.visits.actual)}%`, target: `${Math.round(quota.visits.target)}%`, pct: quota.visits.pct },
+    ...(quota.revenue.target > 0 ? [{ icon: DollarSign, label: t("Выручка", "Tushum"), actual: `${(quota.revenue.actual / 1000).toFixed(0)}K`, target: `${(quota.revenue.target / 1000).toFixed(0)}K`, pct: quota.revenue.pct }] : []),
+    ...(quota.orders.target > 0 ? [{ icon: ShoppingCart, label: t("Заказы", "Buyurtmalar"), actual: String(quota.orders.actual), target: String(quota.orders.target), pct: quota.orders.pct }] : []),
+    ...(quota.visits.target > 0 ? [{ icon: MapPin, label: t("Визиты", "Tashriflar"), actual: `${Math.round(quota.visits.actual)}%`, target: `${Math.round(quota.visits.target)}%`, pct: quota.visits.pct }] : []),
   ];
   return (
     <Section title={t("План месяца", "Oylik reja")} aside={<span className="font-data" style={{ fontSize: 14, fontWeight: 700, color: tone(overall) }}>{overall}%</span>}>

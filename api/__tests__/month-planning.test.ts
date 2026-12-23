@@ -207,11 +207,7 @@ describe("нормы ставит тот, кому открыт экран", () 
     expect(ST).toMatch(/^ {2}autoSuggest: managementQuery/m);
     expect(ST).toMatch(/^ {2}bulkUpsert: supervisorQuery/m);
   });
-
-  it("норму нельзя поставить чужому сотруднику", () => {
-    expect(ST).toContain("await requireOwnUsers(db, ctx.tenant.id, [input.userId])");
-    expect(ST).toContain("await requireOwnUsers(db, ctx.tenant.id, input.targets.map(t => t.userId))");
-  });
+  // Чужому сотруднику норму не поставить — norms-one-rule.test.ts.
 });
 
 describe("экран планирования доступен обоим начальникам", () => {

@@ -136,3 +136,24 @@ export function needPerDayText(line: Pick<ForecastLine, "needPerDay">, lang: str
   if (line.needPerDay === 0) return lang === "uz" ? "bajarildi" : "выполнен";
   return lang === "uz" ? `${fmt(line.needPerDay)}\u00A0/\u00A0kun` : `${fmt(line.needPerDay)}\u00A0в\u00A0день`;
 }
+
+/** Часть нормы: сколько сделано из скольких и сколько это процентов, 0–100. */
+export interface QuotaPart { target: number; actual: number; pct: number }
+
+/** Процент выполнения: визиты приходят долями, и «72 из 80» — это 90 %, а не 72. */
+export function quotaPart(actual: number, target: number): QuotaPart {
+  return { target, actual, pct: target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0 };
+}
+
+/**
+ * Норма целиком: выручка — половина, заказы — 30 %, визиты — 20 %.
+ *
+ * Незаданная часть в счёт не идёт, её вес делят остальные: раньше заказы и
+ * визиты без цели входили нулями, и агент с закрытой нормой выручки читал
+ * «50 %». Не задано ничего — null.
+ */
+export function quotaOverall(q: { revenue: QuotaPart; orders: QuotaPart; visits: QuotaPart }): number | null {
+  const parts = ([[q.revenue, 50], [q.orders, 30], [q.visits, 20]] as const).filter(([p]) => p.target > 0);
+  const weight = parts.reduce((sum, [, w]) => sum + w, 0);
+  return weight > 0 ? Math.round(parts.reduce((sum, [p, w]) => sum + p.pct * w, 0) / weight) : null;
+}

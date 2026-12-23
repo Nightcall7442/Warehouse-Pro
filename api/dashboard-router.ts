@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { createRouter, fieldSalesQuery, supervisorQuery } from "./middleware";
-import { orders, warehouseStock, users, shops, agentLocations, dailyPlans, orderItems } from "@db/schema";
+import { orders, warehouseStock, users, shops, dailyPlans, orderItems } from "@db/schema";
 import { eq, and, or, sql, desc, isNull, inArray, notInArray } from "drizzle-orm";
 import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "./lib/order-status";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { bizClock, onDate, onDay, sinceDay, untilDay } from "./lib/date-range";
 import { returnsInPeriod, totalReturned } from "./services/revenue-returns";
+import { onlineAgents } from "./services/agent-points";
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в виде ГГГГ-ММ-ДД");
 
@@ -267,24 +268,22 @@ export const dashboardRouter = createRouter({
     };
   }),
 
-  // live, не minute: «онлайн агентов» считается по пингам за 10 минут, а пинги
+  // live, не minute: «онлайн агентов» считается по точкам за 15 минут, а точки
   // сброс кэша не зовут (иначе сброс `report:{tenant}:*` каждую секунду).
   // Минута резала бы «онлайн» заметно; 20 секунд — нет.
   supervisorDashboard: supervisorQuery.query(({ ctx }) => reportCached(ctx.tenant.id, "dashboard.supervisorDashboard", {}, ReportTTL.live, async () => {
     const db       = ctx.db;
     const tenantId = ctx.tenant.id;
     const today    = businessToday();
-    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
 
-    const [todaysOrders, todaysRevenue, activeAgents, onlineAgents, pendingPlans] = await Promise.all([
+    const [todaysOrders, todaysRevenue, activeAgents, online, pendingPlans] = await Promise.all([
       db.select({ count: sql<number>`count(*)` }).from(orders)
         .where(and(eq(orders.tenantId, tenantId), onDay(orders.createdAt, today), isNull(orders.deletedAt))),
       db.select({ total: sql<string>`COALESCE(SUM(${orders.total}), 0)` }).from(orders)
         .where(and(eq(orders.tenantId, tenantId), onDay(orders.createdAt, today), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt))),
       db.select({ count: sql<number>`count(*)` }).from(users)
         .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent"), eq(users.status, "active"))),
-      db.select({ count: sql<number>`count(distinct ${agentLocations.agentId})` }).from(agentLocations)
-        .where(and(eq(agentLocations.tenantId, tenantId), sql`${agentLocations.createdAt} >= ${tenMinAgo}`)),
+      onlineAgents(db, tenantId),
       db.select({ count: sql<number>`count(*)` }).from(dailyPlans)
         // plan_date is a DATE column — DATE() around it is a no-op that still blocks idx_plans_tenant_date
         .where(and(eq(dailyPlans.tenantId, tenantId), onDate(dailyPlans.planDate, today), eq(dailyPlans.status, "planned"))),
@@ -294,7 +293,7 @@ export const dashboardRouter = createRouter({
       todayOrders:   Number(todaysOrders[0]?.count ?? 0),
       todayRevenue:  Number(todaysRevenue[0]?.total ?? 0),
       activeAgents:  Number(activeAgents[0]?.count ?? 0),
-      onlineAgents:  Number(onlineAgents[0]?.count ?? 0),
+      onlineAgents:  online.size,
       pendingPlans:  Number(pendingPlans[0]?.count ?? 0),
     };
   })),
