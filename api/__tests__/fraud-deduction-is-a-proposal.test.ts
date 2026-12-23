@@ -89,7 +89,8 @@ describe("вычет — предложение к утверждению", () =
   });
 
   it("ведомость показывает предложение и кнопки применить/снять", () => {
-    const page = readFileSync("src/pages/Salaries.tsx", "utf-8");
+    const page = readFileSync("src/components/salaries/SalaryBits.tsx", "utf-8");
+    expect(readFileSync("src/components/salaries/SalaryList.tsx", "utf-8").match(/<FraudDeductionLine/g)).toHaveLength(2);   // таблица и карточки телефона
     expect(page).toContain("trpc.kpi.setFraudDeduction.useMutation");
     expect(page).toContain("fraud-apply-");
     expect(page).toContain("fraud-remove-");

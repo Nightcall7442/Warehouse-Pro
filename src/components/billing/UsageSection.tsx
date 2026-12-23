@@ -16,13 +16,8 @@ interface UsageSectionProps {
 
 export function UsageSection({ usage, limits, extra, t }: UsageSectionProps) {
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
-      <p style={{
-        fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
-        color: "var(--color-text-tertiary)",
-      }}>
-        {t("Использование в этом месяце", "Shu oydagi foydalanish")}
-      </p>
+    <section className="report-panel">
+      <div className="report-head"><h2>{t("Использование в этом месяце", "Shu oydagi foydalanish")}</h2></div>
 
       <UsageBar
         icon={Users}
@@ -57,6 +52,6 @@ export function UsageSection({ usage, limits, extra, t }: UsageSectionProps) {
           "Limitda shu oy buyurtmalari o'tmay qoladi. Hisob oyning birinchi kunida yangilanadi.")}
         noLimit={t("Без ограничения по числу заказов", "Buyurtmalar soni cheklanmagan")}
       />
-    </div>
+    </section>
   );
 }

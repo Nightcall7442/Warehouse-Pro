@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { FileDown, Printer } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
 import { exportToExcel } from "@/lib/excel";
 import { printSimpleReport } from "@/lib/print";
@@ -31,6 +33,7 @@ export function DebtorsPanel({ t, lang, limit }: {
   limit?: number;
 }) {
   const { fmt } = useCurrency();
+  const phone = useIsMobile();
   const q = trpc.shop.receivablesAging.useQuery();
 
   const debtors = useMemo(
@@ -87,51 +90,45 @@ export function DebtorsPanel({ t, lang, limit }: {
     });
   };
 
+  const age = (days: number | null) => (days === null ? "—" : `${days} ${t("дн.", "kun")} · ${oldestBucket(days, lang)}`);
+  // Старый долг — это не «много», это «плохо»: смысловой цвет, а не фирменный.
+  const ageTone = (days: number | null) => ((days ?? 0) > 60 ? "danger" : (days ?? 0) > 30 ? "warning" : undefined);
+  const BUCKET_TONE = [undefined, undefined, "warning", "danger"] as const;
+  const button = "tool-btn" + (phone ? "" : " tool-btn-wide");
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      {/* Итог и действия */}
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-        <div>
-          <div className="font-label text-[10px] tracking-wider uppercase" style={{ color: "var(--color-text-tertiary)" }}>
-            {t("Должны нам", "Bizga qarzdor")}
-          </div>
-          <div style={{ fontSize: "28px", fontWeight: 700, lineHeight: 1, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>
-            {fmt(data.totalDebt)}
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "6px" }}>
-            {t(`Должников: ${data.debtorCount}`, `Qarzdorlar: ${data.debtorCount}`)}
-          </div>
+    <div className="report-debts">
+      <div className="report-head" style={{ flexWrap: "nowrap", margin: 0 }}>
+        <div className="report-total">
+          <span>{t("Должны нам", "Bizga qarzdor")}</span>
+          <strong>{fmt(data.totalDebt)}</strong>
+          <small>{t(`Должников: ${data.debtorCount}`, `Qarzdorlar: ${data.debtorCount}`)}</small>
         </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <button type="button" onClick={handleExcel} className="neo-btn tap" style={{ padding: "0 14px" }}>
-            <FileDown size={14} aria-hidden /> Excel
+        <div style={{ display: "flex", gap: "8px", alignSelf: "flex-start" }}>
+          <button type="button" onClick={handleExcel} className={button} aria-label="Excel">
+            <FileDown size={phone ? 18 : 15} aria-hidden />{!phone && "Excel"}
           </button>
-          <button type="button" onClick={handlePrint} className="neo-btn tap" style={{ padding: "0 14px" }}>
-            <Printer size={14} aria-hidden /> {t("Печать", "Chop etish")}
+          <button type="button" onClick={handlePrint} className={button} aria-label={t("Печать", "Chop etish")}>
+            <Printer size={phone ? 18 : 15} aria-hidden />{!phone && t("Печать", "Chop etish")}
           </button>
         </div>
       </div>
 
       {/* Возраст долга: доля старого видна раньше, чем прочитаны числа. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" }}>
+      <div className="report-agebar" aria-hidden>
+        {DEBT_BUCKETS.map((b, i) => (data.buckets[b.key] ?? 0) > 0 && (
+          <i key={b.key} data-tone={BUCKET_TONE[i]} style={{ flexGrow: data.buckets[b.key] }} />
+        ))}
+      </div>
+      <div className="report-cells">
         {DEBT_BUCKETS.map((b, i) => (
-          <div key={b.key} style={{ background: "var(--color-surface-light)", borderRadius: "12px", padding: "12px 14px" }}>
-            <div style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>{t(b.ru, b.uz)}</div>
-            <div style={{
-              fontSize: "16px", fontWeight: 600, fontVariantNumeric: "tabular-nums",
-              // Старый долг — это не «много», это «плохо»: смысловой цвет, а не
-              // фирменный.
-              color: i >= 3 ? "var(--color-danger-text)" : i === 2 ? "var(--color-warning-text)" : "var(--color-text-primary)",
-            }}>
-              {fmt(data.buckets[b.key] ?? 0)}
-            </div>
-          </div>
+          <div key={b.key} data-tone={BUCKET_TONE[i]}><span>{t(b.ru, b.uz)}</span><b>{fmt(data.buckets[b.key] ?? 0)}</b></div>
         ))}
       </div>
 
       {data.unattributed !== 0 && (
-        <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: 0 }}>
-          {t("Не привязано к заказу", "Buyurtmaga bog'lanmagan")}: <b style={{ color: "var(--color-text-primary)" }}>{fmt(data.unattributed)}</b>
+        <p className="report-hint">
+          {t("Не привязано к заказу", "Buyurtmaga bog'lanmagan")}: <b>{fmt(data.unattributed)}</b>
           {" — "}
           {t("ручные начисления, оплаты без заказа и возвраты: возраст у них не считается.",
              "qo'lda kiritilgan hisoblar, buyurtmasiz to'lovlar va qaytarishlar: ularning yoshi hisoblanmaydi.")}
@@ -139,46 +136,36 @@ export function DebtorsPanel({ t, lang, limit }: {
       )}
 
       {/* Кто именно должен */}
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+      {phone ? (
+        <div className="list-flat">
+          {rows.map(s => (
+            <RowCard key={s.shopId} title={s.shopName} value={fmt(s.debt)}
+              note={<span style={ageTone(s.oldestDays) && { color: `var(--color-${ageTone(s.oldestDays)}-text)` }}>{age(s.oldestDays)}</span>} />
+          ))}
+        </div>
+      ) : (
+        <table className="report-table">
           <thead>
             <tr>
-              {[t("Магазин", "Do'kon"), t("Долг", "Qarz"), t("Возраст", "Yosh")].map((h, i) => (
-                <th key={h} style={{
-                  textAlign: i === 0 ? "left" : "right", padding: "10px 12px",
-                  fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em",
-                  color: "var(--color-text-tertiary)", borderBottom: "1px solid var(--color-border)",
-                  whiteSpace: "nowrap",
-                }}>{h}</th>
-              ))}
+              <th>{t("Магазин", "Do'kon")}</th>
+              <th className="num">{t("Долг", "Qarz")}</th>
+              <th className="num">{t("Возраст", "Yosh")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(s => (
               <tr key={s.shopId}>
-                <td style={{ padding: "11px 12px", borderBottom: "1px solid var(--color-border)", color: "var(--color-text-primary)" }}>
-                  {s.shopName}
-                </td>
-                <td style={{ padding: "11px 12px", borderBottom: "1px solid var(--color-border)", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                  {fmt(s.debt)}
-                </td>
-                <td style={{
-                  padding: "11px 12px", borderBottom: "1px solid var(--color-border)", textAlign: "right",
-                  whiteSpace: "nowrap",
-                  color: (s.oldestDays ?? 0) > 60 ? "var(--color-danger-text)"
-                    : (s.oldestDays ?? 0) > 30 ? "var(--color-warning-text)"
-                    : "var(--color-text-secondary)",
-                }}>
-                  {s.oldestDays === null ? "—" : `${s.oldestDays} ${t("дн.", "kun")} · ${oldestBucket(s.oldestDays, lang)}`}
-                </td>
+                <td><b>{s.shopName}</b></td>
+                <td className="num" style={{ fontWeight: 700 }}>{fmt(s.debt)}</td>
+                <td className="num" data-quiet style={ageTone(s.oldestDays) && { color: `var(--color-${ageTone(s.oldestDays)}-text)` }}>{age(s.oldestDays)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      )}
 
       {limit && debtors.length > limit && (
-        <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: 0 }}>
+        <p className="report-hint">
           {t(
             `Показаны ${limit} из ${debtors.length}. В файл уходят все.`,
             `${debtors.length} tadan ${limit} ta ko'rsatildi. Faylga hammasi tushadi.`,

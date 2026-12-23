@@ -3,12 +3,15 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell,
 } from "recharts";
-import { Package } from "lucide-react";
-import { colorMix } from "@/lib/color-mix";
+import { compactNumber } from "@/lib/compact-number";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
-import { F, COLORS, PAYMENT_MAP, tableMinWidth, thStyle, tdStyle } from "./report-constants";
-import { ChartPanel, GlassPanel, SectionError } from "./ReportCharts";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { RowCard } from "@/components/RowCard";
+import { PAYMENT_METHOD_LABEL } from "@/lib/entity-labels";
+import { F, COLORS, PAYMENT_MAP } from "./report-constants";
+import { ChartPanel, GlassPanel, RowsWait, SectionError, Share } from "./ReportCharts";
 
 export interface PaymentRow {
   method: string;
@@ -20,7 +23,8 @@ export interface PaymentRow {
 }
 
 interface SalesTabProps {
-  shopChartData: { name: string; revenue: number; fullName: string }[];
+  /** undefined — ещё не загрузились. */
+  shopChartData: { name: string; revenue: number; fullName: string }[] | undefined;
   byPayment: PaymentRow[] | undefined;
   topProds: { productName: string; productCode?: string; unit?: string | null; totalQty: number; returnedQty?: number; totalRevenue: number }[] | undefined;
   /**
@@ -44,27 +48,31 @@ interface SalesTabProps {
 export const SalesTab = memo(function SalesTab({
   shopChartData, byPayment, topProds, periodRevenue, lang = "ru", fmt, t, errors, pickers,
 }: SalesTabProps) {
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
   const shownRevenue = (topProds ?? []).reduce((s, p) => s + Number(p.totalRevenue), 0);
   const qty = (q: number, unit: string | null | undefined) => `${formatQty(q)}${unit ? ` ${unitShort(unit, lang)}` : ""}`;
 
+  const base = periodRevenue ?? shownRevenue;
+  const share = (p: { totalRevenue: number }) => (base > 0 ? (Number(p.totalRevenue) / base) * 100 : 0);
+  const back = (p: { returnedQty?: number; unit?: string | null }) => (Number(p.returnedQty) > 0 ? `${t("вернули", "qaytarildi")} ${qty(Number(p.returnedQty), p.unit)}` : null);
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      {/* Chart */}
+    <div className="page-stack">
       <ChartPanel title={t("Продажи по магазинам", "Do'konlar bo'yicha sotuvlar")} action={pickers?.shops}>
         {errors?.shops ? (
           <SectionError onRetry={errors.shops} t={t} />
-        ) : !shopChartData.length ? (
-          <p style={{ color: COLORS.textSecondary, fontSize: "13px", textAlign: "center", padding: "40px 0" }}>
-            {t("За период продаж не было", "Davr uchun sotuv bo'lmagan")}
-          </p>
+        ) : !shopChartData ? <RowsWait rows={7} /> : !shopChartData.length ? (
+          <p className="report-empty">{t("За период продаж не было", "Davr uchun sotuv bo'lmagan")}</p>
         ) : (
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={shopChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} vertical={false} />
               <XAxis dataKey="name" tick={{ fill: COLORS.textTertiary, fontSize: 11, fontFamily: F.body }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: COLORS.textTertiary, fontSize: 11, fontFamily: F.body }} axisLine={false} tickLine={false} tickFormatter={v => fmt(v, true)} />
+              {/* Без «сум»: с ним подпись не помещалась и рвалась на две строки. */}
+              <YAxis width={58} tick={{ fill: COLORS.textTertiary, fontSize: 11, fontFamily: F.body }} axisLine={false} tickLine={false} tickFormatter={v => compactNumber(Number(v), lang === "uz" ? "uz" : "ru")} />
               <Tooltip contentStyle={{ background: COLORS.surface, border: "none", borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,.08)" }} cursor={false} />
-              <Bar dataKey="revenue" name={t("Выручка", "Tushum")} radius={[6, 6, 0, 0]} maxBarSize={48}>
+              <Bar dataKey="revenue" name={t("Выручка", "Tushum")} radius={[6, 6, 0, 0]} maxBarSize={48} isAnimationActive={false}>
                 {shopChartData.map((_, i) => {
                   const palette = ["var(--kpi-indigo)", "var(--kpi-teal)", "var(--kpi-coral)", "var(--kpi-amber)", "var(--kpi-blue)", "var(--kpi-purple)", "var(--kpi-green)"];
                   return <Cell key={i} fill={palette[i % palette.length]} />;
@@ -80,33 +88,22 @@ export const SalesTab = memo(function SalesTab({
           pnlByPaymentMethod закрыт financeQuery, потому что несёт маржу. */}
       {(errors?.payment || (byPayment && byPayment.length > 0)) && (
         <GlassPanel>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "16px" }}>
-            <h2 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-              {t("По способу оплаты", "To'lov usuli bo'yicha")}
-            </h2>
-            {pickers?.payment}
-          </div>
+          <div className="report-head"><h2>{t("По способу оплаты", "To'lov usuli bo'yicha")}</h2>{pickers?.payment}</div>
           {errors?.payment ? <SectionError onRetry={errors.payment} t={t} /> : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
+          <div className="report-pays">
             {(byPayment ?? []).map((p) => {
-              const pm = PAYMENT_MAP[p.method] ?? { label: p.method, color: COLORS.textTertiary };
+              // Слово — на языке экрана: словарь метки (PAYMENT_MAP) русский, он для бумаги.
+              const word = PAYMENT_METHOD_LABEL[p.method as keyof typeof PAYMENT_METHOD_LABEL]?.[lang === "uz" ? "uz" : "ru"] ?? p.method;
               return (
-                <div key={p.method} className="neo-card-sm" style={{ padding: "14px", textAlign: "center" }}>
-                  <div aria-hidden style={{ width: "10px", height: "10px", borderRadius: "3px", background: pm.color, margin: "0 auto 8px" }} />
-                  <p style={{ fontSize: "11px", fontWeight: 600, color: COLORS.textSecondary, margin: 0 }}>{pm.label}</p>
-                  <p style={{ fontFamily: F.display, fontSize: "18px", fontWeight: 700, color: COLORS.textPrimary, margin: "4px 0", fontVariantNumeric: "tabular-nums" }}>
-                    {fmt(p.revenue, true)}
-                  </p>
-                  <p style={{ fontSize: "11px", color: COLORS.textTertiary, margin: 0 }}>{p.orderCount} {t("заказов", "buyurtma")}</p>
-                  {/* Маржа уже приходит вместе с выручкой и раньше выбрасывалась
-                      по дороге. Директору важнее не «где больше денег», а «где
-                      мы на них зарабатываем»: долг может давать выручку и
-                      съедать прибыль. */}
-                  {p.grossMarginPct !== undefined && (
-                    <p style={{ fontSize: "11px", color: COLORS.textSecondary, margin: "6px 0 0" }}>
-                      {t("маржа", "marja")} <b style={{ color: COLORS.textPrimary }}>{p.grossMarginPct.toFixed(1)}%</b>
-                    </p>
-                  )}
+                <div key={p.method} className="report-pay" style={{ "--dot": PAYMENT_MAP[p.method]?.color ?? COLORS.textTertiary } as React.CSSProperties}>
+                  <span><i aria-hidden />{word}</span>
+                  <b>{fmt(p.revenue, true)}</b>
+                  {/* Маржа рядом с числом заказов: важно не только «где больше денег»,
+                      но и «где на них зарабатываем» — долг даёт выручку и съедает прибыль. */}
+                  <small>
+                    {p.orderCount} {t("заказов", "buyurtma")}
+                    {p.grossMarginPct !== undefined && <> · {t("маржа", "marja")} <b>{p.grossMarginPct.toFixed(1)}%</b></>}
+                  </small>
                 </div>
               );
             })}
@@ -115,15 +112,12 @@ export const SalesTab = memo(function SalesTab({
         </GlassPanel>
       )}
 
-      {/* Top products table */}
       <GlassPanel>
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "16px" }}>
-          <h2 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-            {t("Топ товаров", "Top mahsulotlar")}
-          </h2>
+        <div className="report-head">
+          <h2>{t("Топ товаров", "Top mahsulotlar")}</h2>
           {pickers?.products}
           {!!topProds?.length && (
-            <p style={{ fontSize: "12px", color: COLORS.textTertiary, margin: 0, flexBasis: "100%" }}>
+            <p>
               {/* Сколько строк показано и сколько денег в них — иначе «Доля»
                   ниже не с чем соотнести. И на какой основе: та же, что у P&L. */}
               {topProds.length} {t("позиций", "pozitsiya")} · {fmt(shownRevenue)}
@@ -133,68 +127,43 @@ export const SalesTab = memo(function SalesTab({
         </div>
         {errors?.products ? (
           <SectionError onRetry={errors.products} t={t} />
-        ) : !topProds?.length ? (
-          <p style={{ color: COLORS.textSecondary, fontSize: "13px", textAlign: "center", padding: "32px 0" }}>
-            {t("За период продаж не было", "Davr uchun sotuv bo'lmagan")}
-          </p>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", minWidth: tableMinWidth, borderCollapse: "separate", borderSpacing: 0 }}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>{t("Товар", "Mahsulot")}</th>
-                  <th style={thStyle}>{t("Код", "Kod")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Продано", "Sotildi")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Выручка", "Tushum")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>
-                    {periodRevenue ? t("Доля в выручке", "Tushumdagi ulush") : t("Доля в показанных", "Ko'rsatilganlardagi ulush")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {topProds.map((p, i) => {
-                  const base = periodRevenue ?? shownRevenue;
-                  const share = base > 0 ? (Number(p.totalRevenue) / base) * 100 : 0;
-                  return (
-                    <tr key={p.productCode ?? `${p.productName}-${i}`}>
-                      <td style={tdStyle}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <Package size={14} style={{ color: COLORS.primaryText, flexShrink: 0 }} aria-hidden />
-                          <span style={{ fontSize: "13px", fontWeight: 500 }}>{p.productName}</span>
-                        </div>
-                      </td>
-                      <td style={{ ...tdStyle, color: COLORS.textTertiary, fontSize: "12px" }}>{p.productCode ?? "—"}</td>
-                      {/* Единица — своя у каждого товара (topProducts её
-                          отдаёт), количество — с дробью: «.toFixed(0)»
-                          превращал 25,5 кг в «26». Вернувшееся — строкой
-                          ниже: «Выручка» уже за вычетом его денег. */}
-                      <td style={{ ...tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                        {qty(Number(p.totalQty), p.unit)}
-                        {Number(p.returnedQty) > 0 && (
-                          <div style={{ fontSize: "11px", color: COLORS.textTertiary }}>
-                            {t("вернули", "qaytarildi")} {qty(Number(p.returnedQty), p.unit)}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ ...tdStyle, textAlign: "right", fontWeight: 600, color: COLORS.primaryText, fontVariantNumeric: "tabular-nums" }}>
-                        {fmt(p.totalRevenue)}
-                      </td>
-                      <td style={{ ...tdStyle, textAlign: "right" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
-                          <div aria-hidden style={{ width: "60px", height: "6px", background: colorMix(COLORS.primary, 12), borderRadius: "3px", overflow: "hidden" }}>
-                            <div style={{ width: `${Math.min(100, share)}%`, height: "100%", background: COLORS.primary, borderRadius: "3px" }} />
-                          </div>
-                          <span style={{ fontSize: "12px", color: COLORS.textTertiary, width: "44px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                            {share.toFixed(1)}%
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        ) : !topProds ? <RowsWait rows={7} /> : !topProds.length ? (
+          <p className="report-empty">{t("За период продаж не было", "Davr uchun sotuv bo'lmagan")}</p>
+        ) : phone ? (
+          <div className="list-flat">
+            {topProds.map((p, i) => (
+              <RowCard key={p.productCode ?? `${p.productName}-${i}`} title={p.productName} value={fmt(p.totalRevenue)}
+                note={[p.productCode, qty(Number(p.totalQty), p.unit), back(p)].filter(Boolean).join(" · ")}>
+                <Share pct={share(p)} />
+              </RowCard>
+            ))}
           </div>
+        ) : (
+          <table className="report-table">
+            <thead>
+              <tr>
+                <th>{t("Товар", "Mahsulot")}</th>
+                {!tablet && <th>{t("Код", "Kod")}</th>}
+                <th className="num">{t("Продано", "Sotildi")}</th>
+                <th className="num">{t("Выручка", "Tushum")}</th>
+                <th className="num">{periodRevenue ? t("Доля в выручке", "Tushumdagi ulush") : t("Доля в показанных", "Ko'rsatilganlardagi ulush")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topProds.map((p, i) => (
+                <tr key={p.productCode ?? `${p.productName}-${i}`}>
+                  <td><b>{p.productName}</b>{tablet && p.productCode && <small>{p.productCode}</small>}</td>
+                  {!tablet && <td data-quiet>{p.productCode ?? "—"}</td>}
+                  {/* Единица — своя у каждого товара, количество — с дробью:
+                      «.toFixed(0)» превращал 25,5 кг в «26». Вернувшееся — строкой
+                      ниже: «Выручка» уже за вычетом его денег. */}
+                  <td className="num">{qty(Number(p.totalQty), p.unit)}{back(p) && <small>{back(p)}</small>}</td>
+                  <td className="num" style={{ fontWeight: 700, color: COLORS.primaryText }}>{fmt(p.totalRevenue)}</td>
+                  <td className="num"><Share pct={share(p)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </GlassPanel>
     </div>

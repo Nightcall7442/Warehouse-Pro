@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { colorMix } from "@/lib/color-mix";
-import { F, COLORS, SHADOW } from "./report-constants";
+import { F, COLORS } from "./report-constants";
 
 /**
  * Отказ одного блока — полосой внутри блока, а не пустотой.
@@ -33,12 +33,17 @@ export const SectionError = memo(function SectionError({ onRetry, t }: {
       <span style={{ flex: 1, minWidth: "140px", fontSize: "13px", fontFamily: F.body, color: COLORS.textPrimary }}>
         {t("Данные не загрузились", "Ma'lumot yuklanmadi")}
       </span>
-      <button type="button" onClick={onRetry} className="neo-btn neo-btn-sm tap" style={{ padding: "0 14px" }}>
-        <RefreshCw size={13} aria-hidden /> {t("Повторить", "Qayta urinish")}
+      <button type="button" onClick={onRetry} className="tool-btn tool-btn-wide">
+        <RefreshCw size={14} aria-hidden /> {t("Повторить", "Qayta urinish")}
       </button>
     </div>
   );
 });
+
+/** Пока данные едут: «за период продаж не было» в эту секунду — неправда. */
+export function RowsWait({ rows = 5 }: { rows?: number }) {
+  return <div className="report-wait animate-pulse" aria-hidden>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>;
+}
 
 export interface TopListItem {
   key: string | number;
@@ -71,16 +76,14 @@ export interface TopListItem {
  * помечена aria-hidden и не мешает читалке.
  */
 export const TopList = memo(function TopList({ items, t, emptyRu, emptyUz }: {
-  items: TopListItem[];
+  /** undefined — ещё не загрузились. */
+  items: TopListItem[] | undefined;
   t: (ru: string, uz: string) => string;
   emptyRu: string;
   emptyUz: string;
 }) {
-  if (!items.length) return (
-    <p style={{ color: COLORS.textSecondary, fontSize: "13px", textAlign: "center", padding: "24px 0" }}>
-      {t(emptyRu, emptyUz)}
-    </p>
-  );
+  if (!items) return <RowsWait />;
+  if (!items.length) return <p className="report-empty">{t(emptyRu, emptyUz)}</p>;
 
   // От наибольшего, а не от суммы: показана верхушка, а не всё целое.
   // Единица в знаменателе — на случай, когда все значения нулевые.
@@ -92,7 +95,7 @@ export const TopList = memo(function TopList({ items, t, emptyRu, emptyUz }: {
         <div key={item.key}>
           <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
             <span style={{
-              fontFamily: F.body, fontSize: "11px", fontWeight: 700,
+              fontFamily: F.body, fontSize: "12px", fontWeight: 700,
               color: COLORS.textTertiary, minWidth: "14px",
             }}>
               {i + 1}
@@ -124,7 +127,7 @@ export const TopList = memo(function TopList({ items, t, emptyRu, emptyUz }: {
           </div>
           {item.hint && (
             <p style={{
-              fontSize: "11px", color: COLORS.textTertiary,
+              fontSize: "12px", color: COLORS.textTertiary,
               margin: "4px 0 0 22px",
             }}>
               {item.hint}
@@ -143,14 +146,9 @@ export const ChartPanel = memo(function ChartPanel({ title, action, children }: 
   children: React.ReactNode;
 }) {
   return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "20px", padding: "24px",
-      boxShadow: SHADOW, position: "relative", overflow: "hidden",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "20px" }}>
-        <h2 style={{ fontFamily: F.display, fontSize: "16px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-          {title}
-        </h2>
+    <div className="report-panel">
+      <div className="report-head">
+        <h2>{title}</h2>
         {action}
       </div>
       {children}
@@ -159,15 +157,18 @@ export const ChartPanel = memo(function ChartPanel({ title, action, children }: 
 });
 
 export const GlassPanel = memo(function GlassPanel({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
-  return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "20px", padding: "24px",
-      boxShadow: SHADOW, ...style,
-    }}>
-      {children}
-    </div>
-  );
+  return <div className="report-panel" style={style}>{children}</div>;
 });
+
+/** Доля: полоса и число. */
+export function Share({ pct }: { pct: number }) {
+  return (
+    <span className="report-share">
+      <i aria-hidden><b style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></i>
+      {pct.toFixed(1)}%
+    </span>
+  );
+}
 
 export const PeriodPicker = memo(function PeriodPicker({ days, onChange, t }: {
   days: number;
@@ -200,12 +201,9 @@ export const PeriodPicker = memo(function PeriodPicker({ days, onChange, t }: {
   );
 });
 
-export const PlanCompletion = memo(function PlanCompletion({ data, t }: { data: unknown[]; t: (ru: string, uz: string) => string }) {
-  if (!data?.length) return (
-    <p style={{ color: COLORS.textSecondary, fontSize: "13px", textAlign: "center", padding: "24px 0" }}>
-      {t("Нет данных за сегодня", "Bugun uchun ma'lumot yo'q")}
-    </p>
-  );
+export const PlanCompletion = memo(function PlanCompletion({ data, t }: { data: unknown[] | undefined; t: (ru: string, uz: string) => string }) {
+  if (!data) return <RowsWait />;
+  if (!data.length) return <p className="report-empty">{t("Нет данных за сегодня", "Bugun uchun ma'lumot yo'q")}</p>;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       {data.map((a) => {
@@ -214,11 +212,11 @@ export const PlanCompletion = memo(function PlanCompletion({ data, t }: { data: 
         const color = pct >= 80 ? "var(--color-success-text)" : pct >= 50 ? "var(--color-warning-text)" : "var(--color-danger-text)";
         return (
           <div key={String(agent.agentId)}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-              <span style={{ fontSize: "13px", color: COLORS.textPrimary, fontFamily: F.body, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "150px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: "13px", color: COLORS.textPrimary, fontFamily: F.body, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {String(agent.agentName ?? t(`Агент #${agent.agentId}`, `Agent #${agent.agentId}`))}
               </span>
-              <span style={{ fontSize: "12px", fontWeight: 600, color, fontFamily: F.body }}>
+              <span style={{ fontSize: "12.5px", fontWeight: 600, color, fontFamily: F.body, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                 {String(agent.visited)}/{String(agent.total)} · {pct}%
               </span>
             </div>

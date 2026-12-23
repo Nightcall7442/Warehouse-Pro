@@ -36,6 +36,8 @@ const DOCUMENT_MAKERS = [
   "src/lib/export.ts",
   "src/lib/excel.ts",
   "src/lib/print.ts",
+  "src/lib/pnl-export.ts",
+  "src/components/reports/report-snapshot.ts",
 ];
 
 /*
@@ -54,6 +56,7 @@ const DOCUMENT_CALLERS = [
   "src/lib/order-doc.ts",
   "src/pages/PnL.tsx",
   "src/pages/Salaries.tsx",
+  "src/components/salaries/PayoutDetail.tsx",
 ];
 
 /** Комментарий вправе рассказывать о прошлом — падать на объяснении глупо. */
