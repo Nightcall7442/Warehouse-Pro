@@ -336,6 +336,7 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Платёж не найден": { uz: "To'lov topilmadi" },
   "Это уже сторно — сторнировать его нельзя": { uz: "Bu allaqachon storno — uni storno qilib bo'lmaydi" },
   "Платёж уже сторнирован": { uz: "To'lov allaqachon storno qilingan" },
+  "По заказу {0} офис уже записал {1}, а в отметке курьера {2}. Сверьте сумму с оператором.": { uz: "{0} buyurtmasi bo'yicha ofis {1} yozib bo'lgan, kuryer belgisida esa {2}. Summani operator bilan solishtiring." },
   "По заказу уже принято {0} из {1} — принимать больше нечего. Если деньги действительно получены, проведите их как оплату магазину, а не по этому заказу.": { uz: "Buyurtma bo'yicha {1} dan {0} qabul qilingan — boshqa qabul qiladigan narsa yo'q. Agar pul haqiqatan olingan bo'lsa, uni shu buyurtmaga emas, do'kon to'lovi sifatida o'tkazing." },
   "Сумма {0} больше остатка по заказу ({1}{2}).": { uz: "{0} summasi buyurtma bo'yicha qoldiqdan katta ({1}{2})." },
 

@@ -2,7 +2,8 @@ import { and, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "
 import { getDb } from "../queries/connection";
 import { orders, orderItems, products, shops, warehouseStock, users, dailyPlans, payments, agentLocations, settings } from "@db/schema";
 import { ONLINE_MINUTES } from "@contracts/online";
-import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "../lib/order-status";
+import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "../lib/order-status";
+import { failuresSince } from "../services/delivery-failures";
 import { tgEscape, fmtMoney, fmtQty, inlineKeyboard, appLink, ORDER_STATE, PAY_LABEL } from "../lib/telegram";
 import { T, type Lang, type Period } from "./texts";
 import { lowStockRows, lowStockCondition, onDefaultWarehouse } from "../services/reorder";
@@ -300,16 +301,16 @@ export async function answerDeliveries(scope: Scope, now = new Date()): Promise<
   const { tenantId, lang, courierId, currency } = scope;
   const db = getDb();
   const from = tashkentDayStart(now);
-  const recent = tashkentDayStart(now, -2);
   const cond = and(
     eq(orders.tenantId, tenantId), isNull(orders.deletedAt),
     ...(courierId ? [eq(orders.courierId, courierId)] : []),
     or(
-      inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
+      and(...onTheRoad(tenantId)),
       and(eq(orders.deliveryStatus, "delivered"), gte(orders.deliveredAt, from)),
-      and(eq(orders.deliveryStatus, "failed"), gte(orders.createdAt, recent)),
     ),
   );
+  // Несостоявшиеся — отдельно: «не довёз» снимает курьера с заказа.
+  const failed = await failuresSince(db, tenantId, from, courierId);
   const rows = await db.select({
     number: orders.orderNumber, total: orders.total, ds: orders.deliveryStatus, pay: orders.paymentMethod,
     shop: shops.name, address: shops.address, courierId: orders.courierId, courier: users.name,
@@ -319,24 +320,29 @@ export async function answerDeliveries(scope: Scope, now = new Date()): Promise<
     .leftJoin(users, eq(users.id, orders.courierId))
     .where(cond).orderBy(desc(orders.id)).limit(courierId ? 30 : 200);
 
-  const DS: Record<string, string> = { assigned: "📦", out_for_delivery: "🚚", delivered: "✅", failed: "❌" };
+  const DS: Record<string, string> = { assigned: "📦", out_for_delivery: "🚚", delivered: "✅" };
 
   if (courierId) {
     const lines = rows.map(r =>
       `${DS[r.ds] ?? "•"} <b>${tgEscape(r.number)}</b> · ${tgEscape(r.shop ?? "—")} — ${fmtMoney(r.total, currency)} · ${PAY_LABEL[r.pay] ?? r.pay}` +
       (r.address ? `\n   📍 ${tgEscape(r.address)}` : ""));
+    lines.push(...failed.map(f => `❌ <b>${tgEscape(f.number)}</b> · ${tgEscape(f.shop ?? "—")}${f.reason ? ` — ${tgEscape(f.reason)}` : ""}`));
     return { text: card(`🚚 ${T.hMyDeliveries[lang]}`, todayLabel(now), lines, T.wNoDeliveries[lang]) };
   }
 
   const byCourier = new Map<string, { name: string; done: number; road: number; failed: number; sum: number }>();
-  for (const r of rows) {
-    const key = String(r.courierId ?? "—");
-    const c = byCourier.get(key) ?? { name: r.courier ?? "—", done: 0, road: 0, failed: 0, sum: 0 };
-    if (r.ds === "delivered") { c.done++; c.sum += Number(r.total); }
-    else if (r.ds === "failed") c.failed++;
-    else c.road++;
+  const of = (id: number | null, name: string | null) => {
+    const key = String(id ?? "—");
+    const c = byCourier.get(key) ?? { name: name ?? "—", done: 0, road: 0, failed: 0, sum: 0 };
     byCourier.set(key, c);
+    return c;
+  };
+  for (const r of rows) {
+    const c = of(r.courierId, r.courier);
+    if (r.ds === "delivered") { c.done++; c.sum += Number(r.total); }
+    else c.road++;
   }
+  for (const f of failed) of(f.courierId, f.courier).failed++;
   const lines = [...byCourier.values()].map(c =>
     `🚚 <b>${tgEscape(shortName(c.name))}</b> — ✅ ${c.done} · 📦 ${c.road} · ❌ ${c.failed}\n   ${T.wDelivered[lang]}: ${fmtMoney(c.sum, currency)}`);
   return { text: card(`🚚 ${T.hDeliveries[lang]}`, todayLabel(now), lines, T.wNoDeliveries[lang]), extra: inlineKeyboard([[openButton(lang, "/orders")]]) };
@@ -530,7 +536,7 @@ export async function morningForTeam(scope: Scope, now = new Date()): Promise<Re
     db.select({ count: sql<number>`count(*)` }).from(orders)
       .where(and(eq(orders.tenantId, tenantId), isNull(orders.deletedAt), eq(orders.status, "pending"))),
     db.select({ count: sql<number>`count(*)` }).from(orders)
-      .where(and(eq(orders.tenantId, tenantId), isNull(orders.deletedAt), inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]))),
+      .where(and(...onTheRoad(tenantId))),
   ]);
   const plans = await answerPlans(scope, now);
   const lines = [

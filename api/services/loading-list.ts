@@ -1,4 +1,5 @@
 import { inBackground } from "../lib/graceful-shutdown";
+import { ordersBeforeRun, tellRun } from "./courier-notice";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
@@ -450,6 +451,7 @@ export const LoadingListService = {
 
     let assigned = 0;
     if (orderIds.length > 0) {
+      const before = await ordersBeforeRun(db, tenantId, orderIds);
       const [result] = await db.update(orders)
         .set({ courierId, deliveryStatus: "assigned" })
         .where(and(
@@ -459,6 +461,7 @@ export const LoadingListService = {
           isNull(orders.deletedAt),
         ));
       assigned = Number((result as { affectedRows?: number }).affectedRows ?? 0);
+      if (assigned > 0) await tellRun(db, tenantId, courierId, before);
     }
 
     return { listNumber: list.listNumber, courierName: courier.name ?? "", assigned, total: orderIds.length };

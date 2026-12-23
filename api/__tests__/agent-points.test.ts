@@ -181,9 +181,10 @@ describe("«на связи» — одно на карте, в отчётах и
     const map = buildRoster([1, 2, 3].map(i => ({ id: agentId + i, name: null })), await (await as("supervisor", 1)).getLocations(), NOW.getTime());
     expect(map.rows.map(r => [r.id - agentId, r.state])).toEqual([[1, "online"], [2, "stale"], [3, "silent"]]);
 
+    // Четвёртый — Азиз: точек у него сегодня не было.
     const { answerAgents } = await import("../telegram/answers");
     const { text } = await answerAgents({ tenantId: tenant, lang: "ru", currency: "UZS" } as never, NOW);
-    expect([...text.matchAll(/(🟢|🟡|⚪) ?(\d\d:\d\d)?/gu)].map(m => m[0].trim()).sort()).toEqual(["⚪", "🟡 10:30", "🟢 11:46"].sort());
+    expect([...text.matchAll(/(🟢|🟡|⚪) ?(\d\d:\d\d)?/gu)].map(m => m[0].trim()).sort()).toEqual(["⚪", "⚪", "🟡 10:30", "🟢 11:46"].sort());
 
     const { reportsRouter } = await import("../reports-router");
     const summary = await reportsRouter.createCaller({
@@ -191,7 +192,7 @@ describe("«на связи» — одно на карте, в отчётах и
       user: { id: 1, tenantId: tenant, role: "ceo", status: "active", name: "Д", email: "d@t" },
       tenant: { id: tenant, slug: "t", name: "T", plan: "trial", status: "active" },
     } as never).getDashboardSummary();
-    expect(summary).toMatchObject({ totalAgents: 3, activeNow: 1 });
+    expect(summary).toMatchObject({ totalAgents: 4, activeNow: 1 });
   });
 });
 

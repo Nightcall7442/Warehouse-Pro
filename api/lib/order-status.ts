@@ -128,6 +128,23 @@ export function revenueOrderConditions(tenantId: number): SQL[] {
 }
 
 /**
+ * Заказ едет: назначен курьеру или уже в пути, и магазин его ещё ждёт.
+ *
+ * Отмена, возврат и удаление delivery_status не трогают — по нему видно, на чём
+ * дорога прервалась. Поэтому одного его мало: отменённый заказ оставался у
+ * курьера в «Доставках», а у директора и в боте — в «ещё в пути»
+ * (аудит 24.12.2026).
+ */
+export function onTheRoad(tenantId: number): SQL[] {
+  return [
+    eq(orders.tenantId, tenantId),
+    inArray(orders.status, [...OPEN_ORDER_STATUSES]),
+    inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
+    isNull(orders.deletedAt),
+  ];
+}
+
+/**
  * Выручка арендатора за период — набор условий целиком.
  *
  * Отдельный помощник, потому что «за период» переписывалось руками в шести

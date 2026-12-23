@@ -13,7 +13,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { drizzle } from "drizzle-orm/mysql2";
-import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core";
+import { getTableConfig, type MySqlColumn, type MySqlTable } from "drizzle-orm/mysql-core";
 import mysql from "mysql2";
 import "../sqlite-engine";
 
@@ -26,33 +26,66 @@ function toSqlite(q: string): string {
     .replace(/('\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.000'/g, "$1'")
     .replace(/DATE_SUB\(([^,()]+), INTERVAL (\d+) MINUTE\)/g, "datetime($1, '-$2 minutes')")
     .replace(/DATE_ADD\(([^,()]+), INTERVAL (\d+) DAY\)/g, "datetime($1, '+$2 days')")
-    .replace(/\(([^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
+    .replace(/\((COALESCE\([^()]*\)|[^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
     .replace(/(datetime\([^()]*\)|[\w`.]+) - INTERVAL 5 HOUR/g, "datetime($1, '-5 hours')")
     .replace(/ for update$/i, "") // SQLite замков строк не знает
-    // Вставка drizzle: default у номера — следующий номер, у времени — «сейчас».
-    .replace(/\(default,/g, "(NULL,").replace(/, default(?=[,)])/g, ", CURRENT_TIMESTAMP");
+    .replace(/^(\s*UPDATE \w+) (\w)(\s+SET) \2\./i, "$1 AS $2$3 "); // у SQLite слева от «=» — имя без псевдонима
+}
+
+/** Умолчание колонки — выражением SQLite. Номер строки база ставит сама. */
+function defaultOf(c: MySqlColumn): string {
+  if (c.name === "id" || !c.hasDefault || c.default === undefined || c.default === null) return "NULL";
+  if (typeof c.default === "object") return "CURRENT_TIMESTAMP";
+  if (typeof c.default === "boolean" || typeof c.default === "number") return String(Number(c.default));
+  return `'${String(c.default).replace(/'/g, "''")}'`;
+}
+
+/**
+ * Пропущенным полям drizzle пишет слово default, а SQLite его в VALUES не
+ * понимает. Подставляется умолчание самой колонки: у времени — «сейчас», у
+ * необязательной — NULL. Разбирается запрос с «?», до подстановки значений, —
+ * запятых и скобок внутри строк в нём нет.
+ */
+function fillDefaults(text: string, defaults: Map<string, Map<string, string>>): string {
+  const m = /^(insert into `(\w+)` \(([^)]*)\) values )([\s\S]*)$/i.exec(text);
+  const own = m && defaults.get(m[2]);
+  if (!m || !own) return text;
+  const columns = m[3].split(",").map(c => c.trim().replace(/`/g, ""));
+  let depth = 0, index = 0;
+  const values = m[4].replace(/[(),]|\bdefault\b/g, (token) => {
+    if (token === "(") { depth++; if (depth === 1) index = 0; }
+    else if (token === ")") depth--;
+    else if (token === ",") { if (depth === 1) index++; }
+    else if (depth === 1) return own.get(columns[index]) ?? "NULL";
+    return token;
+  });
+  return m[1] + values;
 }
 
 export function memoryDb(tables: MySqlTable[]) {
   const raw = new DatabaseSync(":memory:");
   raw.function("UNIX_TIMESTAMP", (v: unknown) => (v == null ? null : Date.parse(`${String(v).replace(" ", "T")}Z`) / 1000));
   raw.function("DATE_FORMAT", (v: unknown, f: unknown) => (v == null ? null : String(v).slice(0, f === "%Y-%m" ? 7 : 10)));
+  const numbers = (a: unknown[]) => a.map(Number);
+  raw.function("GREATEST", { varargs: true }, (...a: unknown[]) => Math.max(...numbers(a)));
+  raw.function("LEAST", { varargs: true }, (...a: unknown[]) => Math.min(...numbers(a)));
   /** Все запросы, как их получила база. */
   const log: string[] = [];
+  const defaults = new Map<string, Map<string, string>>();
   for (const table of tables) {
     const cfg = getTableConfig(table);
     const cols = cfg.columns.map(c => {
       const type = /int|serial|boolean/i.test(c.getSQLType()) ? "INTEGER" : "TEXT";
-      return `\`${c.name}\` ${type}${c.name === "id" ? " PRIMARY KEY" : ""}`;
+      return `\`${c.name}\` ${type}${c.name === "id" ? " PRIMARY KEY" : ` DEFAULT ${defaultOf(c)}`}`;
     });
+    defaults.set(cfg.name, new Map(cfg.columns.map(c => [c.name, defaultOf(c)])));
     raw.exec(`CREATE TABLE \`${cfg.name}\` (${cols.join(", ")})`);
   }
 
   const run = (q: string | { sql: string; rowsAsArray?: boolean }, params: unknown[] = []) => {
     const text = typeof q === "string" ? q : q.sql;
-    const sent = mysql.format(text, params as never, false, "local");
-    log.push(sent);
-    const stmt = raw.prepare(toSqlite(sent));
+    log.push(mysql.format(text, params as never, false, "local"));
+    const stmt = raw.prepare(toSqlite(mysql.format(fillDefaults(text, defaults), params as never, false, "local")));
     if (/^\s*(select|with)/i.test(text)) {
       if (typeof q !== "string" && q.rowsAsArray) (stmt as unknown as { setReturnArrays(v: boolean): void }).setReturnArrays(true);
       return [stmt.all(), []];
@@ -76,6 +109,10 @@ export function memoryDb(tables: MySqlTable[]) {
         values.push(value instanceof Date ? iso(value) : typeof value === "boolean" ? Number(value) : (value as string | number | null));
       }
       raw.prepare(`INSERT INTO \`${cfg.name}\` (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...values);
+    },
+    /** Что лежит в таблице — именами колонок базы. */
+    rows(table: MySqlTable): Record<string, string | number | null>[] {
+      return raw.prepare(`SELECT * FROM \`${getTableConfig(table).name}\` ORDER BY id`).all() as never;
     },
   };
 }

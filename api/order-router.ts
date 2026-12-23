@@ -12,6 +12,7 @@ import { repeatDraft } from "./services/order-repeat";
 /** Кто делает правку — для журнала действий службы заказа. */
 const actorOf = (ctx: { user: { id: number; role: string; name: string } }) => ({ id: ctx.user.id, role: ctx.user.role, name: ctx.user.name });
 // Погрузочные листы живут своим модулем: с заказом у них общая только ссылка.
+import { ordersBeforeRun, tellRun } from "./services/courier-notice";
 import { LoadingListService } from "./services/loading-list";
 import { getDb } from "./queries/connection";
 import { savedFilters, orderComments, shops, payments, users, orders, returns, settings } from "@db/schema";
@@ -803,6 +804,7 @@ export const orderRouter = createRouter({
         )).limit(1);
       if (!courier) throw new Error("Курьер не найден");
 
+      const before = await ordersBeforeRun(db, ctx.tenant.id, input.orderIds);
       const [result] = await db.update(orders)
         .set({ courierId: input.courierId, deliveryStatus: "assigned" })
         .where(and(
@@ -819,6 +821,7 @@ export const orderRouter = createRouter({
         назначен.
       */
       const updated = (result as { affectedRows?: number }).affectedRows ?? 0;
+      if (updated > 0) await tellRun(db, ctx.tenant.id, input.courierId, before);
       return { updated, skipped: input.orderIds.length - updated };
     }),
 

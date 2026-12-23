@@ -1,3 +1,4 @@
+import { failuresByCourier, failuresByDay } from "./delivery-failures";
 import { sql, eq, and, gte, lte, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { dayKey, monthRange } from "../lib/period";
@@ -208,13 +209,13 @@ export async function calculateCourierStats(
     то, отметил ли её курьер в приложении.
 
     Теперь довезённое — это доставленный заказ, закреплённый за курьером,
-    независимо от того, кто нажал кнопку. Сорванное остаётся по
-    delivery_status: «не дозвонились» и «магазин закрыт» отмечает именно
-    курьер, и другого источника у этого нет.
+    независимо от того, кто нажал кнопку. Сорванное — по журналу поездок
+    (services/delivery-failures.ts): отметка «не довёз» снимает курьера с
+    заказа, и на самом заказе его имени уже нет — счёт по delivery_status
+    всегда давал ноль.
   */
   const [counts] = await db.select({
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
     returned: sql<number>`SUM(CASE WHEN ${orders.deliveryResult} IN ('returned', 'partial_returned') THEN 1 ELSE 0 END)`,
     deliveredAmount: sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN CAST(${orders.total} AS DECIMAL(15,2)) ELSE 0 END), 0)`,
     /*
@@ -246,6 +247,8 @@ export async function calculateCourierStats(
       eq(payments.tenantId, tenantId),
       eq(payments.createdBy, courierId),
       eq(payments.type, "payment"),
+      // Карту и перевод магазин платит в банк — курьер их не привозит.
+      eq(payments.paymentMethod, "cash"),
       gte(payments.createdAt, periodStart),
       lte(payments.createdAt, periodEnd),
     ));
@@ -257,7 +260,7 @@ export async function calculateCourierStats(
   if (!who) throw new TRPCError({ code: "NOT_FOUND", message: "Курьер не найден" });
 
   const delivered = Number(counts?.delivered ?? 0);
-  const failed = Number(counts?.failed ?? 0);
+  const failed = (await failuresByCourier(db, tenantId, periodStart, periodEnd, courierId)).get(courierId) ?? 0;
   const assigned = delivered + failed;
 
   return {
@@ -330,7 +333,6 @@ export async function getCourierDaily(
     // Тот же счёт, что и в показателях: доставленный заказ, а не отметка в
     // курьерском приложении.
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
   }).from(orders)
     .where(and(
       eq(orders.tenantId, tenantId),
@@ -342,11 +344,11 @@ export async function getCourierDaily(
     .groupBy(sql`DATE(${bizClock(sql`COALESCE(${orders.deliveredAt}, ${orders.createdAt})`)})`)
     .orderBy(sql`DATE(${bizClock(sql`COALESCE(${orders.deliveredAt}, ${orders.createdAt})`)})`);
 
-  return rows.map(r => ({
-    date: toIsoDay(r.date),
-    delivered: Number(r.delivered ?? 0),
-    failed: Number(r.failed ?? 0),
-  }));
+  // День, в который всё сорвалось, доставок не имеет — но на графике он есть.
+  const failed = await failuresByDay(db, tenantId, courierId, periodStart, periodEnd);
+  const delivered = new Map(rows.map(r => [toIsoDay(r.date), Number(r.delivered ?? 0)]));
+  return [...new Set([...delivered.keys(), ...failed.keys()])].sort()
+    .map(date => ({ date, delivered: delivered.get(date) ?? 0, failed: failed.get(date) ?? 0 }));
 }
 
 export interface CourierListEntry {
@@ -387,7 +389,6 @@ export async function getCourierList(
   const rows = await db.select({
     courierId: orders.courierId,
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
     returned: sql<number>`SUM(CASE WHEN ${orders.deliveryResult} IN ('returned', 'partial_returned') THEN 1 ELSE 0 END)`,
     deliveredAmount: sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN CAST(${orders.total} AS DECIMAL(15,2)) ELSE 0 END), 0)`,
     /*
@@ -417,10 +418,12 @@ export async function getCourierList(
     .where(and(
       eq(payments.tenantId, tenantId),
       eq(payments.type, "payment"),
+      eq(payments.paymentMethod, "cash"),
       gte(payments.createdAt, periodStart),
       lte(payments.createdAt, periodEnd),
     ))
     .groupBy(payments.createdBy);
+  const failures = await failuresByCourier(db, tenantId, periodStart, periodEnd);
 
   const byId = new Map(rows.map(r => [Number(r.courierId), r]));
   const cashById = new Map(cash.map(r => [Number(r.courierId), Number(r.total ?? 0)]));
@@ -429,7 +432,7 @@ export async function getCourierList(
     const id = Number(c.id);
     const row = byId.get(id);
     const delivered = Number(row?.delivered ?? 0);
-    const failed = Number(row?.failed ?? 0);
+    const failed = failures.get(id) ?? 0;
     const assigned = delivered + failed;
 
     return {

@@ -4,51 +4,25 @@ import { createRouter, courierQuery, operatorQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { markDelivered, completeDelivery, markFailed } from "./services/courier-delivery";
 import { orders, shops, users, orderItems, products } from "@db/schema";
-import { OPEN_ORDER_STATUSES } from "./lib/order-status";
-import { eq, and, sql, desc, isNull } from "drizzle-orm";
+import { onTheRoad, OPEN_ORDER_STATUSES } from "./lib/order-status";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { sseBus } from "./lib/sse";
 import { logger } from "./lib/logger";
 import { NotificationService } from "./services/NotificationService";
 import { recordedAtInput } from "./lib/event-time";
+import { tellHandedOver } from "./services/courier-notice";
 
 export const courierRouter = createRouter({
-  listMyDeliveries: courierQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const courierId = ctx.user.role === "courier" ? ctx.user.id : undefined;
+  /*
+    Курьеру — его заказы, офису — всё, что сейчас едет по организации. Офис
+    видел только «назначен», и плитка «В пути» у него всегда показывала ноль.
 
-    if (!courierId) {
-      return db.select({
-        id: orders.id,
-        orderNumber: orders.orderNumber,
-        status: orders.status,
-        deliveryStatus: orders.deliveryStatus,
-        total: orders.total,
-        totalWeightKg: sql<string>`COALESCE((
-          SELECT SUM(CAST(oi.quantity AS DECIMAL(15,3)) * CAST(COALESCE(p.unit_weight, '1') AS DECIMAL(15,3)))
-          FROM ${orderItems} oi
-          LEFT JOIN ${products} p ON p.id = oi.product_id
-          WHERE oi.order_id = ${orders.id}
-        ), 0)`,
-        shopName: shops.name,
-        shopAddress: shops.address,
-        shopCity: shops.city,
-        shopGpsLat: shops.gpsLat,
-        shopGpsLng: shops.gpsLng,
-        createdAt: orders.createdAt,
-        deliveredAt: orders.deliveredAt,
-      })
-        .from(orders)
-        .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
-        .where(and(
-          eq(orders.tenantId, ctx.tenant.id),
-          isNull(orders.deletedAt),
-          eq(orders.deliveryStatus, "assigned"),
-        ))
-        .orderBy(desc(orders.createdAt))
-        .limit(50);
-    }
-
-    return db.select({
+    Предел с запасом: из пятидесяти новых выпадали самые старые — те, что
+    ждут доставки дольше всех.
+  */
+  listMyDeliveries: courierQuery.query(({ ctx }) => {
+    const tenantId = ctx.tenant.id;
+    return getDb().select({
       id: orders.id,
       orderNumber: orders.orderNumber,
       status: orders.status,
@@ -65,21 +39,16 @@ export const courierRouter = createRouter({
       shopCity: shops.city,
       shopGpsLat: shops.gpsLat,
       shopGpsLng: shops.gpsLng,
+      courierName: users.name,
       createdAt: orders.createdAt,
       deliveredAt: orders.deliveredAt,
     })
       .from(orders)
-      .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
-      .where(and(
-        eq(orders.tenantId, ctx.tenant.id),
-        eq(orders.courierId, courierId),
-        // Удалённый заказ курьеру не показывается: его резерв уже вернулся
-        // на склад, и везти по нему нечего.
-        isNull(orders.deletedAt),
-        sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
-      ))
+      .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, tenantId)))
+      .leftJoin(users, and(eq(users.id, orders.courierId), eq(users.tenantId, tenantId)))
+      .where(and(...onTheRoad(tenantId), ctx.user.role === "courier" ? eq(orders.courierId, ctx.user.id) : undefined))
       .orderBy(desc(orders.createdAt))
-      .limit(50);
+      .limit(300);
   }),
 
   assignCourier: operatorQuery
@@ -87,7 +56,7 @@ export const courierRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
 
-      const [order] = await db.select({ id: orders.id, status: orders.status, courierId: orders.courierId, shopId: orders.shopId, orderNumber: orders.orderNumber }).from(orders)
+      const [order] = await db.select({ id: orders.id, status: orders.status, deliveryStatus: orders.deliveryStatus, courierId: orders.courierId, shopId: orders.shopId, orderNumber: orders.orderNumber }).from(orders)
         .where(and(eq(orders.id, input.orderId), eq(orders.tenantId, ctx.tenant.id)))
         .limit(1);
       if (!order) throw new Error("Заказ не найден");
@@ -128,7 +97,9 @@ export const courierRouter = createRouter({
         type: "order",
         title: { ru: "Назначен заказ на доставку", uz: "Yetkazishga buyurtma tayinlandi" },
         message: { ru: `Заказ ${order.orderNumber} → ${shop?.name ?? "Магазин"}`, uz: `Buyurtma ${order.orderNumber} → ${shop?.name ?? "Do'kon"}` },
+        link: "/deliveries",
       });
+      await tellHandedOver(db, ctx.tenant.id, input.courierId, [order]);
 
       // Push курьеру — после ответа: оператор не ждёт Expo.
       inBackground(import("./services/push-service").then(({ sendPushToUser }) => sendPushToUser(input.courierId, {
@@ -254,6 +225,7 @@ export const courierRouter = createRouter({
     .input(z.object({
       orderId: z.number().int().positive(),
       reason: z.string().max(500).optional(),
+      recordedAt: recordedAtInput,
     }))
     .mutation(({ input, ctx }) => markFailed(getDb(), ctx.tenant.id, ctx.user.id, input)),
 });

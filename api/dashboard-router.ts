@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createRouter, fieldSalesQuery, supervisorQuery } from "./middleware";
 import { orders, warehouseStock, users, shops, dailyPlans, orderItems } from "@db/schema";
 import { eq, and, or, sql, desc, isNull, inArray, notInArray } from "drizzle-orm";
-import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "./lib/order-status";
+import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "./lib/order-status";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { bizClock, onDate, onDay, sinceDay, untilDay } from "./lib/date-range";
@@ -133,10 +133,7 @@ export const dashboardRouter = createRouter({
           or(onDay(orders.deliveredAt, today), and(isNull(orders.deliveredAt), onDay(orders.updatedAt, today))),
         )),
       db.select({ count: sql<number>`count(*)` }).from(orders)
-        .where(and(
-          eq(orders.tenantId, tenantId), isNull(orders.deletedAt),
-          inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
-        )),
+        .where(and(...onTheRoad(tenantId))),
     ]);
 
     /*

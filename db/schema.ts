@@ -2227,6 +2227,29 @@ export const orderShortages = mysqlTable("order_shortages", {
   orderIdx:    index("idx_order_shortages_order").on(t.orderId),
 }));
 
+/*
+  Поездки, из которых товар вернулся: магазин закрыт, отказ, не дозвонились.
+
+  «Не довёз» снимает курьера с заказа — заказ снова новый и ждёт следующего. На
+  самом заказе имени этого курьера больше нет, и «Не довезено» в его показателях
+  всегда было нулём, а «успешно» — сотней (аудит 24.12.2026). Причина жила
+  только в уведомлении директору. Здесь — строка на каждую такую поездку: заказ
+  могут не довезти дважды и разные люди.
+*/
+export const deliveryFailures = mysqlTable("delivery_failures", {
+  id:         serial("id").primaryKey(),
+  tenantId:   bigint("tenant_id", { mode: "number", unsigned: true }).notNull().references(() => tenants.id, { onDelete: "restrict" }),
+  orderId:    bigint("order_id", { mode: "number", unsigned: true }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+  courierId:  bigint("courier_id", { mode: "number", unsigned: true }).notNull().references(() => users.id, { onDelete: "restrict" }),
+  reason:     varchar("reason", { length: 500 }),
+  /** Когда это было у двери, а не когда отметка дошла (lib/event-time). */
+  failedAt:   timestamp("failed_at").defaultNow().notNull(),
+  createdAt:  timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  courierIdx: index("idx_delivery_failures_courier").on(t.tenantId, t.courierId, t.failedAt),
+  orderIdx:   index("idx_delivery_failures_order").on(t.orderId),
+}));
+
 // ============================================
 // VAN SELLING — вечерний расчёт машины и долг курьера
 // ============================================

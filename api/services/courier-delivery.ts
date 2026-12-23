@@ -1,7 +1,7 @@
 import { inBackground } from "../lib/graceful-shutdown";
 import { orders, users, shops, payments, orderItems, warehouseStock, orderAdjustments } from "@db/schema";
 import { ORDER_STATUS_LABELS } from "../lib/order-status";
-import { eq, and, sql, isNull, notInArray } from "drizzle-orm";
+import { eq, and, sql, isNull, inArray, notInArray } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { sendPushToUser } from "./push-service";
 import { sanitizeString } from "../lib/sanitize";
@@ -13,6 +13,8 @@ import { NotificationService } from "./NotificationService";
 import { invalidateReports } from "../lib/report-cache";
 import { orderWarehouseId, upsertDebtReminder, assertFieldDueDate, type Db } from "./order-shared";
 import { eventTime } from "../lib/event-time";
+import { acceptLateMark, type LateMark } from "./courier-late-mark";
+import { recordFailure } from "./delivery-failures";
 
 /*
   Доставка глазами курьера: довёз, довёз с расчётом, не довёз.
@@ -23,32 +25,9 @@ import { eventTime } from "../lib/event-time";
   сюда без изменений; роутер оставил себе zod и права.
 */
 
-/*
-  Повтор отметки курьера — не ошибка, а «уже сделано».
-
-  Телефон в поле шлёт отметку, сервер её проводит, а ответ не доходит
-  (обрыв связи, тайм-аут). Очередь на телефоне повторяет запрос — и
-  получала «Заказ не найден или не назначен на вас»: заказ уже delivered и
-  под условие assigned/out_for_delivery не попадает. Курьер видел красную
-  строку по заказу, который на самом деле проведён, и вводил наличные ещё
-  раз. Здесь: заказ, который ЭТОТ курьер уже довёз, отвечает успехом с
-  пометкой duplicate — ничего не списывается и не записывается второй раз.
-  Ключ идемпотентности не нужен: один заказ один курьер довозит один раз.
-*/
-async function alreadyDeliveredByMe(
-  db: Db, tenantId: number, courierId: number, orderId: number,
-): Promise<{ orderNumber: string } | null> {
-  const [done] = await db.select({ orderNumber: orders.orderNumber }).from(orders)
-    .where(and(
-      eq(orders.id, orderId), eq(orders.tenantId, tenantId), eq(orders.courierId, courierId),
-      eq(orders.deliveryStatus, "delivered"),
-    )).limit(1);
-  return done ?? null;
-}
-
 /** recordedAt — когда это было на телефоне (отметка ждала связи); см. lib/event-time. */
 export interface MarkDeliveredInput { orderId: number; cashAmount?: string; recordedAt?: string }
-export interface MarkFailedInput { orderId: number; reason?: string }
+export interface MarkFailedInput { orderId: number; reason?: string; recordedAt?: string }
 export interface CompleteDeliveryInput {
   orderId: number;
   recordedAt?: string;
@@ -62,7 +41,28 @@ export interface CompleteDeliveryInput {
   notes?: string;
 }
 
+/**
+ * Заказ уже закрыт — повтором этой же отметки или офисом. Что с ней делать,
+ * решает services/courier-late-mark.ts; здесь — ответ телефону.
+ */
+async function closedAlready(
+  db: Db, tenantId: number, courierId: number, mark: LateMark,
+  /** Закрыли между проверкой и записью — отметка опоздала на секунды. */
+  meanwhile: boolean,
+): Promise<{ duplicate?: true }> {
+  const outcome = await acceptLateMark(db, tenantId, courierId, mark);
+  if (outcome === "not_mine" && meanwhile) throw new Error("Заказ уже завершён — повторное выполнение невозможно");
+  if (outcome === "not_mine") throw new Error("Заказ не найден или не назначен на вас");
+  if (outcome === "added") return {};
+  logger.info("courier mark repeated", { orderId: mark.orderId, courierId, result: mark.result });
+  return { duplicate: true };
+}
+
 export async function markDelivered(db: Db, tenantId: number, courierId: number, input: MarkDeliveredInput) {
+  const late = async (meanwhile = false) => ({
+    success: true,
+    ...await closedAlready(db, tenantId, courierId, { orderId: input.orderId, recordedAt: input.recordedAt, paid: Number(input.cashAmount ?? 0), method: "cash" }, meanwhile),
+  });
   const [order] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, shopId: orders.shopId, status: orders.status, deliveryStatus: orders.deliveryStatus, total: orders.total, warehouseId: orders.warehouseId }).from(orders)
     .where(and(
       eq(orders.id, input.orderId),
@@ -74,16 +74,9 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
       // (order-router) удаление тоже не проверяло — заказ из архива
       // доезжал до этой процедуры и списывал товар второй раз.
       isNull(orders.deletedAt),
-      sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
+      inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
     )).limit(1);
-  if (!order) {
-    const done = await alreadyDeliveredByMe(db, tenantId, courierId, input.orderId);
-    if (done) {
-      logger.info("markDelivered: повтор по уже довезённому заказу — принято как дубль", { orderId: input.orderId, courierId });
-      return { success: true, duplicate: true };
-    }
-    throw new Error("Заказ не найден или не назначен на вас");
-  }
+  if (!order) return late();
 
   /*
     'returned' стоит наравне с остальными двумя — у соседней процедуры
@@ -92,9 +85,6 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     заказу уводило reserved в минус, молча аннулируя резерв ЧУЖИХ
     открытых заказов.
   */
-  // Довезён этим же курьером — дубль (см. alreadyDeliveredByMe); проведён
-  // оператором или отменён — отказ, как и раньше.
-  if (order.status === "delivered" && order.deliveryStatus === "delivered") return { success: true, duplicate: true };
   if (order.status === "delivered" || order.status === "cancelled" || order.status === "returned") {
     throw new Error("Заказ уже завершён, отменён или возвращён — повторное списание невозможно");
   }
@@ -110,7 +100,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     переплату молча съедала.
   */
 
-  await db.transaction(async (tx) => {
+  const closed = await db.transaction(async (tx) => {
     // Lock and re-check inside the transaction — the select above ran
     // outside it, so two concurrent taps (or the mobile app's offline
     // queue submitting the same action twice, per its syncDeliveryActions
@@ -122,7 +112,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
       .set({ deliveryStatus: "delivered", deliveredAt: eventTime(input.recordedAt), status: "delivered" })
       .where(and(
         eq(orders.id, input.orderId), eq(orders.tenantId, tenantId),
-        sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
+        inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
         // Отмена не сбрасывает deliveryStatus: без этого условия курьер,
         // нажавший «Доставлен» в ту же секунду, что оператор отменил заказ,
         // списывал товар отменённого заказа и снимал резерв у чужих
@@ -130,9 +120,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
         sql`${orders.status} NOT IN ('cancelled', 'returned', 'delivered')`,
         isNull(orders.deletedAt),
       ));
-    if ((statusUpdateResult as { affectedRows?: number }).affectedRows !== 1) {
-      throw new Error("Заказ уже завершён — повторное выполнение невозможно");
-    }
+    if ((statusUpdateResult as { affectedRows?: number }).affectedRows !== 1) return true;
 
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, input.orderId));
     // Склад заказа — тот, где лежит его резерв.
@@ -202,7 +190,9 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     // whatever is still unpaid is owed. Re-derive rather than subtracting
     // the cash — subtracting alone never booked the shortfall.
     await recalcShopDebt(tx, tenantId, order.shopId);
+    return false;
   });
+  if (closed) return late(true);
   // «Довезено сегодня», выручка, долг, остаток — после коммита, до уведомлений.
   await invalidateReports(tenantId, "delivery");
 
@@ -220,6 +210,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
         ru: `Заказ ${order.orderNumber} доставлен${input.cashAmount ? `, наличные: ${input.cashAmount}` : ""}`,
         uz: `Buyurtma ${order.orderNumber} yetkazildi${input.cashAmount ? `, naqd: ${input.cashAmount}` : ""}`,
       },
+      link: `/orders/${order.id}`,
     });
 
     // Push notification to CEO
@@ -236,6 +227,26 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
 }
 
 export async function completeDelivery(db: Db, tenantId: number, courierId: number, input: CompleteDeliveryInput) {
+  /*
+    Возврат целиком — денег не берут (бизнес-аудит 19.11.2026, п. 19).
+
+    Курьер отмечал заказ на 300 000 «возврат» и вписывал 300 000 наличными:
+    магазину шёл кредит, а расчёт по заказу закрыть было нельзя (он не
+    доставлен) — деньги навсегда висели у курьера на руках. Офисный путь
+    оплату по возвращённому заказу уже отклонял; курьерский — нет. Срок долга
+    по возврату тоже не ставится: долга нет.
+  */
+  if (input.result === "returned" && (Number(input.paidAmount ?? 0) > 0 || input.debtDueDate)) {
+    throw new Error("Заказ возвращён целиком — оплату и срок долга по нему не указывают");
+  }
+  const late = async (meanwhile = false) => ({
+    success: true, result: input.result, finalStatus: "delivered",
+    ...await closedAlready(db, tenantId, courierId, {
+      orderId: input.orderId, recordedAt: input.recordedAt, result: input.result,
+      paid: Number(input.paidAmount ?? 0), method: input.paymentMethod, debtDueDate: input.debtDueDate,
+      returnReason: input.returnReason, returnedItems: input.returnedItems, notes: input.notes,
+    }, meanwhile),
+  });
   const [order] = await db.select({
     id: orders.id, orderNumber: orders.orderNumber, shopId: orders.shopId,
     status: orders.status, deliveryStatus: orders.deliveryStatus,
@@ -250,16 +261,9 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       // видны — офлайн-очередь телефона доезжала сюда и списывала товар
       // второй раз (аудит 20.09.2026; в markDelivered фильтр уже стоял).
       isNull(orders.deletedAt),
-      sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
+      inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
     )).limit(1);
-  if (!order) {
-    const done = await alreadyDeliveredByMe(db, tenantId, courierId, input.orderId);
-    if (done) {
-      logger.info("completeDelivery: повтор по уже довезённому заказу — принято как дубль", { orderId: input.orderId, courierId, result: input.result });
-      return { success: true, result: input.result, finalStatus: "delivered", duplicate: true };
-    }
-    throw new Error("Заказ не найден или не назначен на вас");
-  }
+  if (!order) return late();
 
   // Та же защита, что в markDelivered выше. Здесь её не было, и проверялся
   // только deliveryStatus — а операторская частичная доставка
@@ -271,9 +275,6 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
   // которых физически 84. GREATEST(0, ...) в обоих местах маскировал это —
   // reserved в минус не уходил, а current_stock уходил.
   // Недостача всплывала только при инвентаризации.
-  if (order.status === "delivered" && order.deliveryStatus === "delivered") {
-    return { success: true, result: input.result, finalStatus: "delivered", duplicate: true };
-  }
   if (order.status === "delivered" || order.status === "cancelled" || order.status === "returned") {
     throw new Error(`Заказ уже завершён (статус «${ORDER_STATUS_LABELS[order.status]}») — повторное списание невозможно`);
   }
@@ -289,19 +290,6 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
   // Initialized rather than left definite-assignment-only: it is always
   // overwritten inside the transaction below before being read, but TS
   // cannot see that across the async closure boundary.
-  /*
-    Возврат целиком — денег не берут (бизнес-аудит 19.11.2026, п. 19).
-
-    Курьер отмечал заказ на 300 000 «возврат» и вписывал 300 000 наличными:
-    магазину шёл кредит, а расчёт по заказу закрыть было нельзя (он не
-    доставлен) — деньги навсегда висели у курьера на руках. Офисный путь
-    оплату по возвращённому заказу уже отклонял; курьерский — нет. Срок долга
-    по возврату тоже не ставится: долга нет.
-  */
-  if (input.result === "returned" && (Number(input.paidAmount ?? 0) > 0 || input.debtDueDate)) {
-    throw new Error("Заказ возвращён целиком — оплату и срок долга по нему не указывают");
-  }
-
   let finalStatus: "new" | "processing" | "shipped" | "pending" | "delivered" | "cancelled" | "returned" = "delivered";
   let paidAmount = 0;
   let debtAmount = 0;
@@ -333,7 +321,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     debtDueDate = parsed;
   }
 
-  await db.transaction(async (tx) => {
+  const closed = await db.transaction(async (tx) => {
     // Re-read and lock the order inside the transaction, re-checking the
     // same deliveryStatus condition as the pre-check above. The earlier
     // select ran outside any transaction, so two concurrent completions
@@ -357,9 +345,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       ))
       .for("update")
       .limit(1);
-    if (!locked || (locked.deliveryStatus !== "assigned" && locked.deliveryStatus !== "out_for_delivery")) {
-      throw new Error("Заказ уже завершён — повторное выполнение невозможно");
-    }
+    if (!locked || (locked.deliveryStatus !== "assigned" && locked.deliveryStatus !== "out_for_delivery")) return true;
     // Статус — под тем же замком: отмена в ту же секунду не сбрасывает
     // deliveryStatus, и проверка выше её не видит (бизнес-аудит 19.11.2026).
     if (locked.status === "cancelled" || locked.status === "returned" || locked.status === "delivered") {
@@ -642,10 +628,12 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     // ── Create debt reminder if partial payment ──
     if (debtAmount > 0 && debtDueDate && input.debtDueDate) {
       // Курьер — полевой: срок в пределах отсрочки и не позже уже назначенного.
-      await assertFieldDueDate(tx, tenantId, { shopId: order.shopId, orderId: order.id, dueDate: input.debtDueDate });
+      await assertFieldDueDate(tx, tenantId, { shopId: order.shopId, orderId: order.id, dueDate: input.debtDueDate }, eventTime(input.recordedAt));
       await upsertDebtReminder(tx, tenantId, { shopId: order.shopId, orderId: order.id, amount: String(debtAmount), dueDate: debtDueDate });
     }
+    return false;
   });
+  if (closed) return late(true);
   await invalidateReports(tenantId, "delivery");
 
   // ── Notifications ──
@@ -674,6 +662,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       type: "order",
       title: delivered.title,
       message: delivered.message,
+      link: `/orders/${order.id}`,
     });
     inBackground(sendPushToUser(order.agentId, {
       title: "Заказ доставлен",
@@ -692,6 +681,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       type: "order",
       title: delivered.title,
       message: delivered.message,
+      link: `/orders/${order.id}`,
     });
   }
 
@@ -726,7 +716,7 @@ export async function markFailed(db: Db, tenantId: number, courierId: number, in
       eq(orders.id, input.orderId),
       eq(orders.tenantId, tenantId),
       eq(orders.courierId, courierId),
-      sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
+      inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
     )).limit(1);
   if (!order) {
     // Ответ на «не довёз» не дошёл до телефона, отметка ушла из очереди
@@ -772,12 +762,15 @@ export async function markFailed(db: Db, tenantId: number, courierId: number, in
       .set({ deliveryStatus: "failed", status: "new", courierId: null })
       .where(and(
         eq(orders.id, input.orderId), eq(orders.tenantId, tenantId), eq(orders.courierId, courierId),
-        sql`${orders.deliveryStatus} IN ('assigned', 'out_for_delivery')`,
+        inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
         notInArray(orders.status, ["delivered", "cancelled", "returned"]),
       ));
     if ((failedResult as { affectedRows?: number }).affectedRows !== 1) {
       throw new Error("Заказ уже завершён, отменён или возвращён — повторное действие невозможно");
     }
+
+    // Курьер с заказа снят — кто ездил и почему не отдал, помнит журнал.
+    await recordFailure(tx, tenantId, { orderId: order.id, courierId, reason: safeReason || null, at: eventTime(input.recordedAt) });
 
     // The reservation deliberately stays in place. The goods never left the
     // warehouse (current_stock is only touched on delivery) and the order goes
@@ -799,6 +792,7 @@ export async function markFailed(db: Db, tenantId: number, courierId: number, in
       type: "order",
       title: { ru: "Доставка не состоялась", uz: "Yetkazish amalga oshmadi" },
       message: { ru: `Заказ ${order.orderNumber}${safeReason ? ` — ${safeReason}` : ""}`, uz: `Buyurtma ${order.orderNumber}${safeReason ? ` — ${safeReason}` : ""}` },
+      link: `/orders/${order.id}`,
     });
 
     // Push notification to CEO

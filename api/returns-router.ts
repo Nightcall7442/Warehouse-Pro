@@ -13,7 +13,7 @@ import { eq, and, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { reportCached, invalidateReports, ReportTTL } from "./lib/report-cache";
 import { sanitizeString } from "./lib/sanitize";
 import { recalcShopDebt } from "./services/shop-debt";
-import { returnableLines, exceedsReturnable } from "./services/returnable";
+import { newReturnNumber, returnableLines, exceedsReturnable } from "./services/returnable";
 import { productLabel } from "./services/order";
 import { tiyin } from "./services/payment";
 
@@ -199,8 +199,7 @@ export const returnsRouter = createRouter({
       // статусе «на рассмотрении».
       await assertProductsBelongToTenant(db, ctx.tenant.id, input.items.map(i => i.productId));
 
-      const raw = crypto.randomUUID().replace(/-/g, "");
-      const returnNumber = `RET-${raw.slice(0, 12).toUpperCase()}`;
+      const returnNumber = newReturnNumber();
 
       // Validate items against original order if provided
       if (input.orderId) {
