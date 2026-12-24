@@ -18,6 +18,7 @@ import { haversineKm } from "./lib/geo";
 import { onDate } from "./lib/date-range";
 import { photoRef } from "./lib/photo-url";
 import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
+import { shopName, shopTexts } from "./lib/shop-fields";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { affectedRows } from "./lib/db-rows";
 import { recordedAtInput, eventTime } from "./lib/event-time";
@@ -758,17 +759,12 @@ export const agentRouter = createRouter({
   // Агент может добавить новый магазин — автоматически привязывается к нему
   createShop: fieldSalesQuery
     .input(z.object({
-      name:      z.string().min(1),
-      ownerName: z.string().optional(),
-      phone:     z.string().optional(),
-      address:   z.string().optional(),
-      city:      z.string().optional(),
-      district:  z.string().optional(),
+      name:      shopName,
+      ...shopTexts,
       photoUrl:  z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)")
         .refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
       gpsLat:    latitudeField,
       gpsLng:    longitudeField,
-      notes:     z.string().optional(),
       territoryId: z.number().optional(),
       idempotencyKey: z.string().uuid().optional(),
     }))
@@ -906,13 +902,8 @@ export const agentRouter = createRouter({
   updateMyShop: fieldSalesQuery
     .input(z.object({
       id:        z.number(),
-      name:      z.string().min(1).optional(),
-      ownerName: z.string().optional(),
-      phone:     z.string().optional(),
-      address:   z.string().optional(),
-      city:      z.string().optional(),
-      district:  z.string().optional(),
-      notes:     z.string().optional(),
+      name:      shopName.optional(),
+      ...shopTexts,
       territoryId: z.number().nullable().optional(),
       gpsLat:    latitudeField,
       gpsLng:    longitudeField,

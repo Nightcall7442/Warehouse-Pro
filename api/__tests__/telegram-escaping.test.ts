@@ -53,6 +53,7 @@ describe("tgMessages templates", () => {
     newOrder:       v => [{ number: v, shop: v, total: v, agent: v, items: v, payment: v, discountPct: v }],
     orderPending:   v => [{ number: v, shop: v, total: v, agent: v, reason: v }],
     orderDelivered: v => [{ number: v, shop: v, total: v, result: v, paid: v, debt: v, courier: v }],
+    orderReturned: v => [{ number: v, shop: v, total: v, reason: v, courier: v }],
     deliveryFailed: v => [{ number: v, shop: v, total: v, reason: v, courier: v }],
     pickingShort:   v => [v, [{ name: v, required: v, picked: v, unit: v }]],
   };

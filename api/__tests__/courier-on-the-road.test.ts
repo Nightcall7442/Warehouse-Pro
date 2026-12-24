@@ -11,6 +11,8 @@
  *   · «Не довёз» снимает курьера с заказа, поэтому «Сорвано» в его показателях
  *     всегда было нулём, «Успешно» — сотней, а причина терялась.
  *   · «Наличные» курьера складывали и карту, и переводы.
+ *   · Агенту писали «✅ доставлен… В долг: 1 500 000» о заказе, который магазин
+ *     вернул целиком, а долг считали без предоплаты.
  *
  * Запросы настоящие — см. helpers/memory-db.
  */
@@ -23,19 +25,21 @@ vi.mock("../services/telegram-notify", () => ({ notifyEvent: (...a: unknown[]) =
 vi.mock("../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("../lib/feature-gating", () => ({ hasSubscriptionAccess: async () => true, checkSubscriptionAccess: async () => true, invalidateSubscriptionAccess: () => {} }));
 
+import { eq } from "drizzle-orm";
 import * as t from "@db/schema";
 import { memoryDb } from "./helpers/memory-db";
 import { cancel, deleteOrder, updateStatus } from "../services/order-status";
-import { markFailed } from "../services/courier-delivery";
+import { completeDelivery, markFailed } from "../services/courier-delivery";
 import { calculateCourierStats, getCourierDaily, getCourierList } from "../services/kpi";
 
 const CEO = 1, OPERATOR = 2, AGENT = 10, ALI = 100, VALI = 101;
 const TABLES = [
   t.orders, t.orderItems, t.products, t.payments, t.users, t.shops, t.settings, t.returns, t.returnItems, t.notifications,
   t.warehouses, t.warehouseStock, t.stockMovements, t.orderAdjustments, t.orderComments, t.deliveryFailures, t.auditLog, t.priceLists,
-  t.territories, t.loadingLists, t.loadingListOrders, t.debtReminders,
+  t.territories, t.loadingLists, t.loadingListOrders, t.debtReminders, t.vanSettlements,
 ];
 
+type Db = ReturnType<typeof import("../queries/connection").getDb>;
 let mem: ReturnType<typeof memoryDb>;
 let db: never;
 vi.mock("../queries/connection", () => ({ getDb: () => db }));
@@ -63,7 +67,8 @@ beforeEach(() => {
 });
 
 describe("список «Доставки»", () => {
-  const list = async (id: number, role: string) => (await (await import("../courier-router")).courierRouter.createCaller(as(id, role)).listMyDeliveries());
+  const list = async (id: number, role: string, input?: { withItems?: boolean }) =>
+    (await (await import("../courier-router")).courierRouter.createCaller(as(id, role)).listMyDeliveries(input));
 
   it("курьеру — только то, что ещё везут", async () => {
     order(1);
@@ -85,6 +90,40 @@ describe("список «Доставки»", () => {
   it("самый давний заказ не выпадает за край списка", async () => {
     for (let id = 1; id <= 60; id++) order(id);
     expect((await list(ALI, "courier")).map(o => o.id)).toContain(60);
+  });
+
+  it("сколько уже заплачено — только по этому заказу и только деньгами", async () => {
+    order(1); order(2);
+    const pay = (id: number, over: Record<string, unknown>) => mem.put(t.payments, { id, tenantId: 1, shopId: 1, orderId: 1, amount: "20000.00", type: "payment", createdBy: OPERATOR, ...over });
+    pay(1, {}); pay(2, { amount: "15000.50" });
+    pay(3, { orderId: 2, amount: "7000.00", type: "debt" });
+    pay(4, { orderId: null, amount: "9000.00" });
+    pay(5, { tenantId: 2, amount: "1000.00" });
+    expect((await list(ALI, "courier")).map(o => [o.id, Number(o.paidTotal)])).toEqual([[1, 35000.5], [2, 0]]);
+  });
+
+  it("отсрочка: своя у магазина, иначе — общая по организации, иначе — 14 дней", async () => {
+    order(1);
+    const grace = async () => (await list(ALI, "courier"))[0].graceDays;
+    expect(await grace()).toBe(14);
+    mem.put(t.settings, { id: 2, tenantId: 2, overdueGraceDays: 60 });
+    mem.put(t.settings, { id: 1, tenantId: 1, overdueGraceDays: 7 });
+    expect(await grace()).toBe(7);
+    await (mem.db as Db).update(t.shops).set({ paymentGraceDays: 30 }).where(eq(t.shops.id, 1));
+    expect(await grace()).toBe(30);
+  });
+
+  it("состав — курьеру и только по просьбе", async () => {
+    order(1); order(2);
+    mem.put(t.products, { id: 7, tenantId: 1, name: "Сахар", code: "S", unit: "kg", unitPrice: "11000.00", costPrice: "9000.00", status: "active" });
+    mem.put(t.orderItems, { id: 71, orderId: 1, productId: 7, quantity: "2.50", unitPrice: "11000.00", subtotal: "27500.00" });
+    const [first, second] = await list(ALI, "courier", { withItems: true });
+    expect(first).toMatchObject({ id: 1, items: [{ id: 71, productId: 7, productName: "Сахар", unit: "kg", unitPrice: "11000.00" }] });
+    expect(second).toMatchObject({ id: 2, items: [] });
+    // Закупочной цены курьеру не показывают.
+    expect(JSON.stringify(first)).not.toContain("9000");
+    expect((await list(ALI, "courier"))[0]).not.toHaveProperty("items");
+    expect((await list(OPERATOR, "operator", { withItems: true }))[0]).not.toHaveProperty("items");
   });
 });
 
@@ -213,6 +252,41 @@ describe("не довёз", () => {
     expect(mine.text).toContain("❌ <b>ORD-1</b> · Барака — магазин закрыт");
     const office = await answerDeliveries({ tenantId: 1, lang: "ru", currency: "UZS" } as never);
     expect(office.text).toMatch(/Али<\/b> — ✅ 0 · 📦 0 · ❌ 1/);
+  });
+});
+
+describe("чем закончилось — агенту", () => {
+  const complete = (over: object) => completeDelivery(db, 1, ALI, { orderId: 1, result: "paid", paymentMethod: "cash", ...over });
+  // В разрядах — неразрывный пробел.
+  const plain = (s: unknown) => String(s).replace(/\u00a0/g, " ");
+  const bot = async () => {
+    await vi.waitFor(() => expect(telegram).toHaveBeenCalledTimes(1));
+    return plain((telegram.mock.calls[0][0] as { text: string }).text);
+  };
+  const inApp = () => told(AGENT).map(n => [n.title, plain(n.message)]);
+  const prepaid = (amount: string) => mem.put(t.payments, { id: 1, tenantId: 1, shopId: 1, orderId: 1, amount, type: "payment", createdBy: OPERATOR });
+
+  it("долг — то, что осталось после всех оплат", async () => {
+    order(1); prepaid("40000.00");
+    await complete({ result: "partial_paid", paidAmount: "35000" });
+    expect(await bot()).toMatch(/доставлен[\s\S]*частично оплачен[\s\S]*Получено: 35 000 сум[\s\S]*В долг: 25 000 сум/);
+    expect(inApp()).toEqual([["Заказ доставлен", "Заказ ORD-1 — частично оплачен: взято 35 000, в долг 25 000"]]);
+  });
+
+  it("остаток после предоплаты взят — о долге ни слова", async () => {
+    order(1); prepaid("40000.00");
+    await complete({ paidAmount: "60000" });
+    expect(await bot()).toContain("100% оплачен");
+    expect(await bot()).not.toContain("долг");
+  });
+
+  it("магазин вернул всё — не «доставлен», долга нет, причина названа", async () => {
+    order(1);
+    await complete({ result: "returned", returnReason: "не заказывали" });
+    expect(await bot()).toMatch(/Магазин вернул заказ ORD-1[\s\S]*не заказывали/);
+    expect(await bot()).not.toMatch(/доставлен|долг/);
+    expect(inApp()).toEqual([["Магазин вернул заказ", "Заказ ORD-1 — товар вернулся на склад"]]);
+    expect(pushed).toHaveBeenCalledWith(AGENT, expect.objectContaining({ title: "Магазин вернул заказ" }));
   });
 });
 

@@ -12,6 +12,7 @@ import { PaymentService } from "./services/payment";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "./lib/cache";
 import { parseLocationFromUrl } from "./lib/parse-location";
 import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
+import { shopName, shopTexts } from "./lib/shop-fields";
 import { territoryAt } from "./services/territory-match";
 import { photoRef } from "./lib/photo-url";
 import { shopScores } from "./services/shop-scoring";
@@ -378,19 +379,14 @@ export const shopRouter = createRouter({
 
   create: operatorQuery
     .input(z.object({
-      name:     z.string().min(1),
-      ownerName: z.string().optional(),
-      phone:    z.string().optional(),
-      address:  z.string().optional(),
-      city:     z.string().optional(),
-      district: z.string().optional(),
+      name:     shopName,
+      ...shopTexts,
       photoUrl: z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)").refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
       gpsLat:   latitudeField,
       gpsLng:   longitudeField,
       telegramLink: z.string().optional(),
       agentId:  z.number().optional(),
       territoryId: z.number().optional(),
-      notes:    z.string().optional(),
       // ИНН (9 цифр) или ПИНФЛ (14) и признак плательщика НДС — для ЭСФ и 1С.
       taxId:    taxIdInput,
       vatPayer: vatPayerInput,
@@ -448,18 +444,13 @@ export const shopRouter = createRouter({
   update: operatorQuery
     .input(z.object({
       id:       z.number(),
-      name:     z.string().min(1).optional(),
-      ownerName: z.string().optional(),
-      phone:    z.string().optional(),
-      address:  z.string().optional(),
-      city:     z.string().optional(),
-      district: z.string().optional(),
+      name:     shopName.optional(),
+      ...shopTexts,
       photoUrl: z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)").refine(isSafePhotoValue, PHOTO_VALUE_ERROR).nullable().optional(),
       gpsLat:   latitudeField,
       gpsLng:   longitudeField,
       agentId:  z.number().optional(),
       territoryId: z.number().nullable().optional(),
-      notes:    z.string().optional(),
       status:   z.enum(["active", "inactive"]).optional(),
       // Пусто или null — снять лимит. Строкой, как все деньги в API.
       creditLimit: z.preprocess(v => (v === "" ? null : v), z.string().regex(/^\d+(\.\d{1,2})?$/, "Лимит — неотрицательное число").nullable().optional()),

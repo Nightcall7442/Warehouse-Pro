@@ -198,6 +198,13 @@ export const tgMessages = {
     (o.debt ? `🧾 В долг: ${tgEscape(o.debt)}\n` : "") +
     (o.courier ? `🚚 ${tgEscape(o.courier)}` : ""),
 
+  /** Магазин отказался от заказа целиком: агенту — разобраться, пока помнят почему. */
+  orderReturned: (o: { number: string; shop: string; total: string; reason?: string | null; courier?: string | null }) =>
+    `↩️ <b>Магазин вернул заказ ${tgEscape(o.number)}</b>\n` +
+    `🏪 ${tgEscape(o.shop)}\n💰 ${tgEscape(o.total)}\n` +
+    (o.reason ? `❗ ${tgEscape(o.reason)}\n` : "") +
+    (o.courier ? `🚚 ${tgEscape(o.courier)}` : ""),
+
   /** Доставка сорвалась: оператору и агенту — разобраться сегодня. */
   deliveryFailed: (o: { number: string; shop: string; total: string; reason?: string | null; courier?: string | null }) =>
     `❌ <b>Заказ ${tgEscape(o.number)} не доставлен</b>\n` +

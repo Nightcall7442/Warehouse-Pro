@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createRouter, courierQuery, operatorQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { markDelivered, completeDelivery, markFailed } from "./services/courier-delivery";
-import { orders, shops, users, orderItems, products } from "@db/schema";
+import { orders, settings, shops, users, orderItems, payments, products } from "@db/schema";
 import { onTheRoad, OPEN_ORDER_STATUSES } from "./lib/order-status";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { sseBus } from "./lib/sse";
@@ -11,6 +11,7 @@ import { logger } from "./lib/logger";
 import { NotificationService } from "./services/NotificationService";
 import { recordedAtInput } from "./lib/event-time";
 import { tellHandedOver } from "./services/courier-notice";
+import { linesOfOrders } from "./services/route-lines";
 
 export const courierRouter = createRouter({
   /*
@@ -19,15 +20,28 @@ export const courierRouter = createRouter({
 
     Предел с запасом: из пятидесяти новых выпадали самые старые — те, что
     ждут доставки дольше всех.
+
+    withItems — просьба телефона: состав едет вместе со списком и лежит у
+    курьера без связи. По одному заказу его пришлось бы открывать заранее.
   */
-  listMyDeliveries: courierQuery.query(({ ctx }) => {
+  listMyDeliveries: courierQuery.input(z.object({ withItems: z.boolean().optional() }).optional()).query(async ({ ctx, input }) => {
     const tenantId = ctx.tenant.id;
-    return getDb().select({
+    const db = getDb();
+    const own = ctx.user.role === "courier";
+    const rows = await db.select({
       id: orders.id,
       orderNumber: orders.orderNumber,
       status: orders.status,
       deliveryStatus: orders.deliveryStatus,
       total: orders.total,
+      subtotal: orders.subtotal,
+      discount: orders.discount,
+      // Уже заплачено (как в services/payment, paidForOrder): у двери берут
+      // остаток, а на карточке стояла полная сумма.
+      paidTotal: sql<string>`COALESCE((
+        SELECT SUM(pay.amount) FROM ${payments} pay
+        WHERE pay.order_id = ${orders.id} AND pay.tenant_id = ${tenantId} AND pay.type = 'payment'
+      ), 0)`,
       totalWeightKg: sql<string>`COALESCE((
         SELECT SUM(CAST(oi.quantity AS DECIMAL(15,3)) * CAST(COALESCE(p.unit_weight, '1') AS DECIMAL(15,3)))
         FROM ${orderItems} oi
@@ -35,6 +49,12 @@ export const courierRouter = createRouter({
         WHERE oi.order_id = ${orders.id}
       ), 0)`,
       shopName: shops.name,
+      shopPhone: shops.phone,
+      // Дальше этого срок доплаты назначает офис (order-shared, assertFieldDueDate).
+      // Телефон проверяет сам: без связи отказ пришёл бы, когда курьер уехал.
+      graceDays: sql<number>`COALESCE(${shops.paymentGraceDays}, (
+        SELECT cfg.overdue_grace_days FROM ${settings} cfg WHERE cfg.tenant_id = ${tenantId} LIMIT 1
+      ), 14)`.mapWith(Number),
       shopAddress: shops.address,
       shopCity: shops.city,
       shopGpsLat: shops.gpsLat,
@@ -46,9 +66,12 @@ export const courierRouter = createRouter({
       .from(orders)
       .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, tenantId)))
       .leftJoin(users, and(eq(users.id, orders.courierId), eq(users.tenantId, tenantId)))
-      .where(and(...onTheRoad(tenantId), ctx.user.role === "courier" ? eq(orders.courierId, ctx.user.id) : undefined))
+      .where(and(...onTheRoad(tenantId), own ? eq(orders.courierId, ctx.user.id) : undefined))
       .orderBy(desc(orders.createdAt))
       .limit(300);
+    if (!own || !input?.withItems) return rows;
+    const lines = await linesOfOrders(db, tenantId, rows.map(r => r.id));
+    return rows.map(row => ({ ...row, items: lines.get(row.id) ?? [] }));
   }),
 
   assignCourier: operatorQuery

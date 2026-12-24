@@ -76,7 +76,8 @@ function translateZodErrorFromCause(cause: unknown, lang: UiLang): string | null
       }
     } else if (issue.code === "too_big" && issue.maximum !== undefined) {
       const max = Number(issue.maximum);
-      messages.push(uz ? `«${field}» juda uzun (ko'pi bilan ${max} belgi)` : `«${field}» слишком длинное (макс. ${max} символов)`);
+      if (kind === "string") messages.push(uz ? `«${field}» — ko'pi bilan ${max} belgi` : `«${field}» — не длиннее ${max} символов`);
+      else messages.push(uz ? `«${field}» ko'pi bilan ${max}` : `«${field}» — не больше ${max}`);
     } else if (issue.code === "invalid_type") {
       const missing = issue.received === "undefined" || issue.received === "null"
         || /received (undefined|null)/i.test(issue.message ?? "");

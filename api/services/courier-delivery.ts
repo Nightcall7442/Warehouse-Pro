@@ -637,20 +637,29 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
   await invalidateReports(tenantId, "delivery");
 
   // ── Notifications ──
+  /*
+    Заказ, от которого магазин отказался целиком, — не «доставлен», и долга по
+    нему нет: Telegram писал «✅ доставлен… В долг: 1 500 000». Долг — остаток
+    после ВСЕХ оплат: предоплату сообщение не вычитало.
+  */
+  const refused = input.result === "returned";
+  const debt = refused ? 0 : Math.max(0, debtAmount);
+  const sum = (n: number) => n.toLocaleString("ru");
+  const inDebt = { ru: debt > 0 ? `, в долг ${sum(debt)}` : "", uz: debt > 0 ? `, qarzga ${sum(debt)}` : "" };
   const resultLabels: Record<string, string> = {
     paid: "100% оплачен",
-    partial_paid: `частично оплачен (${paidAmount.toLocaleString("ru")} из ${orderTotal.toLocaleString("ru")})`,
-    returned: "возврат",
-    partial_returned: "частичный возврат",
+    partial_paid: `частично оплачен: взято ${sum(paidAmount)}${inDebt.ru}`,
+    returned: "товар вернулся на склад",
+    partial_returned: `частичный возврат${inDebt.ru}`,
   };
   const resultLabelsUz: Record<string, string> = {
     paid: "100% to'langan",
-    partial_paid: `qisman to'langan (${orderTotal.toLocaleString("ru")} dan ${paidAmount.toLocaleString("ru")})`,
-    returned: "qaytarish",
-    partial_returned: "qisman qaytarish",
+    partial_paid: `qisman to'langan: ${sum(paidAmount)} olindi${inDebt.uz}`,
+    returned: "tovar omborga qaytdi",
+    partial_returned: `qisman qaytarish${inDebt.uz}`,
   };
   const delivered = {
-    title: { ru: "Заказ доставлен", uz: "Buyurtma yetkazildi" },
+    title: refused ? { ru: "Магазин вернул заказ", uz: "Do'kon buyurtmani qaytardi" } : { ru: "Заказ доставлен", uz: "Buyurtma yetkazildi" },
     message: { ru: `Заказ ${order.orderNumber} — ${resultLabels[input.result]}`, uz: `Buyurtma ${order.orderNumber} — ${resultLabelsUz[input.result]}` },
   };
 
@@ -665,7 +674,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       link: `/orders/${order.id}`,
     });
     inBackground(sendPushToUser(order.agentId, {
-      title: "Заказ доставлен",
+      title: delivered.title.ru,
       body: `${order.orderNumber} — ${resultLabels[input.result]}`,
       data: { type: "order.delivered", orderId: input.orderId },
     }).catch(() => {}));
@@ -695,12 +704,12 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     const [{ notifyEvent }, { tgMessages, fmtMoney }] = await Promise.all([import("./telegram-notify"), import("../lib/telegram")]);
     const [shop] = await db.select({ name: shops.name }).from(shops).where(eq(shops.id, order.shopId)).limit(1);
     const [courier] = await db.select({ name: users.name }).from(users).where(eq(users.id, courierId)).limit(1);
-    const debt = Math.max(0, orderTotal - paidAmount);
+    const about = { number: order.orderNumber, shop: shop?.name ?? "Магазин", total: fmtMoney(orderTotal), courier: courier?.name };
     await notifyEvent({
       tenantId, event: "order.delivered", agentOnly: order.agentId ?? undefined,
-      text: tgMessages.orderDelivered({
-        number: order.orderNumber, shop: shop?.name ?? "Магазин", total: fmtMoney(orderTotal), result: resultLabels[input.result] ?? input.result,
-        paid: paidAmount > 0 ? fmtMoney(paidAmount) : null, debt: debt > 0 ? fmtMoney(debt) : null, courier: courier?.name,
+      text: refused ? tgMessages.orderReturned({ ...about, reason: input.returnReason }) : tgMessages.orderDelivered({
+        ...about, result: input.result === "partial_returned" ? "частичный возврат" : debt > 0 ? "частично оплачен" : "100% оплачен",
+        paid: paidAmount > 0 ? fmtMoney(paidAmount) : null, debt: debt > 0 ? fmtMoney(debt) : null,
       }),
     });
   })().catch(e => logger.warn("order.delivered notify failed", { error: String(e) })));
