@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { ArrowUpDown, TrendingDown, TrendingUp } from "lucide-react";
 import { useTranslate, useLang } from "@/i18n";
-import { toKg } from "./warehouse-utils";
+import { weightKg } from "./warehouse-utils";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -46,7 +46,7 @@ export const AdjustModal = memo(function AdjustModal({ productId, productName, c
   const show = (n: number) => `${formatQty(n)}${unit ? ` ${unitShort(unit, lang)}` : ""}`;
   // Товар в килограммах: вес — то же самое число, второй раз его не пишем.
   const weight = (n: number) => {
-    const kg = unitWeight > 0 ? `${formatQty(toKg(n, unitWeight))} ${t("кг", "kg")}` : null;
+    const kg = unitWeight > 0 ? `${formatQty(weightKg(n, unitWeight))} ${t("кг", "kg")}` : null;
     return kg === show(n) ? null : kg;
   };
 

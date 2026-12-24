@@ -106,6 +106,7 @@ export const forecastRouter = createRouter({
         productId: orderItems.productId,
         productName: products.name,
         productCode: products.code,
+        unit: products.unit,
       /*
         Проданное и выручка — по ДОСТАВЛЕННОМУ количеству, а не по заказанному.
 
@@ -130,7 +131,7 @@ export const forecastRouter = createRouter({
           inArray(orders.status, REVENUE_ORDER_STATUSES),
           gte(orders.createdAt, startDate),
         ))
-        .groupBy(orderItems.productId, products.name, products.code)
+        .groupBy(orderItems.productId, products.name, products.code, products.unit)
         .orderBy(desc(sql`SUM(${deliveredQty()})`))
         .limit(10);
 
@@ -138,6 +139,7 @@ export const forecastRouter = createRouter({
         productId: r.productId,
         productName: r.productName,
         productCode: r.productCode,
+        unit: r.unit,
         totalQuantity: Number(r.totalQty),
         totalRevenue: Number(r.totalRevenue),
         orderCount: r.orderCount,

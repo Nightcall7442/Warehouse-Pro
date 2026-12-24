@@ -122,8 +122,8 @@ export const warehouseMultiRouter = createRouter({
       const offset   = (page - 1) * pageSize;
       const search   = input?.search ?? "";
 
-      // Use parameterized Drizzle sql templates to prevent SQL injection
-      const searchCondition = search ? sql`AND p.name LIKE ${"%" + search + "%"}` : sql``;
+      // Как в каталоге: по названию, коду и штрих-коду. Значения — параметрами, не склейкой.
+      const searchCondition = search ? sql`AND (p.name LIKE ${"%" + search + "%"} OR p.code LIKE ${"%" + search + "%"} OR p.barcode = ${search})` : sql``;
       const warehouseCondition = input?.warehouseId ? sql`AND ws.warehouse_id = ${input.warehouseId}`
         // Без склада — по всем складам, но не по машинам: иначе товар двоится строкой из кузова.
         : sql`AND ws.warehouse_id NOT IN (SELECT id FROM warehouses WHERE tenant_id = ${tenantId} AND kind = 'van')`;
@@ -133,7 +133,7 @@ export const warehouseMultiRouter = createRouter({
                COALESCE(ws.current_stock, '0') AS currentStock,
                COALESCE(ws.reserved, '0') AS reserved,
                COALESCE(ws.available, '0') AS available,
-               p.name AS productName, p.code AS productCode,
+               p.name AS productName, p.code AS productCode, p.barcode,
                p.category, p.unit, p.unit_weight AS unitWeight,
                p.unit_price AS unitPrice, p.cost_price AS costPrice,
                p.reorder_point AS reorderPoint
@@ -150,13 +150,23 @@ export const warehouseMultiRouter = createRouter({
         WHERE p.tenant_id = ${tenantId} AND p.status = 'active' ${searchCondition}
       `;
 
+      /*
+        Свод — о складе целиком, а не о найденном: в поиске «вода» плитка
+        говорила «все товары выше порога», хотя заканчивались другие.
+
+        «Ниже порога» — только товар, который на этом складе держат (строка
+        остатка есть). Правило то же, что у «Дозаказа» и уведомлений, иначе на
+        втором складе заканчивался весь каталог, которого там никогда не было.
+      */
       const summaryQuery = sql`
         SELECT COUNT(*) AS totalSKUs,
-               COALESCE(SUM(CAST(COALESCE(ws.current_stock, '0') AS DECIMAL(15,3)) * CAST(COALESCE(p.unit_weight, '0') AS DECIMAL(15,3))), 0) AS totalWeight,
-               COUNT(CASE WHEN CAST(p.reorder_point AS DECIMAL(15,3)) > 0 AND CAST(COALESCE(ws.available, '0') AS DECIMAL(15,3)) <= CAST(p.reorder_point AS DECIMAL(15,3)) THEN 1 END) AS lowStockCount
+               COALESCE(SUM(CAST(COALESCE(ws.current_stock, '0') AS DECIMAL(15,3)) * CASE
+                 WHEN CAST(COALESCE(p.unit_weight, '0') AS DECIMAL(15,3)) > 0 THEN CAST(p.unit_weight AS DECIMAL(15,3))
+                 WHEN p.unit = 'kg' THEN 1 ELSE 0 END), 0) AS totalWeight,
+               COUNT(CASE WHEN ws.id IS NOT NULL AND CAST(p.reorder_point AS DECIMAL(15,3)) > 0 AND CAST(COALESCE(ws.available, '0') AS DECIMAL(15,3)) <= CAST(p.reorder_point AS DECIMAL(15,3)) THEN 1 END) AS lowStockCount
         FROM products p
         LEFT JOIN warehouse_stock ws ON ws.product_id = p.id AND ws.tenant_id = p.tenant_id ${warehouseCondition}
-        WHERE p.tenant_id = ${tenantId} AND p.status = 'active' ${searchCondition}
+        WHERE p.tenant_id = ${tenantId} AND p.status = 'active'
       `;
 
       const [dataResult, countResult, summaryResult] = await Promise.all([
@@ -317,6 +327,8 @@ export const warehouseMultiRouter = createRouter({
         createdAt: stockTransfers.createdAt,
         completedAt: stockTransfers.completedAt,
         productName: products.name,
+        // «120» без единицы — это сто двадцать штук или ящиков?
+        unit: products.unit,
       })
         .from(stockTransfers)
         .innerJoin(products, and(eq(stockTransfers.productId, products.id), eq(products.tenantId, ctx.tenant.id)))
@@ -326,4 +338,4 @@ export const warehouseMultiRouter = createRouter({
         .orderBy(desc(stockTransfers.createdAt))
         .limit(input?.limit ?? 20);
     }),
-});
+});

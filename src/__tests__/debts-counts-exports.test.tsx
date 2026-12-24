@@ -54,8 +54,9 @@ describe("экраны и файлы сходятся с записанным", 
     show(<StockCounts warehouses={[{ id: 1, name: "Основной", isDefault: true }] as never} />);
     fireEvent.click(screen.getByText("Продолжить"));
     const cells = within(await screen.findByTestId("count-row-11")).getAllByRole("cell").map(c => c.textContent);
-    expect(cells[2]).toBe("6");
-    expect(cells[4]).toBe("0");
+    // Товар, по учёту, посчитано, разница.
+    expect(cells[1]).toBe("6 шт");
+    expect(cells[3]).toBe("0");
   });
 
   it("возвраты: в файле все семь тысяч, а не строки с экрана", async () => {

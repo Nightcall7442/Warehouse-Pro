@@ -17,6 +17,7 @@ import {
   ORDER_STATUS_LABEL, ROLE_LABEL, STOCK_LEVEL_LABEL,
 } from "@/lib/entity-labels";
 import { errorText } from "@/lib/error-text";
+import { isLowStock } from "@/lib/low-stock";
 
 type Row = Record<string, string | number | null | undefined>;
 
@@ -424,7 +425,7 @@ export function formatWarehouseForExport(stock: Record<string, unknown>[]) {
     "Доступно":      Number(s.available ?? 0),
     "Порог":         Number(s.reorderPoint ?? 0),
     "Стоимость":     Number(s.currentStock ?? 0) * Number(s.costPrice ?? 0),
-    "Запас":         labelled(STOCK_LEVEL_LABEL, Number(s.available ?? 0) < Number(s.reorderPoint ?? 0) ? "low" : "ok"),
+    "Запас":         labelled(STOCK_LEVEL_LABEL, isLowStock(s.available, s.reorderPoint) ? "low" : "ok"),
   }));
 }
 
@@ -535,7 +536,8 @@ export function formatDeadStockForExport(items: Record<string, unknown>[]) {
     "Цена продажи":  Number(s.unitPrice ?? 0),
     "Стоимость":     Number(s.value ?? 0),
     "Последний заказ": paperDay(s.lastOrderDate) ?? "Никогда",
-    "Дней без продаж": Number(s.daysSinceOrder ?? 99999),
+    // «Ни разу» приходит числом 99999: в файле это не дни, а пустая клетка рядом с «Никогда».
+    "Дней без продаж": Number(s.daysSinceOrder ?? 99999) >= 99999 ? "" : Number(s.daysSinceOrder),
   }));
 }
 
@@ -545,9 +547,11 @@ export function formatReorderForExport(items: Record<string, unknown>[]) {
     "Код":           String(s.productCode ?? ""),
     "Единица":       unitShort(s.unit as string | null | undefined),
     "Остаток":       Number(s.currentStock ?? 0),
+    "Доступно":      Number(s.available ?? s.currentStock ?? 0),
     "Порог":         Number(s.reorderPoint ?? 0),
     "Продажи/день":  Number(s.avgDailySales ?? 0),
-    "Дней до конца": Number(s.daysUntilStockout ?? 0),
+    // Не продаётся — сервер отвечает 999: дней до конца у такого товара нет.
+    "Дней до конца": Number(s.daysUntilStockout ?? 999) >= 999 ? "" : Number(s.daysUntilStockout),
     "Заказать":      Number(s.suggestedQty ?? 0),
     "Стоимость":     Number(s.suggestedCost ?? 0),
   }));

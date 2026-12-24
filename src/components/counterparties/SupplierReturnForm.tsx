@@ -7,6 +7,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
 import { trpc } from "@/providers/trpc";
 import { formatQty } from "@/lib/format";
+import { money } from "./constants";
 import type { PayableSupply } from "./PaymentForm";
 
 /**
@@ -61,7 +62,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
       onClose={onClose}
       maxWidth={640}
       title={t("Возврат товара поставщику", "Yetkazib beruvchiga mahsulot qaytarish")}
-      subtitle={`${supply.supplierName} · ${supply.supplyNumber} · ${t("остаток долга", "qarz qoldig'i")} ${formatQty(supply.debt)} ${supply.currency}`}
+      subtitle={`${supply.supplierName} · ${supply.supplyNumber} · ${t("остаток долга", "qarz qoldig'i")} ${money(supply.debt, supply.currency)}`}
       footer={
         <ModalFoot onCancel={onClose} label={t("Вернуть и списать с долга", "Qaytarish va qarzdan chiqarish")} busy={isPending} disabled={!valid} testId="supplier-return-submit"
           onSubmit={() => valid && !isPending && onSubmit({
@@ -77,7 +78,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
           <div className="pick-box" data-h="short">
             {rows.map(p => (
               <button key={p.id} type="button" className="pick-row" onClick={() => add(p)}>
-                <span><b>{p.name}</b><small>{p.code} · {t("себест.", "tannarx")} {formatQty(p.costPrice ?? 0)} · {t("свободно", "bo'sh")} {formatQty(p.available ?? 0)}</small></span>
+                <span><b>{p.name}</b><small>{p.code} · {t("себест.", "tannarx")} {money(Number(p.costPrice ?? 0), "UZS")} · {t("свободно", "bo'sh")} {formatQty(p.available ?? 0)}</small></span>
                 <i><Plus size={16} /></i>
               </button>
             ))}
@@ -91,7 +92,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
           <div className="count-list">
             {lines.map(l => (
               <div key={l.productId} className="count-row" data-money="" data-testid={`supplier-return-line-${l.productId}`}>
-                <p><b>{l.name}</b><small>{formatQty(Number(l.quantity || 0) * Number(l.unitCost || 0))} {t("сум", "so'm")}</small></p>
+                <p><b>{l.name}</b><small>{money(Number(l.quantity || 0) * Number(l.unitCost || 0), "UZS")}</small></p>
                 <label><span>{t("Сколько", "Qancha")}</span><DecimalInput className="neo-input" value={l.quantity} onValueChange={quantity => patch(l.productId, { quantity })} /></label>
                 <label data-wide=""><span>{t("Себестоимость", "Tannarx")}</span><SumInput className="neo-input" value={l.unitCost} onValueChange={unitCost => patch(l.productId, { unitCost })} /></label>
                 <button type="button" className="sheet-remove" onClick={() => setLines(ls => ls.filter(x => x.productId !== l.productId))} aria-label={t("Убрать", "Olib tashlash")}><Trash2 size={17} /></button>
@@ -99,7 +100,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
             ))}
           </div>
           <div className="sums" style={{ marginTop: 14 }}>
-            <p data-total=""><span>{t("Итого по себестоимости", "Tannarx bo'yicha jami")}</span><b>{formatQty(total)} {t("сум", "so'm")}</b></p>
+            <p data-total=""><span>{t("Итого по себестоимости", "Tannarx bo'yicha jami")}</span><b>{money(total, "UZS")}</b></p>
           </div>
           {supply.currency === "USD" && <p className="modal-note">{t("Долг в долларах — сумма возврата пересчитается по курсу поставки.", "Qarz dollarda — qaytarish summasi yetkazib berish kursi bo'yicha qayta hisoblanadi.")}</p>}
         </div>
@@ -109,7 +110,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
         <span>{t("Причина / примечание", "Sabab / izoh")}</span>
         <input className="neo-input" placeholder={t("брак, просрочка, пересорт…", "brak, muddati o'tgan…")} value={notes} onChange={e => setNotes(e.target.value)} />
       </label>
-      <p className="modal-note" style={{ marginTop: 0 }}>
+      <p className="modal-note">
         {t("Товар уйдёт со склада (с просроченных партий первым), долг по поставке уменьшится на сумму по себестоимости — не больше остатка.", "Mahsulot ombordan chiqadi, yetkazib berish bo'yicha qarz tannarx summasiga kamayadi — qoldiqdan ko'p emas.")}
       </p>
     </AppModal>

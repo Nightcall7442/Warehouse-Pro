@@ -28,6 +28,8 @@ export interface StockoutPrediction {
   productId: number;
   productName: string;
   productCode: string;
+  /** «12» без единицы — это двенадцать штук или ящиков? */
+  unit: string | null;
   currentStock: number;
   avgDailyConsumption: number;
   daysUntilStockout: number;
@@ -42,6 +44,8 @@ export interface ReorderRecommendation {
   productId: number;
   productName: string;
   productCode: string;
+  /** «12» без единицы — это двенадцать штук или ящиков? */
+  unit: string | null;
   currentStock: number;
   reorderPoint: number;
   avgDailyConsumption: number;
@@ -135,6 +139,7 @@ async function computeStockouts(
     productId: warehouseStock.productId,
     productName: products.name,
     productCode: products.code,
+    unit: products.unit,
     currentStock: warehouseStock.currentStock,
     reorderPoint: products.reorderPoint,
   })
@@ -212,9 +217,23 @@ async function computeStockouts(
     pendingByProduct.set(row.productId, Number(row.total));
   }
 
+  /*
+    Один товар — одна строка, сколько бы складов ни было.
+
+    Строки шли по складам, а спрос — по всей организации: товар на двух
+    складах стоял в прогнозе дважды, и к каждой половине остатка прикладывался
+    весь спрос. На втором складе, где лежит десяток «на всякий случай», прогноз
+    кричал «кончится завтра» и советовал везти товар на две недели вперёд.
+  */
+  const byProduct = new Map<number, (typeof stockRows)[number]>();
+  for (const row of stockRows) {
+    const was = byProduct.get(row.productId);
+    byProduct.set(row.productId, was ? { ...was, currentStock: String(Number(was.currentStock) + Number(row.currentStock)) } : row);
+  }
+
   const predictions: StockoutPrediction[] = [];
 
-  for (const stock of stockRows) {
+  for (const stock of byProduct.values()) {
     // Округление то же, что и в avgDailyConsumption: два знака после запятой.
     // Делитель — длина окна в днях, а не число дней с продажами, иначе товар,
     // проданный один раз за месяц, выглядел бы уходящим каждый день.
@@ -234,6 +253,7 @@ async function computeStockouts(
       productId: stock.productId,
       productName: stock.productName,
       productCode: stock.productCode,
+      unit: stock.unit,
       currentStock: current,
       avgDailyConsumption: avg,
       daysUntilStockout,
@@ -270,6 +290,7 @@ export async function getReorderRecommendations(
         productId: p.productId,
         productName: p.productName,
         productCode: p.productCode,
+        unit: p.unit,
         currentStock: p.currentStock,
         reorderPoint: p.reorderPoint,
         avgDailyConsumption: p.avgDailyConsumption,

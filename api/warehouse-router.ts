@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { createRouter, operatorQuery, can } from "./middleware";
 import { warehouseStock, products, stockMovements, settings, orderItems, orders, warehouses } from "@db/schema";
-import { eq, like, and, sql, desc } from "drizzle-orm";
+import { eq, like, and, sql, desc, lt } from "drizzle-orm";
+import { momentUtc } from "./lib/date-range";
 import { movementReferenceNumber } from "./lib/movement-reference";
 import { StockService } from "./services/stock";
 import { lowStockCondition, notInVan } from "./services/reorder";
@@ -160,7 +161,7 @@ export const warehouseRouter = createRouter({
       const db = ctx.db;
       const tenantId = ctx.tenant.id;
       const days = input?.days ?? 30;
-      const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+      const cutoff = new Date(Date.now() - days * 86400000);
 
       return db.select({
         productId: products.id,
@@ -172,7 +173,8 @@ export const warehouseRouter = createRouter({
         costPrice: products.costPrice,
         category: products.category,
         value: sql<string>`COALESCE(${warehouseStock.currentStock} * COALESCE(${products.costPrice}, 0), 0)`,
-        lastOrderDate: sql<Date | null>`MAX(CASE WHEN ${orders.status} = 'delivered' THEN ${orders.createdAt} END)`,
+        // Как у колонки: без этого в браузер уходила строка без часового пояса, и ночная продажа сползала на день.
+        lastOrderDate: sql<Date | null>`MAX(CASE WHEN ${orders.status} = 'delivered' THEN ${orders.createdAt} END)`.mapWith(orders.createdAt),
         daysSinceOrder: sql<number>`CASE WHEN MAX(CASE WHEN ${orders.status} = 'delivered' THEN ${orders.createdAt} END) IS NULL THEN 99999 ELSE DATEDIFF(DATE(UTC_TIMESTAMP() + INTERVAL 5 HOUR), DATE(MAX(CASE WHEN ${orders.status} = 'delivered' THEN ${orders.createdAt} END) + INTERVAL 5 HOUR)) END`,
       })
         .from(warehouseStock)
@@ -183,10 +185,12 @@ export const warehouseRouter = createRouter({
           eq(warehouseStock.tenantId, tenantId),
           ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [notInVan(tenantId)]),
           sql`${warehouseStock.currentStock} > 0`,
+          // Заведён позже начала срока — «без продаж 30 дней» про него сказать нельзя: его столько ещё нет.
+          lt(products.createdAt, cutoff),
           sql`(${orders.tenantId} IS NULL OR ${orders.tenantId} = ${tenantId})`,
         ))
         .groupBy(products.id, products.name, products.code, products.unit, products.unitPrice, products.costPrice, products.category, warehouseStock.currentStock)
-        .having(sql`MAX(CASE WHEN ${orders.status} = 'delivered' AND ${orders.createdAt} >= ${cutoff} THEN 1 END) IS NULL`)
+        .having(sql`MAX(CASE WHEN ${orders.status} = 'delivered' AND ${orders.createdAt} >= ${momentUtc(cutoff)} THEN 1 END) IS NULL`)
         .orderBy(desc(sql`COALESCE(${warehouseStock.currentStock} * COALESCE(${products.costPrice}, 0), 0)`));
     }),
 
@@ -196,7 +200,7 @@ export const warehouseRouter = createRouter({
     .query(async ({ input, ctx }) => {
     const db = ctx.db;
     const tenantId = ctx.tenant.id;
-    const days30 = new Date(Date.now() - 30 * 86400000).toISOString();
+    const days30 = momentUtc(new Date(Date.now() - 30 * 86400000));
 
     // Products below reorder point with sales velocity
     const results = await db.select({
@@ -204,6 +208,7 @@ export const warehouseRouter = createRouter({
       productName: products.name,
       productCode: products.code,
       currentStock: warehouseStock.currentStock,
+      available: warehouseStock.available,
       reorderPoint: products.reorderPoint,
       unit: products.unit,
       unitPrice: products.unitPrice,
@@ -215,16 +220,23 @@ export const warehouseRouter = createRouter({
       .where(and(
         eq(warehouseStock.tenantId, tenantId),
         ...(input?.warehouseId ? [eq(warehouseStock.warehouseId, input.warehouseId)] : [notInVan(tenantId)]),
+        // Убранный из каталога товар не дозаказывают; плитка и уведомления его и не считали.
+        eq(products.status, "active"),
         lowStockCondition(),
       ))
       .orderBy(sql`${warehouseStock.available} / NULLIF(${products.reorderPoint}, 0)`);
 
     return results.map(r => {
       const avgDaily = Number(r.avgDailySales);
-      const current = Number(r.currentStock ?? 0);
+      /*
+        От свободного, а не от всего: отложенное под заказы уже продано. Пока
+        считали от всего, товар, целиком обещанный магазинам, стоял в списке с
+        советом «заказать 0».
+      */
+      const free = Math.max(0, Number(r.available ?? 0));
       const reorderAt = Number(r.reorderPoint ?? 0);
-      const daysUntilStockout = avgDaily > 0 ? Math.round(current / avgDaily) : 999;
-      const suggestedQty = Math.max(0, reorderAt * 2 - current); // Заказать до 2x порога
+      const daysUntilStockout = avgDaily > 0 ? Math.round(free / avgDaily) : 999;
+      const suggestedQty = Math.max(0, reorderAt * 2 - free); // Заказать до 2x порога
 
       return {
         ...r,

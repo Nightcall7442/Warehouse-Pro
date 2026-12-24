@@ -3,14 +3,16 @@ import { useTranslate } from "@/i18n";
 import { SHOP_PICK_LIMIT, type PickedShop } from "@/hooks/useShopSearch";
 
 /** Поиск над списком: значок внутри поля, поле — на всю ширину. */
-export function PickSearch({ value, onChange, placeholder, onEnter, testId }: {
+export function PickSearch({ value, onChange, placeholder, onEnter, testId, hotkey }: {
   value: string; onChange: (value: string) => void; placeholder: string; onEnter?: () => void; testId?: string;
+  /** Главный поиск страницы: сюда ведёт клавиша «/». */
+  hotkey?: boolean;
 }) {
   return (
     <label className="pick-search">
       <Search size={17} aria-hidden />
       <input
-        className="neo-input" placeholder={placeholder} value={value} data-testid={testId}
+        className="neo-input" placeholder={placeholder} value={value} data-testid={testId} data-hotkey-search={hotkey ? "" : undefined}
         onChange={e => onChange(e.target.value)}
         onKeyDown={onEnter && (e => { if (e.key === "Enter" && value.trim()) { e.preventDefault(); onEnter(); } })}
       />

@@ -106,8 +106,12 @@ describe("товар со склада не удаляется молча", () =
   });
 
   it("в вопросе видно, какой именно товар", () => {
-    // Единственное, по чему видно, что рука попала не в ту строку.
-    const calls = SRC.match(/handleDelete\(item\.productId, item\.productName/g) ?? [];
-    expect(calls.length, "не все кнопки удаления передают название товара").toBe(2);
+    // Единственное, по чему видно, что рука попала не в ту строку. Таблица и
+    // карточка телефона отдают строку целиком; сам вопрос с названием проверяет
+    // warehouse-page-structure.test.tsx.
+    expect(SRC).toContain("«${productName}» исчезнет из каталога и остатков");
+    const tab = readFileSync(join(process.cwd(), "src", "components", "warehouse", "StockTab.tsx"), "utf8");
+    const calls = tab.match(/onDelete\(item\)/g) ?? [];
+    expect(calls.length, "не все кнопки удаления передают строку товара").toBe(2);
   });
 });

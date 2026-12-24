@@ -154,6 +154,19 @@ describe("прогноз исчерпания: арифметика", () => {
     });
   });
 
+  it("товар на двух складах — одна строка с общим остатком", async () => {
+    // Спрос считается по всей организации. Пока строки шли по складам, весь он
+    // прикладывался к каждой половине остатка: десять штук на втором складе
+    // выглядели как «кончится завтра, везите ещё на две недели».
+    canned.stock = [stockRow({ currentStock: "200.000", unit: "box" }), stockRow({ currentStock: "10.000", unit: "box" })];
+    canned.demand = [{ productId: 1, quantity: "300.000" }];
+
+    const list = await predictStockouts(1, 30);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ currentStock: 210, daysUntilStockout: 21, urgency: "ok", unit: "box" });
+    expect(await getReorderRecommendations(1, 30, 3)).toEqual([]);
+  });
+
   it("в пути — и строка «по накладной», где «пришло» ещё ноль", async () => {
     // Приход по накладной заводят нулём в «пришло» до разгрузки. Сумма только
     // по quantity давала 0 — и прогноз советовал дозаказ того, что уже едет.

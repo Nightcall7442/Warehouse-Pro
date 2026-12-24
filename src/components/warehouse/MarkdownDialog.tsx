@@ -102,7 +102,7 @@ export function MarkdownDialog({ row, seesCost, onClose }: { row: ExpiryRowView;
         </div>
       )}
 
-      <p className="modal-note" style={{ marginTop: 0 }}>
+      <p className="modal-note">
         {t(`Цена для всех магазинов до ${until} или пока партия не продана — потом вернётся сама. Кому по прайс-листу и так дешевле, останется дешевле. Агенты увидят товар с пометкой «Продать первым».`,
            `Narx barcha do'konlar uchun ${until} gacha yoki partiya sotilguncha — keyin o'zi qaytadi. Narxlar ro'yxati bo'yicha arzonroq bo'lganlarga arzonroq qoladi. Agentlar tovarni «Birinchi sotish» belgisi bilan ko'radi.`)}
       </p>
