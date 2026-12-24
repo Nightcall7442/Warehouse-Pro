@@ -2,7 +2,7 @@ import { AlertTriangle, TrendingDown, Users, Wallet } from "lucide-react";
 import { Amount } from "@/components/Amount";
 import { StatTile } from "@/components/StatTile";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useIsTablet } from "@/hooks/use-width";
+import { useIsCompact } from "@/hooks/use-width";
 import { money } from "./constants";
 
 export interface CounterpartyStatsData {
@@ -23,7 +23,7 @@ export interface CounterpartyStatsData {
  */
 export function CounterpartyStats({ stats, lang }: { stats: CounterpartyStatsData; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const short = [useIsMobile(), useIsTablet()].some(Boolean);
+  const short = [useIsMobile(), useIsCompact()].some(Boolean);
   const usd = (v: number) => v > 0 ? `+ ${money(v, "USD")}` : undefined;
   const late = stats.overdueUzs > 0 || stats.overdueUsd > 0;
   return (

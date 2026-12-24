@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Lang } from "./types";
+import { tintInk } from "@/lib/color-mix";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
 
 interface RoleBadgeProps {
@@ -7,14 +8,14 @@ interface RoleBadgeProps {
   lang: Lang;
 }
 
-/** Цвет должности — из общих цветов программы: своя пара оттенков в светлой теме не читалась. */
+/** Цвет должности — из общих цветов программы. Оттенки диаграмм рассчитаны на столбик: для слова — ближе к тексту. */
 const ROLE_TONE: Record<string, string> = {
   ceo:          "var(--color-primary-text)",
-  operator:     "var(--kpi-indigo)",
+  operator:     tintInk("var(--kpi-indigo)", 75),
   agent:        "var(--color-success-text)",
   supervisor:   "var(--color-warning-text)",
-  merchandiser: "var(--kpi-purple)",
-  courier:      "var(--kpi-orange)",
+  merchandiser: tintInk("var(--kpi-purple)", 75),
+  courier:      tintInk("var(--kpi-orange)", 75),
 };
 
 export function RoleBadge({ role, lang }: RoleBadgeProps) {

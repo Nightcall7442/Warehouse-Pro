@@ -205,7 +205,7 @@ export function StockCountSheet({ id, warehouses, onBack }: { id: number; wareho
         note={[place, t(`начата ${at(doc.createdAt)}`, `boshlandi ${at(doc.createdAt)}`), doc.appliedAt && t(`применена ${at(doc.appliedAt)}`, `qo'llandi ${at(doc.appliedAt)}`)].filter(Boolean).join(" · ")}
         actions={draft && (
           <div className="count-acts">
-            <button type="button" className="neo-btn text-danger" disabled={cancel.isPending} onClick={onCancel}><X size={16} /> {t("Отменить", "Bekor qilish")}</button>
+            <button type="button" className="neo-btn" style={{ color: "var(--color-danger-text)" }} disabled={cancel.isPending} onClick={onCancel}><X size={16} /> {t("Отменить", "Bekor qilish")}</button>
             <button type="button" className="neo-btn-primary" disabled={apply.isPending || sum.counted === 0} onClick={onApply} data-testid="stock-count-apply"><Check size={17} /> {t("Применить", "Qo'llash")}</button>
           </div>
         )}>

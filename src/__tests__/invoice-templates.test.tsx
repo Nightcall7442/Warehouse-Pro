@@ -266,6 +266,11 @@ describe("настройки → «Накладные»", () => {
     // перекладки (ResizeObserver) — пересчёт. Без наблюдателя в jsdom — стуб.
     const callbacks: Array<() => void> = [];
     vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    // Кадр — вручную: в самом наблюдателе размеры не трогаем, иначе браузер шлёт «ResizeObserver loop».
+    let frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const nextFrame = () => { const now = frames; frames = []; now.forEach(cb => cb(0)); };
     try {
       await mount();
       const frame = screen.getByTestId("invoice-preview") as HTMLIFrameElement;
@@ -273,11 +278,16 @@ describe("настройки → «Накладные»", () => {
       expect(frame.style.transform).toBe(""); // ширины нет — ничего не трогаем
       Object.defineProperty(box, "clientWidth", { configurable: true, get: () => 380 });
       callbacks.forEach(cb => cb());
+      expect(frame.style.transform).toBe("");
+      nextFrame();
       expect(frame.style.transform).toBe("scale(0.5000)");
       expect(box.style.height).toBe("450px");
       expect(frame.style.width).toBe("760px");
+      callbacks.forEach(cb => cb());
+      expect(frames, "ширина та же — пересчитывать нечего").toHaveLength(0);
       Object.defineProperty(box, "clientWidth", { configurable: true, get: () => 1200 });
       callbacks.forEach(cb => cb());
+      nextFrame();
       expect(frame.style.transform).toBe("scale(1.0000)"); // шире листа — не растягиваем
       expect(box.style.height).toBe("900px");
     } finally {

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { fitEm } from "@/lib/fit-em";
 import { KpiIcon, type KpiColor } from "./KpiIcon";
 import { formatPct } from "@/lib/format";
 
@@ -27,6 +28,9 @@ export function StatTile({ icon, color = "amber", label, value, suffix, note, no
   wide?: boolean;
   onClick?: () => void; to?: string; testId?: string; loading?: boolean;
 }) {
+  // Число текстом сжимается под плитку так же, как <Amount>; у готовой разметки размер свой.
+  const plain = typeof value === "string" || typeof value === "number";
+  const figure = <>{value}{suffix && <span className="stat-suffix"> {suffix}</span>}</>;
   const body = (
     <>
       <span className="stat-head">
@@ -43,7 +47,7 @@ export function StatTile({ icon, color = "amber", label, value, suffix, note, no
         <span className="block" style={{ minWidth: 0 }}>
           {loading
             ? <span className="block" style={{ height: 30, width: 88, borderRadius: 8, background: "var(--color-surface-light)" }} />
-            : <span className="stat-value block">{value}{suffix && <span className="stat-suffix"> {suffix}</span>}</span>}
+            : <span className="stat-value block">{plain ? <span style={{ fontSize: fitEm(String(value), typeof suffix === "string" ? ` ${suffix}` : "") }}>{figure}</span> : figure}</span>}
           {note && <span className="stat-note block" style={noteTone && { color: `var(--color-${noteTone}-text)` }}>{note}</span>}
         </span>
         {side && <span className="stat-side">{side}</span>}

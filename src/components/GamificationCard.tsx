@@ -6,6 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import { Amount } from "@/components/Amount";
 import { SectionCard } from "@/components/SectionCard";
 import { MiniStat } from "@/components/kpi/parts";
+import { tintInk } from "@/lib/color-mix";
 import { plural } from "@/lib/plural";
 
 interface LeaderboardEntry {
@@ -46,7 +47,7 @@ interface GamificationData {
  * (#c07040), а серебро в тёмном интерфейсе честнее всего читается нейтральным
  * текстовым тоном, а не выдуманным серым.
  */
-const RANK_COLORS = ["var(--kpi-amber)", "var(--color-text-secondary)", "var(--kpi-orange)"];
+const RANK_COLORS = [tintInk("var(--kpi-amber)", 60), "var(--color-text-secondary)", tintInk("var(--kpi-orange)", 60)];
 
 /**
  * Значок достижения — по его имени, из общего набора.

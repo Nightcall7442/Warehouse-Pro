@@ -97,7 +97,7 @@ function countColours(): { total: number; byFile: Array<[string, number]> } {
  * панель владельца, отчёт по тарифам) переписана на токены темы, вместе с
  * ней ушли метки тарифов в hex и рамки rgba у мониторинга.
  */
-const BASELINE = 228;
+const BASELINE = 227;
 
 describe("цвет числом", () => {
   const { total, byFile } = countColours();

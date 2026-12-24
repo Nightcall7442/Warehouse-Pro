@@ -32,7 +32,8 @@ export function VanHistory({ canRepay }: { canRepay: boolean }) {
   const owing = (debts.data?.people ?? []).filter(p => p.balance > 0);
   type Past = NonNullable<typeof past.data>[number];
   const missing = (r: Past) => r.lines.filter(l => l.shortage > 0).map(l => `${l.name} −${formatQty(l.shortage)}`).join(", ");
-  const cashOf = (r: Past) => <>{fmt(r.cashReceived)}{r.cashReceived < r.cashClaimed && ` ${t("из", "/")} ${fmt(r.cashClaimed)}`}</>;
+  const cashOf = (r: Past) => <>{fmt(r.cashReceived)}{short(r) && ` ${t("из", "/")} ${fmt(r.cashClaimed)}`}</>;
+  const short = (r: Past) => r.cashReceived < r.cashClaimed;
   const took = (r: Past) => r.createdByName ? t(`Принял: ${r.createdByName}`, `Qabul qildi: ${r.createdByName}`) : undefined;
 
   return (
@@ -60,10 +61,10 @@ export function VanHistory({ canRepay }: { canRepay: boolean }) {
             <div className="list-stack">
               {past.data.map(r => (
                 <RowCard key={r.id} title={r.vanName} value={fmt(r.salesTotal)}
-                  strip={r.goodsShortage > 0 || r.cashReceived < r.cashClaimed ? "var(--color-danger)" : "var(--color-success)"}
+                  strip={r.goodsShortage > 0 || short(r) ? "var(--color-danger)" : "var(--color-success)"}
                   note={<>
                     {format(r.createdAt, "dd.MM HH:mm")} · {r.driverName ?? "—"} · {t("продаж", "sotuv")}: {r.salesCount}<br />
-                    {t("Наличные сдал", "Naqd topshirdi")}: <em data-tone={r.cashReceived < r.cashClaimed ? "danger" : undefined}>{cashOf(r)}</em>
+                    {t("Сдано наличными", "Naqd topshirildi")}: <em data-tone={short(r) ? "danger" : undefined}>{cashOf(r)}</em>
                     {missing(r) && <><br /><em data-tone="danger">{t("Недостача", "Kamomad")} {fmt(r.goodsShortage)}: {missing(r)}</em></>}
                   </>} />
               ))}
@@ -73,14 +74,14 @@ export function VanHistory({ canRepay }: { canRepay: boolean }) {
               <table className="orders-table">
                 <thead><tr>
                   <th>{t("Когда", "Qachon")}</th><th>{t("Машина", "Mashina")}</th><th className="cell-num">{t("Продажи", "Sotuvlar")}</th>
-                  <th className="cell-num">{t("Наличные сдал", "Naqd topshirdi")}</th><th>{t("Недостача товара", "Tovar kamomadi")}</th>
+                  <th className="cell-num">{t("Сдано наличными", "Naqd topshirildi")}</th><th>{t("Недостача товара", "Tovar kamomadi")}</th>
                 </tr></thead>
                 <tbody>{past.data.map(r => (
                   <tr key={r.id}>
                     <td className="cell-day" title={took(r)}>{format(r.createdAt, "dd.MM HH:mm")}</td>
                     <td><b>{r.vanName}</b><span className="cell-sub">{r.driverName ?? "—"}</span></td>
                     <td className="cell-num"><b>{fmt(r.salesTotal)}</b><span className="cell-sub">{t("продаж", "sotuv")}: {r.salesCount}</span></td>
-                    <td className="cell-num" data-tone={r.cashReceived < r.cashClaimed ? "danger" : undefined}>{cashOf(r)}</td>
+                    <td className="cell-num"><b data-tone={short(r) ? "danger" : undefined}>{fmt(r.cashReceived)}</b>{short(r) && <span className="cell-sub">{t("к сдаче", "kerak edi")} {fmt(r.cashClaimed)}</span>}</td>
                     <td>{missing(r) ? <><b data-tone="danger">{fmt(r.goodsShortage)}</b><span className="cell-sub">{missing(r)}</span></> : <span className="van-none">{t("нет", "yo'q")}</span>}</td>
                   </tr>
                 ))}</tbody>

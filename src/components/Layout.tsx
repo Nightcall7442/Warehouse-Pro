@@ -312,7 +312,7 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
             </div>
           </div>
           {user?.email && (
-            <p style={{ fontSize: "10.5px", color: "var(--color-text-tertiary, #6b6760)", opacity: 0.85, margin: "6px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.email}</p>
+            <p style={{ fontSize: "11.5px", color: "var(--color-text-secondary)", margin: "6px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.email}</p>
           )}
         </div>
       </div>

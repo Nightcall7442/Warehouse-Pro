@@ -10,6 +10,7 @@ import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
+import { tintInk } from "@/lib/color-mix";
 import { compactNumber } from "@/lib/compact-number";
 import { compressImage } from "@/lib/compress-image";
 import { dateLocale } from "@/lib/date-locale";
@@ -109,7 +110,7 @@ function Bar({ label, pct, color, width = 76 }: { label: string; pct: number; co
     <div className="flex items-center gap-2 mt-1.5">
       <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, lineHeight: 1.25, color: "var(--color-text-secondary)", width }}>{label}</span>
       <div className="flex-1"><ProgressBar value={pct} height={6} color={color} /></div>
-      <span className="font-data text-right flex-shrink-0" style={{ fontSize: 12, fontWeight: 700, color, width: 38 }}>{Math.round(pct)}%</span>
+      <span className="font-data text-right flex-shrink-0" style={{ fontSize: 12, fontWeight: 700, color: tintInk(color, 60), width: 38 }}>{Math.round(pct)}%</span>
     </div>
   );
 }
@@ -296,7 +297,7 @@ export function PhonePlan() {
             const busy = (update.isPending && update.variables?.planId === p.id) || photo.isPending;
             const ghost = { minHeight: 44, padding: "6px 8px", background: "var(--color-surface-light)", fontSize: 12.5, fontWeight: 600 } as const;
             return (
-              <div key={p.id} style={{ ...CARD, borderRadius: 16, padding: 12, opacity: p.status === "visited" ? 0.6 : 1 }} data-testid="phone-plan-visit">
+              <div key={p.id} style={{ ...CARD, borderRadius: 16, padding: 12, opacity: p.status === "visited" ? 0.75 : 1 }} data-testid="phone-plan-visit">
                 <div className="flex items-center gap-2.5">
                   <span className="flex items-center justify-center flex-shrink-0 rounded-full" style={{ width: 36, height: 36, background: `color-mix(in srgb, ${meta.fill} 14%, transparent)` }}>
                     <meta.icon size={16} color={meta.text} />

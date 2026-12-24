@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { useLastPage } from "@/hooks/useLastPage";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useIsTablet } from "@/hooks/use-width";
+import { useIsCompact, useIsTablet } from "@/hooks/use-width";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -82,7 +82,7 @@ export default function Returns() {
   const { fmt } = useCurrency();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const { confirm, dialog } = useConfirm();
-  const phone = useIsMobile(), tablet = useIsTablet();
+  const phone = useIsMobile(), tablet = useIsTablet(), compact = useIsCompact();
   const utils = trpc.useUtils();
 
   // ?open=<id> — ссылка из карточки заказа («Возврат №… — ждёт проведения»):
@@ -322,13 +322,13 @@ export default function Returns() {
       ) : (
         /* Широкий экран — таблица: возвраты разбирают пачкой. */
         <div className="table-card">
-          <table className="orders-table">
+          <table className="orders-table" data-snug={compact || undefined}>
             <thead>
               <tr>
                 <th aria-label={t("Состав возврата", "Qaytarish tarkibi")} />
                 <th>{t("Номер", "Raqam")}</th>
                 <th>{t("Магазин", "Do'kon")}</th>
-                <th>{t("Причина", "Sabab")}</th>
+                {!compact && <th>{t("Причина", "Sabab")}</th>}
                 <th className="cell-num">{t("Сумма", "Summa")}</th>
                 <th>{t("Состояние", "Holat")}</th>
                 <th className="cell-num">{t("Действие", "Amal")}</th>
@@ -348,14 +348,15 @@ export default function Returns() {
                       <td style={{ whiteSpace: "nowrap", fontWeight: 600, color: "var(--color-text-primary)" }}>{r.returnNumber}<span className="cell-sub">{dayOf(r)}</span></td>
                       <td style={{ width: "100%" }}>
                         <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>{r.shopName ?? "—"}</span>
+                        {compact && <span className="cell-sub">{reasonOf(r)}</span>}
                         {author(r) && <span className="cell-sub">{wroteBy(r)}</span>}
                       </td>
-                      <td style={{ whiteSpace: "nowrap" }}>{reasonOf(r)}</td>
+                      {!compact && <td style={{ whiteSpace: "nowrap" }}>{reasonOf(r)}</td>}
                       <td className="cell-num" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{fmt(Number(r.totalAmount ?? 0))}</td>
                       <td>{pill(st)}</td>
                       <td onClick={e => e.stopPropagation()}><span className="cell-actions">{actions(r)}</span></td>
                     </tr>
-                    {open && <tr className="return-open-row"><td colSpan={7}>{contents}</td></tr>}
+                    {open && <tr className="return-open-row"><td colSpan={compact ? 6 : 7}>{contents}</td></tr>}
                   </Fragment>
                 );
               })}

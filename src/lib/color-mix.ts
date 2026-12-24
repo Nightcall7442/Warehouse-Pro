@@ -18,3 +18,13 @@
 export function colorMix(color: string, percent: number): string {
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 }
+
+/**
+ * Цвет слова на подложке своего же оттенка или числа рядом с полосой.
+ *
+ * Оттенок, рассчитанный на полосу или точку, на слове бледнеет: «86%» цветом
+ * предупреждения на белом — 2,3:1. Слово берёт тот же оттенок, но ближе к
+ * основному тексту: темнее в светлой теме, светлее в тёмной.
+ */
+export const tintInk = (color: string, share = 80) =>
+  `color-mix(in srgb, ${color} ${share}%, var(--color-text-primary))`;

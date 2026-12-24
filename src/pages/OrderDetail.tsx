@@ -330,7 +330,7 @@ export default function OrderDetail() {
     <div className="page-stack">
       {dialog}
 
-      <PageHead quiet title={`${t("Заказ", "Buyurtma")} ${order.orderNumber}`} back={{ label: t("Заказы", "Buyurtmalar"), onClick: backToOrders }}
+      <PageHead quiet title={`${t("Заказ", "Buyurtma")} ${order.orderNumber}`} back={{ label: t("Заказы", "Buyurtmalar"), onClick: backToOrders, testId: "order-back" }}
         badge={!phone && <>{status}{deleted}</>} subtitle={<>{placed}{payment && <> · {payment}</>}</>}
         actions={
           <ActionBar actions={[

@@ -80,7 +80,7 @@ export function WarehouseSettings() {
     <div>
       {/* Себестоимость при приходе: последняя закупка или средняя по остатку */}
       <FieldGroup first title={t("Себестоимость при приходе", "Kirimda tannarx")}
-        note={t("Что писать в карточку товара, когда приход пришёл по другой цене.", "Kirim boshqa narxda kelganda tovar kartochkasiga nima yozish.")}>
+        note={t("Что писать в карточку товара, когда товар пришёл по другой цене.", "Kirim boshqa narxda kelganda tovar kartochkasiga nima yozish.")}>
         <div className="set-choice" data-testid="cost-method">
           {([
             ["last", t("Последняя закупка", "Oxirgi xarid"), t("Пришло по 60 000 — в карточке 60 000. Как было всегда.", "60 000 dan keldi — kartochkada 60 000. Avvalgidek.")],

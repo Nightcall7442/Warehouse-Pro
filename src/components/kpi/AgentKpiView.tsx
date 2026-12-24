@@ -65,7 +65,7 @@ export function AgentKpiView({ kpi, salary, self = false, fmt, t, lang }: {
               { metric: t("Конверсия", "Konversiya"), value: conversion },
               { metric: t("Возвраты", "Qaytarish"), value: kept },
               { metric: t("Долги", "Qarz"), value: kpi.debtCollectionRate },
-              { metric: t("Фрод", "Frod"), value: 100 - kpi.fraudRate },
+              { metric: t("Честность", "Halollik"), value: 100 - kpi.fraudRate },
             ]}>
               <PolarGrid stroke="var(--color-border)" />
               <PolarAngleAxis dataKey="metric" tick={{ fontSize: 12, fill: "var(--color-text-secondary)" }} />
@@ -90,7 +90,7 @@ export function AgentKpiView({ kpi, salary, self = false, fmt, t, lang }: {
         <SectionCard alert icon={AlertTriangle} color="red" title={t("Подозрительная активность", "Shubhali faoliyat")}>
           <div className="mini-stats">
             <MiniStat label={t("Подозр. визитов", "Shubhali tashrif")} value={kpi.suspiciousVisits} tone="danger" />
-            <MiniStat label={t("Уровень фрода", "Daraja")} value={pct(kpi.fraudRate)} />
+            <MiniStat label={t("Их доля", "Ulushi")} value={pct(kpi.fraudRate)} />
             <MiniStat label={t("Ср. время визита", "O'rtacha vaqt")} value={`${kpi.avgVisitDuration} ${t("мин", "daq")}`} />
           </div>
         </SectionCard>
@@ -159,7 +159,7 @@ function SalarySection({ salary, fmt, t }: { salary: SalaryData; fmt: Fmt; t: Tr
           ? <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)}, {t("ставка", "stavka")} {formatPct(salary.commissionRate, { digits: 2 })}, {t(`по ${salary.productRateCount} товарам свой процент`, `${salary.productRateCount} tovarga o'z foizi`)}</>
           : <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)} × {formatPct(salary.commissionRate, { digits: 2 })}</>} />
       {fraudDeduction < 0 && (
-        <PayRow tone="danger" label={t("Штраф за фрод", "Frod uchun jazo")} value={fmt(fraudDeduction)}
+        <PayRow tone="danger" label={t("Вычет за подозрительные визиты", "Shubhali tashriflar uchun ushlab qolish")} value={fmt(fraudDeduction)}
           note={`${fmt(salary.baseSalary)} × ${Math.round((Math.abs(fraudDeduction) / salary.baseSalary) * 100)}%`} />
       )}
       <ShortageLine salary={salary} fmt={fmt} testId="agent-shortage" />

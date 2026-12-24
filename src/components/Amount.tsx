@@ -1,4 +1,5 @@
 import { useCurrency } from "@/hooks/useCurrency";
+import { fitEm } from "@/lib/fit-em";
 
 /*
   Крупная сумма: цифры — крупно, «млн сум» — мелко рядом.
@@ -17,7 +18,7 @@ export function Amount({ value, short, unitSize = "max(12px, 0.5em)", className 
   if (!m) return <span className={className}>{text}</span>;
   const unit = (s: string) => s.trim() && <span style={{ fontSize: unitSize, fontWeight: 600, letterSpacing: 0, color: "var(--color-text-tertiary)" }}>{s.trim()}</span>;
   return (
-    <span className={className} title={short ? fmt(value) : undefined} style={{ whiteSpace: "nowrap" }}>
+    <span className={className} title={short ? fmt(value) : undefined} style={{ whiteSpace: "nowrap", fontSize: fitEm(m[2], `${m[1]}${m[3]}`) }}>
       {unit(m[1])}{m[1].trim() && " "}{m[2]}{m[3].trim() && <>{"\u00a0"}{unit(m[3])}</>}
     </span>
   );

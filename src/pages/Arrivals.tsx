@@ -13,7 +13,7 @@ import { Pager } from "@/components/Pager";
 import { RowCard } from "@/components/RowCard";
 import { StatTile } from "@/components/StatTile";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useIsTablet } from "@/hooks/use-width";
+import { useIsCompact, useIsNarrow } from "@/hooks/use-width";
 import { plural } from "@/lib/plural";
 import { exportToExcel, formatArrivalsForExport } from "@/lib/excel";
 import { notify } from "@/lib/toast";
@@ -53,7 +53,8 @@ export default function Arrivals() {
   const [tab, setTab] = useUrlState("tab", "arrivals" as const, TAB_CODEC);
   const { lang } = useLang();
   const phone = useIsMobile();
-  const tablet = useIsTablet();
+  const compact = useIsCompact();
+  const cards = [phone, useIsNarrow()].some(Boolean);
   const t = useCallback((ru: string, uz: string) => lang === "uz" ? uz : ru, [lang]);
   const { confirm, dialog } = useConfirm();
 
@@ -155,9 +156,9 @@ export default function Arrivals() {
       <div className="kpi-strip">
         <StatTile icon={Package} color="amber" label={t("Всего приходов", "Jami kelishlar")} value={kpis.total} loading={isLoading} />
         <StatTile icon={CheckCircle2} color="green" label={t("Завершены", "Yakunlandi")} value={kpis.completed} loading={isLoading} />
-        <StatTile icon={Truck} color="orange" label={t("Расходы", "Xarajatlar")} value={<Amount value={kpis.expenses} short={phone || tablet} />} loading={isLoading} />
+        <StatTile icon={Truck} color="orange" label={t("Расходы", "Xarajatlar")} value={<Amount value={kpis.expenses} short={phone || compact} />} loading={isLoading} />
         {/* Долларовые поставки — отдельной строкой, как в «Контрагентах»: с сумами в одно число их не сложить. */}
-        <StatTile icon={Banknote} color="red" label={t("Долг поставщикам", "Yetkazuvchilarga qarz")} value={<Amount value={kpis.debtUzs} short={phone || tablet} />}
+        <StatTile icon={Banknote} color="red" label={t("Долг поставщикам", "Yetkazuvchilarga qarz")} value={<Amount value={kpis.debtUzs} short={phone || compact} />}
           note={kpis.debtUsd > 0 ? `+ ${money(kpis.debtUsd, "USD")}` : undefined} noteTone="danger" loading={isLoading} />
       </div>
 
@@ -175,8 +176,8 @@ export default function Arrivals() {
       )}
 
       {isLoading ? (
-        <div className="list-stack animate-pulse">{[0, 1, 2, 3, 4].map(i => <div key={i} style={{ height: phone ? 104 : 62, borderRadius: 18, background: "var(--color-surface-light)" }} />)}</div>
-      ) : arrivals.length === 0 ? empty : phone ? (
+        <div className="list-stack animate-pulse">{[0, 1, 2, 3, 4].map(i => <div key={i} style={{ height: cards ? 104 : 62, borderRadius: 18, background: "var(--color-surface-light)" }} />)}</div>
+      ) : arrivals.length === 0 ? empty : cards ? (
         <div className="list-stack">
           {arrivals.map(a => (
             <RowCard key={a.id} strip={statusOf(a.status).color} onClick={() => navigate(`/arrivals/${a.id}`)}
@@ -193,10 +194,10 @@ export default function Arrivals() {
             <thead>
               <tr>
                 <th>{t("Приход", "Kelish")}</th>
-                {!tablet && <th>{t("Дата", "Sana")}</th>}
+                {!compact && <th>{t("Дата", "Sana")}</th>}
                 <th>{t("Поставщик", "Yetkazuvchi")}</th>
                 <th className="cell-num">{t("Сумма", "Summa")}</th>
-                {!tablet && <th className="cell-num">{t("Оплачено", "To'langan")}</th>}
+                {!compact && <th className="cell-num">{t("Оплачено", "To'langan")}</th>}
                 <th className="cell-num">{t("Остаток", "Qoldiq")}</th>
                 <th>{t("Статус", "Holat")}</th>
                 <th aria-label={t("Действия", "Amallar")} />
@@ -205,14 +206,14 @@ export default function Arrivals() {
             <tbody>
               {arrivals.map(a => (
                 <tr key={a.id} onClick={() => navigate(`/arrivals/${a.id}`)}>
-                  <td style={{ whiteSpace: "nowrap", fontWeight: 600, color: "var(--color-text-primary)" }}>{a.arrivalNumber}{tablet && <span className="cell-sub">{date(a)}</span>}</td>
-                  {!tablet && <td style={{ whiteSpace: "nowrap" }}>{date(a)}</td>}
+                  <td style={{ whiteSpace: "nowrap", fontWeight: 600, color: "var(--color-text-primary)" }}>{a.arrivalNumber}{compact && <span className="cell-sub">{date(a)}</span>}</td>
+                  {!compact && <td style={{ whiteSpace: "nowrap" }}>{date(a)}</td>}
                   <td style={{ width: "100%" }}>{a.supplierName ?? "—"}{a.truckId && <span className="cell-sub">{a.truckId}</span>}</td>
                   <td className="cell-num" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>
                     {sum(a.supplyAmount, a.supplyCurrency)}
-                    {tablet && Number(a.supplyPaid ?? 0) > 0 && <span className="cell-sub">{t("оплачено", "to'langan")} {sum(a.supplyPaid, a.supplyCurrency)}</span>}
+                    {compact && Number(a.supplyPaid ?? 0) > 0 && <span className="cell-sub">{t("оплачено", "to'langan")} {sum(a.supplyPaid, a.supplyCurrency)}</span>}
                   </td>
-                  {!tablet && <td className="cell-num" style={{ color: Number(a.supplyPaid ?? 0) > 0 ? "var(--color-success-text)" : undefined }}>{sum(a.supplyPaid, a.supplyCurrency)}</td>}
+                  {!compact && <td className="cell-num" style={{ color: Number(a.supplyPaid ?? 0) > 0 ? "var(--color-success-text)" : undefined }}>{sum(a.supplyPaid, a.supplyCurrency)}</td>}
                   <td className="cell-num" style={Number(a.supplyDebt ?? 0) > 0 ? { fontWeight: 700, color: "var(--color-danger-text)" } : undefined}>{sum(a.supplyDebt, a.supplyCurrency)}</td>
                   <td><StatusBadge status={a.status} lang={lang} /></td>
                   <td><span className="cell-actions">{rowActions(a)}</span></td>

@@ -3,7 +3,7 @@ import { useLang } from "@/i18n";
 import { labelled, ORDER_STATUS_LABEL } from "@/lib/entity-labels";
 import { STATUS } from "@/components/orders/theme-tokens";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { colorMix } from "@/lib/color-mix";
+import { colorMix, tintInk } from "@/lib/color-mix";
 
 /** Состояние заказа рядом с его именем: офису — список, остальным — та же метка без выбора. */
 export function OrderStatusPick({ status, canChange, onChange, tall, row }: {
@@ -19,7 +19,7 @@ export function OrderStatusPick({ status, canChange, onChange, tall, row }: {
   return (
     <Select value={status} onValueChange={next => { if (next !== status) onChange(next); }}>
       <SelectTrigger className="status-select" data-testid={row ? undefined : "order-status"} aria-label={`${lang === "uz" ? "Buyurtma holati" : "Статус заказа"}${row ? ` ${row}` : ""}`}
-        style={{ width: "auto", height: row ? 34 : tall ? 40 : 36, padding: row ? "0 10px 0 12px" : "0 12px 0 14px", border: "none", borderRadius: 999, boxShadow: "none", whiteSpace: "nowrap", fontSize: row ? 12.5 : tall ? 14 : 13, fontWeight: row ? 600 : 700, color, background: colorMix(color, 13) }}>
+        style={{ width: "auto", height: row ? 34 : tall ? 40 : 36, padding: row ? "0 10px 0 12px" : "0 12px 0 14px", border: "none", borderRadius: 999, boxShadow: "none", whiteSpace: "nowrap", fontSize: row ? 12.5 : tall ? 14 : 13, fontWeight: row ? 600 : 700, color: tintInk(color), background: colorMix(color, 13) }}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

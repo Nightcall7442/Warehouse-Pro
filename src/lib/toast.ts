@@ -34,6 +34,9 @@ const QUIET = [
   // файлов. Лечится перезагрузкой, этим занимается stale-app-recovery.
   "Loading chunk",
   "dynamically imported module",
+  // «Размер поменялся, доложу в следующем кадре» — браузер шлёт это событием
+  // error, хотя ничего не сломалось. Sentry его тоже не берёт (sentry.ts).
+  "ResizeObserver loop",
 ];
 
 /**

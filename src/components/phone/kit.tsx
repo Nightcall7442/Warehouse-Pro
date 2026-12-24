@@ -34,7 +34,7 @@ export function ListRow({ first, onClick, children, dim, testId }: {
 }) {
   const style: CSSProperties = {
     display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", width: "100%", textAlign: "left",
-    borderTop: first ? "none" : "1px solid var(--color-border-subtle)", opacity: dim ? 0.6 : 1,
+    borderTop: first ? "none" : "1px solid var(--color-border-subtle)", opacity: dim ? 0.75 : 1,
   };
   return onClick
     ? <button type="button" onClick={onClick} style={style} className="active:opacity-70" data-testid={testId}>{children}</button>

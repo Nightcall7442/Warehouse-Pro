@@ -37,9 +37,21 @@ export function InvoicePaper({ title, html, docWidth, docHeight, zoom = 1, grow 
       fit();
     };
     if (grow) { measure(); fr.addEventListener("load", measure); } else fit();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    /*
+      Высоту ставим кадром позже и только когда сменилась ширина. Прямо в
+      наблюдателе это петля: он следит за тем самым блоком, который меняет.
+      Браузер сообщает о ней как об ошибке, и директор, открыв «Накладные»,
+      видел «Что-то пошло не так».
+    */
+    let width = el.clientWidth, queued = 0;
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(queued);
+      queued = requestAnimationFrame(fit);
+    }) : null;
     ro?.observe(el);
-    return () => { ro?.disconnect(); fr.removeEventListener("load", measure); };
+    return () => { ro?.disconnect(); cancelAnimationFrame(queued); fr.removeEventListener("load", measure); };
   }, [docWidth, docHeight, zoom, grow, html]);
   return (
     <div ref={box} style={{ overflow: zoom > 1 ? "auto" : "hidden", borderRadius: "8px", maxWidth: `${Math.round(docWidth * zoom)}px`, marginInline: "auto" }}>

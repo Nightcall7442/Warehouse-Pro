@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
 import { SectionNotice } from "@/components/SectionNotice";
 import { StatTile } from "@/components/StatTile";
+import { tintInk } from "@/lib/color-mix";
 import { errorText } from "@/lib/error-text";
 import type { KpiColor } from "@/components/KpiIcon";
 
@@ -28,10 +29,10 @@ export type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "i
 const TONE: Record<Tone, { bg: string; fg: string }> = {
   neutral: { bg: "var(--color-surface-light)", fg: "var(--color-text-secondary)" },
   primary: { bg: "var(--color-primary-subtle)", fg: "var(--color-primary-text)" },
-  success: { bg: "var(--color-success-subtle)", fg: "var(--color-success-text)" },
-  warning: { bg: "var(--color-warning-subtle)", fg: "var(--color-warning-text)" },
-  danger:  { bg: "var(--color-danger-subtle)",  fg: "var(--color-danger-text)" },
-  info:    { bg: "var(--color-info-subtle)",    fg: "var(--color-info-text)" },
+  success: { bg: "var(--color-success-subtle)", fg: tintInk("var(--color-success-text)") },
+  warning: { bg: "var(--color-warning-subtle)", fg: tintInk("var(--color-warning-text)") },
+  danger:  { bg: "var(--color-danger-subtle)",  fg: tintInk("var(--color-danger-text)") },
+  info:    { bg: "var(--color-info-subtle)",    fg: tintInk("var(--color-info-text)") },
 };
 
 /** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия; quiet убирает там и подпись. */
