@@ -339,4 +339,4 @@ export const warehouseMultiRouter = createRouter({
         .orderBy(desc(stockTransfers.createdAt))
         .limit(input?.limit ?? 20);
     }),
-});
+});
