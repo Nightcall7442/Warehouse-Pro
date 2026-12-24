@@ -10,7 +10,7 @@ import type { getDb } from "../queries/connection";
 import { existingSpelling } from "../lib/category";
 import { headingScore, importUnit, matchColumns, UNIT_CHOICES, type ImportType, type Unit } from "../lib/import-columns";
 import { cellText, readTable } from "../lib/import-file";
-import { atRow, openRow, bothIn, type OpenRow, type OpenSheet } from "../lib/import-row";
+import { atRow, openRow, bothIn, type Both, type OpenRow, type OpenSheet } from "../lib/import-row";
 import { isSafePhotoValue } from "../lib/photo-value";
 import { defaultReorderPoint } from "./reorder";
 
@@ -54,6 +54,10 @@ export async function openImport(type: ImportType, base64: string, lang: UiLang)
   return { type, lang, both: bothIn(lang), table, ...matchColumns(table.headers, type) };
 }
 
+/** «Юг, Сергели и ещё 3» — первых пяти хватает, чтобы понять, о чём речь. */
+const few = (names: string[], both: Both) =>
+  names.slice(0, 5).join(", ") + (names.length > 5 ? both(` и ещё ${names.length - 5}`, ` va yana ${names.length - 5}`) : "");
+
 /** DECIMAL(10,2) у цены и порога, DECIMAL(12,2) у остатка и долга, DECIMAL(10,3) у веса. */
 const MAX_PRICE = 99_999_999.99, MAX_SUM = 9_999_999_999.99, MAX_WEIGHT = 9_999_999.999;
 
@@ -93,6 +97,13 @@ export async function readProducts(db: Db, tenantId: number, sheet: OpenSheet): 
   const codeRow = new Map<string, number>(), nameRow = new Map<string, number>();
   const pieces = new Map<string, number>();
   const unusablePhotos = { count: 0 };
+  /*
+    Название уже есть, а код новый. Каталог набрали руками, программа выдала
+    свои номера, а в прайсе — артикулы поставщика: весь каталог заводился
+    вторым экземпляром, и узнавалось это по складу. Пропустить молча тоже
+    нельзя: под одним названием бывают два товара, — поэтому называем до загрузки.
+  */
+  const namesakes: string[] = [];
   let free = 0;
 
   const out: Reading<ProductRow> = { ready: [], errors: [], skipped: [], notes: [] };
@@ -143,6 +154,7 @@ export async function readProducts(db: Db, tenantId: number, sheet: OpenSheet): 
     if (category && !spellings.includes(category)) spellings.push(category);
     if (unit!.instead) pieces.set(unit!.instead, (pieces.get(unit!.instead) ?? 0) + 1);
     if (unitPrice === 0) free++;
+    if (code && names.has(foldText(name))) namesakes.push(name);
     /*
       В колонке «фото» чаще всего стоит имя файла («IMG_0042.jpg») или ссылка
       по http — ни то, ни другое браузер показать не может: имя достраивается
@@ -160,6 +172,10 @@ export async function readProducts(db: Db, tenantId: number, sheet: OpenSheet): 
   }
 
   numberTheRest(out.ready, codes, codeRow);
+  if (namesakes.length > 0) out.notes.push(both(
+    `Товары с таким названием уже есть, но под другим кодом: ${few(namesakes, both)}. Загрузятся как новые — проверьте, не те же ли это`,
+    `Shu nomdagi mahsulotlar bor, lekin kodi boshqa: ${few(namesakes, both)}. Yangi bo'lib yuklanadi — aynan o'shalar emasmi, tekshiring`,
+  ));
   if (free > 0) out.notes.push(both(`Без цены продажи: ${free}. В заказ такие товары пойдут по нулю — впишите цену в файл или потом в карточку`, `Sotish narxi yo'q: ${free}. Bunday mahsulotlar buyurtmaga nol narxda tushadi — narxni faylga yoki keyin kartochkaga yozing`));
   for (const [word, n] of pieces) out.notes.push(both(`Единицы «${word}» у нас нет — запишем «шт»: ${n}`, `«${word}» birligi bizda yo'q — «dona» deb yozamiz: ${n}`));
   if (unusablePhotos.count > 0) {
@@ -228,8 +244,12 @@ export async function readShops(db: Db, tenantId: number, sheet: OpenSheet): Pro
     if (s.taxId && address) keys.push(`ia:${s.taxId}|${address}`);
     return keys;
   };
-  const inBase = new Map<string, string>();
-  for (const s of known) for (const k of keysOf({ ...s, name: String(s.name) })) inBase.set(k, s.status);
+  const inBase = new Map<string, Array<{ status: string; address: string }>>();
+  for (const s of known) for (const k of keysOf({ ...s, name: String(s.name) })) {
+    inBase.set(k, [...(inBase.get(k) ?? []), { status: s.status, address: foldText(s.address ?? "") }]);
+  }
+  const knownNames = new Set(known.map(s => foldText(String(s.name))));
+  const namesakes: string[] = [];
   // В самом файле два адреса у одного названия с телефоном — две точки, а не опечатка.
   const inFile = new Map<string, Array<{ no: number; address: string }>>();
   const zoneNames = new Set(zones.map(z => foldText(z.name)));
@@ -264,19 +284,21 @@ export async function readShops(db: Db, tenantId: number, sheet: OpenSheet): Pro
     const reason = row.reason();
     if (reason) { out.errors.push(atRow(both, row.no, reason)); continue; }
 
-    const same = { name, phone, address, taxId };
-    const status = keysOf(same).map(k => inBase.get(k)).find(Boolean);
-    if (status) {
-      out.skipped.push(atRow(both, row.no, status === "inactive"
+    const same = { name, phone, address, taxId }, place2 = foldText(address);
+    // ИНН и телефон головного офиса — одни на всю сеть: точка по другому адресу и под другим названием — новая точка.
+    const already = keysOf(same).flatMap(k => (inBase.get(k) ?? []).filter(s => !k.startsWith("ip:") || !s.address || !place2 || s.address === place2));
+    if (already.length > 0) {
+      out.skipped.push(atRow(both, row.no, already.every(s => s.status === "inactive")
         ? both(`«${name}» — уже есть, в архиве`, `«${name}» — allaqachon bor, arxivda`)
         : both(`«${name}» — уже есть`, `«${name}» — allaqachon bor`)));
       continue;
     }
-    const [key] = keysOf(same), place2 = foldText(address);
+    const [key] = keysOf(same);
     const twin = inFile.get(key)?.find(s => !s.address || !place2 || s.address === place2);
     if (twin) { out.skipped.push(atRow(both, row.no, both(`«${name}» повторяет строку ${twin.no}`, `«${name}» ${twin.no}-qatorni takrorlaydi`))); continue; }
     inFile.set(key, [...(inFile.get(key) ?? []), { no: row.no, address: place2 }]);
 
+    if (knownNames.has(foldText(name))) namesakes.push(name);
     if (zone && !zoneNames.has(foldText(zone))) newZones.set(foldText(zone), newZones.get(foldText(zone)) ?? zone);
     // Ноль и ноль — это «координат нет», а не точка в Гвинейском заливе.
     const placed = lat !== null && lng !== null && (lat !== 0 || lng !== 0);
@@ -287,9 +309,14 @@ export async function readShops(db: Db, tenantId: number, sheet: OpenSheet): Pro
     });
   }
 
+  // Магазины завели без телефонов, файл — с телефонами: ни один не узнаётся, и справочник удваивается.
+  if (namesakes.length > 0) out.notes.push(both(
+    `Магазины с таким названием уже есть, но с другим телефоном или адресом: ${few(namesakes, both)}. Загрузятся как новые — проверьте, не те же ли это`,
+    `Shu nomdagi do'konlar bor, lekin telefoni yoki manzili boshqa: ${few(namesakes, both)}. Yangi bo'lib yuklanadi — aynan o'shalar emasmi, tekshiring`,
+  ));
   if (newZones.size > 0) {
-    const names = [...newZones.values()], shown = names.slice(0, 5).join(", ");
-    out.notes.push(both(`Новые территории: ${shown}${names.length > 5 ? ` и ещё ${names.length - 5}` : ""}`, `Yangi hududlar: ${shown}${names.length > 5 ? ` va yana ${names.length - 5}` : ""}`));
+    const names = few([...newZones.values()], both);
+    out.notes.push(both(`Новые территории: ${names}`, `Yangi hududlar: ${names}`));
   }
   if (unread > 0) out.notes.push(both(`Координаты не разобрать: ${unread}. Нужны два числа через запятую — 41.3603, 69.2853`, `Koordinatalarni o'qib bo'lmadi: ${unread}. Vergul bilan ikkita son kerak — 41.3603, 69.2853`));
   return out;

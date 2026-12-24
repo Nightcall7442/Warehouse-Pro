@@ -180,6 +180,22 @@ describe("товары", () => {
     ]);
   });
 
+  it("тёзка под другим кодом назван до загрузки: каталог, набранный руками, удваивался прайсом с артикулами", async () => {
+    base.put(products, { id: 1, tenantId: 1, code: "000001", name: "Кола 0,5", unitPrice: "1", costPrice: "1" });
+    const seen = await look("products", csv(["Код;Название;Цена", "COL-05;кола  0,5;100", "FAN-05;Фанта 0,5;100"]));
+    expect(seen.ready).toBe(2);
+    expect(seen.notes).toEqual([expect.stringMatching(/^Товары с таким названием уже есть, но под другим кодом: кола 0,5\. Загрузятся как новые/)]);
+    // Без столбца «Код» товар узнаётся по названию — предупреждать не о чем.
+    expect(await look("products", csv(["Название;Цена", "Кола 0,5;100"]))).toMatchObject({ ready: 0, skippedCount: 1, notes: [] });
+  });
+
+  it("тёзок много — названы первые пять", async () => {
+    const names = ["Один", "Два", "Три", "Четыре", "Пять", "Шесть", "Семь"];
+    names.forEach((name, i) => base.put(products, { id: i + 1, tenantId: 1, code: String(i), name, unitPrice: "1", costPrice: "1" }));
+    const seen = await look("products", csv(["Код;Название;Цена", ...names.map((n, i) => `N-${i};${n};100`)]), "uz");
+    expect(seen.notes[0]).toContain("Один, Два, Три, Четыре, Пять va yana 2.");
+  });
+
   it("«всего» в примечании у товара с названием — не строка итогов", async () => {
     await load("products", csv(["Название;Описание", "Хлеб;всего", "Итого;"]));
     expect(goods()).toEqual(["Хлеб"]);
