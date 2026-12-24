@@ -475,6 +475,16 @@ export const orders = mysqlTable("orders", {
   deletedAt:   timestamp("deleted_at"),
   createdAt:   timestamp("created_at").defaultNow().notNull(),
   /*
+    Когда заказ дошёл до сервера — только у оформленных без связи.
+
+    Агент записал заказ в 19:05 в подвале без сети, отправился он утром. Дата
+    заказа (created_at) — вечер: в тот день был визит, и продажа — того дня.
+    А офис увидел его утром, и список, выстроенный по дате, спрятал бы новый
+    заказ среди вчерашних: порядок списка берёт эту колонку. Пусто — дошёл
+    сразу, как оформили.
+  */
+  receivedAt:  timestamp("received_at"),
+  /*
     Когда заказ оформили в САМЫЙ первый раз.
 
     Пусто у всех заказов, кроме тех, что возвращали из архива в работу. У
@@ -599,6 +609,15 @@ export const returns = mysqlTable("returns", {
   totalAmount:  decimal("total_amount", { precision: 12, scale: 2 }).default("0.00").notNull(),
   createdBy:    bigint("created_by", { mode: "number", unsigned: true }).references(() => users.id, { onDelete: "restrict" }),
   createdAt:    timestamp("created_at").defaultNow().notNull(),
+  /*
+    Когда возврат ПРОВЕЛИ: товар принят, долг и выручка уменьшены.
+
+    Месяц возврата считался по дню, когда его оформили: ноябрьский возврат,
+    проведённый 23 декабря, менял уже закрытый ноябрь — и выручку, и комиссию.
+    Пусто у проведённых до этой колонки: они остаются в том месяце, в каком
+    стояли, — задним числом закрытые месяцы не переписываются.
+  */
+  completedAt:  timestamp("completed_at"),
   updatedAt:    timestamp("updated_at").defaultNow().notNull().$onUpdate(() => new Date()),
 }, (t) => ({
   tenantIdx: index("idx_returns_tenant").on(t.tenantId),
@@ -2225,6 +2244,29 @@ export const orderShortages = mysqlTable("order_shortages", {
   tenantAtIdx: index("idx_order_shortages_tenant_at").on(t.tenantId, t.createdAt),
   userAtIdx:   index("idx_order_shortages_user_at").on(t.tenantId, t.userId, t.createdAt),
   orderIdx:    index("idx_order_shortages_order").on(t.orderId),
+}));
+
+/*
+  Поездки, из которых товар вернулся: магазин закрыт, отказ, не дозвонились.
+
+  «Не довёз» снимает курьера с заказа — заказ снова новый и ждёт следующего. На
+  самом заказе имени этого курьера больше нет, и «Не довезено» в его показателях
+  всегда было нулём, а «успешно» — сотней (аудит 24.12.2026). Причина жила
+  только в уведомлении директору. Здесь — строка на каждую такую поездку: заказ
+  могут не довезти дважды и разные люди.
+*/
+export const deliveryFailures = mysqlTable("delivery_failures", {
+  id:         serial("id").primaryKey(),
+  tenantId:   bigint("tenant_id", { mode: "number", unsigned: true }).notNull().references(() => tenants.id, { onDelete: "restrict" }),
+  orderId:    bigint("order_id", { mode: "number", unsigned: true }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+  courierId:  bigint("courier_id", { mode: "number", unsigned: true }).notNull().references(() => users.id, { onDelete: "restrict" }),
+  reason:     varchar("reason", { length: 500 }),
+  /** Когда это было у двери, а не когда отметка дошла (lib/event-time). */
+  failedAt:   timestamp("failed_at").defaultNow().notNull(),
+  createdAt:  timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  courierIdx: index("idx_delivery_failures_courier").on(t.tenantId, t.courierId, t.failedAt),
+  orderIdx:   index("idx_delivery_failures_order").on(t.orderId),
 }));
 
 // ============================================

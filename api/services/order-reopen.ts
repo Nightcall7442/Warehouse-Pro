@@ -272,6 +272,8 @@ export async function dateSecondLife(tx: Tx, tenantId: number, orderId: number):
   await tx.update(orders)
     .set({
       createdAt: new Date(),
+      // Отметка «дошёл позже, чем оформлен» — о прошлом круге.
+      receivedAt: null,
       firstOrderedAt: row.firstOrderedAt ?? row.createdAt,
     })
     .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)));

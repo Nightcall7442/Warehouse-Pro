@@ -20,6 +20,7 @@ export const OrderService = {
   getAdjustments: order_read.getAdjustments,
   getOrderPayments: order_read.getOrderPayments,
   create: order_create.create,
+  findByKey: order_create.findByKey,
   cancel: order_status.cancel,
   updateStatus: order_status.updateStatus,
   bulkUpdateStatus: order_status.bulkUpdateStatus,

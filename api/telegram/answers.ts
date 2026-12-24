@@ -1,7 +1,9 @@
 import { and, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import { orders, orderItems, products, shops, warehouseStock, users, dailyPlans, payments, agentLocations, settings } from "@db/schema";
-import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "../lib/order-status";
+import { ONLINE_MINUTES } from "@contracts/online";
+import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "../lib/order-status";
+import { failuresSince } from "../services/delivery-failures";
 import { tgEscape, fmtMoney, fmtQty, inlineKeyboard, appLink, ORDER_STATE, PAY_LABEL } from "../lib/telegram";
 import { T, type Lang, type Period } from "./texts";
 import { lowStockRows, lowStockCondition, onDefaultWarehouse } from "../services/reorder";
@@ -270,7 +272,8 @@ export async function answerAgents(scope: Scope, now = new Date()): Promise<Repl
     db.select({ agentId: dailyPlans.agentId, total: sql<number>`count(*)`, done: sql<number>`sum(case when ${dailyPlans.status} = 'visited' then 1 else 0 end)` })
       .from(dailyPlans).where(and(eq(dailyPlans.tenantId, tenantId), planBetween(from, to)))
       .groupBy(dailyPlans.agentId),
-    db.select({ agentId: agentLocations.agentId, last: sql<Date>`max(${agentLocations.createdAt})` })
+    // Когда человек был в точке, а не когда телефон дозвонился.
+    db.select({ agentId: agentLocations.agentId, last: sql<Date>`max(COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}))`.mapWith(agentLocations.createdAt) })
       .from(agentLocations).where(and(eq(agentLocations.tenantId, tenantId), gte(agentLocations.createdAt, from)))
       .groupBy(agentLocations.agentId),
   ]);
@@ -283,7 +286,9 @@ export async function answerAgents(scope: Scope, now = new Date()): Promise<Repl
       const vis = v.get(Number(a.id));
       const last = s.get(Number(a.id));
       const visitPart = vis ? `📍 ${Number(vis.done)}/${Number(vis.total)}` : `📍 —`;
-      const signal = last ? `🟢 ${hhmm(last)}` : `⚪ ${T.wNoSignal[lang]}`;
+      // Зелёный — на связи сейчас, тем же окном, что на карте; раньше утренняя
+      // точка светилась зелёным до вечера.
+      const signal = last ? `${now.getTime() - last.getTime() <= ONLINE_MINUTES * 60_000 ? "🟢" : "🟡"} ${hhmm(last)}` : `⚪ ${T.wNoSignal[lang]}`;
       return `👤 <b>${tgEscape(shortName(a.name))}</b> — ${Number(a.count)} · ${fmtMoney(a.total, currency)}\n   ${visitPart} · ${signal}`;
     });
   return { text: card(`👥 ${T.hAgents[lang]}`, todayLabel(now), lines, T.wNoAgents[lang]), extra: inlineKeyboard([[openButton(lang, "/supervisor")]]) };
@@ -296,16 +301,16 @@ export async function answerDeliveries(scope: Scope, now = new Date()): Promise<
   const { tenantId, lang, courierId, currency } = scope;
   const db = getDb();
   const from = tashkentDayStart(now);
-  const recent = tashkentDayStart(now, -2);
   const cond = and(
     eq(orders.tenantId, tenantId), isNull(orders.deletedAt),
     ...(courierId ? [eq(orders.courierId, courierId)] : []),
     or(
-      inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
+      and(...onTheRoad(tenantId)),
       and(eq(orders.deliveryStatus, "delivered"), gte(orders.deliveredAt, from)),
-      and(eq(orders.deliveryStatus, "failed"), gte(orders.createdAt, recent)),
     ),
   );
+  // Несостоявшиеся — отдельно: «не довёз» снимает курьера с заказа.
+  const failed = await failuresSince(db, tenantId, from, courierId);
   const rows = await db.select({
     number: orders.orderNumber, total: orders.total, ds: orders.deliveryStatus, pay: orders.paymentMethod,
     shop: shops.name, address: shops.address, courierId: orders.courierId, courier: users.name,
@@ -315,24 +320,29 @@ export async function answerDeliveries(scope: Scope, now = new Date()): Promise<
     .leftJoin(users, eq(users.id, orders.courierId))
     .where(cond).orderBy(desc(orders.id)).limit(courierId ? 30 : 200);
 
-  const DS: Record<string, string> = { assigned: "📦", out_for_delivery: "🚚", delivered: "✅", failed: "❌" };
+  const DS: Record<string, string> = { assigned: "📦", out_for_delivery: "🚚", delivered: "✅" };
 
   if (courierId) {
     const lines = rows.map(r =>
       `${DS[r.ds] ?? "•"} <b>${tgEscape(r.number)}</b> · ${tgEscape(r.shop ?? "—")} — ${fmtMoney(r.total, currency)} · ${PAY_LABEL[r.pay] ?? r.pay}` +
       (r.address ? `\n   📍 ${tgEscape(r.address)}` : ""));
+    lines.push(...failed.map(f => `❌ <b>${tgEscape(f.number)}</b> · ${tgEscape(f.shop ?? "—")}${f.reason ? ` — ${tgEscape(f.reason)}` : ""}`));
     return { text: card(`🚚 ${T.hMyDeliveries[lang]}`, todayLabel(now), lines, T.wNoDeliveries[lang]) };
   }
 
   const byCourier = new Map<string, { name: string; done: number; road: number; failed: number; sum: number }>();
-  for (const r of rows) {
-    const key = String(r.courierId ?? "—");
-    const c = byCourier.get(key) ?? { name: r.courier ?? "—", done: 0, road: 0, failed: 0, sum: 0 };
-    if (r.ds === "delivered") { c.done++; c.sum += Number(r.total); }
-    else if (r.ds === "failed") c.failed++;
-    else c.road++;
+  const of = (id: number | null, name: string | null) => {
+    const key = String(id ?? "—");
+    const c = byCourier.get(key) ?? { name: name ?? "—", done: 0, road: 0, failed: 0, sum: 0 };
     byCourier.set(key, c);
+    return c;
+  };
+  for (const r of rows) {
+    const c = of(r.courierId, r.courier);
+    if (r.ds === "delivered") { c.done++; c.sum += Number(r.total); }
+    else c.road++;
   }
+  for (const f of failed) of(f.courierId, f.courier).failed++;
   const lines = [...byCourier.values()].map(c =>
     `🚚 <b>${tgEscape(shortName(c.name))}</b> — ✅ ${c.done} · 📦 ${c.road} · ❌ ${c.failed}\n   ${T.wDelivered[lang]}: ${fmtMoney(c.sum, currency)}`);
   return { text: card(`🚚 ${T.hDeliveries[lang]}`, todayLabel(now), lines, T.wNoDeliveries[lang]), extra: inlineKeyboard([[openButton(lang, "/orders")]]) };
@@ -406,6 +416,10 @@ export async function answerDebts(scope: Scope): Promise<Reply> {
 /* ═══════════════════════════════════════════════════════════════════════════
    Визиты: по агентам для офиса, списком магазинов для агента.
    ═══════════════════════════════════════════════════════════════════════════ */
+/** Сколько строк плана помещается в одно сообщение; остальное — числом, а не молчанием. */
+const PLAN_SHOPS = 30;
+const PLAN_AGENTS = 40;
+
 export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply> {
   const { tenantId, lang, agentId, currency } = scope;
   const db = getDb();
@@ -415,11 +429,12 @@ export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply
   if (agentId) {
     const rows = await db.select({ status: dailyPlans.status, shop: shops.name, address: shops.address, debt: shops.debt })
       .from(dailyPlans).innerJoin(shops, eq(shops.id, dailyPlans.shopId))
-      .where(and(today, eq(dailyPlans.agentId, agentId))).orderBy(dailyPlans.id).limit(30);
+      .where(and(today, eq(dailyPlans.agentId, agentId))).orderBy(dailyPlans.id).limit(500);
     const mark: Record<string, string> = { visited: "✅", skipped: "⏭", planned: "⬜" };
-    const lines = rows.map(r =>
+    const lines = rows.slice(0, PLAN_SHOPS).map(r =>
       `${mark[r.status] ?? "⬜"} <b>${tgEscape(r.shop)}</b>${Number(r.debt) > 0 ? ` · 💰 ${fmtMoney(r.debt, currency)}` : ""}` +
       (r.address ? `\n   📍 ${tgEscape(r.address)}` : ""));
+    if (rows.length > PLAN_SHOPS) lines.push(`${T.wAndMore[lang]} ${rows.length - PLAN_SHOPS}`);
     const done = rows.filter(r => r.status === "visited").length;
     const sub = rows.length ? `${todayLabel(now)} · ${done} ${T.wOf[lang]} ${rows.length}` : todayLabel(now);
     return { text: card(`📍 ${T.hMyPlan[lang]}`, sub, lines, T.wNoPlans[lang]) };
@@ -431,12 +446,13 @@ export async function answerPlans(scope: Scope, now = new Date()): Promise<Reply
     done: sql<number>`sum(case when ${dailyPlans.status} = 'visited' then 1 else 0 end)`,
   })
     .from(dailyPlans).innerJoin(users, eq(users.id, dailyPlans.agentId))
-    .where(today).groupBy(users.id, users.name).orderBy(users.name).limit(LIMIT + 4);
-  const lines = rows.map(r => {
+    .where(today).groupBy(users.id, users.name).orderBy(users.name).limit(500);
+  const lines = rows.slice(0, PLAN_AGENTS).map(r => {
     const t = Number(r.total ?? 0), d = Number(r.done ?? 0);
     const bar = t ? ` (${Math.round((d / t) * 100)}%)` : "";
     return `• ${tgEscape(shortName(r.agent))} — <b>${d}</b> ${T.wOf[lang]} ${t}${bar}`;
   });
+  if (rows.length > PLAN_AGENTS) lines.push(`${T.wAndMore[lang]} ${rows.length - PLAN_AGENTS}`);
   return { text: card(`📍 ${T.hPlans[lang]}`, todayLabel(now), lines, T.wNoPlans[lang]), extra: inlineKeyboard([[openButton(lang, "/supervisor/plans")]]) };
 }
 
@@ -526,7 +542,7 @@ export async function morningForTeam(scope: Scope, now = new Date()): Promise<Re
     db.select({ count: sql<number>`count(*)` }).from(orders)
       .where(and(eq(orders.tenantId, tenantId), isNull(orders.deletedAt), eq(orders.status, "pending"))),
     db.select({ count: sql<number>`count(*)` }).from(orders)
-      .where(and(eq(orders.tenantId, tenantId), isNull(orders.deletedAt), inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]))),
+      .where(and(...onTheRoad(tenantId))),
   ]);
   const plans = await answerPlans(scope, now);
   const lines = [

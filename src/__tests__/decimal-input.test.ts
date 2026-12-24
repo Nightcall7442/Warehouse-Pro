@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeDecimalInput, parseDecimalInput, isDecimalInput } from "@/lib/decimal-input";
+import { normalizeDecimalInput, parseDecimalInput, parseSum, isDecimalInput } from "@/lib/decimal-input";
 
 /**
  * Проверено в настоящем браузере на локали ru: поле type="number" на «12,5»
@@ -60,5 +60,18 @@ describe("запятая в цене больше не теряет число",
     expect(parseDecimalInput("-")).toBeNull();
     expect(isDecimalInput("12.")).toBe(true);
     expect(isDecimalInput("abc")).toBe(false);
+  });
+});
+
+describe("сумма денег из поля", () => {
+  it.each([
+    ["5 000 000", 5_000_000], ["5.000.000", 5_000_000], ["5,000,000", 5_000_000], ["50.000", 50_000],
+    ["5000,50", 5000.5], ["5000.5", 5000.5], ["1.250.000,75", 1_250_000.75], ["0", 0], ["", null], [undefined, null],
+  ])("«%s» → %s", (typed, sum) => {
+    expect(parseSum(typed)).toBe(sum);
+  });
+
+  it("не число — NaN, а не ноль", () => {
+    for (const typed of ["5 млн", "12.5.7", "-100", "."]) expect(parseSum(typed), typed).toBeNaN();
   });
 });

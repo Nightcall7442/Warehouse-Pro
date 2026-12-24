@@ -48,11 +48,11 @@ describe("порог скидки полевых ролей", () => {
   */
   it("выше порога — заказ ждёт офиса с причиной и уведомлением, а не отказ", () => {
     expect(create).not.toContain('code: "FORBIDDEN"');
-    expect(create).toContain("holdReason = `Скидка ${discountPct}% выше порога");
+    expect(create).toContain("holdReason = `Скидка ${Number(discountPct.toFixed(2))}% выше порога");
     // Причина уходит в службу; там к ней может добавиться просрочка
     // (services/overdue-hold.ts), и уведомление берёт уже итоговую.
     expect(create).toMatch(/OrderService\.create\([\s\S]{0,200}holdReason,/);
-    expect(create).toContain('const heldFor = "holdReason" in created ? created.holdReason : null;');
+    expect(create).toContain("const heldFor = created.holdReason;");
     expect(create).toContain("NotificationService.createBulk(ctx.db, {");
     expect(create).toContain("sql`${users.role} IN ('ceo', 'operator')`");
     const service = orderSource();

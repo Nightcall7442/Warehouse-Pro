@@ -5,6 +5,8 @@ import { createRouter, supervisorQuery, selfKpiQuery, managementQuery, financeQu
 import { getDb } from "./queries/connection";
 import { getPeriod, dayKey, monthRange } from "./lib/period";
 import { onDate } from "./lib/date-range";
+import { averageScore } from "@contracts/kpi-score";
+import { businessDay } from "@contracts/business-time";
 import { calculateAgentKpi, calculateAllAgentsKpi, calculateCourierStats, calculateSalary, getAgentList, getCourierList, getCourierDaily } from "./services/kpi";
 import { calculateFraudMetricsForAgents } from "./services/anti-fraud";
 import { reportCached, invalidateReports, ReportTTL } from "./lib/report-cache";
@@ -256,7 +258,7 @@ export const kpiRouter = createRouter({
       const totalRevenue = allKpi.reduce((s, k) => s + k.revenue, 0);
       const totalOrders = allKpi.reduce((s, k) => s + k.orderCount, 0);
       const totalVisits = allKpi.reduce((s, k) => s + k.visitedPlans, 0);
-      const avgScore = allKpi.length > 0 ? Math.round(allKpi.reduce((s, k) => s + k.kpiScore, 0) / allKpi.length) : 0;
+      const avgScore = averageScore(allKpi) ?? 0;
 
       return {
         territoryId: input.territoryId,
@@ -289,10 +291,13 @@ export const kpiRouter = createRouter({
   salary: selfKpiQuery
     .input(z.object({
       period: z.enum(["week", "month", "quarter"]).default("month"),
+      // Сколько периодов назад. Первого числа «начислено» обнуляется, а платят
+      // как раз за прошлый месяц: сверить полученное человеку было не с чем.
+      offset: z.number().int().min(0).max(36).default(0),
     }).optional())
-    .query(({ input, ctx }) => {
-      const period = input?.period ?? "month";
-      const p = getPeriod(period);
+    .query(async ({ input, ctx }) => {
+      const period = input?.period ?? "month", offset = input?.offset ?? 0;
+      const p = getPeriod(period, offset);
 
       /*
         Only the "month" view is allowed to write back to the agent's one
@@ -306,8 +311,12 @@ export const kpiRouter = createRouter({
         ОБЯЗАН остаться внутри расчёта, а не после reportCached: иначе
         SELECT … FOR UPDATE шёл бы на каждое попадание, и «без базы» не было бы.
       */
-      return reportCached(ctx.tenant.id, "kpi.salary", { userId: ctx.user.id, ...span(p) }, ReportTTL.minute, () =>
-        calculateSalary(getDb(), ctx.user.id, ctx.tenant.id, p.periodStart, p.periodEnd, undefined, period === "month"));
+      const salary = await reportCached(ctx.tenant.id, "kpi.salary", { userId: ctx.user.id, ...span(p) }, ReportTTL.minute, () =>
+        // Прошлый месяц — только взгляд: закрытую строку расчёта просмотром не трогаем.
+        calculateSalary(getDb(), ctx.user.id, ctx.tenant.id, p.periodStart, p.periodEnd, undefined, period === "month" && offset === 0));
+      // До первого месяца человека листать нечего: оклад расчёт ставит целиком за
+      // любой месяц, и принятый вчера увидел бы «осталось получить» за прошлый год.
+      return ctx.user.createdAt ? { ...salary, firstMonth: businessDay(ctx.user.createdAt).slice(0, 7) } : salary;
     }),
 
   /*

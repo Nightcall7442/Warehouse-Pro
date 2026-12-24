@@ -7,6 +7,8 @@ import { monthEnd, monthLabel } from "./month";
 import { ForecastCell } from "@/components/plans/PlanForecast";
 import { useForecastByUser } from "@/components/plans/forecast-data";
 import { errorText } from "@/lib/error-text";
+import { parseSum } from "@/lib/decimal-input";
+import { SectionNotice } from "@/components/SectionNotice";
 
 /*
   ── Нормы на месяц ──────────────────────────────────────────────────────────
@@ -25,24 +27,34 @@ import { errorText } from "@/lib/error-text";
   без числа визитов — это процент неизвестно от чего.
 */
 
-type Row = {
+type Fields = { amount: string; orders: string; visitPct: string };
+type Norm = { targetAmount: string; orderCountTarget: number | null; visitTarget: string | null };
+
+type Row = Fields & {
   userId: number;
   userName: string;
   /** Сколько визитов расставлено на месяц — из плана, не из нормы. */
   plannedVisits: number;
-  amount: string;
-  orders: string;
-  visitPct: string;
-  factAmount: number;
-  factOrders: number;
-  factVisitPct: number;
-  saved: boolean;
+  /** Что действует сейчас — теми же строками, что в полях. */
+  was: Fields;
+  /** null — нормы нет, и выполнять нечего. */
+  fact: { amount: number; orders: number; visitPct: number } | null;
+  /** С какого месяца норма, если на этот её не заводили. */
+  carriedFrom: string | null;
+  /** Норма заведена именно на этот месяц. */
+  own: boolean;
 };
 
-/** Целое из поля ввода: пусто и мусор — это ноль, а не NaN в базе. */
-const num = (v: string) => {
-  const n = Number(String(v).replace(/\s/g, "").replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : 0;
+const inFields = (n?: Norm): Fields => ({
+  amount:   Number(n?.targetAmount) > 0 ? String(Math.round(Number(n!.targetAmount))) : "",
+  orders:   n?.orderCountTarget ? String(n.orderCountTarget) : "",
+  visitPct: Number(n?.visitTarget) > 0 ? String(Math.round(Number(n!.visitTarget))) : "",
+});
+
+/** Число из поля: null — пусто (нормы нет), NaN — набрано не число. */
+const num = (v: string): number | null => {
+  const n = parseSum(v);
+  return n ? Math.round(n) : n === 0 ? null : n;
 };
 
 function Cell({ value, onChange, suffix, width = "104px" }: {
@@ -92,10 +104,11 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
   // у исключённых магазинов в форме дневного плана).
   const pending = useMemo(() => editedMonth === month ? edits : {}, [editedMonth, month, edits]);
 
-  const { data: targets = [], isLoading } = trpc.salesTarget.list.useQuery({
-    periodType: "monthly", dateFrom: monthStart, dateTo: periodEnd,
-  });
-  const { data: overview } = trpc.schedule.monthOverview.useQuery({ month });
+  // Действующие нормы, а не только заведённые на этот месяц: не завели на
+  // декабрь — действует ноябрьская, и экран обязан показать её, а не «нормы нет».
+  const norms = trpc.salesTarget.summary.useQuery({ month });
+  const overview = trpc.schedule.monthOverview.useQuery({ month });
+  const failure = norms.error ?? overview.error;
   // Прогноз — только у текущего месяца: у прошлого есть итог, у будущего — ничего.
   const { forecast, byUser: forecastBy } = useForecastByUser();
   const showForecast = forecast?.month === month;
@@ -105,24 +118,21 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
   );
 
   const rows: Row[] = useMemo(() => {
-    const byUser = new Map(targets.map(tg => [tg.userId, tg]));
-    return (overview?.rows ?? []).map(agent => {
-      const tg = byUser.get(agent.agentId);
-      const edit = pending[agent.agentId] ?? {};
+    const byUser = new Map((norms.data ?? []).map(n => [n.userId, n]));
+    return (overview.data?.rows ?? []).map(agent => {
+      const n = byUser.get(agent.agentId);
+      const was = inFields(n);
       return {
         userId: agent.agentId,
         userName: agent.agentName,
         plannedVisits: agent.planned,
-        amount:   edit.amount   ?? (tg ? String(Math.round(Number(tg.targetAmount))) : ""),
-        orders:   edit.orders   ?? (tg?.orderCountTarget != null ? String(tg.orderCountTarget) : ""),
-        visitPct: edit.visitPct ?? (tg?.visitTarget != null ? String(Math.round(Number(tg.visitTarget))) : ""),
-        factAmount:   Number(tg?.actualAmount ?? 0),
-        factOrders:   Number(tg?.actualOrderCount ?? 0),
-        factVisitPct: Number(tg?.actualVisitPct ?? 0),
-        saved: !!tg,
+        ...was, ...pending[agent.agentId], was,
+        fact: n ? { amount: Number(n.actualAmount), orders: n.actualOrderCount, visitPct: Number(n.actualVisitPct) } : null,
+        carriedFrom: n && n.since < monthStart ? n.since.slice(0, 7) : null,
+        own: !!n && n.since >= monthStart,
       };
     });
-  }, [targets, overview, pending]);
+  }, [norms.data, overview.data, pending, monthStart]);
 
   const setEdit = (userId: number, patch: { amount?: string; orders?: string; visitPct?: string }) => {
     // Первая правка в новом месяце начинает с чистого листа: иначе
@@ -135,8 +145,7 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
 
   const bulk = trpc.salesTarget.bulkUpsert.useMutation({
     onSuccess: (r) => {
-      utils.salesTarget.list.invalidate();
-      utils.salesTarget.summary.invalidate();
+      void utils.salesTarget.invalidate();
       setEdits({});
       notify.success(t(
         `Нормы сохранены: новых ${r.created}, обновлено ${r.updated}`,
@@ -150,28 +159,42 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
 
   const save = () => {
     /*
-      Отправляются только заполненные строки. Пустая строка означает «норму
-      этому человеку не ставим», и отправить её нулями значило бы завести
-      норму «продать на ноль» — она потом честно показывала бы стопроцентное
-      выполнение у того, кто не сделал ничего.
+      Уходит только изменённое. Раньше уходили все заполненные строки целиком:
+      правка одного числа переписывала остальные тем, что стояло на экране, а
+      стёртая норма не уходила вовсе — «сохранено», и она на месте.
+
+      Стёртое поле — null, «нормы больше нет». На месяц без своей нормы она
+      заводится целиком: перенесённая с прошлого действует, пока новой нет.
     */
-    const payload = rows
-      .filter(r => num(r.amount) > 0 || num(r.orders) > 0 || num(r.visitPct) > 0)
-      .map(r => ({
-        userId: r.userId,
-        targetAmount: num(r.amount),
-        orderCountTarget: num(r.orders) || undefined,
-        visitTarget: Math.min(100, num(r.visitPct)) || undefined,
-      }));
-    if (payload.length === 0) {
-      notify.error(t("Нечего сохранять — все поля пустые", "Saqlashga narsa yo'q"));
+    const wrong = rows.find(r => [r.amount, r.orders, r.visitPct].some(v => Number.isNaN(num(v))));
+    if (wrong) {
+      notify.error(t(`Проверьте числа: ${wrong.userName}`, `Raqamlarni tekshiring: ${wrong.userName}`));
       return;
     }
-    bulk.mutate({ periodStart: monthStart, periodEnd, targets: payload });
+    const targets = rows.flatMap(r => {
+      const changed = (f: keyof Fields) => num(r[f]) !== num(r.was[f]);
+      if (!changed("amount") && !changed("orders") && !changed("visitPct")) return [];
+      const send = (f: keyof Fields) => !r.own || changed(f);
+      return [{
+        userId: r.userId,
+        ...(send("amount")   ? { targetAmount: num(r.amount) ?? 0 } : {}),
+        ...(send("orders")   ? { orderCountTarget: num(r.orders) } : {}),
+        ...(send("visitPct") ? { visitTarget: num(r.visitPct) === null ? null : Math.min(100, num(r.visitPct)!) } : {}),
+      }];
+    });
+    if (targets.length === 0) {
+      notify.info(t("Нормы не изменились — сохранять нечего", "Normalar o'zgarmadi — saqlashga narsa yo'q"));
+      return;
+    }
+    bulk.mutate({ periodStart: monthStart, periodEnd, targets });
   };
 
   const applySuggestions = async () => {
-    const { data } = await suggest.refetch();
+    const { data, error } = await suggest.refetch();
+    if (error) {
+      notify.error(errorText(error));
+      return;
+    }
     if (!data || data.length === 0) {
       notify.error(t("По истории подсказать нечего — мало данных", "Tarix bo'yicha taklif yo'q"));
       return;
@@ -212,7 +235,7 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
           </button>
           <button
             onClick={save}
-            disabled={bulk.isPending || !dirty}
+            disabled={bulk.isPending || !dirty || !!failure}
             className="neo-btn-primary flex items-center gap-2"
             style={{ fontSize: "12px", padding: "8px 16px", opacity: dirty && !bulk.isPending ? 1 : 0.5 }}
           >
@@ -222,7 +245,10 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
         </div>
       </div>
 
-      {isLoading ? (
+      {failure ? (
+        // Не пустая таблица: из неё сохранили бы пустые нормы поверх настоящих.
+        <SectionNotice kind="error" message={errorText(failure)} onRetry={() => { void norms.refetch(); void overview.refetch(); }} />
+      ) : norms.isLoading || overview.isLoading ? (
         <div style={{ padding: "32px", textAlign: "center" }}>
           <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
         </div>
@@ -246,15 +272,16 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
             </thead>
             <tbody>
               {rows.map(r => {
-                const amountTarget = num(r.amount);
-                const pct = amountTarget > 0 ? Math.round((r.factAmount / amountTarget) * 100) : null;
+                const wanted = { amount: num(r.amount) || 0, visitPct: num(r.visitPct) || 0 };
                 return (
                   <tr key={r.userId} className="row-hover">
                     <td style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>
                       {r.userName}
-                      {!r.saved && (
-                        <span style={{ display: "block", fontSize: "10px", fontWeight: 500, color: "var(--color-text-tertiary)" }}>
-                          {t("нормы нет", "norma yo'q")}
+                      {!r.own && (
+                        <span style={{ display: "block", fontSize: "11px", fontWeight: 500, color: "var(--color-text-tertiary)" }}>
+                          {r.carriedFrom
+                            ? t(`действует норма за ${monthLabel(r.carriedFrom, lang).toLowerCase()}`, `${monthLabel(r.carriedFrom, lang).toLowerCase()} normasi amalda`)
+                            : t("нормы нет", "norma yo'q")}
                         </span>
                       )}
                     </td>
@@ -273,11 +300,13 @@ export function MonthNorms({ month, lang }: { month: string; lang: string }) {
                       <Cell value={r.visitPct} onChange={v => setEdit(r.userId, { visitPct: v })} suffix="%" width="64px" />
                     </td>
                     <td style={{ textAlign: "right" }}>
-                      <span style={{ display: "inline-flex", gap: "14px", alignItems: "flex-start" }}>
-                        <Fact label={t("продано", "sotilgan")} value={fmt(r.factAmount)} ok={pct != null && pct >= 100} />
-                        <Fact label={t("заказов", "buyurtma")} value={String(r.factOrders)} ok={r.factOrders > 0} />
-                        <Fact label={t("визитов", "tashrif")} value={`${Math.round(r.factVisitPct)}%`} ok={r.factVisitPct >= num(r.visitPct) && num(r.visitPct) > 0} />
-                      </span>
+                      {r.fact ? (
+                        <span style={{ display: "inline-flex", gap: "14px", alignItems: "flex-start" }}>
+                          <Fact label={t("продано", "sotilgan")} value={fmt(r.fact.amount)} ok={wanted.amount > 0 && r.fact.amount >= wanted.amount} />
+                          <Fact label={t("заказов", "buyurtma")} value={String(r.fact.orders)} ok={r.fact.orders > 0} />
+                          <Fact label={t("визитов", "tashrif")} value={`${Math.round(r.fact.visitPct)}%`} ok={wanted.visitPct > 0 && r.fact.visitPct >= wanted.visitPct} />
+                        </span>
+                      ) : "—"}
                     </td>
                     {showForecast && (
                       <td style={{ textAlign: "right" }}>

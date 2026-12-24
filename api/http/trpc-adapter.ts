@@ -5,6 +5,7 @@ import { createContext } from "../context";
 import { logger } from "../lib/logger";
 import { logError } from "../lib/error-log";
 import * as Sentry from "@sentry/node";
+import { BUSY_ERROR_TEXT, parseUiLang } from "@contracts/error-messages";
 
 /*
   Мост Hono → tRPC: заголовки ответа, код HTTP по коду tRPC, журнал
@@ -57,7 +58,9 @@ routes.use("/api/trpc/*", async (c) => {
       return ctx;
     },
     onError: ({ error, path }) => {
-      if (error.code === "INTERNAL_SERVER_ERROR") {
+      // SERVICE_UNAVAILABLE — та же наша беда: не удалось проверить сессию.
+      const ours = error.code === "INTERNAL_SERVER_ERROR" || error.code === "SERVICE_UNAVAILABLE";
+      if (ours) {
         logger.error("tRPC internal error", { path, error: error.cause ?? error.message });
       }
 
@@ -76,7 +79,7 @@ routes.use("/api/trpc/*", async (c) => {
 
         Правило то же, что и у HTTP-запросов выше: ошибка — это 5xx, наша
         вина. Отказ входа, отказ прав и негодный ввод остаются за пределами
-        журнала ошибок; в Sentry по-прежнему уходит только INTERNAL_SERVER_ERROR.
+        журнала ошибок; в Sentry уходит только наша беда (ours выше).
       */
       const statusCode = TRPC_STATUS[error.code] ?? 500;
       if (statusCode >= 500) {
@@ -91,7 +94,7 @@ routes.use("/api/trpc/*", async (c) => {
       }
 
       // Capture tRPC errors in Sentry with tags for alert targeting
-      if (error.code === "INTERNAL_SERVER_ERROR") {
+      if (ours) {
         Sentry.withScope((scope) => {
           scope.setTag("error_type", "trpc");
           scope.setTag("trpc_path", path ?? "unknown");
@@ -102,6 +105,20 @@ routes.use("/api/trpc/*", async (c) => {
       }
     },
   });
+
+  /*
+    Временный сбой — без конверта tRPC.
+
+    Приложение, уже стоящее на телефонах, любой ответ с конвертом читает как
+    решение по существу: минутный перезапуск базы навсегда помечал накопленные
+    визиты и заказы отклонёнными. Голый 503 оно понимает верно — «повторить
+    позже», и ждать новой сборки ради этого не нужно. Сайту (он называет себя
+    в x-client-version) конверт остаётся: он его читает и умеет.
+  */
+  if (res.status === 503 && !c.req.header("x-client-version")?.startsWith("web/")) {
+    const lang = parseUiLang(c.req.header("x-lang"));
+    return c.json({ error: BUSY_ERROR_TEXT[lang] }, 503, { "Content-Language": lang });
+  }
 
   // Пересылаем заголовки (set-cookie) из tRPC контекста в HTTP ответ
   if (resHeaders.entries().next().value) {

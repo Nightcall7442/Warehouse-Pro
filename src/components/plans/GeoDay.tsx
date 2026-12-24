@@ -13,7 +13,7 @@ import { bizTimeText } from "@/lib/business-time";
   Шаги визита восстановлены, а не записаны: кнопок «пришёл / ушёл» в мобильном
   приложении нет, и заводить ручку под них раньше самого приложения значило бы
   добавить седьмую написанную и никем не вызываемую. Приезд — первый пинг в
-  зоне магазина, уход — последний. Нажать «пришёл» сидя дома можно; подделать
+  зоне магазина, уход — последний того же захода. Нажать «пришёл» сидя дома можно; подделать
   след труднее.
 */
 
@@ -146,8 +146,8 @@ export function GeoDay({ agentId, day, lang }: { agentId: number; day: string; l
                 </span>
                 {wasThere ? (
                   <span className="font-data" style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-                    {hhmm(step.arrivedAt)} — {hhmm(step.leftAt)}
-                    <span style={{ color: "var(--color-text-tertiary)" }}> · {dur(step.minutes, lang)}</span>
+                    {step.minutes == null ? hhmm(step.arrivedAt) : `${hhmm(step.arrivedAt)} — ${hhmm(step.leftAt)}`}
+                    {step.minutes != null && <span style={{ color: "var(--color-text-tertiary)" }}> · {dur(step.minutes, lang)}</span>}
                   </span>
                 ) : (
                   <span style={{ fontSize: "11px", color: "var(--color-text-tertiary)" }}>
@@ -178,7 +178,7 @@ export function GeoDay({ agentId, day, lang }: { agentId: number; day: string; l
                 )}
               </div>
 
-              {step.flags.map(flag => (
+              {(lang === "uz" ? step.flagsUz : step.flags).map(flag => (
                 <p key={flag} style={{ fontSize: "11px", color: "var(--color-danger-text)", margin: 0, lineHeight: 1.4 }}>
                   {flag}
                 </p>
@@ -195,8 +195,8 @@ export function GeoDay({ agentId, day, lang }: { agentId: number; day: string; l
 
       <p style={{ fontSize: "10px", color: "var(--color-text-tertiary)", margin: 0, lineHeight: 1.45 }}>
         {t(
-          "Приход и уход восстановлены по координатам: первая и последняя точка ближе 500 м к магазину. Отметка в приложении сама по себе визит не подтверждает.",
-          "Kelish va ketish koordinatalar bo'yicha tiklandi: do'konga 500 m dan yaqin birinchi va oxirgi nuqta.",
+          "Приход и уход восстановлены по координатам: первая и последняя точка захода ближе 500 м к магазину. Телефон шлёт точку, когда человек идёт, поэтому на деле визит мог быть дольше. Отметка в приложении сама по себе визит не подтверждает.",
+          "Kelish va ketish koordinatalar bo'yicha tiklandi: do'konga 500 m dan yaqin birinchi va oxirgi nuqta. Telefon nuqtani odam yurganda yuboradi, shuning uchun tashrif aslida uzoqroq bo'lishi mumkin. Ilovadagi belgining o'zi tashrifni tasdiqlamaydi.",
         )}
       </p>
     </div>

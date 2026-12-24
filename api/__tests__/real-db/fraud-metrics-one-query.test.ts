@@ -10,7 +10,7 @@ import {
 import { BUSINESS_OFFSET_MS, businessDayStart } from "@contracts/business-time";
 
 /**
- * Проверка визитов за период: четыре запроса вместо запроса на каждый день
+ * Проверка визитов за период: три запроса вместо запроса на каждый день
  * каждого агента — и те же числа до визита.
  *
  * Что было: calculateFraudMetrics читал точки GPS отдельным запросом на
@@ -25,12 +25,16 @@ import { BUSINESS_OFFSET_MS, businessDayStart } from "@contracts/business-time";
  *     (legacyFraudMetrics); одиночный calculateFraudMetrics — тоже;
  *   · в данных есть всё, на чём окна могли бы разойтись: точки ровно в
  *     полночь (попадают в два дня), визиты за границами периода, повтор в
- *     последний день периода с визитом «завтра», подменённые координаты,
+ *     последний день периода и ещё раз «завтра», подменённые координаты,
  *     агент без единой точки, магазины без координат, точки и визиты того
  *     же агента в чужой организации;
  *   · сверка не пустая: есть и подозрительные, и чистые визиты, и визиты с
  *     длительностью;
- *   · запросов к базе — 4 на всех, у старого — больше, чем агенто-дней.
+ *   · запросов к базе — 3 на всех, у старого — больше, чем агенто-дней.
+ *
+ * Старый расчёт считал повторы вместе с завтрашним днём — это была ошибка
+ * («3 визита за день» из двух сегодня и одного завтра), её здесь тоже нет:
+ * сверяются запросы, а не она.
  *
  * Окно дня у обоих — ташкентские сутки (lib/date-range): старый расчёт
  * приведён к тому же правилу, иначе сверка сравнивала бы окна, а не запросы.
@@ -40,7 +44,7 @@ import { BUSINESS_OFFSET_MS, businessDayStart } from "@contracts/business-time";
  * Нарочная поломка (в calculateFraudMetricsForAgents): сделай окно дня
  * полуоткрытым (`p.t < to`) — падает сверка чисел; убери eq(tenantId) у
  * выборки точек — падает сверка чисел; не склеивай соседние дни в отрезок и
- * читай точки циклом по дням — падает «4 запроса».
+ * читай точки циклом по дням — падает «3 запроса».
  */
 let current: ServiceDb;
 vi.mock("../../queries/connection", () => ({ getDb: () => current, getPool: () => null }));
@@ -93,24 +97,19 @@ async function legacyFraudMetrics(db: Db, agentId: number, tenantId: number, per
     for (const row of shopRows) shopById.set(row.id, { gpsLat: row.gpsLat, gpsLng: row.gpsLng, name: row.name });
   }
 
-  const dupWindowEnd = new Date(periodEnd.getTime() + 24 * 60 * 60 * 1000);
   const dupRows = await db.select({
     shopId: dailyPlans.shopId, planDate: dailyPlans.planDate, count: sql<number>`count(*)`,
   }).from(dailyPlans)
     .where(and(
       eq(dailyPlans.tenantId, tenantId), eq(dailyPlans.agentId, agentId), eq(dailyPlans.status, "visited"),
-      gte(dailyPlans.planDate, periodStart), lte(dailyPlans.planDate, dupWindowEnd),
+      gte(dailyPlans.planDate, periodStart), lte(dailyPlans.planDate, periodEnd),
     ))
     .groupBy(dailyPlans.shopId, dailyPlans.planDate);
 
   const visitsByShopDay = new Map<string, number>();
   for (const row of dupRows) visitsByShopDay.set(`${row.shopId}:${legacyDayKeyOf(row.planDate)}`, Number(row.count));
-  const duplicateCountFor = (shopId: number | null, planDate: Date): number => {
-    const day = new Date(planDate);
-    const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-    return (visitsByShopDay.get(`${shopId}:${legacyDayKeyOf(day)}`) ?? 0)
-      + (visitsByShopDay.get(`${shopId}:${legacyDayKeyOf(nextDay)}`) ?? 0);
-  };
+  const duplicateCountFor = (shopId: number | null, planDate: Date): number =>
+    visitsByShopDay.get(`${shopId}:${legacyDayKeyOf(planDate)}`) ?? 0;
 
   let suspiciousVisits = 0, totalDuration = 0, totalDistance = 0, validChecks = 0;
   for (const plan of plans) {
@@ -257,8 +256,8 @@ describe.skipIf(!hasRealDb)("проверка визитов за период: 
       }
     }
 
-    // Повтор: первый агент трижды в одной точке 30-го и дважды 1 октября —
-    // счётчик повторов у визита последнего дня периода смотрит и в «завтра».
+    // Повтор: первый агент трижды в одной точке 30-го (больше двух — отметка)
+    // и дважды 1 октября: следующий день к этому не прибавляется.
     for (let k = 0; k < 3; k++) plans.push({ tenantId: s.tenantId, agentId: s.agentId, shopId: shopRows[0].id, planDate: new Date(2026, 8, 30), status: "visited", photoUrl: null });
     for (let k = 0; k < 2; k++) plans.push({ tenantId: s.tenantId, agentId: s.agentId, shopId: shopRows[0].id, planDate: new Date(2026, 9, 1), status: "visited", photoUrl: null });
 
@@ -274,7 +273,7 @@ describe.skipIf(!hasRealDb)("проверка визитов за период: 
     for (let i = 0; i < pings.length; i += 500) await db.insert(schema.agentLocations).values(pings.slice(i, i + 500) as never);
   }, 180_000);
 
-  it("числа по каждому агенту — как у старого расчёта; запросов 4 вместо сотен", async () => {
+  it("числа по каждому агенту — как у старого расчёта; запросов 3 вместо сотен", async () => {
     const legacyDb = counting(db);
     const legacy = new Map<number, FraudMetrics>();
     for (const id of agentIds) legacy.set(id, await legacyFraudMetrics(legacyDb.db, id, s.tenantId, PERIOD_START, PERIOD_END));
@@ -295,13 +294,13 @@ describe.skipIf(!hasRealDb)("проверка визитов за период: 
     expect(legacy.get(agentIds[AGENTS - 1])!.totalVisits).toBeGreaterThan(0);
 
     // 30 агентов × 22 рабочих дня: у старого — запрос на каждый агенто-день
-    // с визитами плюс три на агента; у нового — четыре на всех.
+    // с визитами плюс три на агента; у нового — три на всех.
     const [days] = await db.select({ n: sql<number>`count(distinct ${dailyPlans.agentId}, ${dailyPlans.planDate})` }).from(dailyPlans)
       .where(and(eq(dailyPlans.tenantId, s.tenantId), eq(dailyPlans.status, "visited"), gte(dailyPlans.planDate, PERIOD_START), lte(dailyPlans.planDate, PERIOD_END)));
     expect(workdays).toBe(22);
     expect(Number(days.n)).toBeGreaterThan(AGENTS * workdays * 0.8);
     expect(legacyDb.count.n).toBe(AGENTS * 3 + Number(days.n));
-    expect(batchDb.count.n).toBe(4);
+    expect(batchDb.count.n).toBe(3);
   }, 120_000);
 
   it("одиночный calculateFraudMetrics — те же числа, что у старого", async () => {

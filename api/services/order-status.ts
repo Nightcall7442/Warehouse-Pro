@@ -9,6 +9,7 @@ import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
 import { affectedRows } from "../lib/db-rows";
 import type { Db, Tx, AuditActor } from "./order-shared";
+import { tellCalledOff, type RoadOrder } from "./courier-notice";
 import { orderWarehouseId, isVanOrder, releasesStock, settleShopDebt, returnedQuantitiesByProduct, heldQuantity, stockEffect, productNames, productLabel, canCancelAnyOrder, orderAccessError, traceOrderChange, traceDebtChange } from "./order-shared";
 
 /*
@@ -41,7 +42,7 @@ export async function cancel(db: Db, tenantId: number, orderId: number, opts: { 
     внутри замыкания транзакции и считает переменную по-прежнему пустой, а
     поля внутри ветки — недоступными.
   */
-  const cancelled: { debt: { total: number; shopId: number } | null } = { debt: null };
+  const cancelled: { debt: { total: number; shopId: number } | null; road: RoadOrder | null } = { debt: null, road: null };
   await db.transaction(async (tx) => {
     const isPrivileged = canCancelAnyOrder(opts.userRole);
     const conditions = [eq(orders.id, orderId), eq(orders.tenantId, tenantId)];
@@ -58,11 +59,13 @@ export async function cancel(db: Db, tenantId: number, orderId: number, opts: { 
     const [order] = await tx.select({
       id: orders.id, status: orders.status, shopId: orders.shopId,
       total: orders.total, paymentMethod: orders.paymentMethod, warehouseId: orders.warehouseId,
+      orderNumber: orders.orderNumber, deliveryStatus: orders.deliveryStatus, courierId: orders.courierId,
     }).from(orders).where(and(...conditions)).for("update").limit(1);
     // «Заказ не найден» значило и «нет такого», и «чужой». Права не
     // меняются — меняется объяснение.
     if (!order) throw await orderAccessError(tx, tenantId, orderId, "Отменить");
     if (order.status !== "new") throw new Error("Можно отменить только новые заказы");
+    cancelled.road = order;
 
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
     // Освобождаем ровно то, что строка действительно держит: частичная
@@ -112,6 +115,7 @@ export async function cancel(db: Db, tenantId: number, orderId: number, opts: { 
   });
 
   await invalidateReports(tenantId, "order");
+  await tellCalledOff(db, tenantId, cancelled.road, "cancelled");
 
   const debtTrace = cancelled.debt;
   if (debtTrace) {
@@ -145,13 +149,14 @@ export async function updateStatus(
 ) {
   let auditAction: string | null = null;
   let statusBefore = "";
+  const was: { road: RoadOrder | null } = { road: null };
 
   await db.transaction(async (tx) => {
     const [order] = await tx.select({
       id: orders.id, status: orders.status, shopId: orders.shopId,
       agentId: orders.agentId, total: orders.total, subtotal: orders.subtotal,
       deliveryStatus: orders.deliveryStatus, paymentMethod: orders.paymentMethod,
-      orderNumber: orders.orderNumber, warehouseId: orders.warehouseId,
+      orderNumber: orders.orderNumber, warehouseId: orders.warehouseId, courierId: orders.courierId,
     }).from(orders)
       // Soft-deleted orders already gave their stock back; moving them through
       // the lifecycle again would double-count it. Locked so two concurrent
@@ -181,6 +186,7 @@ export async function updateStatus(
     // Запоминается для журнала: после транзакции старого статуса уже не
     // прочитать, а именно направление перехода и объясняют потом.
     statusBefore = order.status;
+    was.road = order;
     auditAction = reopening ? "order.reopened"
       : reversesRevenue(order.status, newStatus) ? "order.revenue_reversed"
       : null;
@@ -406,6 +412,8 @@ export async function updateStatus(
     });
   }
 
+  if (newStatus === "cancelled" || newStatus === "returned") await tellCalledOff(db, tenantId, was.road, newStatus);
+
   // Notify agent about status change (non-blocking)
   try {
     const [orderRow] = await db.select({ orderNumber: orders.orderNumber, agentId: orders.agentId, shopId: orders.shopId })
@@ -430,6 +438,7 @@ export async function updateStatus(
 
 export async function deleteOrder(db: Db, tenantId: number, orderId: number, actor?: AuditActor) {
   let deletedMeta: Record<string, unknown> = {};
+  const was: { road: RoadOrder | null } = { road: null };
   await db.transaction(async (tx) => {
     // Locked for the same reason as cancel() above: without it, two
     // concurrent deletes both pass the `deletedAt IS NULL` check and each
@@ -442,8 +451,10 @@ export async function deleteOrder(db: Db, tenantId: number, orderId: number, act
       total: orders.total,
       paymentMethod: orders.paymentMethod,
       warehouseId: orders.warehouseId,
+      orderNumber: orders.orderNumber, deliveryStatus: orders.deliveryStatus, courierId: orders.courierId,
     }).from(orders).where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt))).for("update").limit(1);
     if (!order) throw new Error("Заказ не найден или уже удалён");
+    was.road = order;
     // Удаление не возвращает товар доставленного заказа и прячет его из вечернего
     // расчёта вместе с наличными. Отмена делает и то и другое правильно.
     if (order.status === "delivered" && await isVanOrder(tx, tenantId, order)) {
@@ -492,6 +503,7 @@ export async function deleteOrder(db: Db, tenantId: number, orderId: number, act
 
   await invalidateReports(tenantId, "order");
   await traceOrderChange(db, tenantId, orderId, "order.delete", actor, deletedMeta);
+  await tellCalledOff(db, tenantId, was.road, "deleted");
 
   return { success: true };
 }

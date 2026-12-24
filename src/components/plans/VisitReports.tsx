@@ -4,6 +4,8 @@ import { Camera, ImageOff, Loader2, X, ClipboardList, Store } from "lucide-react
 import { trpc } from "@/providers/trpc";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { monthEnd, monthLabel } from "./month";
 import { useOverlay } from "@/lib/overlay";
 import { format } from "@/lib/business-time";
@@ -278,8 +280,7 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [agentId, setAgentId] = useState(0);
 
-  const { data: agents = [] } = trpc.agent.listAgents.useQuery();
-  const { data, isLoading } = trpc.merchandiser.getReportsByDateRange.useQuery({
+  const { data, isLoading, error, refetch } = trpc.merchandiser.getReportsByDateRange.useQuery({
     dateFrom: `${month}-01`,
     dateTo: monthEnd(month),
     page: 1,
@@ -297,6 +298,17 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
     const all = (data?.data ?? []) as Report[];
     return agentId > 0 ? all.filter(r => r.userId === agentId) : all;
   }, [data, agentId]);
+  /*
+    В отборе — те, кто сдавал отчёты в этом месяце.
+
+    Список брали из агентов, а отчёты сдают мерчандайзеры: выбрать того, чьи
+    отчёты на экране, было нельзя, а любой выбранный давал «отчётов нет».
+  */
+  const people = useMemo(() => {
+    const names = new Map(((data?.data ?? []) as Report[]).map(r => [r.userId, r.userName ?? `#${r.userId}`]));
+    return [...names].map(([id, name]) => ({ value: String(id), label: name })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [data]);
+  const cut = data && data.total > data.data.length ? data.total : null;
 
   const totals = useMemo(() => {
     const withList = rows.filter(r => (r.checklist ?? []).length > 0);
@@ -333,7 +345,7 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
           width="200px"
           options={[
             { value: "0", label: t("Все сотрудники", "Barcha xodimlar") },
-            ...agents.map(a => ({ value: String(a.id), label: a.name })),
+            ...people,
           ]}
         />
       </div>
@@ -342,6 +354,8 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
         <div style={{ padding: "40px", textAlign: "center" }}>
           <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
         </div>
+      ) : error && !data ? (
+        <SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} />
       ) : rows.length === 0 ? (
         <div style={{ padding: "40px", textAlign: "center" }}>
           <Store size={28} style={{ margin: "0 auto 10px", opacity: 0.2, color: "var(--color-text-tertiary)" }} />
@@ -360,6 +374,11 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
           ))}
         </div>
       )}
+      {cut && (
+        <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: 0, textAlign: "center" }}>
+          {t(`Показаны последние ${data!.data.length} отчётов из ${cut}`, `${cut} ta hisobotdan oxirgi ${data!.data.length} tasi ko'rsatildi`)}
+        </p>
+      )}
     </div>
   );
 }
@@ -375,7 +394,7 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
 export function ShopVisitReports({ shopId, lang }: { shopId: number; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const [openId, setOpenId] = useState<number | null>(null);
-  const { data, isLoading } = trpc.merchandiser.getReportsByShop.useQuery({ shopId, page: 1, pageSize: 10 });
+  const { data, isLoading, error, refetch } = trpc.merchandiser.getReportsByShop.useQuery({ shopId, page: 1, pageSize: 10 });
   const rows = (data?.data ?? []) as Report[];
 
   if (isLoading) {
@@ -385,6 +404,7 @@ export function ShopVisitReports({ shopId, lang }: { shopId: number; lang: strin
       </div>
     );
   }
+  if (error && !data) return <SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} />;
   if (rows.length === 0) {
     return (
       <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: 0, padding: "12px 0" }}>

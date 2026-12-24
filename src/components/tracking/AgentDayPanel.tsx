@@ -36,6 +36,9 @@ export interface AgentDay {
   planned: number;
   /** Доля выполнения плана продаж, проценты. null — плана на месяц нет. */
   normPct: number | null;
+  /** Что не загрузилось: сбой — не «плана на день нет» и не «визитов ещё не было». */
+  plansFailed?: boolean;
+  normFailed?: boolean;
   /** Заряд телефона, проценты. null — телефон не сообщал. */
   battery: number | null;
   /** Пройдено за день по точкам GPS, километры. null — точек меньше двух. */
@@ -100,11 +103,12 @@ function Ring({
 }
 
 export function AgentDayPanel({
-  name, day, loading, onPhotoOpen, t,
+  name, day, loading, onRetry, onPhotoOpen, t,
 }: {
   name: string;
   day: AgentDay;
   loading: boolean;
+  onRetry?: () => void;
   onPhotoOpen: (url: string) => void;
   t: (ru: string, uz: string) => string;
 }) {
@@ -197,6 +201,7 @@ export function AgentDayPanel({
           label={t("Обход", "Aylanma")}
           caption={day.planned > 0
             ? t(`из ${day.planned} точек`, `${day.planned} nuqtadan`)
+            : day.plansFailed ? t("не загрузилось", "yuklanmadi")
             : t("плана на день нет", "kunlik reja yo'q")}
           valueText={day.planned > 0 ? `${visitPct}%` : "—"}
         />
@@ -207,12 +212,23 @@ export function AgentDayPanel({
           label={t("Норма", "Norma")}
           caption={day.normPct != null
             ? t("плана продаж за месяц", "oylik savdo rejasi")
+            : day.normFailed ? t("не загрузилось", "yuklanmadi")
             : t("план не задан", "reja belgilanmagan")}
           valueText={day.normPct != null ? `${Math.round(day.normPct)}%` : "—"}
         />
       </div>
 
-      <div className="flex items-baseline gap-1.5 text-[11px]" style={{ color: "var(--color-text-secondary)" }}>
+      {day.plansFailed && (
+        <p role="alert" className="text-[12px] m-0" style={{ color: "var(--color-danger-text)" }}>
+          {t("Визиты дня не загрузились.", "Kun tashriflari yuklanmadi.")}{" "}
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="underline font-semibold" style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer" }}>
+              {t("Повторить", "Qayta urinish")}
+            </button>
+          )}
+        </p>
+      )}
+      <div className="flex items-baseline gap-1.5 text-[11px]" style={{ color: "var(--color-text-secondary)", display: day.plansFailed ? "none" : undefined }}>
         <span ref={visitedRef} className="text-sm font-bold font-data text-primary">0</span>
         <span>{t("из", "dan")}</span>
         <span className="font-data">{day.planned}</span>
@@ -226,7 +242,7 @@ export function AgentDayPanel({
         отдачи не существовало, а отчёт печатал про него «да» или «нет». Здесь
         он открывается в один щелчок — от точки на карте до фотографии витрины.
       */}
-      <div>
+      <div style={{ display: day.plansFailed ? "none" : undefined }}>
         <div className="flex items-center gap-1.5 mb-1.5">
           <Camera size={12} style={{ color: "var(--color-text-tertiary)" }} />
           <span className="text-[10px] font-semibold tracking-wide uppercase"

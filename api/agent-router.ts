@@ -1,57 +1,34 @@
 import { z } from "zod";
 import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
 import { TRPCError } from "@trpc/server";
-import { createRouter, fieldSalesQuery, merchVisitQuery, supervisorQuery, authedQuery, reportsQuery } from "./middleware";
+import { createRouter, fieldSalesQuery, merchVisitQuery, pointsQuery, supervisorQuery, reportsQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { agentLocations, dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
-import { eq, and, sql, desc, gte, lte , inArray, isNull, type SQL } from "drizzle-orm";
-import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
-import { sseBus } from "./lib/sse";
+import { dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
+import { eq, and, sql, inArray, type SQL } from "drizzle-orm";
 import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
 import { cache, withTenantDataCache, CacheTTL } from "./lib/cache";
 import { verifyVisit } from "./services/anti-fraud";
+import { agentDebts } from "./services/agent-debts";
+import { teamStanding } from "./services/team-standing";
+import { auditActor, recordAudit } from "./services/audit-log";
+import { createVisitPlans, type Assigned } from "./services/visit-planning";
+import { movePlans, removePlans, requireVisitor, tellAssigned, visitorsOf } from "./services/visit-changes";
+import { latestPoints, MAX_POINTS, pointInput, savePoints, sentAtInput, trailOf } from "./services/agent-points";
 import { haversineKm } from "./lib/geo";
-import { bizClock, dayEndUtc, dayStartUtc, onDate } from "./lib/date-range";
+import { onDate } from "./lib/date-range";
 import { photoRef } from "./lib/photo-url";
+import { assertWholePoint, latitudeField, longitudeField } from "./lib/coords";
+import { shopName, shopTexts } from "./lib/shop-fields";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { affectedRows } from "./lib/db-rows";
 import { recordedAtInput, eventTime } from "./lib/event-time";
 import { NO_ORDER_REASONS } from "@contracts/no-order-reason";
 import { visitHasOrderSql, noOrderFields } from "./services/no-order-visits";
-import { businessDayStart, businessDaysAgo, businessToday } from "@contracts/business-time";
-import { dateColumnDay } from "./lib/period";
+import { businessToday } from "@contracts/business-time";
 
 
-/**
- * Принять время съёмки от устройства — или отбросить его, оставив точку.
- *
- * Время приходит от клиента, и проверить его нечем: часы на телефоне ставит
- * владелец телефона. Поэтому здесь не «доверять или нет», а «в каких пределах
- * это вообще осмысленно».
- *
- * Из будущего — отбрасывается: точка не может быть снята позже, чем принята.
- * Небольшой запас оставлен на расхождение часов, оно бывает у всех.
- *
- * Старше недели — тоже отбрасывается: буфер устройства столько не живёт, и
- * такое значение говорит о сбитых часах, а не о долгом отсутствии связи.
- *
- * Негодное время НЕ отменяет саму точку. Координата — это факт, зафиксированный
- * устройством, и терять её из-за неверных часов хуже, чем потерять точность
- * времени: created_at всё равно останется, и на карте точка будет видна.
- */
-function sanitizeRecordedAt(value?: string): Date | undefined {
-  if (!value) return undefined;
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return undefined;
-
-  const now = Date.now();
-  const CLOCK_SKEW_MS = 5 * 60_000;
-  const MAX_BUFFER_AGE_MS = 7 * 24 * 60 * 60_000;
-
-  if (at.getTime() > now + CLOCK_SKEW_MS) return undefined;
-  if (at.getTime() < now - MAX_BUFFER_AGE_MS) return undefined;
-  return at;
-}
+/** День визита — строкой «ГГГГ-ММ-ДД», какой его видит человек: в plan_date времени нет. */
+const planDayInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "День задаётся как ГГГГ-ММ-ДД");
 
 /**
  * Проверить, что территории из запроса принадлежат этой организации.
@@ -221,15 +198,31 @@ function resolvePlanAgentFilter(
   return ctx.user.id;
 }
 
+/** Кому можно переносить магазины: территории в вебе ведут они же. */
+const OFFICE = ["ceo", "operator", "supervisor"];
+
 /** План по условиям доступа — или NOT_FOUND. Общая дверь для отметки визита. */
 async function requirePlan(conditions: SQL[]) {
   const [plan] = await getDb()
-    .select({ id: dailyPlans.id, agentId: dailyPlans.agentId, planDate: dailyPlans.planDate })
+    .select({ id: dailyPlans.id })
     .from(dailyPlans).where(and(...conditions)).limit(1);
   if (!plan) {
     throw new TRPCError({ code: "NOT_FOUND", message: "План не найден или назначен другому сотруднику" });
   }
-  return plan;
+}
+
+/**
+ * Отказать в отметке, если место на телефоне подменено.
+ *
+ * Стоял только на пути с фотоотчётом: та же отметка кнопкой «Без фото»
+ * проходила, и запрет обходился одним нажатием. Порог — 70: подмена координат
+ * и ещё что-то (далеко от магазина, третий визит за день). Плохим сигналом
+ * его не набрать — см. services/anti-fraud.
+ */
+async function refuseFakeVisit(db: ReturnType<typeof getDb>, planId: number, tenantId: number, photoUrl?: string) {
+  const check = await verifyVisit(db, planId, tenantId, undefined, photoUrl);
+  if (check.fraudScore < 70) return;
+  throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Визит заблокирован системой фрод-мониторинга: ${check.reasons.join("; ")}` });
 }
 
 /*
@@ -317,8 +310,15 @@ export const agentRouter = createRouter({
   // Same reasoning as listAgents — supervisor only needs name+city for the
   // shop picker, not the full shop.list (operator-only) response.
   listShopsForPlan: supervisorQuery.query(async ({ ctx }) => {
-    return getDb().select({ id: shops.id, name: shops.name, city: shops.city })
+    return getDb().select({
+      id: shops.id, name: shops.name, city: shops.city,
+      // Телефон собирает магазины по территориям, как сайт. Без них он делил их
+      // по городу: вся сеть одной кучей, и район назначить было нечем. Адрес —
+      // отличить два «Анжира» на соседних улицах.
+      district: shops.district, address: shops.address, territoryName: territories.name,
+    })
       .from(shops)
+      .leftJoin(territories, and(eq(territories.id, shops.territoryId), eq(territories.tenantId, ctx.tenant.id)))
       .where(and(eq(shops.tenantId, ctx.tenant.id), eq(shops.status, "active")));
   }),
 
@@ -367,221 +367,40 @@ export const agentRouter = createRouter({
       .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"))));
   }),
 
+  // Долги по моим заказам — тем же правилом, что долг магазина у офиса: services/agent-debts.
+  myDebts: fieldSalesQuery
+    .input(z.object({ withCash: z.boolean().optional() }).optional())
+    .query(({ input, ctx }) => agentDebts(getDb(), ctx.tenant.id, ctx.user.id, input)),
+
   // All active shops in tenant — for order creation & shop picker
-  /*
-    Долги, которые агент создал сам.
-
-    Долговый заказ — это обещание магазина заплатить позже, и собирать его
-    едет тот же агент. Места, где он видел бы свой список, в приложении не
-    было: долг показывался только сводной цифрой на «Дне» и полностью — в
-    отчёте, куда агента не пускают.
-
-    Что считается долгом — ровно то же, что и в расчёте долга магазина
-    (services/shop-debt.ts), иначе суммы у агента и у офиса разошлись бы:
-
-      • отменённые и возвращённые заказы не должны ничего;
-      • заказ «в долг» должен с момента оформления — в этом его смысл;
-      • остальные — только когда товар уехал, то есть со статуса delivered;
-      • из суммы вычитается оплаченное ИМЕННО по этому заказу.
-
-    Выборка сужена до своих заказов: orders.agent_id = вызывающий. Чужие
-    долги агенту не видны, даже в том же магазине.
-  */
-  myDebts: fieldSalesQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const rows = await db.execute(sql`
-      SELECT
-        o.id                AS orderId,
-        o.order_number      AS orderNumber,
-        o.payment_method    AS paymentMethod,
-        o.status            AS status,
-        o.created_at        AS createdAt,
-        s.id                AS shopId,
-        s.name              AS shopName,
-        s.phone             AS shopPhone,
-        s.address           AS shopAddress,
-        CAST(o.total AS DECIMAL(15,2)) AS total,
-        COALESCE(p.paid, 0)            AS paid,
-        GREATEST(0, CAST(o.total AS DECIMAL(15,2)) - COALESCE(p.paid, 0)) AS remaining
-      FROM orders o
-      JOIN shops s ON s.id = o.shop_id AND s.tenant_id = o.tenant_id
-      LEFT JOIN (
-        SELECT order_id, SUM(CAST(amount AS DECIMAL(15,2))) AS paid
-        FROM payments
-        WHERE tenant_id = ${ctx.tenant.id} AND type = 'payment' AND order_id IS NOT NULL
-        GROUP BY order_id
-      ) p ON p.order_id = o.id
-      WHERE o.tenant_id = ${ctx.tenant.id}
-        AND o.agent_id  = ${ctx.user.id}
-        AND o.deleted_at IS NULL
-        AND o.status NOT IN ('cancelled', 'returned')
-        AND (o.payment_method = 'debt' OR o.status = 'delivered')
-        AND CAST(o.total AS DECIMAL(15,2)) - COALESCE(p.paid, 0) > 0
-      ORDER BY o.created_at ASC
-      LIMIT 500
-    `);
-
-    // Драйвер отдаёт [строки, описание полей]; нужен только первый элемент.
-    // Драйвер отдаёт [строки, описание полей]; нужен только первый элемент.
-    // Через unknown: типы драйвера описывают и результат INSERT, который с
-    // массивом строк не пересекается, и прямое приведение он не пропускает.
-    const list = (Array.isArray(rows) ? rows[0] : rows) as unknown as Array<Record<string, unknown>>;
-    return list.map(r => ({
-      orderId:       Number(r.orderId),
-      orderNumber:   String(r.orderNumber ?? ""),
-      paymentMethod: String(r.paymentMethod ?? "cash"),
-      status:        String(r.status ?? ""),
-      createdAt:     r.createdAt as Date,
-      shopId:        Number(r.shopId),
-      shopName:      String(r.shopName ?? ""),
-      shopPhone:     r.shopPhone == null ? null : String(r.shopPhone),
-      shopAddress:   r.shopAddress == null ? null : String(r.shopAddress),
-      total:         String(r.total ?? "0"),
-      paid:          String(r.paid ?? "0"),
-      remaining:     String(r.remaining ?? "0"),
-    }));
-  }),
   availableShops: fieldSalesQuery
     .input(shopDirectoryInput)
     .query(async ({ input, ctx }) => {
       return listActiveShops(ctx.tenant.id, input);
     }),
 
-  saveLocation: fieldSalesQuery
-    .input(z.object({
-      lat: z.string().refine(v => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= -90 && n <= 90; }, "Широта должна быть от -90 до 90"),
-      lng: z.string().refine(v => { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) && n >= -180 && n <= 180; }, "Долгота должна быть от -180 до 180"),
-      accuracy: z.string().optional(),
-      batteryLevel: z.number().optional(),
-      // Когда точка снята устройством. Приходит у точек, пролежавших в буфере
-      // без связи; у отправленных сразу его нет и оно не нужно.
-      recordedAt: z.string().datetime().optional(),
-      // Система телефона пометила координаты как подменённые (Android).
-      mocked: z.boolean().optional(),
-    }))
-    .mutation(async ({ input, ctx }) => {
-      await getDb().insert(agentLocations).values({
-        tenantId: ctx.tenant.id,
-        agentId:  ctx.user.id,
-        lat:      input.lat,
-        lng:      input.lng,
-        accuracy: input.accuracy,
-        batteryLevel: input.batteryLevel,
-        recordedAt: sanitizeRecordedAt(input.recordedAt),
-        mocked: input.mocked === true,
-      });
-
-      sseBus.emit({
-        type: "agent.location_updated",
-        tenantId: ctx.tenant.id,
-        userId: ctx.user.id,
-        data: { agentId: ctx.user.id, lat: input.lat, lng: input.lng, accuracy: input.accuracy, batteryLevel: input.batteryLevel },
-      });
-
+  // Точки GPS: приём и выдача карте — services/agent-points.
+  saveLocation: pointsQuery
+    .input(pointInput.extend({ sentAt: sentAtInput }))
+    .mutation(async ({ input: { sentAt, ...point }, ctx }) => {
+      await savePoints(getDb(), { tenantId: ctx.tenant.id, agentId: ctx.user.id }, [point], sentAt);
       return { success: true };
     }),
 
-  getLocations: supervisorQuery.query(async ({ ctx }) => {
-    // Get latest location per agent using a simpler approach
-    const db = getDb();
-    
-    // Окно в сутки.
-    //
-    // Раньше условия по времени тут не было, и max(id) на агента считался по
-    // всему диапазону индекса tenant_id. За год у клиента с тридцатью агентами
-    // в agent_locations накапливается порядка 2,4 млн строк (точка раз в две
-    // минуты × рабочий день × тридцать агентов), удалять их нечему. Экран
-    // трекинга опрашивает этот маршрут каждые 15 секунд с мобильного и каждые
-    // 30 с веба: два открытых экрана — примерно шесть полных проходов в минуту,
-    // непрерывно.
-    //
-    // Сутки, а не час: агент мог не выходить на связь с вечера, и вчерашняя
-    // точка на карте «где все сейчас» ещё что-то значит. Точка старше суток не
-    // значит уже ничего, зато условие по created_at ложится на существующий
-    // idx_locations_tenant_created и превращает полный проход в короткий срез.
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  // Накопленное без связи — пачкой: по одной точке за запрос рабочий день
+  // уходил частями и не успевал уйти за одно подключение.
+  saveLocations: pointsQuery
+    .input(z.object({ points: z.array(pointInput).min(1).max(MAX_POINTS), sentAt: sentAtInput }))
+    .mutation(async ({ input, ctx }) => {
+      await savePoints(getDb(), { tenantId: ctx.tenant.id, agentId: ctx.user.id }, input.points, input.sentAt);
+      return { success: true };
+    }),
 
-    // First get the max IDs per agent
-    const maxIds = await db.select({
-      agentId: agentLocations.agentId,
-      maxId: sql<number>`max(${agentLocations.id})`,
-    })
-      .from(agentLocations)
-      .where(and(
-        eq(agentLocations.tenantId, ctx.tenant.id),
-        gte(agentLocations.createdAt, since),
-      ))
-      .groupBy(agentLocations.agentId);
+  getLocations: supervisorQuery.query(({ ctx }) => latestPoints(getDb(), ctx.tenant.id)),
 
-    if (maxIds.length === 0) return [];
-
-    const ids = maxIds.map(m => m.maxId);
-
-    // Then get the full records for those IDs
-    const results = await db.select({
-      id: agentLocations.id, agentId: agentLocations.agentId,
-      lat: agentLocations.lat, lng: agentLocations.lng,
-      accuracy: agentLocations.accuracy, batteryLevel: agentLocations.batteryLevel,
-      createdAt: agentLocations.createdAt,
-      recordedAt: agentLocations.recordedAt,
-      // Время съёмки, если оно известно, иначе время получения сервером. У
-      // точек, пролежавших в буфере без связи, это разные вещи: карта должна
-      // показывать, когда агент там был, а не когда телефон дозвонился.
-      at: sql<Date>`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`,
-      // Телефон пометил координаты как подменённые. Писалось с первого дня,
-      // а читалось нигде: супервайзер видел метку «на связи» там, куда
-      // человека поставило приложение-подделка.
-      mocked: agentLocations.mocked,
-      agentName: users.name,
-    })
-      .from(agentLocations)
-      .leftJoin(users, and(eq(agentLocations.agentId, users.id), eq(users.tenantId, ctx.tenant.id)))
-      .where(sql`${agentLocations.id} IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})`)
-      .orderBy(desc(sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`));
-
-    return results;
-  }),
-
-  // ── GPS Trail History ───────────────────────────────────────────────────────
   getTrail: supervisorQuery
     .input(z.object({ agentId: z.number(), date: z.string().optional() }).optional())
-    .query(async ({ input, ctx }) => {
-      if (!input?.agentId) return [];
-      // День — ташкентский: от полуночи до полуночи по Ташкенту, строками в
-      // UTC, как их сравнивает сессия MySQL (lib/date-range).
-      const dateStr = input.date ?? businessToday();
-      const start = dayStartUtc(dateStr);
-      const end = dayEndUtc(dateStr);
-
-      return getDb().select({
-        id: agentLocations.id,
-        lat: agentLocations.lat,
-        lng: agentLocations.lng,
-        accuracy: agentLocations.accuracy,
-        createdAt: agentLocations.createdAt,
-        recordedAt: agentLocations.recordedAt,
-      // Время съёмки, если оно известно, иначе время получения сервером. У
-      // точек, пролежавших в буфере без связи, это разные вещи: карта должна
-      // показывать, когда агент там был, а не когда телефон дозвонился.
-        at: sql<Date>`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`,
-      })
-        .from(agentLocations)
-        .where(and(
-          eq(agentLocations.tenantId, ctx.tenant.id),
-          eq(agentLocations.agentId, input.agentId),
-          // Предусловие по created_at для индекса (COALESCE его не умеет).
-          // Границы точные из окна sanitizeRecordedAt: skew 5 мин, буфер 7 сут.
-          sql`${agentLocations.createdAt} >= DATE_SUB(${start}, INTERVAL 5 MINUTE)`,
-          sql`${agentLocations.createdAt} <= DATE_ADD(${end}, INTERVAL 7 DAY)`,
-          // Границы периода тоже по времени съёмки: иначе точка, снятая в два
-          // часа дня и залитая в шесть вечера, не попала бы в запрос за
-          // дневной отрезок — то есть именно тот случай, ради которого поле и
-          // заведено.
-          sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}) >= ${start}`,
-          sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}) < ${end}`,
-        ))
-        .orderBy(sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`);
-    }),
+    .query(({ input, ctx }) => (input?.agentId ? trailOf(getDb(), ctx.tenant.id, input.agentId, input.date ?? businessToday()) : [])),
 
   getPlans: fieldSalesQuery
     .input(z.object({ agentId: z.number().optional(), date: z.string().optional() }))
@@ -613,6 +432,10 @@ export const agentRouter = createRouter({
         notes: dailyPlans.notes, createdAt: dailyPlans.createdAt,
         shopName: shops.name, shopAddress: shops.address, shopDebt: shops.debt,
         shopCity: shops.city, agentName: users.name, shopId: dailyPlans.shopId,
+        // Позвонить, проложить маршрут, найти ближайший — прямо из плана: без
+        // них телефон тянул ради этого весь справочник магазинов.
+        shopPhone: shops.phone, shopGpsLat: shops.gpsLat, shopGpsLng: shops.gpsLng,
+        shopPhotoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt),
         // Без agentId экран супервайзера складывал планы ВСЕХ агентов в одну
         // группу: он группирует по p.agentId, а поле не приезжало, и
         // `p.agentId ?? 0` давало ноль для каждой строки. Заметить было нечем —
@@ -630,7 +453,10 @@ export const agentRouter = createRouter({
         .leftJoin(shops, and(eq(dailyPlans.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .leftJoin(users, and(eq(dailyPlans.agentId, users.id), eq(users.tenantId, ctx.tenant.id)))
         .where(and(...conditions))
-        .limit(100);
+        // Без предела: день всегда один. Стояло сто строк без порядка — у
+        // команды в десять человек визиты сверх сотни пропадали, и «обход 20
+        // из 24» считался по тем, что поместились.
+        .orderBy(dailyPlans.id);
     }),
 
   // Optimized route — sort plans by distance from current location
@@ -761,6 +587,7 @@ export const agentRouter = createRouter({
       }
       await requirePlan(conditions);
       const reason = await noOrderPatch(input.planId, input.status, input);
+      if (!isPrivileged && input.status === "visited") await refuseFakeVisit(getDb(), input.planId, ctx.tenant.id);
       // Stamped only on the way in to "visited", and cleared if the plan is
       // moved back — a stale timestamp on a plan that is no longer visited
       // would show up in the report as a visit that never happened.
@@ -798,38 +625,13 @@ export const agentRouter = createRouter({
         conditions.push(eq(dailyPlans.agentId, ctx.user.id));
       }
       const db = getDb();
-      const plan = await requirePlan(conditions);
+      await requirePlan(conditions);
       // Причину проверяем до снимка и подлога: «Другое» без текста — отказ сразу.
       const reason = await noOrderPatch(input.planId, "visited", input);
 
       // Run fraud check before saving visit
       if (!isPrivileged) {
-        // Сутки дня плана — по Ташкенту: точки GPS ночью и утром до пяти иначе
-        // приписывались соседнему дню.
-        const dayStart = businessDayStart(dateColumnDay(plan.planDate));
-        const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-        const gpsPings = await db.select({
-          lat: agentLocations.lat,
-          lng: agentLocations.lng,
-          createdAt: agentLocations.createdAt,
-          // Без этого поля проверка не видела подмены координат: +50 за
-          // эмулятор не начислялось никогда, и порог блокировки 70 был
-          // недостижим (максимум 40 за расстояние + 25 за повтор). «Фрод-
-          // мониторинг блокирует визит» не срабатывал ни для кого.
-          mocked: agentLocations.mocked,
-        }).from(agentLocations)
-          .where(and(
-            eq(agentLocations.tenantId, ctx.tenant.id),
-            eq(agentLocations.agentId, plan.agentId!),
-            gte(agentLocations.createdAt, dayStart),
-            lte(agentLocations.createdAt, dayEnd),
-          ))
-          .orderBy(agentLocations.createdAt);
-
-        const check = await verifyVisit(db, input.planId, ctx.tenant.id, gpsPings, input.photoUrl);
-        if (check.fraudScore >= 70) {
-          throw new Error(`Визит заблокирован системой фрод-мониторинга: ${check.reasons.join("; ")}`);
-        }
+        await refuseFakeVisit(db, input.planId, ctx.tenant.id, input.photoUrl);
       }
 
       await db.update(dailyPlans).set({
@@ -851,39 +653,31 @@ export const agentRouter = createRouter({
       return { success: true };
     }),
 
+  /** Кому назначают визиты: агенты и мерчендайзеры. listAgents — про заказы, там мерчендайзеру не место. */
+  listVisitors: supervisorQuery.query(({ ctx }) => visitorsOf(getDb(), ctx.tenant.id)),
+
   createPlan: supervisorQuery
-    .input(z.object({ agentId: z.number(), shopId: z.number(), planDate: z.string(), notes: z.string().optional() }))
+    .input(z.object({ agentId: z.number(), shopId: z.number(), planDate: planDayInput, notes: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      // Validate that agentId belongs to this tenant
-      const [agent] = await db.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, input.agentId), eq(users.tenantId, ctx.tenant.id))).limit(1);
-      if (!agent) throw new Error("Агент не найден в вашем тенанте");
-
-      // Validate that shopId belongs to this tenant
-      const [shop] = await db.select({ id: shops.id }).from(shops)
-        .where(and(eq(shops.id, input.shopId), eq(shops.tenantId, ctx.tenant.id))).limit(1);
+      const db = getDb(), tenantId = ctx.tenant.id;
+      await requireVisitor(db, tenantId, input.agentId);
+      const [shop] = await db.select({ status: shops.status }).from(shops)
+        .where(and(eq(shops.id, input.shopId), eq(shops.tenantId, tenantId))).limit(1);
       if (!shop) throw new Error("Магазин не найден в вашем тенанте");
+      if (shop.status !== "active") throw new TRPCError({ code: "BAD_REQUEST", message: "Магазин в архиве — визит туда не назначить" });
 
-      // Check for duplicate plan (same agent + shop + date)
-      const [existing] = await db.select({ id: dailyPlans.id }).from(dailyPlans)
-        .where(and(
-          eq(dailyPlans.tenantId, ctx.tenant.id),
-          eq(dailyPlans.agentId, input.agentId),
-          eq(dailyPlans.shopId, input.shopId),
-          eq(dailyPlans.planDate, new Date(input.planDate)),
-        )).limit(1);
-      if (existing) throw new Error("План для этого агента и магазина на эту дату уже существует");
-
-      const [result] = await db.insert(dailyPlans).values({
-        tenantId:  ctx.tenant.id,
-        agentId:   input.agentId,
-        shopId:    input.shopId,
-        planDate:  new Date(input.planDate),
-        notes:     input.notes ? sanitizeString(input.notes) : null,
-        createdBy: ctx.user.id,
+      const assigned: Assigned = new Map();
+      const { created } = await createVisitPlans(db, {
+        tenantId, createdBy: ctx.user.id, assigned, days: [input.planDate],
+        pairs: [{ agentId: input.agentId, shopId: input.shopId }],
+        notes: input.notes ? sanitizeString(input.notes) : null,
       });
-      return { id: Number(result.insertId) };
+      if (created === 0) throw new Error("План для этого агента и магазина на эту дату уже существует");
+      await tellAssigned(db, tenantId, assigned);
+      const [plan] = await db.select({ id: dailyPlans.id }).from(dailyPlans)
+        .where(and(eq(dailyPlans.tenantId, tenantId), eq(dailyPlans.agentId, input.agentId), eq(dailyPlans.shopId, input.shopId), onDate(dailyPlans.planDate, input.planDate)))
+        .limit(1);
+      return { id: Number(plan?.id ?? 0) };
     }),
 
   /**
@@ -907,79 +701,77 @@ export const agentRouter = createRouter({
     .input(z.object({
       agentId: z.number(),
       shopIds: z.array(z.number()).min(1).max(500),
-      planDate: z.string(),
+      planDate: planDayInput,
       notes: z.string().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      const planDate = new Date(input.planDate);
-      // TRPCError, а не throw new Error: обработчик ошибок подменяет текст у
-      // INTERNAL_SERVER_ERROR на «Внутренняя ошибка сервера», и отказ по делу
-      // становится неотличим от падения — ни пользователю, ни в разборе.
-      if (Number.isNaN(planDate.getTime())) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Некорректная дата плана" });
-      }
+      const db = getDb(), tenantId = ctx.tenant.id;
+      await requireVisitor(db, tenantId, input.agentId);
 
-      const [agent] = await db.select({ id: users.id }).from(users)
-        .where(and(eq(users.id, input.agentId), eq(users.tenantId, ctx.tenant.id))).limit(1);
-      if (!agent) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Агент не найден в вашей организации" });
-      }
-
-      // Принадлежность проверяется по всем магазинам сразу, и дальше в работу
-      // идут только подтверждённые: чужой id из списка молча отбрасывается,
-      // а не создаёт план на магазин другого арендатора.
-      const uniqueShopIds = [...new Set(input.shopIds)];
-      const ownShops = await db.select({ id: shops.id }).from(shops)
-        .where(and(inArray(shops.id, uniqueShopIds), eq(shops.tenantId, ctx.tenant.id)));
-      if (ownShops.length === 0) {
+      // Чужой или выдуманный id из списка отбрасывается, а не создаёт план на
+      // магазин другого арендатора; сколько таких — сказано в ответе.
+      const wanted = [...new Set(input.shopIds)];
+      const own = (await db.select({ id: shops.id }).from(shops)
+        .where(and(inArray(shops.id, wanted), eq(shops.tenantId, tenantId)))).map(s => s.id);
+      if (own.length === 0) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Ни один из выбранных магазинов не найден в вашей организации" });
       }
 
-      const existing = await db.select({ shopId: dailyPlans.shopId }).from(dailyPlans)
-        .where(and(
-          eq(dailyPlans.tenantId, ctx.tenant.id),
-          eq(dailyPlans.agentId, input.agentId),
-          eq(dailyPlans.planDate, planDate),
-          inArray(dailyPlans.shopId, ownShops.map(s => s.id)),
-        ));
-      const alreadyPlanned = new Set(existing.map(e => e.shopId));
+      const assigned: Assigned = new Map();
+      const result = await createVisitPlans(db, {
+        tenantId, createdBy: ctx.user.id, assigned, days: [input.planDate],
+        pairs: own.map(shopId => ({ agentId: input.agentId, shopId })),
+        notes: input.notes ? sanitizeString(input.notes) : null,
+      });
+      if (result.closed === own.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Выбранные магазины в архиве — визиты туда не назначить" });
+      }
+      await tellAssigned(db, tenantId, assigned);
+      return { ...result, notFound: wanted.length - own.length };
+    }),
 
-      const toInsert = ownShops
-        .filter(s => !alreadyPlanned.has(s.id))
-        .map(s => ({
-          tenantId:  ctx.tenant.id,
-          agentId:   input.agentId,
-          shopId:    s.id,
-          planDate,
-          notes:     input.notes ? sanitizeString(input.notes) : null,
-          createdBy: ctx.user.id,
-        }));
+  /**
+   * Перенести визиты на другой день или отдать другому: только запланированные
+   * и не прошедшие. fromAgentId — всё, что впереди у одного сотрудника: он
+   * заболел или уходит.
+   */
+  movePlans: supervisorQuery
+    .input(z.object({
+      planIds: z.array(z.number().int().positive()).min(1).max(500).optional(),
+      fromAgentId: z.number().int().positive().optional(),
+      agentId: z.number().int().positive().optional(),
+      planDate: planDayInput.optional(),
+      from: planDayInput.optional(),
+      to: planDayInput.optional(),
+    }).refine(v => v.planIds || (v.fromAgentId && v.agentId)))
+    .mutation(async ({ input, ctx }) => {
+      const { people, ...result } = await movePlans(getDb(), { tenantId: ctx.tenant.id, ...input });
+      for (const { agentId, count } of people) {
+        await recordAudit(getDb(), { ...auditActor(ctx), action: "plans.moved", targetType: "user", targetId: agentId, meta: { count } });
+      }
+      return result;
+    }),
 
-      if (toInsert.length > 0) await db.insert(dailyPlans).values(toInsert);
-
-      return {
-        created: toInsert.length,
-        skipped: alreadyPlanned.size,
-        // Сколько id клиент прислал зря — чужие или несуществующие.
-        notFound: uniqueShopIds.length - ownShops.length,
-      };
+  /** Снять визиты, поставленные по ошибке. Отмеченные и прошедшие остаются историей. */
+  removePlans: supervisorQuery
+    .input(z.object({ planIds: z.array(z.number().int().positive()).min(1).max(500) }))
+    .mutation(async ({ input, ctx }) => {
+      const { people, ...result } = await removePlans(getDb(), { tenantId: ctx.tenant.id, planIds: input.planIds });
+      for (const { agentId, count } of people) {
+        await recordAudit(getDb(), { ...auditActor(ctx), action: "plans.removed", targetType: "user", targetId: agentId, meta: { count } });
+      }
+      return result;
     }),
 
   // Агент может добавить новый магазин — автоматически привязывается к нему
   createShop: fieldSalesQuery
     .input(z.object({
-      name:      z.string().min(1),
-      ownerName: z.string().optional(),
-      phone:     z.string().optional(),
-      address:   z.string().optional(),
-      city:      z.string().optional(),
-      district:  z.string().optional(),
+      name:      shopName,
+      ...shopTexts,
       photoUrl:  z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)")
         .refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
-      gpsLat:    z.preprocess(v => (v === "" ? undefined : v), z.string().refine(v => { const n = Number(v); return Number.isFinite(n) && n >= -90 && n <= 90; }, "Широта должна быть от -90 до 90").optional()),
-      gpsLng:    z.preprocess(v => (v === "" ? undefined : v), z.string().refine(v => { const n = Number(v); return Number.isFinite(n) && n >= -180 && n <= 180; }, "Долгота должна быть от -180 до 180").optional()),
-      notes:     z.string().optional(),
+      gpsLat:    latitudeField,
+      gpsLng:    longitudeField,
       territoryId: z.number().optional(),
       idempotencyKey: z.string().uuid().optional(),
     }))
@@ -987,6 +779,7 @@ export const agentRouter = createRouter({
       const db = getDb();
       const tenantId = ctx.tenant.id;
 
+      assertWholePoint(input);
       if (input.territoryId != null) {
         await assertTenantOwnsTerritories(db, tenantId, [input.territoryId]);
       }
@@ -1116,34 +909,40 @@ export const agentRouter = createRouter({
   updateMyShop: fieldSalesQuery
     .input(z.object({
       id:        z.number(),
-      name:      z.string().min(1).optional(),
-      ownerName: z.string().optional(),
-      phone:     z.string().optional(),
-      address:   z.string().optional(),
-      city:      z.string().optional(),
-      district:  z.string().optional(),
-      notes:     z.string().optional(),
-      territoryId: z.number().optional(),
+      name:      shopName.optional(),
+      ...shopTexts,
+      territoryId: z.number().nullable().optional(),
+      gpsLat:    latitudeField,
+      gpsLng:    longitudeField,
     }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const { id, ...rest } = input;
 
-      if (rest.territoryId != null) {
-        await assertTenantOwnsTerritories(db, ctx.tenant.id, [rest.territoryId]);
-        /*
-          Территорию магазину полевой ставит, только если её ещё нет.
+      assertWholePoint(rest);
+      if (rest.territoryId != null) await assertTenantOwnsTerritories(db, ctx.tenant.id, [rest.territoryId]);
+      /*
+        Территорию и точку магазина полевой ставит, только если их ещё нет.
 
-          Карточку открыли всем полевым на всю организацию (решение владельца
-          27.09.2026) — ради названия, телефона и фото. Заодно агент мог
-          переложить любую точку в любую территорию и так забрать выгодные
-          магазины коллеги: маршруты, планы и отчёты по территориям менялись
-          молча (бизнес-аудит 19.11.2026). Перенос между территориями — офис.
-        */
-        const [cur] = await db.select({ territoryId: shops.territoryId }).from(shops)
+        Карточку открыли всем полевым на всю организацию (решение владельца
+        27.09.2026) — ради названия, телефона и фото. Заодно агент мог
+        переложить любую точку в любую территорию и так забрать выгодные
+        магазины коллеги: маршруты, планы и отчёты по территориям менялись
+        молча (бизнес-аудит 19.11.2026). С координатами то же: по ним
+        проверяется визит, и сдвинуть магазин к себе значило бы «быть» в нём.
+        Перенос — офис. Отказ доставался и самому офису: проверка не смотрела,
+        кто просит, а координаты с телефона не принимались вовсе — экран писал
+        «Сохранено», и они пропадали.
+      */
+      if (!OFFICE.includes(ctx.user.role) && (rest.territoryId !== undefined || rest.gpsLat !== undefined)) {
+        const [cur] = await db.select({ territoryId: shops.territoryId, gpsLat: shops.gpsLat, gpsLng: shops.gpsLng }).from(shops)
           .where(and(eq(shops.id, id), eq(shops.tenantId, ctx.tenant.id))).limit(1);
-        if (cur?.territoryId != null && cur.territoryId !== rest.territoryId) {
+        if (rest.territoryId !== undefined && cur?.territoryId != null && cur.territoryId !== rest.territoryId) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Перенести магазин в другую территорию может офис" });
+        }
+        if (rest.gpsLat !== undefined && cur?.gpsLat != null && cur.gpsLng != null
+          && (Number(cur.gpsLat) !== Number(rest.gpsLat) || Number(cur.gpsLng) !== Number(rest.gpsLng))) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Координаты магазина уже записаны — изменить их может офис" });
         }
       }
 
@@ -1154,10 +953,8 @@ export const agentRouter = createRouter({
       if (typeof rest.city === "string") sanitized.city = sanitizeString(rest.city);
       if (typeof rest.district === "string") sanitized.district = sanitizeString(rest.district);
       if (typeof rest.notes === "string") sanitized.notes = sanitizeString(rest.notes);
-      if (typeof rest.territoryId === "number") sanitized.territoryId = rest.territoryId;
-
       // Skip update if no fields to set
-      if (Object.keys(sanitized).length === 0) return { success: true };
+      if (Object.values(sanitized).every(v => v === undefined)) return { success: true };
 
       const res = await db.update(shops).set(sanitized)
         .where(and(eq(shops.id, id), eq(shops.tenantId, ctx.tenant.id)));
@@ -1197,120 +994,8 @@ export const agentRouter = createRouter({
       return { success: true };
     }),
 
-  // ── Gamification: Leaderboard + Streaks + Achievements ─────────────────────
-  gamification: authedQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const tenantId = ctx.tenant.id;
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    // Import here to avoid circular dependency
-    const { orders, dailyPlans } = await import("@db/schema");
-
-    // Weekly leaderboard: agents ranked by order count
-    const weeklyLeaderboard = await db.select({
-      agentId: users.id,
-      agentName: users.name,
-      orderCount: sql<number>`count(DISTINCT ${orders.id})`,
-      revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-      visitCount: sql<number>`count(DISTINCT ${dailyPlans.id})`,
-    })
-      .from(users)
-      .leftJoin(orders, and(eq(orders.agentId, users.id), sql`${orders.createdAt} >= ${weekAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)))
-      .leftJoin(dailyPlans, and(eq(dailyPlans.agentId, users.id), sql`${dailyPlans.planDate} >= ${weekAgo}`, eq(dailyPlans.status, "visited")))
-      .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent"), eq(users.status, "active")))
-      .groupBy(users.id)
-      .orderBy(desc(sql`count(DISTINCT ${orders.id})`))
-      .limit(10);
-
-    // Current user's stats
-    const [myStats] = await db.select({
-      weeklyOrders: sql<number>`count(DISTINCT ${orders.id})`,
-      weeklyRevenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-      monthlyOrders: sql<number>`(SELECT count(*) FROM ${orders} WHERE agent_id = ${ctx.user.id} AND created_at >= ${monthAgo} AND status = 'delivered')`,
-    })
-      .from(orders)
-      .where(and(eq(orders.agentId, ctx.user.id), sql`${orders.createdAt} >= ${weekAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)));
-
-    // Calculate streak: consecutive days with at least 1 completed order
-    const streakData = await db.select({
-      day: sql<string>`DATE(${bizClock(orders.createdAt)})`,
-      count: sql<number>`count(*)`,
-    })
-      .from(orders)
-      .where(and(
-        eq(orders.agentId, ctx.user.id),
-        inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt),
-        sql`${orders.createdAt} >= ${new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()}`,
-      ))
-      .groupBy(sql`DATE(${bizClock(orders.createdAt)})`)
-      .orderBy(desc(sql`DATE(${bizClock(orders.createdAt)})`));
-
-    let streak = 0;
-    // Start from the most recent active day, not necessarily today
-    for (let i = 0; i < streakData.length; i++) {
-      const expectedDate = businessDaysAgo(i, now);
-      if (streakData[i]?.day === expectedDate && Number(streakData[i]?.count) > 0) {
-        streak++;
-      } else if (i === 0 && streakData[0]?.day !== expectedDate) {
-        // Today has no orders yet — check if yesterday started a streak
-        // Skip the gap and start counting from the last active day
-        continue;
-      } else {
-        break;
-      }
-    }
-
-    // Achievements
-    const achievements = [];
-    const totalAllTime = await db.select({ count: sql<number>`count(*)` })
-      .from(orders)
-      .where(and(eq(orders.agentId, ctx.user.id), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)));
-
-    const total = Number(totalAllTime[0]?.count ?? 0);
-    if (total >= 1) achievements.push({ id: "first_order", title: "Первый заказ", titleUz: "Birinchi buyurtma", icon: "🎯", unlocked: true });
-    if (total >= 10) achievements.push({ id: "orders_10", title: "10 заказов", titleUz: "10 buyurtma", icon: "🔥", unlocked: true });
-    if (total >= 50) achievements.push({ id: "orders_50", title: "50 заказов", titleUz: "50 buyurtma", icon: "⚡", unlocked: true });
-    if (total >= 100) achievements.push({ id: "orders_100", title: "100 заказов", titleUz: "100 buyurtma", icon: "💎", unlocked: true });
-    if (streak >= 3) achievements.push({ id: "streak_3", title: "3 дня подряд", titleUz: "3 kun ketma-ket", icon: "🔥", unlocked: true });
-    if (streak >= 7) achievements.push({ id: "streak_7", title: "Неделя без перерыва", titleUz: "Hafta dam olishsiz", icon: "🏆", unlocked: true });
-
-    // Monthly top agent
-    const [topAgent] = await db.select({
-      agentId: users.id,
-      agentName: users.name,
-      revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
-    })
-      .from(users)
-      .leftJoin(orders, and(eq(orders.agentId, users.id), sql`${orders.createdAt} >= ${monthAgo}`, inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt)))
-      .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent")))
-      .groupBy(users.id)
-      .orderBy(desc(sql`SUM(${orders.total})`))
-      .limit(1);
-
-    return {
-      leaderboard: weeklyLeaderboard.map((r, i) => ({
-        rank: i + 1,
-        agentId: r.agentId,
-        agentName: r.agentName,
-        orderCount: Number(r.orderCount),
-        revenue: Number(r.revenue),
-        visitCount: Number(r.visitCount),
-      })),
-      myStats: {
-        weeklyOrders: Number(myStats?.weeklyOrders ?? 0),
-        weeklyRevenue: Number(myStats?.weeklyRevenue ?? 0),
-        monthlyOrders: Number(myStats?.monthlyOrders ?? 0),
-        streak,
-      },
-      achievements,
-      topAgent: topAgent ? {
-        name: topAgent.agentName,
-        revenue: Number(topAgent.revenue),
-      } : null,
-    };
-  }),
+  // Место в команде, серия дней и достижения — services/team-standing.
+  gamification: fieldSalesQuery.query(({ ctx }) => teamStanding(getDb(), ctx.tenant.id, ctx.user.id)),
 
   /** Get work zones (territories) for a specific agent */
   listWorkZones: supervisorQuery

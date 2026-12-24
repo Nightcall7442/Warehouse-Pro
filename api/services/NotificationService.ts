@@ -1,32 +1,12 @@
-import { notifications, warehouseStock, products, orders, dailyPlans, shops, stockBatches } from "@db/schema";
+import { notifications } from "@db/schema";
 import { eq, and, desc, lt, sql } from "drizzle-orm";
 import { affectedRows } from "../lib/db-rows";
 import { cache, withCache, CacheKeys, CacheTTL } from "../lib/cache";
 import { sseBus } from "../lib/sse";
-import { DEBT_NOTIFICATION_THRESHOLD } from "../lib/constants";
 import { logger } from "../lib/logger";
-import { onDate } from "../lib/date-range";
-import { lowStockCondition, onDefaultWarehouse } from "./reorder";
-import { seesCost } from "./expiry-plan";
-import { businessToday } from "@contracts/business-time";
+import { smartAlerts } from "./smart-alerts";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
-
-/**
- * Подсказка о просрочке: сумма по закупке — только тому, кто видит закупку.
- *
- * Подсказки приходят всем, кто открыл главную (директору, супервайзеру,
- * оператору), а закупку и маржу видит только директор — то же правило, что
- * у «Сроков» и «Прибыли» (expiry-plan.seesCost). Сумма «по себестоимости»
- * в подсказке обходила это правило: супервайзер узнавал закупку через
- * главную, хотя на экране сроков её не видел.
- */
-export function expiredStockMessage(expiredValue: number, role: string, T: (ru: string, uz: string) => string): string {
-  if (expiredValue > 0 && seesCost(role)) {
-    return T(`На ${expiredValue.toLocaleString("ru")} по себестоимости — списать`, `Tannarx bo'yicha ${expiredValue.toLocaleString("ru")} — hisobdan chiqarish`);
-  }
-  return T("Списать, в отгрузку не уйдут", "Hisobdan chiqarish, jo'natishga chiqmaydi");
-}
 
 type NotificationType = "order" | "payment" | "stock" | "system";
 
@@ -349,118 +329,6 @@ export const NotificationService = {
     // Подсказки — экран, не бумага: строятся на языке интерфейса, который
     // прислал клиент. Кэш — по языку, иначе узбекский экран получал бы
     // русские подсказки из кэша русского.
-    const T = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
-    return withCache(cacheKey, CacheTTL.alerts, async () => {
-    const today = businessToday();
-    const alerts: Array<{ type: string; title: string; message: string; severity: "info" | "warning" | "danger" }> = [];
-
-    const [lowStock, pendingOrders, todayPlans, highDebt, expiring] = await Promise.all([
-      db.select({
-        productName: products.name,
-        available: warehouseStock.available,
-        reorderPoint: products.reorderPoint,
-      })
-        .from(warehouseStock)
-        .leftJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, tenantId)))
-        .where(and(eq(warehouseStock.tenantId, tenantId), onDefaultWarehouse(tenantId), lowStockCondition()))
-        .limit(5),
-
-      db.select({ count: sql<number>`count(*)` })
-        .from(orders)
-        .where(and(eq(orders.tenantId, tenantId), eq(orders.status, "new"))),
-
-      db.select({
-        total: sql<number>`count(*)`,
-        visited: sql<number>`count(CASE WHEN ${dailyPlans.status} = 'visited' THEN 1 END)`,
-      })
-        .from(dailyPlans)
-        .where(and(eq(dailyPlans.tenantId, tenantId), onDate(dailyPlans.planDate, today))),
-
-      db.select({
-        shopName: shops.name,
-        debt: shops.debt,
-      })
-        .from(shops)
-        .where(and(eq(shops.tenantId, tenantId), sql`${shops.debt} > ${DEBT_NOTIFICATION_THRESHOLD}`))
-        .orderBy(desc(sql`CAST(${shops.debt} AS DECIMAL(15,2))`))
-        .limit(3),
-
-      /*
-        Что сгорает. Сервер это уже считал (warehouseReports.expiringSummary),
-        но директор узнавал о просрочке, только дойдя до двенадцатого пункта
-        меню и прокрутив. Один из его пяти ежедневных вопросов — без ответа
-        на первом экране. Стоимость — по цене партии; где её нет, считаем ноль
-        и говорим только число.
-      */
-      db.select({
-        expired: sql<number>`COUNT(CASE WHEN ${stockBatches.expiresAt} < ${today} THEN 1 END)`,
-        expiredValue: sql<string>`COALESCE(SUM(CASE WHEN ${stockBatches.expiresAt} < ${today} THEN ${stockBatches.quantity} * COALESCE(${stockBatches.costPrice}, 0) ELSE 0 END), 0)`,
-        urgent: sql<number>`COUNT(CASE WHEN ${stockBatches.expiresAt} >= ${today} AND DATEDIFF(${stockBatches.expiresAt}, ${today}) <= 7 THEN 1 END)`,
-      })
-        .from(stockBatches)
-        .where(and(eq(stockBatches.tenantId, tenantId), sql`${stockBatches.quantity} > 0`, sql`${stockBatches.expiresAt} IS NOT NULL`)),
-    ]);
-
-    const exp = expiring[0];
-    const expiredN = Number(exp?.expired ?? 0), urgentN = Number(exp?.urgent ?? 0), expiredValue = Number(exp?.expiredValue ?? 0);
-    if (expiredN > 0) {
-      alerts.push({
-        type: "expired_stock",
-        title: T(`Просрочено партий: ${expiredN}`, `Muddati o'tgan partiyalar: ${expiredN}`),
-        message: expiredStockMessage(expiredValue, role, T),
-        severity: "danger",
-      });
-    } else if (urgentN > 0) {
-      alerts.push({
-        type: "expiring_stock",
-        title: T(`Сгорает за неделю: ${urgentN} парт.`, `Bir haftada tugaydi: ${urgentN} partiya`),
-        message: T("Продать первыми — FEFO уже отдаёт их первыми", "Birinchi sotish — FEFO ularni birinchi beradi"),
-        severity: "warning",
-      });
-    }
-
-    lowStock.forEach(s => {
-      alerts.push({
-        type: "low_stock",
-        title: T(`Низкий остаток: ${s.productName}`, `Kam qoldiq: ${s.productName}`),
-        message: T(`Осталось ${Number(s.available ?? 0).toFixed(1)} (порог: ${Number(s.reorderPoint ?? 0).toFixed(0)})`, `Qoldi ${Number(s.available ?? 0).toFixed(1)} (chegara: ${Number(s.reorderPoint ?? 0).toFixed(0)})`),
-        severity: "warning",
-      });
-    });
-
-    const pendingCount = Number(pendingOrders[0]?.count ?? 0);
-    if (pendingCount > 0) {
-      alerts.push({
-        type: "pending_orders",
-        title: T(`${pendingCount} новых заказов`, `${pendingCount} ta yangi buyurtma`),
-        message: T("Ожидают обработки", "Ishlov berishni kutmoqda"),
-        severity: "info",
-      });
-    }
-
-    const planData = todayPlans[0];
-    if (planData && Number(planData.total) > 0) {
-      const pct = Math.round((Number(planData.visited) / Number(planData.total)) * 100);
-      alerts.push({
-        type: "plan_summary",
-        title: T(`План: ${planData.visited}/${planData.total} (${pct}%)`, `Reja: ${planData.visited}/${planData.total} (${pct}%)`),
-        message: pct === 100
-          ? T("Все визиты выполнены!", "Barcha tashriflar bajarildi!")
-          : T(`${Number(planData.total) - Number(planData.visited)} визитов осталось`, `${Number(planData.total) - Number(planData.visited)} ta tashrif qoldi`),
-        severity: pct === 100 ? "info" : pct >= 50 ? "warning" : "danger",
-      });
-    }
-
-    highDebt.forEach(s => {
-      alerts.push({
-        type: "high_debt",
-        title: T(`Долг: ${s.shopName}`, `Qarz: ${s.shopName}`),
-        message: `${Number(s.debt ?? 0).toLocaleString("ru")} ${T("сум", "so'm")}`,
-        severity: "danger",
-      });
-    });
-
-    return alerts;
-    });
+    return withCache(cacheKey, CacheTTL.alerts, () => smartAlerts(db, tenantId, lang, role));
   },
 };

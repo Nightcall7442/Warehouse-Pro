@@ -29,8 +29,9 @@ import { Errors } from "@contracts/errors";
  * контексте нет, requireAuth отвечает «войдите заново».
  *
  * Всё остальное значит «не смогли проверить» — и наружу идёт
- * INTERNAL_SERVER_ERROR, то есть 500. Клиент показывает ошибку и повторяет
- * запрос, сессия остаётся на месте.
+ * SERVICE_UNAVAILABLE, то есть 503. Клиент показывает ошибку и повторяет
+ * запрос, сессия остаётся на месте, а очередь телефона не считает это отказом
+ * (temporary-failure-is-not-a-refusal.test.ts).
  */
 
 const auth = vi.hoisted(() => ({ fail: null as null | (() => never) }));
@@ -72,8 +73,8 @@ describe("сбой проверки сессии и негодный токен 
     };
 
     await expect(call()).rejects.toSatisfy(
-      (e: unknown) => e instanceof TRPCError && e.code === "INTERNAL_SERVER_ERROR",
-      "ожидался TRPCError с кодом INTERNAL_SERVER_ERROR",
+      (e: unknown) => e instanceof TRPCError && e.code === "SERVICE_UNAVAILABLE",
+      "ожидался TRPCError с кодом SERVICE_UNAVAILABLE",
     );
   });
 

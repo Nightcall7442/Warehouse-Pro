@@ -1,14 +1,17 @@
+import { failuresByCourier, failuresByDay } from "./delivery-failures";
 import { sql, eq, and, gte, lte, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { dayKey, monthRange } from "../lib/period";
 import { REVENUE_ORDER_STATUSES, revenueOrderConditions } from "../lib/order-status";
-import { orders, dailyPlans, shops, salesTargets, commissions, agentLocations, visitReports, users, payments } from "@db/schema";
+import { orders, dailyPlans, shops, commissions, agentLocations, visitReports, users, payments } from "@db/schema";
 import { calculateFraudMetrics, calculateFraudMetricsForAgents, type FraudMetrics } from "./anti-fraud";
 import {
   returnsInPeriod, returnedByAgent, returnedOf, type ReturnedValue,
 } from "./revenue-returns";
 import { agentCommission } from "./commission-base";
 import { commissionDay } from "./commission-day";
+import { normsOf } from "./norms";
+import { ONLINE_MINUTES } from "@contracts/online";
 import { logger } from "../lib/logger";
 import { bizClock, untilDate } from "../lib/date-range";
 
@@ -43,9 +46,11 @@ export interface AgentKpiData {
 
   kpiScore: number;
   kpiGrade: "A" | "B" | "C" | "D" | "F";
+  /** Балл — только по визитам: человек не продаёт (мерчендайзер). */
+  visitsOnly?: boolean;
 
   gpsPings: number;
-  lastGpsTime: string | null;
+  lastGpsTime: Date | null;
   isOnline: boolean;
 
   visitReportCount: number;
@@ -117,15 +122,19 @@ export interface SalaryData {
    */
   fraudDeductionProposed: number;
 
+  /** Недостача, на которую начисленного не хватило: не удержана и всё ещё за человеком. */
+  cashShortageLeft: number;
+
   breakdown: {
     base: number;
     commission: number;
     /** Утверждённый вычет, со знаком минус; 0 — не утверждали. */
     fraudDeduction: number;
     /**
-     * Недостача за период, со знаком минус: сдал офису меньше наличных, чем
-     * заявил при доставке (services/order-close.ts, orders.courier_shortage).
-     * Удерживается автоматически — решение владельца.
+     * Удержанная недостача за период, со знаком минус: сдал офису меньше
+     * наличных, чем заявил при доставке (services/order-close.ts,
+     * orders.courier_shortage). Удерживается автоматически — решение владельца.
+     * Не больше начисленного: части всегда складываются в totalSalary.
      */
     cashShortage: number;
     /** Оплата за доставки: ставка × довезённые заказы. */
@@ -206,13 +215,13 @@ export async function calculateCourierStats(
     то, отметил ли её курьер в приложении.
 
     Теперь довезённое — это доставленный заказ, закреплённый за курьером,
-    независимо от того, кто нажал кнопку. Сорванное остаётся по
-    delivery_status: «не дозвонились» и «магазин закрыт» отмечает именно
-    курьер, и другого источника у этого нет.
+    независимо от того, кто нажал кнопку. Сорванное — по журналу поездок
+    (services/delivery-failures.ts): отметка «не довёз» снимает курьера с
+    заказа, и на самом заказе его имени уже нет — счёт по delivery_status
+    всегда давал ноль.
   */
   const [counts] = await db.select({
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
     returned: sql<number>`SUM(CASE WHEN ${orders.deliveryResult} IN ('returned', 'partial_returned') THEN 1 ELSE 0 END)`,
     deliveredAmount: sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN CAST(${orders.total} AS DECIMAL(15,2)) ELSE 0 END), 0)`,
     /*
@@ -244,6 +253,8 @@ export async function calculateCourierStats(
       eq(payments.tenantId, tenantId),
       eq(payments.createdBy, courierId),
       eq(payments.type, "payment"),
+      // Карту и перевод магазин платит в банк — курьер их не привозит.
+      eq(payments.paymentMethod, "cash"),
       gte(payments.createdAt, periodStart),
       lte(payments.createdAt, periodEnd),
     ));
@@ -255,7 +266,7 @@ export async function calculateCourierStats(
   if (!who) throw new TRPCError({ code: "NOT_FOUND", message: "Курьер не найден" });
 
   const delivered = Number(counts?.delivered ?? 0);
-  const failed = Number(counts?.failed ?? 0);
+  const failed = (await failuresByCourier(db, tenantId, periodStart, periodEnd, courierId)).get(courierId) ?? 0;
   const assigned = delivered + failed;
 
   return {
@@ -328,7 +339,6 @@ export async function getCourierDaily(
     // Тот же счёт, что и в показателях: доставленный заказ, а не отметка в
     // курьерском приложении.
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
   }).from(orders)
     .where(and(
       eq(orders.tenantId, tenantId),
@@ -340,11 +350,11 @@ export async function getCourierDaily(
     .groupBy(sql`DATE(${bizClock(sql`COALESCE(${orders.deliveredAt}, ${orders.createdAt})`)})`)
     .orderBy(sql`DATE(${bizClock(sql`COALESCE(${orders.deliveredAt}, ${orders.createdAt})`)})`);
 
-  return rows.map(r => ({
-    date: toIsoDay(r.date),
-    delivered: Number(r.delivered ?? 0),
-    failed: Number(r.failed ?? 0),
-  }));
+  // День, в который всё сорвалось, доставок не имеет — но на графике он есть.
+  const failed = await failuresByDay(db, tenantId, courierId, periodStart, periodEnd);
+  const delivered = new Map(rows.map(r => [toIsoDay(r.date), Number(r.delivered ?? 0)]));
+  return [...new Set([...delivered.keys(), ...failed.keys()])].sort()
+    .map(date => ({ date, delivered: delivered.get(date) ?? 0, failed: failed.get(date) ?? 0 }));
 }
 
 export interface CourierListEntry {
@@ -385,7 +395,6 @@ export async function getCourierList(
   const rows = await db.select({
     courierId: orders.courierId,
     delivered: sql<number>`SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END)`,
-    failed: sql<number>`SUM(CASE WHEN ${orders.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`,
     returned: sql<number>`SUM(CASE WHEN ${orders.deliveryResult} IN ('returned', 'partial_returned') THEN 1 ELSE 0 END)`,
     deliveredAmount: sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN CAST(${orders.total} AS DECIMAL(15,2)) ELSE 0 END), 0)`,
     /*
@@ -415,10 +424,12 @@ export async function getCourierList(
     .where(and(
       eq(payments.tenantId, tenantId),
       eq(payments.type, "payment"),
+      eq(payments.paymentMethod, "cash"),
       gte(payments.createdAt, periodStart),
       lte(payments.createdAt, periodEnd),
     ))
     .groupBy(payments.createdBy);
+  const failures = await failuresByCourier(db, tenantId, periodStart, periodEnd);
 
   const byId = new Map(rows.map(r => [Number(r.courierId), r]));
   const cashById = new Map(cash.map(r => [Number(r.courierId), Number(r.total ?? 0)]));
@@ -427,7 +438,7 @@ export async function getCourierList(
     const id = Number(c.id);
     const row = byId.get(id);
     const delivered = Number(row?.delivered ?? 0);
-    const failed = Number(row?.failed ?? 0);
+    const failed = failures.get(id) ?? 0;
     const assigned = delivered + failed;
 
     return {
@@ -633,7 +644,7 @@ export async function calculateAgentKpi(
 
   const [gpsStats] = preloadedKpis?.gpsPings != null ? [{ pingCount: preloadedKpis.gpsPings, lastPing: preloadedKpis.lastGpsTime }] : await db.select({
     pingCount: sql<number>`count(*)`,
-    lastPing: sql<string>`MAX(created_at)`,
+    lastPing: sql<Date>`MAX(COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt}))`.mapWith(agentLocations.createdAt),
   }).from(agentLocations)
     .where(and(
       eq(agentLocations.tenantId, tenantId),
@@ -644,8 +655,7 @@ export async function calculateAgentKpi(
 
   const gpsPings = Number(gpsStats?.pingCount ?? 0);
   const lastGpsTime = gpsStats?.lastPing ?? null;
-  const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
-  const isOnline = lastGpsTime ? new Date(lastGpsTime) > tenMinAgo : false;
+  const isOnline = lastGpsTime != null && lastGpsTime.getTime() >= Date.now() - ONLINE_MINUTES * 60_000;
 
   const [reportStats] = preloadedKpis?.visitReportCount != null ? [{ count: preloadedKpis.visitReportCount, lastReport: preloadedKpis.lastReportTime }] : await db.select({
     count: sql<number>`count(*)`,
@@ -672,25 +682,30 @@ export async function calculateAgentKpi(
     экране KPI могло показывать выручку за месяц против ДНЕВНОГО плана —
     или против плана позапрошлого месяца. Проценты выходили любые.
 
-    Правило то же, что у оклада в calculateSalary: последний месячный план,
-    начавшийся не позже конца показанного периода.
-  */
-  const [targetRecord] = preloadedKpis?.targetRevenue != null ? [{ targetAmount: preloadedKpis.targetRevenue }] : await db.select({
-    targetAmount: sql<string>`COALESCE(target_amount, '0')`,
-  }).from(salesTargets)
-    .where(and(
-      eq(salesTargets.tenantId, tenantId),
-      eq(salesTargets.userId, agentId),
-      eq(salesTargets.periodType, "monthly"),
-      untilDate(salesTargets.periodStart, dayKey(periodEnd)),
-    ))
-    .orderBy(desc(salesTargets.periodStart))
-    .limit(1);
+    Правило общее с прогнозом и экраном агента — services/norms.ts.
 
-  const targetRevenue = Number(targetRecord?.targetAmount ?? 0);
+    Показан не месяц — нормы нет: выручка недели против нормы месяца давала
+    «25 %» тому, кто идёт ровно по плану, а за квартал — «100 %» отстающему.
+  */
+  const wholeMonth = dayKey(periodStart) === monthRange(periodEnd).start;
+  const targetRevenue = !wholeMonth ? 0 : preloadedKpis?.targetRevenue ?? (await normsOf(db, tenantId, dayKey(periodEnd), agentId)).get(agentId)?.amount ?? 0;
   const targetProgress = targetRevenue > 0 ? Math.min(100, Math.round((revenue / targetRevenue) * 100)) : 0;
 
-  const kpiScore = kpiScoreOf({
+  // Фильтр по организации обязателен и здесь: без него чужой agentId
+  // возвращал ИМЯ сотрудника другого тенанта (числа-то приходили нулями —
+  // их запросы организацию проверяют).
+  const [agent] = preloadedKpis?.agentName != null ? [{ name: preloadedKpis.agentName, role: null }] : await db.select({ name: users.name, role: users.role })
+    .from(users)
+    .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId)))
+    .limit(1);
+
+  /*
+    Мерчендайзер не продаёт: выручки, заказов и долгов у него не бывает.
+    Агентской формулой посетивший всё получал «55 · D» — четыре пятых балла
+    отнимала работа, которой ему не поручали. Его балл — выполнение визитов.
+  */
+  const visitsOnly = agent?.role === "merchandiser";
+  const kpiScore = visitsOnly ? visitScoreOf(visitCompletionRate, fraudMetrics.fraudRate) : kpiScoreOf({
     visitCompletion: visitCompletionRate,
     revenue,
     conversion: orderCount > 0 && totalPlans > 0 ? Math.round((orderCount / totalPlans) * 100) : 0,
@@ -699,14 +714,6 @@ export async function calculateAgentKpi(
   }, fraudMetrics.fraudRate);
 
   const kpiGrade = getGrade(kpiScore);
-
-  // Фильтр по организации обязателен и здесь: без него чужой agentId
-  // возвращал ИМЯ сотрудника другого тенанта (числа-то приходили нулями —
-  // их запросы организацию проверяют).
-  const [agent] = preloadedKpis?.agentName != null ? [{ name: preloadedKpis.agentName }] : await db.select({ name: sql<string>`name` })
-    .from(users)
-    .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId)))
-    .limit(1);
 
   // Подпись периода — тем же ключом, что и строки за период: иначе человек
   // читал бы «2026-08-31 — 2026-09-29» на экране зарплаты за сентябрь.
@@ -735,6 +742,7 @@ export async function calculateAgentKpi(
     debtCollectionRate,
     kpiScore,
     kpiGrade,
+    visitsOnly,
     gpsPings,
     lastGpsTime,
     isOnline,
@@ -987,11 +995,19 @@ export async function calculateSalary(
   // Недостача за период — у любой роли, что носит наличные: заявил при
   // доставке больше, чем сдал офису при закрытии заказа (services/order-close.ts).
   const { OrderCloseService } = await import("./order-close");
-  const cashShortage = await OrderCloseService.shortageIn(db as never, tenantId, agentId, periodStart, periodEnd).then(s => s.amount).catch(() => 0);
+  /*
+    Не посчиталась — расчёта нет: молчаливый ноль здесь означал бы выплату
+    денег, которых человек не сдал (раньше ошибка превращалась в 0).
+  */
+  const { amount: cashShortage } = await OrderCloseService.shortageIn(db as never, tenantId, agentId, periodStart, periodEnd);
 
-  const totalSalary = isCourier
-    ? Math.max(0, baseSalary + deliveryPay + allowancePay - cashShortage)
-    : Math.max(0, baseSalary + commissionAmount - fraudDeduction - cashShortage);
+  const accrued = Math.max(0, isCourier
+    ? baseSalary + deliveryPay + allowancePay
+    : baseSalary + commissionAmount - fraudDeduction);
+  // Удержать можно не больше начисленного. Остаток называется отдельно
+  // (cashShortageLeft): раньше он исчезал, и никто не знал, что не сдано ещё.
+  const shortageHeld = Math.min(accrued, cashShortage);
+  const totalSalary = accrued - shortageHeld;
 
   // Подпись периода — тем же ключом, что и строки за период: иначе человек
   // читал бы «2026-08-31 — 2026-09-29» на экране зарплаты за сентябрь.
@@ -1141,13 +1157,14 @@ export async function calculateSalary(
     totalSalary,
     // Что формула предлагает вычесть; директор решает — см. breakdown ниже.
     fraudDeductionProposed: isCourier ? 0 : fraudDeductionProposed,
+    cashShortageLeft: Number((cashShortage - shortageHeld).toFixed(2)),
     breakdown: {
       base: baseSalary,
       // У курьера комиссии и вычета нет — не «ноль по ошибке», а не
       // применимо. Экран по этим нулям и понимает, что разбивка курьерская.
       commission: isCourier ? 0 : commissionAmount,
       fraudDeduction: isCourier ? 0 : -fraudDeduction,
-      cashShortage: -cashShortage,
+      cashShortage: -shortageHeld,
       delivery: deliveryPay,
       allowance: allowancePay,
     },
@@ -1162,14 +1179,22 @@ function calculateCompositeScore(metrics: {
   debtCollection: number;
 }): number {
   const maxRevenue = 10_000_000;
-  const revenueNormalized = Math.min(100, (metrics.revenue / maxRevenue) * 100);
+  /*
+    Каждая составляющая — от 0 до 100: вес имеет смысл только у доли.
+
+    Конверсия не ограничивалась, а заказов бывает больше, чем визитов в плане:
+    шесть заказов на два визита давали 300 % и шестьдесят баллов из двадцати
+    возможных — «100 · A» при полосках на том же экране, которые вместе дают 62.
+    «Без возвратов» так же уходило в минус.
+  */
+  const part = (value: number) => Math.max(0, Math.min(100, value));
 
   const score =
-    metrics.visitCompletion * KPI_WEIGHTS.visitCompletion +
-    revenueNormalized * KPI_WEIGHTS.revenue +
-    metrics.conversion * KPI_WEIGHTS.conversion +
-    metrics.returnRate * KPI_WEIGHTS.returnRate +
-    metrics.debtCollection * KPI_WEIGHTS.debtCollection;
+    part(metrics.visitCompletion) * KPI_WEIGHTS.visitCompletion +
+    part((metrics.revenue / maxRevenue) * 100) * KPI_WEIGHTS.revenue +
+    part(metrics.conversion) * KPI_WEIGHTS.conversion +
+    part(metrics.returnRate) * KPI_WEIGHTS.returnRate +
+    part(metrics.debtCollection) * KPI_WEIGHTS.debtCollection;
 
   return Math.round(Math.max(0, Math.min(100, score)));
 }
@@ -1181,9 +1206,11 @@ function calculateCompositeScore(metrics: {
  * агентов показывал тому же человеку другой балл — и объяснить эту разницу
  * было нечем: обе цифры назывались «Балл».
  *
- * Долю фрода экраны оценивают по-разному (карточка разбирает каждый визит,
- * список смотрит только на наличие GPS-следов), и это осознанно: полный
- * разбор на список — сотни запросов. Но ФОРМУЛА одна.
+ * И доля подозрительных визитов теперь одна: список берёт её из той же проверки,
+ * что и карточка, только сразу на всех агентов (calculateFraudMetricsForAgents).
+ * Раньше он судил по одному признаку — «за период нет ни одной точки GPS», — и
+ * агент с телефоном без разрешения на GPS получал у директора «25 · F», а на
+ * своём экране «55 · D».
  */
 export function kpiScoreOf(metrics: {
   visitCompletion: number;
@@ -1199,6 +1226,11 @@ export function kpiScoreOf(metrics: {
     балл — одно число на все экраны, на мобилку и в зарплату.
   */
   return Math.max(0, Math.round(calculateCompositeScore(metrics) - fraudRate * FRAUD_PENALTY_WEIGHT));
+}
+
+/** Балл того, кто не продаёт (мерчендайзер): доля визитов минус тот же штраф. */
+export function visitScoreOf(visitCompletion: number, fraudRate: number): number {
+  return Math.max(0, Math.round(Math.min(100, visitCompletion) - fraudRate * FRAUD_PENALTY_WEIGHT));
 }
 
 function getGrade(score: number): "A" | "B" | "C" | "D" | "F" {
@@ -1227,7 +1259,7 @@ export async function getAgentList(
 
   const agentIds = agents.map(a => a.agentId);
 
-  const [orderRows, planRows, fraudRows, shopDebtRows, returnRows] = await Promise.all([
+  const [orderRows, planRows, gpsRows, shopDebtRows, returnRows, fraudByAgent] = await Promise.all([
     db.select({
       agentId: orders.agentId,
       orderCount: sql<number>`count(*)`,
@@ -1292,13 +1324,16 @@ export async function getAgentList(
       целиком.
     */
     returnsInPeriod(db, tenantId, dayKey(periodStart), dayKey(periodEnd)),
+
+    // Проверка визитов — та же, что в карточке, одним разом на всех.
+    calculateFraudMetricsForAgents(db, agentIds, tenantId, periodStart, periodEnd),
   ]);
 
   const returnedMap = returnedByAgent(returnRows);
 
   const orderMap = new Map(orderRows.map(r => [r.agentId, r]));
   const planMap = new Map(planRows.map(r => [r.agentId, r]));
-  const gpsMap = new Map(fraudRows.map(r => [r.agentId, r]));
+  const gpsMap = new Map(gpsRows.map(r => [r.agentId, r]));
   const debtMap = new Map(shopDebtRows.map(r => [r.agentId, r]));
 
   return agents.map((agent) => {
@@ -1322,20 +1357,11 @@ export async function getAgentList(
     const totalOwed = revenue + totalDebt;
     const debtCollection = totalOwed > 0 ? Math.round((revenue / totalOwed) * 100) : 100;
 
-    const suspiciousVisits = gpsPings === 0 && visitedPlans > 0 ? visitedPlans : 0;
-    const fraudRate = visitedPlans > 0 ? Math.round((suspiciousVisits / visitedPlans) * 100) : 0;
+    // Правило одно с карточкой: нет точек GPS — визит не проверен, а не подделан.
+    const fraud = fraudByAgent.get(agent.agentId);
+    const suspiciousVisits = fraud?.suspiciousVisits ?? 0;
+    const fraudRate = fraud?.fraudRate ?? 0;
 
-    /*
-      Штраф за фрод — как в карточке: там балл считается тем же составом
-      минус fraudRate × 0.3, и без штрафа список показывал один балл, а
-      карточка того же человека — другой.
-
-      Сама доля фрода здесь оценивается грубее: карточка разбирает каждый
-      визит (расстояние до точки, дубли, время фото), а список — только по
-      наличию GPS-следов за период, иначе на каждое открытие уходили бы
-      сотни запросов. Поэтому числа сходятся не всегда, но считаются одной
-      формулой из того, что показано рядом.
-    */
     const kpiScore = kpiScoreOf({
       visitCompletion: visitCompletionRate,
       revenue,

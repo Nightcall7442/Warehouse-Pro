@@ -15,7 +15,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/re
 import { LangProvider } from "@/i18n";
 
 const stub = vi.hoisted(() => ({ pay: vi.fn(async () => ({ id: 1 })), paid: { data: [] as unknown[] | undefined, isSuccess: true, isPlaceholderData: false, isFetching: false } }));
-const ROW = {
+const ROW: Record<string, unknown> = {
   agentId: 10, agentName: "Али", role: "agent", baseSalary: 500, commissionRate: 0, salesAmount: 0, commissionAmount: 0,
   deliveryPay: 0, allowancePay: 0, totalSalary: 500, fraudDeductionProposed: 0, breakdown: { fraudDeduction: 0 },
 };
@@ -67,5 +67,20 @@ describe("выдача зарплаты", () => {
     expect(payAll().disabled).toBe(false);
     fireEvent.click(screen.getByText("Квартал"));
     expect(payAll().disabled).toBe(true);
+  });
+});
+
+describe("недостача в расчёте", () => {
+  afterEach(() => { delete ROW.cashShortageLeft; ROW.breakdown = { fraudDeduction: 0 }; });
+
+  it("удержанное названо в строке сотрудника, вместе с тем, на что не хватило", () => {
+    Object.assign(ROW, { cashShortageLeft: 70, breakdown: { fraudDeduction: 0, cashShortage: -400 } });
+    open();
+    expect(screen.getByTestId("shortage-10").textContent).toBe("недостача, удержано · ещё 70 не удержано−400");
+  });
+
+  it("недостачи нет — строки нет", () => {
+    open();
+    expect(screen.queryByTestId("shortage-10")).toBeNull();
   });
 });

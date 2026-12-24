@@ -33,6 +33,8 @@
 import { sql } from "drizzle-orm";
 import { REVENUE_ORDER_STATUSES } from "../lib/order-status";
 import { returnsInPeriod } from "./revenue-returns";
+import { dayEndUtc, dayStartUtc } from "../lib/date-range";
+import { businessToday } from "@contracts/business-time";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -56,17 +58,22 @@ function rowsOf(raw: unknown): Record<string, unknown>[] {
 /**
  * Посчитать выполнение для перечисленных планов.
  *
+ * `period` — если показать надо не месяц самой нормы: ноябрьская, которая
+ * действует в декабре, сравнивается с декабрьскими продажами.
+ *
  * Планов может не быть вовсе — тогда запросов не будет тоже: `IN ()` в MySQL
  * это синтаксическая ошибка, а не пустой результат.
  */
 export async function actualsForTargets(
-  db: Db, tenantId: number, targetIds: number[],
+  db: Db, tenantId: number, targetIds: number[], period?: { start: string; end: string },
 ): Promise<Map<number, TargetActuals>> {
   const out = new Map<number, TargetActuals>();
   if (targetIds.length === 0) return out;
 
   const ids = sql.join(targetIds.map(id => sql`${id}`), sql`, `);
   const revenueStatuses = sql.join(REVENUE_ORDER_STATUSES.map(s => sql`${s}`), sql`, `);
+  const from = period ? sql`${dayStartUtc(period.start)}` : sql`t.period_start - INTERVAL 5 HOUR`;
+  const before = period ? sql`${dayEndUtc(period.end)}` : sql`DATE_ADD(t.period_end, INTERVAL 1 DAY) - INTERVAL 5 HOUR`;
 
   /*
     Условия отбора заказов — те же, что в revenueOrderConditions: организация,
@@ -96,8 +103,8 @@ export async function actualsForTargets(
       AND o.agent_id   = t.user_id
       AND o.deleted_at IS NULL
       AND o.status IN (${revenueStatuses})
-      AND o.created_at >= t.period_start - INTERVAL 5 HOUR
-      AND o.created_at <  DATE_ADD(t.period_end, INTERVAL 1 DAY) - INTERVAL 5 HOUR
+      AND o.created_at >= ${from}
+      AND o.created_at <  ${before}
       AND (t.shop_id IS NULL OR o.shop_id = t.shop_id)
     WHERE t.tenant_id = ${tenantId} AND t.id IN (${ids})
     GROUP BY t.id
@@ -114,7 +121,7 @@ export async function actualsForTargets(
     SELECT id AS targetId, user_id AS userId, shop_id AS shopId,
            DATE_FORMAT(period_start, '%Y-%m-%d') AS fromDay, DATE_FORMAT(period_end, '%Y-%m-%d') AS toDay
     FROM sales_targets WHERE tenant_id = ${tenantId} AND id IN (${ids})
-  `));
+  `)).map(p => period ? { ...p, fromDay: period.start, toDay: period.end } : p);
   const returnedBy = new Map<number, number>();
   if (plans.length > 0) {
     const from = plans.map(p => String(p.fromDay)).sort()[0];
@@ -129,6 +136,11 @@ export async function actualsForTargets(
     }
   }
 
+  /*
+    Визиты — по сегодняшний день, как у KPI: завтрашние ещё не сорваны. Иначе
+    агент, обошедший всё, пятого числа читал «визиты 18 %» — потому что
+    супервайзер расставил ему весь месяц.
+  */
   const visits = rowsOf(await db.execute(sql`
     SELECT
       t.id AS targetId,
@@ -138,8 +150,9 @@ export async function actualsForTargets(
     LEFT JOIN daily_plans dp
       ON  dp.tenant_id = t.tenant_id
       AND dp.agent_id  = t.user_id
-      AND dp.plan_date >= t.period_start
-      AND dp.plan_date <= t.period_end
+      AND dp.plan_date >= ${period ? sql`${period.start}` : sql`t.period_start`}
+      AND dp.plan_date <= ${period ? sql`${period.end}` : sql`t.period_end`}
+      AND dp.plan_date <= ${businessToday()}
     WHERE t.tenant_id = ${tenantId} AND t.id IN (${ids})
     GROUP BY t.id
   `));

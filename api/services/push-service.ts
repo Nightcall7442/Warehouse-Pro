@@ -87,9 +87,10 @@ async function sendExpoPush(token: string, message: PushMessage): Promise<PushOu
 
 export async function sendPushToUser(userId: number, message: PushMessage): Promise<void> {
   const db = getDb();
+  // Уволенному — нет: вход ему закрыт, а заказы так и приходили бы на телефон.
   const [user] = await db.select({ pushToken: users.pushToken })
     .from(users)
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), eq(users.status, "active")))
     .limit(1);
 
   if (!user?.pushToken) return;

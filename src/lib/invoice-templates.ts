@@ -25,6 +25,7 @@
   она одна на все шаблоны. Бумага — по-русски всегда (memory:
   paper-stays-russian): подписи здесь не переводятся.
 */
+import { handbackReason } from "@contracts/entity-labels";
 import type { InvoiceOptions, InvoiceTemplateId } from "@contracts/invoice-template";
 import { invoiceVat, type VatRate } from "@contracts/tax-requisites";
 import { unitShort as unitLabel } from "./units";
@@ -110,7 +111,7 @@ function barcodeCell(value: string | null | undefined): string {
 function partialNote(item: InvoiceView["items"][number], size = "8pt"): string {
   const ordered = item.orderedQty;
   if (ordered == null || item.qty >= ordered) return "";
-  const reason = (item.returnReason ?? "").trim();
+  const reason = handbackReason(item.returnReason);
   return `<div style="font-size:${size};color:#666">заказано ${cleanNum(ordered)}, отпущено ${cleanNum(item.qty)}${escapeHtml(reason ? `, ${reason}` : "")}</div>`;
 }
 

@@ -1,3 +1,4 @@
+import { hasKpiData } from "@contracts/kpi-score";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { addDays, subDays } from "date-fns";
@@ -16,6 +17,7 @@ import { CARD } from "./tones";
 import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
 import type { NoOrderChoice } from "@/components/visits/NoOrderReason";
 import { noOrderReasonText } from "@contracts/no-order-reason";
+import { quotaOverall } from "@contracts/plan-forecast";
 import { errorText } from "@/lib/error-text";
 
 /*
@@ -117,12 +119,13 @@ export function QuotaCard() {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const { data: quota, isLoading } = trpc.salesTarget.myQuota.useQuery(undefined, { retry: false });
   if (isLoading) return <div className="h-40 rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />;
-  if (!quota) return null;
-  const overall = Math.round(quota.revenue.pct * 0.5 + quota.orders.pct * 0.3 + quota.visits.pct * 0.2);
+  const overall = quota ? quotaOverall(quota) : null;
+  if (!quota || overall === null) return null;
+  // Незаданную часть нормы не показываем: «0 из 0» читается как провал.
   const metrics: Array<{ icon: LucideIcon; label: string; actual: string; target: string; pct: number }> = [
-    { icon: DollarSign, label: t("Выручка", "Tushum"), actual: `${(quota.revenue.actual / 1000).toFixed(0)}K`, target: `${(quota.revenue.target / 1000).toFixed(0)}K`, pct: quota.revenue.pct },
-    { icon: ShoppingCart, label: t("Заказы", "Buyurtmalar"), actual: String(quota.orders.actual), target: String(quota.orders.target), pct: quota.orders.pct },
-    { icon: MapPin, label: t("Визиты", "Tashriflar"), actual: `${Math.round(quota.visits.actual)}%`, target: `${Math.round(quota.visits.target)}%`, pct: quota.visits.pct },
+    ...(quota.revenue.target > 0 ? [{ icon: DollarSign, label: t("Выручка", "Tushum"), actual: `${(quota.revenue.actual / 1000).toFixed(0)}K`, target: `${(quota.revenue.target / 1000).toFixed(0)}K`, pct: quota.revenue.pct }] : []),
+    ...(quota.orders.target > 0 ? [{ icon: ShoppingCart, label: t("Заказы", "Buyurtmalar"), actual: String(quota.orders.actual), target: String(quota.orders.target), pct: quota.orders.pct }] : []),
+    ...(quota.visits.target > 0 ? [{ icon: MapPin, label: t("Визиты", "Tashriflar"), actual: `${Math.round(quota.visits.actual)}%`, target: `${Math.round(quota.visits.target)}%`, pct: quota.visits.pct }] : []),
   ];
   return (
     <Section title={t("План месяца", "Oylik reja")} aside={<span className="font-data" style={{ fontSize: 14, fontWeight: 700, color: tone(overall) }}>{overall}%</span>}>
@@ -155,8 +158,9 @@ function KpiCard() {
   if (!kpi) return null;
   const GRADE: Record<string, string> = { A: "var(--color-success-text)", B: "var(--color-info-text)", C: "var(--color-warning-text)", D: "var(--color-danger-text)", F: "var(--color-danger-text)" };
   const gradeColor = GRADE[kpi.kpiGrade] ?? "var(--color-text-tertiary)";
+  const measured = hasKpiData(kpi);
   const rows = [
-    { label: `${t("Визиты", "Tashriflar")} (30%)`, pct: kpi.visitCompletionRate, color: "var(--color-primary)" },
+    { label: kpi.visitsOnly ? t("Визиты", "Tashriflar") : `${t("Визиты", "Tashriflar")} (30%)`, pct: kpi.visitCompletionRate, color: "var(--color-primary)" },
     { label: `${t("Выручка", "Tushum")} (25%)`, pct: Math.min(100, (kpi.revenue / 10_000_000) * 100), color: "var(--color-info)" },
     { label: `${t("Конверсия", "Konversiya")} (20%)`, pct: kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.min(100, (kpi.orderCount / kpi.totalPlans) * 100) : 0, color: "var(--color-warning)" },
     { label: `${t("Без возвратов", "Qaytarishsiz")} (15%)`, pct: Math.max(0, 100 - kpi.returnRate), color: "var(--color-success)" },
@@ -168,14 +172,18 @@ function KpiCard() {
   return (
     <Section
       title={t("Показатели", "Ko'rsatkichlar")}
-      aside={
+      aside={!measured ? (
+        <span style={{ fontSize: 13, color: "var(--color-text-tertiary)" }}>{t("нет данных", "ma'lumot yo'q")}</span>
+      ) : (
         <span className="flex items-center gap-1.5">
           <span className="flex items-center justify-center" style={{ width: 28, height: 28, borderRadius: 8, background: `color-mix(in srgb, ${gradeColor} 14%, transparent)`, color: gradeColor, fontSize: 14, fontWeight: 800 }}>{kpi.kpiGrade}</span>
           <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>{Math.round(kpi.kpiScore)}/100</span>
         </span>
-      }
+      )}
     >
-      {rows.map(r => <Bar key={r.label} label={r.label} pct={r.pct} color={r.color} width={124} />)}
+      {measured
+        ? rows.slice(0, kpi.visitsOnly ? 1 : undefined).map(r => <Bar key={r.label} label={r.label} pct={r.pct} color={r.color} width={124} />)
+        : <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{t("Балл появится после первого визита или заказа в этом месяце.", "Ball shu oydagi birinchi tashrif yoki buyurtmadan keyin chiqadi.")}</p>}
       {total != null && (
         <button type="button" onClick={() => navigate("/agent/kpi")} className="w-full flex items-center justify-between mt-3 pt-3" style={{ borderTop: "1px solid var(--color-border-subtle)" }}>
           <span style={{ fontSize: 13, fontWeight: 500, color: "var(--color-text-secondary)" }}>{t("Зарплата", "Oylik")}</span>
@@ -307,6 +315,12 @@ export function PhonePlan() {
                   </div>
                   {p.status !== "planned" && <StatusPill dot={meta.fill} text={meta.text} label={meta.label} />}
                 </div>
+                {p.status === "skipped" && (
+                  <button type="button" disabled={busy} onClick={() => update.mutate({ planId: p.id, status: "planned" })}
+                    className="rounded-lg mt-2.5" style={{ ...ghost, color: "var(--color-primary-text)" }}>
+                    {t("Вернуть в план", "Rejaga qaytarish")}
+                  </button>
+                )}
                 {p.status === "planned" && (
                   <div className="flex gap-1.5 mt-2.5">
                     <button type="button" disabled={busy} onClick={() => update.mutate({ planId: p.id, status: "skipped" })}

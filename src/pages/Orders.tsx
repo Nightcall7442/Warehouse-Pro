@@ -928,7 +928,9 @@ function OperatorOrders() {
         })}
         <span style={{ marginLeft: "auto", fontSize: "12px", color: COLORS.textSecondary, display: "flex", alignItems: "center", gap: "6px" }}>
           <DollarSign size={13} />
+          <span>{t("на сумму", "summasi")}</span>
           <span className="font-data" style={{ fontWeight: 700 }}>{fmt(stats?.totalRevenue ?? 0)}</span>
+          {(stats?.cancelledCount ?? 0) > 0 && (stats?.cancelledCount ?? 0) < (stats?.total ?? 0) && <span style={{ color: COLORS.textTertiary }}>{t("без отменённых", "bekor qilinganlarsiz")}</span>}
         </span>
       </div>
 

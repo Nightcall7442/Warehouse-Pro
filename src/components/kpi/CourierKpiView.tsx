@@ -1,4 +1,5 @@
 import { Truck, PackageCheck, PackageX, RotateCcw, Wallet, Coins, Utensils } from "lucide-react";
+import { ShortageLine, type WithShortage } from "@/components/salaries/ShortageLine";
 
 /**
  * Показатели и зарплата курьера.
@@ -28,7 +29,7 @@ export interface CourierStatsView {
   successRate: number;
 }
 
-export interface CourierSalaryView {
+export interface CourierSalaryView extends WithShortage {
   baseSalary: number;
   /*
     Чем платят: суммой за довезённую заявку или процентом от довезённого.
@@ -201,6 +202,7 @@ export function CourierKpiView({ stats, salary, fmt, t }: {
                 muted
               />
             )}
+            <ShortageLine salary={salary} fmt={fmt} testId="courier-shortage" />
             <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px", marginTop: "1px", borderTop: "1px solid var(--color-border-subtle)" }}>
               <span style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{t("К ВЫПЛАТЕ", "TO'LOVGA")}</span>
               <span style={{ fontWeight: 700, fontSize: "14px", color: "var(--color-success-text, var(--color-success))" }}>{fmt(salary.totalSalary)}</span>

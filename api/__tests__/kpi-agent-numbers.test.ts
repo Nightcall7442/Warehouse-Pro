@@ -104,31 +104,7 @@ describe("выручка в списке и в карточке", () => {
   });
 });
 
-describe("цель", () => {
-  it("берётся месячная и действовавшая в этом периоде", () => {
-    /*
-      Правило то же, что у оклада: последний месячный план, начавшийся не позже
-      конца показанного периода. Иначе кольцо «Цель» показывает проценты от
-      случайного плана.
-    */
-    const body = bodyOf("export async function calculateAgentKpi");
-    const at = body.indexOf("targetAmount: sql<string>");
-    expect(at, "выборка цели не найдена").toBeGreaterThan(0);
-    /*
-      До конца ЭТОГО запроса, а не «ещё 500 знаков»: следом идут соседние
-      чтения со своими ограничителями, и по окну страж находил чужой limit
-      вместо пропавшего. Ровно так молчал такой же страж в salary-payouts —
-      проверено сломом.
-    */
-    const query = body.slice(at, body.indexOf(";", at) + 1);
-    expect(query, "тип периода не отобран").toContain('eq(salesTargets.periodType, "monthly")');
-    expect(query, "берётся план и из будущих месяцев").toContain("untilDate(salesTargets.periodStart");
-    expect(query, "порядок не задан — строка случайная").toContain("orderBy(desc(salesTargets.periodStart))");
-    // Без ограничителя берётся [0] из всех строк за всю историю, и порядок
-    // решает случай — то есть строка снова становится произвольной.
-    expect(query, "строк берётся больше одной").toContain(".limit(1)");
-  });
-});
+// Цель (какая норма действует) — norms-one-rule.test.ts, поведением.
 
 describe("чужая организация", () => {
   it("имя агента читается только из своей", () => {

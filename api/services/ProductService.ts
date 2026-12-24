@@ -5,10 +5,11 @@ import {
   orderItems,
   warehouses,
 } from "@db/schema";
-import { eq, like, and, sql, desc } from "drizzle-orm";
+import { eq, like, and, sql, desc, inArray } from "drizzle-orm";
 import { movementReferenceNumber } from "../lib/movement-reference";
 import { sanitizeString, sanitizeSearch } from "../lib/sanitize";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "../lib/cache";
+import { barcodeVariants } from "@contracts/barcode";
 
 type DrizzleInstance = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -292,7 +293,16 @@ export const ProductService = {
     })
       .from(products)
       .leftJoin(warehouseStock, stockJoinCond)
-      .where(and(eq(products.tenantId, tenantId), eq(products.barcode, barcode)))
+      /*
+        Только действующий, и новый раньше старого. Штрихкод у снятого с
+        продажи товара и у его замены часто один: сканер находил старую
+        карточку со старой ценой, а заказ на неё сервер потом не принимал.
+
+        Код ищется и с нулями впереди, и без них (contracts/barcode.ts);
+        записанный точно так же, как прочитан, — раньше прочих.
+      */
+      .where(and(eq(products.tenantId, tenantId), inArray(products.barcode, barcodeVariants(barcode)), eq(products.status, "active")))
+      .orderBy(desc(sql`${products.barcode} = ${barcode.trim()}`), desc(products.id))
       .limit(1);
     return result[0] ?? null;
   },

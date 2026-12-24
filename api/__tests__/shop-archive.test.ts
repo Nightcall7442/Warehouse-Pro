@@ -29,6 +29,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../queries/connection", () => ({ getDb: vi.fn() }));
 
 import { getDb } from "../queries/connection";
+import { dailyPlans } from "@db/schema";
 import {
   archiveShops, restoreShop, deleteShopForever, shopTrace,
   ShopHasHistoryError, traceSummary,
@@ -43,7 +44,7 @@ import {
  */
 function fakeDb(opts: { shop?: { debt: string } | null; counts?: number[]; targets?: Array<{ id: number; debt: string }> }) {
   const counts = [...(opts.counts ?? Array(9).fill(0))];
-  const calls = { updates: [] as unknown[], deletes: 0 };
+  const calls = { updates: [] as unknown[], deletes: 0, from: [] as unknown[] };
   let selectShape: "shop" | "count" | "targets" = "shop";
 
   const db = {
@@ -65,7 +66,7 @@ function fakeDb(opts: { shop?: { debt: string } | null; counts?: number[]; targe
     }),
     update: vi.fn(() => db),
     set: vi.fn((values: unknown) => { calls.updates.push(values); return db; }),
-    delete: vi.fn(() => { calls.deletes++; return { where: vi.fn(() => undefined) }; }),
+    delete: vi.fn((table: unknown) => { calls.deletes++; calls.from.push(table); return { where: vi.fn(() => undefined) }; }),
   } as unknown as Record<string, ReturnType<typeof vi.fn>> & { __calls: typeof calls };
 
   // `where` у update/delete завершает цепочку, у select — отдаёт строки.
@@ -84,7 +85,8 @@ describe("архивация не удаляет", () => {
     const result = await archiveShops(1, [7], 42, "закрылся");
 
     expect(result.archived).toBe(1);
-    expect(calls.deletes, "архивация стёрла строку").toBe(0);
+    // Стираются только запланированные туда визиты — visit-changes.test.ts.
+    expect(calls.from, "архивация стёрла строку").toEqual([dailyPlans]);
     const written = calls.updates[0] as Record<string, unknown>;
     expect(written.status).toBe("inactive");
     expect(written.archivedBy).toBe(42);

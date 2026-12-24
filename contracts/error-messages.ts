@@ -41,6 +41,12 @@ export const INTERNAL_ERROR_TEXT: Record<UiLang, string> = {
   uz: "Serverda ichki xatolik. Keyinroq urinib ko'ring.",
 };
 
+/** Сервер не смог ответить сейчас, а через минуту сможет: база перезапускается, все соединения заняты. */
+export const BUSY_ERROR_TEXT: Record<UiLang, string> = {
+  ru: "Сервер сейчас не отвечает. Попробуйте через минуту.",
+  uz: "Server hozir javob bermayapti. Bir daqiqadan so'ng urinib ko'ring.",
+};
+
 export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   // ── Вход, роль, подписка, частота ─────────────────────────────────────────
   [ErrorMessages.unauthenticated]: { ru: "Сессия закончилась. Войдите снова.", uz: "Sessiya tugadi. Qaytadan kiring." },
@@ -50,6 +56,7 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Это не песочница. Досевать демо можно только песочницу.": { uz: "Bu sandbox emas. Demo ma'lumotlarini faqat sandboxga qo'shish mumkin." },
   "В песочнице нет основного склада.": { uz: "Sandboxda asosiy ombor yo'q." },
   "Организация не найдена. Пожалуйста, войдите заново.": { uz: "Tashkilot topilmadi. Iltimos, qaytadan kiring." },
+  "Не удалось проверить сессию. Повторите попытку.": { uz: "Sessiyani tekshirib bo'lmadi. Qayta urinib ko'ring." },
   "Слишком много запросов. Подождите минуту.": { uz: "So'rovlar juda ko'p. Bir daqiqa kuting." },
   "Слишком много запросов. Попробуйте позже.": { uz: "So'rovlar juda ko'p. Keyinroq urinib ko'ring." },
   "Слишком много запросов.": { uz: "So'rovlar juda ko'p." },
@@ -170,12 +177,16 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Ни у одного магазина не заполнен район — группировать нечего": { uz: "Birorta do'konda tuman to'ldirilmagan — guruhlash uchun hech narsa yo'q" },
   "Получилось бы {0} новых территорий при пределе {1}. Похоже, поле «{2}» заполнено разнобоем — проверьте справочник магазинов, иначе разнобой переедет в территории.": { uz: "{0} ta yangi hudud chiqardi, chegara esa {1}. Do'konlardagi maydon turlicha to'ldirilganga o'xshaydi — do'konlar ro'yxatini tekshiring, aks holda chalkashlik hududlarga o'tadi." },
   "Агент не найден": { uz: "Agent topilmadi" },
-  "Агент не найден в вашей организации": { uz: "Agent tashkilotingizda topilmadi" },
-  "Агент не найден в вашем тенанте": { uz: "Agent tashkilotingizda topilmadi" },
   "Можно смотреть только свои планы визитов.": { uz: "Faqat o'z tashrif rejalaringizni ko'rish mumkin." },
   "План не найден или назначен другому сотруднику": { uz: "Reja topilmadi yoki boshqa xodimga biriktirilgan" },
   "План для этого агента и магазина на эту дату уже существует": { uz: "Bu agent va do'kon uchun shu sanaga reja allaqachon bor" },
-  "Некорректная дата плана": { uz: "Reja sanasi noto'g'ri" },
+  "Сотрудник отключён — визиты ему не назначить": { uz: "Xodim o'chirilgan — unga tashrif belgilab bo'lmaydi" },
+  "Магазин в архиве — визит туда не назначить": { uz: "Do'kon arxivda — u yerga tashrif belgilab bo'lmaydi" },
+  "Выбранные магазины в архиве — визиты туда не назначить": { uz: "Tanlangan do'konlar arxivda — u yerga tashrif belgilab bo'lmaydi" },
+  "Выберите новый день или другого сотрудника": { uz: "Yangi kun yoki boshqa xodimni tanlang" },
+  "Перенести визит можно на сегодня или на будущий день": { uz: "Tashrifni bugunga yoki keyingi kunga ko'chirish mumkin" },
+  "Эти визиты уже отмечены, сняты или прошли": { uz: "Bu tashriflar allaqachon belgilangan, olib tashlangan yoki o'tib ketgan" },
+  "Месяц уже прошёл — его визиты остаются историей": { uz: "Oy o'tib ketgan — uning tashriflari tarixda qoladi" },
   "План визита не найден": { uz: "Tashrif rejasi topilmadi" },
   "Этот план назначен другому сотруднику": { uz: "Bu reja boshqa xodimga biriktirilgan" },
   "Визит заблокирован системой фрод-мониторинга: {0}": { uz: "Tashrif firibgarlikni kuzatish tizimi tomonidan bloklandi: {0}" },
@@ -291,6 +302,8 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Магазин «{0}» в архиве — заказ на него не оформляется. Верните магазин из архива или выберите другой": { uz: "«{0}» do'koni arxivda — unga buyurtma rasmiylashtirilmaydi. Do'konni arxivdan qaytaring yoki boshqasini tanlang" },
   "Отчёт — по магазину этого плана визита": { uz: "Hisobot — ushbu tashrif rejasining do'koni bo'yicha" },
   "Перенести магазин в другую территорию может офис": { uz: "Do'konni boshqa hududga ofis ko'chira oladi" },
+  "Координаты магазина уже записаны — изменить их может офис": { uz: "Do'kon koordinatalari allaqachon yozilgan — ularni ofis o'zgartira oladi" },
+  "Координаты магазина — широта и долгота вместе": { uz: "Do'kon koordinatalari — kenglik va uzunlik birga kiritiladi" },
   "У организации уже {0} ключей API — отзовите ненужный, чтобы выпустить новый": { uz: "Tashkilotda allaqachon {0} ta API kaliti bor — yangisini chiqarish uchun keraksizini bekor qiling" },
   // Правка состава заказа (services/order-items.ts).
   "Одна и та же позиция указана в правке дважды — пришлите каждую строку один раз": { uz: "Bitta pozitsiya tuzatishda ikki marta ko'rsatilgan — har bir qatorni bir marta yuboring" },
@@ -334,6 +347,7 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Платёж не найден": { uz: "To'lov topilmadi" },
   "Это уже сторно — сторнировать его нельзя": { uz: "Bu allaqachon storno — uni storno qilib bo'lmaydi" },
   "Платёж уже сторнирован": { uz: "To'lov allaqachon storno qilingan" },
+  "По заказу {0} офис уже записал {1}, а в отметке курьера {2}. Сверьте сумму с оператором.": { uz: "{0} buyurtmasi bo'yicha ofis {1} yozib bo'lgan, kuryer belgisida esa {2}. Summani operator bilan solishtiring." },
   "По заказу уже принято {0} из {1} — принимать больше нечего. Если деньги действительно получены, проведите их как оплату магазину, а не по этому заказу.": { uz: "Buyurtma bo'yicha {1} dan {0} qabul qilingan — boshqa qabul qiladigan narsa yo'q. Agar pul haqiqatan olingan bo'lsa, uni shu buyurtmaga emas, do'kon to'lovi sifatida o'tkazing." },
   "Сумма {0} больше остатка по заказу ({1}{2}).": { uz: "{0} summasi buyurtma bo'yicha qoldiqdan katta ({1}{2})." },
 

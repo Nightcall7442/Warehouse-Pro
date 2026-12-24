@@ -19,7 +19,7 @@ const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
 describe("одно правило", () => {
   it("все экраны, бот и сводка берут условие из services/reorder.ts, своих формул нет", () => {
-    const users = ["api/services/NotificationService.ts", "api/telegram-router.ts", "api/telegram/answers.ts", "api/warehouse-router.ts"];
+    const users = ["api/services/smart-alerts.ts", "api/telegram-router.ts", "api/telegram/answers.ts", "api/warehouse-router.ts"];
     for (const f of users) {
       const src = read(f);
       expect(src, `${f}: не импортирует правило`).toMatch(/from "\.{1,2}\/(services\/)?reorder"/);

@@ -35,6 +35,10 @@ describe("ответ сервера и обрыв связи различают�
     expect(serverAnswered({ data: { code: "INTERNAL_SERVER_ERROR" } })).toBe(true);
   });
 
+  it("«сейчас не отвечаю» (база перезапускается) — не ответ по заказу: попытка не тратится", () => {
+    expect(serverAnswered({ data: { code: "SERVICE_UNAVAILABLE", failure: "busy" } })).toBe(false);
+  });
+
   it("ответа не было — это связь, а не отказ", () => {
     expect(serverAnswered(new Error("Failed to fetch"))).toBe(false);
     expect(serverAnswered(undefined)).toBe(false);

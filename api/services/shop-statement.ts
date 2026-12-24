@@ -2,6 +2,7 @@ import { and, eq, isNull, or, inArray, notInArray } from "drizzle-orm";
 import { shops, orders, payments, returns } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { paymentCountsForDebt } from "./shop-debt";
+import { returnDoneAt } from "./revenue-returns";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -207,7 +208,8 @@ export async function shopStatement(
   }
 
   const returnRows = await db.select({
-    createdAt: returns.createdAt,
+    // Долг уменьшило проведение, а не заявка на возврат.
+    createdAt: returnDoneAt.mapWith(returns.createdAt),
     number: returns.returnNumber,
     amount: returns.totalAmount,
     notes: returns.notes,

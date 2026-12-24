@@ -1,10 +1,11 @@
 import { ErrorMessages, type OperatorCapability } from "@contracts/constants";
-import { INTERNAL_ERROR_TEXT, localizeServerMessage, parseUiLang, type UiLang } from "@contracts/error-messages";
+import { BUSY_ERROR_TEXT, INTERNAL_ERROR_TEXT, localizeServerMessage, parseUiLang, type UiLang } from "@contracts/error-messages";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import type { Role } from "@contracts/types";
 import { env } from "./lib/env";
+import { isTemporaryFailure } from "./lib/db-errors";
 import { hasSubscriptionAccess } from "./lib/feature-gating";
 import { checkRateLimit, rateLimitSubject } from "./lib/rate-limit";
 import { isBlockedForDemo, isDemoTenant } from "./lib/pitch-demo-rules";
@@ -75,7 +76,8 @@ function translateZodErrorFromCause(cause: unknown, lang: UiLang): string | null
       }
     } else if (issue.code === "too_big" && issue.maximum !== undefined) {
       const max = Number(issue.maximum);
-      messages.push(uz ? `«${field}» juda uzun (ko'pi bilan ${max} belgi)` : `«${field}» слишком длинное (макс. ${max} символов)`);
+      if (kind === "string") messages.push(uz ? `«${field}» — ko'pi bilan ${max} belgi` : `«${field}» — не длиннее ${max} символов`);
+      else messages.push(uz ? `«${field}» ko'pi bilan ${max}` : `«${field}» — не больше ${max}`);
     } else if (issue.code === "invalid_type") {
       const missing = issue.received === "undefined" || issue.received === "null"
         || /received (undefined|null)/i.test(issue.message ?? "");
@@ -129,7 +131,11 @@ function translateZodError(zodMsg: string, lang: UiLang): string {
 // сетевой код (ECONNREFUSED), состояние SQL. Такие сообщения умеют содержать
 // куски запроса и чужие данные — в том числе по-русски, из самих строк базы, —
 // поэтому одной проверки «текст русский» мало.
-const RUNTIME_FAILURE_MARKERS = /\b(ER_[A-Z_]+|E[A-Z]{3,}|PROTOCOL_[A-Z_]+|SQLSTATE|SELECT|INSERT|UPDATE|DELETE|WHERE|undefined|null|NaN)\b/;
+//
+// Сетевые коды — перечнем, а не «E и три большие буквы»: под то правило
+// подпадали названия товаров — «EXTRA», «ELITE», — и отказ «EXTRA кола: на
+// складе 3, а в заказе 10» агент видел как «Внутреннюю ошибку сервера».
+const RUNTIME_FAILURE_MARKERS = /\b(ER_[A-Z_]+|E(?:CONN[A-Z]+|PIPE|TIMEDOUT|NOTFOUND|AI_AGAIN|ACCES|PERM|EXIST|NOENT|MFILE|HOSTUNREACH|NETUNREACH|ADDRINUSE|ADDRNOTAVAIL)|PROTOCOL_[A-Z_]+|SQLSTATE|SELECT|INSERT|UPDATE|DELETE|WHERE|undefined|null|NaN)\b/;
 
 /**
  * Ошибка написана для оператора, а не для разработчика?
@@ -169,9 +175,31 @@ function isOperatorFacingError(cause: unknown): boolean {
     || fields.sqlState !== undefined || fields.syscall !== undefined) return false;
 
   const msg = cause.message;
-  if (!msg || msg.length > 200 || /[\n\r]/.test(msg)) return false;
-  if (!/[А-Яа-яЁё]/.test(msg)) return false;
+  if (!msg || /[\n\r]/.test(msg)) return false;
+  // Текст из словаря отказов написали мы сами — длинное или латинское название
+  // товара внутри него ничего не меняет.
+  if (localizeServerMessage(msg, "ru") !== null) return true;
+  if (msg.length > 200 || !/[А-Яа-яЁё]/.test(msg)) return false;
   return !RUNTIME_FAILURE_MARKERS.test(msg);
+}
+
+/**
+ * Сервер отказал или не справился?
+ *
+ * По ответу 500 это неразличимо, а телефону без связи — вопрос судьбы заказа:
+ * отказ повторять незачем, сбой пройдёт сам. Приложение любой ответ сервера
+ * считало отказом, и минутный перезапуск базы навсегда помечал все накопленные
+ * визиты и заказы «сервер отклонил» — сами они больше не уходили.
+ *
+ *  · "busy" — база или сеть до неё подвели: ответ 503, повторить чуть позже;
+ *  · "broken" — ошибка в коде или данных: ответ прежний, 500, но с пометкой
+ *    data.failure — это не решение по существу.
+ */
+function failureOf(error: TRPCError): "busy" | "broken" | null {
+  if (error.code === "SERVICE_UNAVAILABLE") return "busy";
+  if (error.code !== "INTERNAL_SERVER_ERROR") return null;
+  if (isTemporaryFailure(error.cause)) return "busy";
+  return isOperatorFacingError(error.cause) ? null : "broken";
 }
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -186,7 +214,8 @@ const t = initTRPC.context<TrpcContext>().create({
   errorFormatter: ({ shape, error, ctx }) => {
     const lang = parseUiLang(ctx?.req?.headers?.get?.("x-lang"));
     const isInternal = error.code === "INTERNAL_SERVER_ERROR";
-    const operatorFacing = isInternal && isOperatorFacingError(error.cause);
+    const failure = failureOf(error);
+    const operatorFacing = isInternal && !failure;
     if (isInternal) {
       // Разные записи намеренно: по [tRPC BUSINESS] видно места, где бизнес-отказ
       // всё ещё летит голым throw и его пора заменить на TRPCError, и эти записи
@@ -200,7 +229,10 @@ const t = initTRPC.context<TrpcContext>().create({
 
     let message = shape.message;
     let localized = false;
-    if (isInternal && env.isProduction && !operatorFacing) {
+    if (failure === "busy") {
+      message = BUSY_ERROR_TEXT[lang];
+      localized = true;
+    } else if (isInternal && env.isProduction && !operatorFacing) {
       message = INTERNAL_ERROR_TEXT[lang];
       localized = true;
     } else {
@@ -232,6 +264,8 @@ const t = initTRPC.context<TrpcContext>().create({
       data: {
         ...shape.data,
         stack: env.isProduction ? undefined : shape.data.stack,
+        ...(failure === "busy" ? { code: "SERVICE_UNAVAILABLE" as const, httpStatus: 503 } : {}),
+        ...(failure ? { failure } : {}),
         ...(localized ? { lang } : {}),
       },
     };
@@ -461,6 +495,17 @@ export const fieldSalesQuery = authedQuery
 export const merchVisitQuery = authedQuery
   .use(requireRole(["ceo", "operator", "agent", "supervisor", "merchandiser"]))
   .use(mutationRateLimit("agent", 200));
+
+/*
+  Точки GPS — те же роли, но свой счётчик.
+
+  Счётчик был общим с работой: на ходу телефон шлёт точку каждые несколько
+  секунд, и через четверть часа за рулём агенту отвечали «слишком много
+  запросов» на заказ и отметку визита.
+*/
+export const pointsQuery = authedQuery
+  .use(requireRole(["ceo", "operator", "agent", "supervisor", "merchandiser"]))
+  .use(mutationRateLimit("gps", 900));
 
 // Legacy alias — kept for backward compatibility, prefer fieldSalesQuery/merchVisitQuery
 export const agentQuery = fieldSalesQuery;

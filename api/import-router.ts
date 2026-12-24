@@ -19,6 +19,7 @@ import type { CellValue } from "exceljs";
 import { firstRow } from "./lib/db-rows";
 import { uploadBase64ToS3 } from "./lib/photo-upload";
 import { invalidateReports } from "./lib/report-cache";
+import { SHOP_TEXT_MAX } from "@contracts/shop-text";
 import { IKPU_ERROR, IKPU_RE, PACKAGE_CODE_MAX, TAX_ID_ERROR, TAX_ID_RE, onlyDigitsInput, parseVatRate, type VatRate } from "@contracts/tax-requisites";
 /**
  * A spreadsheet cell is whatever exceljs hands back — a string or number for
@@ -166,6 +167,17 @@ function importAmount(raw: CellValue | undefined, label: string, fallback: numbe
   if (n === null) return new Error(`${label}: «${String(raw)}» — не число`);
   if (n < 0) return new Error(`${label}: ${String(raw)} — не может быть меньше нуля`);
   return n;
+}
+
+const SHOP_COLUMN: Record<keyof typeof SHOP_TEXT_MAX, string> = {
+  name: "Название", ownerName: "Владелец", phone: "Телефон", city: "Город", district: "Район", address: "Адрес", notes: "Заметки",
+};
+
+/** Что в строке длиннее, чем помещается в карточку магазина; базе такое не отдаём — она отвечает по-английски. */
+function tooLongShopText(row: ParsedRow): string | null {
+  const field = (Object.keys(SHOP_TEXT_MAX) as (keyof typeof SHOP_TEXT_MAX)[])
+    .find(key => String(row[key] ?? "").trim().length > SHOP_TEXT_MAX[key]);
+  return field ? `${SHOP_COLUMN[field]} — не длиннее ${SHOP_TEXT_MAX[field]} символов` : null;
 }
 
 /** Ключи, по которым магазин из файла узнаётся среди уже заведённых. */
@@ -682,6 +694,8 @@ export const importRouter = createRouter({
           const debt = importAmount(row.debt, "Долг", 0);
           const taxError = [taxId, vatPayer, debt].find((v): v is Error => v instanceof Error);
           if (taxError) { errors.push(`Строка ${rowNum}: ${taxError.message}`); continue; }
+          const tooLong = tooLongShopText(row);
+          if (tooLong) { errors.push(`Строка ${rowNum}: ${tooLong}`); continue; }
 
           // Resolve territory
           let territoryId: number | undefined;

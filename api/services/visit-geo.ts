@@ -1,7 +1,9 @@
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { agentLocations, dailyPlans, shops, users, visitReports } from "@db/schema";
 import { haversineKm, pathLengthKm } from "@contracts/geo";
 import { GEOFENCE_RADIUS, MIN_VISIT_DURATION } from "./anti-fraud";
+import { isAccurate, minutesBetween, minutesTogether, silentAt, staysNear, visitStay, type Stay, type TimedPoint } from "./visit-stay";
+import { dayEndUtc, dayStartUtc, onDate } from "../lib/date-range";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
@@ -41,15 +43,6 @@ type Db = ReturnType<typeof import("../queries/connection").getDb>;
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /**
- * Точность хуже этой — точку не считаем.
- *
- * Телефон в кармане в подвале отдаёт координату с погрешностью в километры.
- * Такая точка не сообщает, где человек был, зато исправно добавляет к пробегу
- * пару километров туда и обратно.
- */
-const MAX_ACCURACY_M = 200;
-
-/**
  * Быстрее этого между двумя точками человек не ездит.
  *
  * Одиночный выброс GPS уводит точку на десятки километров и возвращает
@@ -59,22 +52,31 @@ const MAX_ACCURACY_M = 200;
  */
 const MAX_SPEED_KMH = 150;
 
-export interface GeoPing {
-  lat: number;
-  lng: number;
-  at: Date;
-}
+/** Сколько следующих точек решают, кто соврал: прежняя точка или новая. */
+const WITNESSES = 10;
+
+/**
+ * Больше точек за день не читаем. iPhone пишет точку каждые полсотни метров —
+ * за день езды их больше двух тысяч, и прежний предел в две тысячи срезал
+ * вечер: «закончил в 17:10», хотя человек ехал до семи.
+ */
+const DAY_POINTS = 20_000;
+
+export type GeoPing = TimedPoint;
 
 export interface VisitStep {
   planId: number;
   shopId: number;
   shopName: string;
   status: string;
-  /** Приехал — первый пинг в зоне магазина. */
+  /** Приехал — первый пинг захода в зону магазина. */
   arrivedAt: string | null;
-  /** Уехал — последний пинг в зоне. */
+  /** Уехал — последний пинг того же захода. */
   leftAt: string | null;
-  /** Сколько пробыл, минуты. Считается по пингам, а не со слов. */
+  /**
+   * Сколько пробыл, минуты: не меньше этого. null — не измерить: в зоне одна
+   * точка, а стоящий телефон новых не шлёт. Это не «ноль минут».
+   */
   minutes: number | null;
   /** Когда отметил визит в приложении. */
   visitedAt: string | null;
@@ -85,6 +87,8 @@ export interface VisitStep {
   closestM: number | null;
   /** Чем день не сходится. Пусто — всё в порядке. */
   flags: string[];
+  /** То же по-узбекски, в том же порядке. */
+  flagsUz: string[];
 }
 
 export interface GeoDay {
@@ -113,27 +117,66 @@ export interface GeoDay {
  * прыжки, до которых доехать было невозможно. Порядок важен: неточная точка
  * часто и есть прыжок, и убрав её первой, мы не оборвём нормальный след.
  */
-export function cleanTrack(raw: Array<GeoPing & { accuracy?: number | null }>): GeoPing[] {
+export function cleanTrack<T extends GeoPing & { accuracy?: number | null }>(raw: readonly T[]): T[] {
   const byTime = [...raw].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const accurate = byTime.filter(p => p.accuracy == null || p.accuracy <= MAX_ACCURACY_M);
+  const accurate = byTime.filter(p => isAccurate(p.accuracy));
 
-  const out: GeoPing[] = [];
-  for (const p of accurate) {
+  const out: T[] = [];
+  for (let i = 0; i < accurate.length; i++) {
+    const p = accurate[i];
     const prev = out[out.length - 1];
-    if (!prev) { out.push(p); continue; }
-    const hours = (p.at.getTime() - prev.at.getTime()) / 3_600_000;
-    // Две точки одной секундой — не прыжок, а частая запись: расстояние между
-    // ними ничтожно, а деление на ноль дало бы бесконечную скорость.
-    if (hours <= 0) { out.push(p); continue; }
-    const km = haversineKm(prev.lat, prev.lng, p.lat, p.lng);
-    if (km / hours > MAX_SPEED_KMH) continue;
+    if (!prev || reachable(prev, p)) { out.push(p); continue; }
+    /*
+      Прыжок. Раньше виноватой всегда считалась новая точка — и если кривой
+      была ПЕРВАЯ (телефон проснулся с последним местом из другого города), за
+      ней выбрасывался весь день: одна точка из сотни. Кто соврал, говорят
+      следующие точки: с кем из двух они сходятся.
+    */
+    const next = accurate.slice(i + 1, i + 1 + WITNESSES);
+    if (next.filter(q => reachable(p, q)).length <= next.filter(q => reachable(prev, q)).length) continue;
+    // Прежних — одна-две, и дальше след идёт не от них: это они кривые. Больше
+    // — дорога (поезд быстрее 150 км/ч), её начало остаётся.
+    if (out.length <= 2) out.length = 0;
     out.push(p);
   }
   return out;
 }
 
-/** Минуты между двумя моментами, округлённые вниз. */
-const minutesBetween = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60_000));
+/** Мог ли человек доехать от одной точки до другой. Две точки одной секундой — частая запись, а не прыжок. */
+function reachable(a: GeoPing, b: GeoPing): boolean {
+  const hours = (b.at.getTime() - a.at.getTime()) / 3_600_000;
+  return hours <= 0 || haversineKm(a.lat, a.lng, b.lat, b.lng) / hours <= MAX_SPEED_KMH;
+}
+
+/**
+ * Точки дня — по времени съёмки, как есть.
+ *
+ * Отбирали по времени получения: вчерашний вечер без связи, доехавший утром,
+ * попадал в сегодняшний день, а сегодняшний — в завтрашний. Первые два условия
+ * — для индекса: раньше съёмки точку не получить, позже недели — тоже.
+ */
+export async function dayPoints(db: Db, tenantId: number, agentId: number, day: string) {
+  const taken = sql`COALESCE(${agentLocations.recordedAt}, ${agentLocations.createdAt})`;
+  return db.select({
+    id: agentLocations.id,
+    lat: agentLocations.lat,
+    lng: agentLocations.lng,
+    accuracy: agentLocations.accuracy,
+    mocked: agentLocations.mocked,
+    createdAt: agentLocations.createdAt,
+    recordedAt: agentLocations.recordedAt,
+  }).from(agentLocations)
+    .where(and(
+      eq(agentLocations.tenantId, tenantId),
+      eq(agentLocations.agentId, agentId),
+      sql`${agentLocations.createdAt} >= DATE_SUB(${dayStartUtc(day)}, INTERVAL 5 MINUTE)`,
+      sql`${agentLocations.createdAt} <= DATE_ADD(${dayEndUtc(day)}, INTERVAL 7 DAY)`,
+      sql`${taken} >= ${dayStartUtc(day)}`,
+      sql`${taken} < ${dayEndUtc(day)}`,
+    ))
+    .orderBy(taken)
+    .limit(DAY_POINTS);
+}
 
 /**
  * Собрать день агента.
@@ -156,22 +199,7 @@ export async function buildGeoDay(
     .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId))).limit(1);
 
   const [rawPings, plans, reports] = await Promise.all([
-    db.select({
-      lat: agentLocations.lat,
-      lng: agentLocations.lng,
-      accuracy: agentLocations.accuracy,
-      recordedAt: agentLocations.recordedAt,
-      createdAt: agentLocations.createdAt,
-      mocked: agentLocations.mocked,
-    }).from(agentLocations)
-      .where(and(
-        eq(agentLocations.tenantId, tenantId),
-        eq(agentLocations.agentId, agentId),
-        gte(agentLocations.createdAt, from),
-        lte(agentLocations.createdAt, to),
-      ))
-      .orderBy(asc(agentLocations.createdAt))
-      .limit(2000),
+    dayPoints(db, tenantId, agentId, day),
 
     db.select({
       id: dailyPlans.id,
@@ -187,7 +215,10 @@ export async function buildGeoDay(
       .where(and(
         eq(dailyPlans.tenantId, tenantId),
         eq(dailyPlans.agentId, agentId),
-        eq(dailyPlans.planDate, from),
+        // plan_date — сам день, а не момент. Сравнивали с ташкентской полуночью
+        // (19:00 накануне по UTC): не совпадало никогда, и экран всем писал
+        // «на этот день планов визитов не было».
+        onDate(dailyPlans.planDate, day),
       )),
 
     db.select({ planId: visitReports.planId, createdAt: visitReports.createdAt })
@@ -220,42 +251,35 @@ export async function buildGeoDay(
   const mockedPings = rawPings.filter(p => p.mocked).length;
 
   const steps: VisitStep[] = [];
-  let minutesInShops = 0;
+  const allStays: Stay[] = [];
 
   for (const plan of plans) {
-    const flags: string[] = [];
+    const flags: VisitFlag[] = [];
     const lat = plan.gpsLat == null ? null : Number(plan.gpsLat);
     const lng = plan.gpsLng == null ? null : Number(plan.gpsLng);
 
-    let arrived: Date | null = null;
-    let left: Date | null = null;
+    let stay: Stay | null = null;
     let closestM: number | null = null;
 
     if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
-      let closestKm = Infinity;
-      const inside: Date[] = [];
-      for (const p of track) {
-        const km = haversineKm(lat, lng, p.lat, p.lng);
-        if (km < closestKm) closestKm = km;
-        if (km * 1000 <= GEOFENCE_RADIUS) inside.push(p.at);
-      }
+      const closestKm = track.reduce((min, p) => Math.min(min, haversineKm(lat, lng, p.lat, p.lng)), Infinity);
       closestM = closestKm === Infinity ? null : Math.round(closestKm * 1000);
-      if (inside.length > 0) {
-        arrived = inside[0];
-        left = inside[inside.length - 1];
-      }
+      const stays = staysNear(track, { lat, lng }, GEOFENCE_RADIUS);
+      allStays.push(...stays);
+      stay = visitStay(stays, plan.visitedAt);
     } else {
       // Без координат магазина проверить нечего, и молчать об этом нельзя:
       // «замечаний нет» тогда означало бы «мы не смотрели».
-      flags.push("У магазина не заполнены координаты — визит проверить нечем");
+      flags.push({
+        ru: "У магазина не заполнены координаты — визит проверить нечем",
+        uz: "Do'kon koordinatalari kiritilmagan — tashrifni tekshirib bo'lmaydi",
+      });
     }
-
-    const minutes = arrived && left ? minutesBetween(arrived, left) : null;
-    if (minutes != null) minutesInShops += minutes;
 
     flags.push(...visitFlags({
       visited: plan.status === "visited",
-      closestM, arrived: arrived != null, minutes,
+      closestM, arrived: stay != null, atMost: stay?.atMost ?? null,
+      silent: silentAt(track, plan.visitedAt),
       trackLength: track.length, mockedPings,
     }));
 
@@ -264,16 +288,19 @@ export async function buildGeoDay(
       shopId: plan.shopId,
       shopName: plan.shopName ?? "—",
       status: plan.status,
-      arrivedAt: arrived?.toISOString() ?? null,
-      leftAt: left?.toISOString() ?? null,
-      minutes,
+      arrivedAt: stay?.from.toISOString() ?? null,
+      leftAt: stay?.to.toISOString() ?? null,
+      minutes: stay && stay.to > stay.from ? stay.minutes : null,
       visitedAt: plan.visitedAt?.toISOString() ?? null,
       reportedAt: reportByPlan.get(plan.id)?.toISOString() ?? null,
       hasPhoto: !!plan.hasPhoto,
       closestM,
-      flags,
+      flags: flags.map(f => f.ru),
+      flagsUz: flags.map(f => f.uz),
     });
   }
+  // Два магазина через дорогу — одно и то же время, считается один раз.
+  const minutesInShops = minutesTogether(allStays);
 
   // Порядок — как ехал: сначала те, где был, по времени приезда; следом те,
   // куда не доехал. Список по id не сказал бы ничего о дне.
@@ -304,32 +331,55 @@ export async function buildGeoDay(
   };
 }
 
+export interface VisitFlag { ru: string; uz: string }
+
 /**
  * Чем визит не сходится. Вынесено из цикла, чтобы проверяться без базы.
+ *
+ * Те же вопросы и те же ответы, что у проверки визита (services/anti-fraud):
+ * визит, чистый там, не должен выглядеть обманом здесь.
  */
 export function visitFlags(v: {
   visited: boolean;
   closestM: number | null;
   arrived: boolean;
-  minutes: number | null;
+  /** Не дольше этого, минуты; null — верхней границы нет. */
+  atMost: number | null;
+  /** Телефон молчал в час визита. */
+  silent: boolean;
   trackLength: number;
   mockedPings: number;
-}): string[] {
-  const flags: string[] = [];
+}): VisitFlag[] {
+  const flags: VisitFlag[] = [];
   if (!v.visited) return flags;
   if (v.closestM != null && !v.arrived) {
-    flags.push(`Отмечен как посещённый, но ближе ${GEOFENCE_RADIUS} м к магазину агент за день не подходил (минимум ${v.closestM} м)`);
+    flags.push(v.silent ? {
+      ru: "В час визита от телефона не пришло ни одной точки GPS — проверить нечем",
+      uz: "Tashrif vaqtida telefondan bironta GPS nuqtasi kelmadi — tekshirib bo'lmaydi",
+    } : {
+      ru: `Отмечен как посещённый, но ближе ${GEOFENCE_RADIUS} м к магазину агент за день не подходил (минимум ${v.closestM} м)`,
+      uz: `Tashrif belgilangan, lekin agent kun davomida do'konga ${GEOFENCE_RADIUS} m dan yaqin kelmagan (eng yaqini ${v.closestM} m)`,
+    });
   }
-  if (v.minutes != null && v.minutes < MIN_VISIT_DURATION) {
-    flags.push(`В точке пробыл ${v.minutes} мин — меньше ${MIN_VISIT_DURATION}`);
+  if (v.atMost != null && v.atMost < MIN_VISIT_DURATION) {
+    flags.push({
+      ru: `У магазина не дольше ${v.atMost} мин — меньше ${MIN_VISIT_DURATION}`,
+      uz: `Do'kon yonida ko'pi bilan ${v.atMost} daqiqa — ${MIN_VISIT_DURATION} dan kam`,
+    });
   }
   if (v.trackLength === 0) {
-    flags.push("За день нет ни одной точки GPS — подтвердить визит нечем");
+    flags.push({
+      ru: "За день нет ни одной точки GPS — подтвердить визит нечем",
+      uz: "Kun davomida bironta GPS nuqtasi yo'q — tashrifni tasdiqlab bo'lmaydi",
+    });
   }
   // Подмена бьёт по всему дню: с фиктивной геолокацией «был в зоне» ничего
   // не доказывает, поэтому строка стоит у каждого отмеченного визита.
   if (v.mockedPings > 0) {
-    flags.push("Координаты подменены — на телефоне включена фиктивная геолокация");
+    flags.push({
+      ru: "Координаты подменены — на телефоне включена фиктивная геолокация",
+      uz: "Koordinatalar almashtirilgan — telefonda soxta joylashuv yoqilgan",
+    });
   }
   return flags;
 }

@@ -373,9 +373,17 @@ describe("courier.assignCourier", () => {
 */
 describe("повтор отметки курьера — дубль, не ошибка", () => {
   const paymentsBefore = () => paymentsTable.length;
+  /*
+    Повтор — это когда деньги курьера уже записаны. Без его платежа заказ закрыл
+    офис, и деньги первые: см. courier-late-mark.test.ts.
+  */
+  const deliveredByMe = () => {
+    ordersTable[0].deliveryStatus = "delivered"; ordersTable[0].status = "delivered";
+    paymentsTable.push({ id: 1, tenantId: 1, shopId: 1, orderId: 1, amount: "500.00", type: "payment", notes: "", createdBy: 100, createdAt: new Date() });
+  };
 
   it("markDelivered по уже довезённому мною заказу — success + duplicate, без второго платежа", async () => {
-    ordersTable[0].deliveryStatus = "delivered"; ordersTable[0].status = "delivered";
+    deliveredByMe();
     const { courierRouter } = await import("../courier-router");
     const caller = courierRouter.createCaller(makeCtx(1, 100));
     const n = paymentsBefore();
@@ -385,7 +393,7 @@ describe("повтор отметки курьера — дубль, не оши
   });
 
   it("completeDelivery по уже довезённому мною заказу — success + duplicate", async () => {
-    ordersTable[0].deliveryStatus = "delivered"; ordersTable[0].status = "delivered";
+    deliveredByMe();
     const { courierRouter } = await import("../courier-router");
     const caller = courierRouter.createCaller(makeCtx(1, 100));
     const r = await caller.completeDelivery({ orderId: 1, result: "paid", paidAmount: "500.00" });
@@ -574,12 +582,12 @@ describe("courier.listMyDeliveries", () => {
     expect(idsOf(await caller.listMyDeliveries())).toEqual([1, 3]);
   });
 
-  it("оператор видит назначенные доставки организации", async () => {
+  it("оператор видит всё, что едет по организации", async () => {
     const { courierRouter } = await import("../courier-router");
     const caller = courierRouter.createCaller(makeCtx(1, 1, "operator"));
 
-    // Только «назначен»: заказ 3 уже в пути, заказ 2 не назначен вовсе.
-    expect(idsOf(await caller.listMyDeliveries())).toEqual([1]);
+    // Заказ 1 ждёт курьера, заказ 3 уже в пути, заказ 2 не назначен вовсе.
+    expect(idsOf(await caller.listMyDeliveries())).toEqual([1, 3]);
   });
 
   it("заказ соседней организации не приходит ни курьеру, ни оператору", async () => {

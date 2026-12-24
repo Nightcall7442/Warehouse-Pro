@@ -13,7 +13,8 @@ import { eq, and, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { reportCached, invalidateReports, ReportTTL } from "./lib/report-cache";
 import { sanitizeString } from "./lib/sanitize";
 import { recalcShopDebt } from "./services/shop-debt";
-import { returnableLines, exceedsReturnable } from "./services/returnable";
+import { returnDoneAt } from "./services/revenue-returns";
+import { newReturnNumber, returnableLines, exceedsReturnable } from "./services/returnable";
 import { productLabel } from "./services/order";
 import { tiyin } from "./services/payment";
 
@@ -89,6 +90,7 @@ export const returnsRouter = createRouter({
           notes: returns.notes,
           totalAmount: returns.totalAmount,
           createdAt: returns.createdAt,
+          completedAt: returns.completedAt,
           // Кто завёл: источник у возврата не хранится, а человек и его роль
           // говорят офису то же самое — агент с телефона или оператор из веба.
           createdByName: users.name,
@@ -125,6 +127,7 @@ export const returnsRouter = createRouter({
         notes: returns.notes,
         totalAmount: returns.totalAmount,
         createdAt: returns.createdAt,
+        completedAt: returns.completedAt,
       }).from(returns)
         .leftJoin(shops, and(eq(returns.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .leftJoin(users, and(eq(returns.agentId, users.id), eq(users.tenantId, ctx.tenant.id)))
@@ -199,8 +202,7 @@ export const returnsRouter = createRouter({
       // статусе «на рассмотрении».
       await assertProductsBelongToTenant(db, ctx.tenant.id, input.items.map(i => i.productId));
 
-      const raw = crypto.randomUUID().replace(/-/g, "");
-      const returnNumber = `RET-${raw.slice(0, 12).toUpperCase()}`;
+      const returnNumber = newReturnNumber();
 
       // Validate items against original order if provided
       if (input.orderId) {
@@ -438,7 +440,7 @@ export const returnsRouter = createRouter({
           // completed сможет только тот вызов, который застал его approved;
           // второй увидит ноль изменённых строк и откатит свою транзакцию
           // вместе с уже начисленным остатком.
-          const done = affectedRows(await tx.update(returns).set({ status: input.status, disposition })
+          const done = affectedRows(await tx.update(returns).set({ status: input.status, disposition, completedAt: new Date() })
             .where(and(
               eq(returns.id, input.id),
               eq(returns.tenantId, tenantId),
@@ -506,7 +508,7 @@ export const returnsRouter = createRouter({
         // никуда не двигался: поданные и — хуже — ОТКЛОНЁННЫЕ. Отказать в
         // возврате и увидеть его сумму в отчёте о возвратах.
         eq(returns.status, "completed"),
-        sinceDay(returns.createdAt, monthStart),
+        sinceDay(returnDoneAt, monthStart),
       ))
       .groupBy(returns.reason);
     });

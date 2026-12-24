@@ -596,6 +596,27 @@
       "when": 1797969464070,
       "tag": "0084_salary_payout_for_day",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "5",
+      "when": 1798062016985,
+      "tag": "0085_delivery_failures",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "5",
+      "when": 1798063369214,
+      "tag": "0086_order_received_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "5",
+      "when": 1798064155881,
+      "tag": "0087_return_completed_at",
+      "breakpoints": true
     }
   ]
 }

@@ -152,6 +152,22 @@ describe("печатные документы: числа", () => {
     expect(t).toContain("повреждена упаковка");
   });
 
+  // Телефон курьера шлёт причину кодом кнопки, а бумагу читает магазин. В
+  // «Подробной» причины нет вовсе: там две графы, «Заказ» и «Отдали».
+  it.each<[string, (d: OrderDocData) => unknown]>([
+    ["классическая накладная", d => printUzWaybill(d, "classic")],
+    ["компактная накладная", d => printUzWaybill(d, "compact")],
+    ["ТОРГ-12", printTorg12],
+    ["счёт", printInvoice],
+  ])("причина возврата — словами, а не кодом: %s", (_name, print) => {
+    print(order({
+      items: [{ name: "Печенье", unit: "pcs", qty: 7, price: 12000, total: 84000, orderedQty: 10, deliveredQty: 7, returnReason: "no_space" }],
+      subtotal: 84000, total: 84000,
+    }));
+    expect(text()).toContain("заказано 10, отпущено 7, Не влезло в машину");
+    expect(written).not.toContain("no_space");
+  });
+
   it("довезённое полностью не помечается ничем", () => {
     // Иначе пометка стояла бы на каждой строке любой накладной и перестала
     // бы что-либо значить.

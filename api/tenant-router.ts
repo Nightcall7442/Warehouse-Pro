@@ -970,7 +970,7 @@ export const tenantRouter = createRouter({
           .from(users).where(and(eq(users.id, input.userId), eq(users.tenantId, input.tenantId))).limit(1);
         if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "Сотрудник не найден в этой организации" });
         await tx.update(users)
-          .set({ passwordHash, updatedAt: new Date(), tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1` })
+          .set({ passwordHash, updatedAt: new Date(), tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null })
           .where(and(eq(users.id, input.userId), eq(users.tenantId, input.tenantId)));
         // Пароль в журнал не пишется ни в каком виде — только кому сброшен.
         await recordPlatformAudit(tx, {
@@ -1015,7 +1015,7 @@ export const tenantRouter = createRouter({
 
       const ownerToo = await db.transaction(async (tx) => {
         await tx.update(users)
-          .set({ email: input.email, tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, updatedAt: new Date() })
+          .set({ email: input.email, tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null, updatedAt: new Date() })
           .where(and(eq(users.id, input.userId), eq(users.tenantId, input.tenantId)));
         const [tenant] = await tx.select({ ownerEmail: tenants.ownerEmail }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
         const owner = Boolean(tenant?.ownerEmail && tenant.ownerEmail.toLowerCase() === target.email.toLowerCase());

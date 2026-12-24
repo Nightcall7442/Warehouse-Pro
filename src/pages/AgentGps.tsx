@@ -6,8 +6,10 @@ import { format } from "@/lib/business-time";
 import { plural } from "@/lib/plural";
 import { PING_MIN, useLastPing } from "@/hooks/useLocationPing";
 import { CARD } from "@/components/phone/tones";
+import { useAuth } from "@/hooks/useAuth";
+import { errorText } from "@/lib/error-text";
 
-type GpsState = "idle" | "locating" | "success" | "error";
+type GpsState = "idle" | "locating" | "sending" | "success" | "error";
 
 /*
   Экран «GPS» в вебе — кнопка «отправить сейчас» и строка о том, что точка
@@ -28,10 +30,14 @@ export default function AgentGps() {
   const [coords,    setCoords]    = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [error,     setError]     = useState("");
   const [lastSent,  setLastSent]  = useState<Date | null>(null);
-  const lastPing = useLastPing();
+  const { user } = useAuth();
+  const lastPing = useLastPing(user?.id ?? 0);
 
+  // «Отправлено» — когда ответил сервер, а не когда телефон нашёл место: без
+  // связи экран говорил «успешно отправлена», а точки у офиса не было.
   const saveMutation = trpc.agent.saveLocation.useMutation({
-    onSuccess: () => setLastSent(new Date()),
+    onSuccess: () => { setLastSent(new Date()); setState("success"); },
+    onError: e => { setError(`${t("Место определено, но не отправлено", "Joy aniqlandi, lekin yuborilmadi")}: ${errorText(e)}`); setState("error"); },
   });
 
   const locate = useCallback((fix: PositionOptions = MANUAL_FIX) => {
@@ -53,7 +59,7 @@ export default function AgentGps() {
           accuracy: pos.coords.accuracy,
         };
         setCoords(c);
-        setState("success");
+        setState("sending");
         saveMutation.mutate({
           lat:      String(c.lat),
           lng:      String(c.lng),
@@ -93,9 +99,11 @@ export default function AgentGps() {
   */
   const card = { ...CARD, borderRadius: 24 };
   const last = lastSent ?? lastPing;
+  const busy = state === "locating" || state === "sending";
   const status = {
     idle:     { icon: <MapPin size={34} color="var(--color-primary-text)" />, bg: "var(--color-primary-subtle)", text: t("Нажмите кнопку, чтобы поделиться геолокацией", "Joylashuvni yuborish uchun tugmani bosing"), color: "var(--color-text-secondary)" },
     locating: { icon: <Loader2 size={34} className="animate-spin" color="var(--color-primary-text)" />, bg: "var(--color-primary-subtle)", text: t("Определяем местоположение…", "Joylashuv aniqlanmoqda…"), color: "var(--color-text-secondary)" },
+    sending:  { icon: <Loader2 size={34} className="animate-spin" color="var(--color-primary-text)" />, bg: "var(--color-primary-subtle)", text: t("Отправляем…", "Yuborilmoqda…"), color: "var(--color-text-secondary)" },
     success:  { icon: <CheckCircle2 size={34} color="var(--color-success-text)" />, bg: "var(--color-success-subtle)", text: t("Геолокация успешно отправлена", "Joylashuv yuborildi"), color: "var(--color-success-text)" },
     error:    { icon: <AlertCircle size={34} color="var(--color-danger-text)" />, bg: "var(--color-danger-subtle)", text: error, color: "var(--color-danger-text)" },
   }[state];
@@ -127,12 +135,12 @@ export default function AgentGps() {
 
       <button
         onClick={() => locate(MANUAL_FIX)}
-        disabled={state === "locating"}
+        disabled={busy}
         className="neo-btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
         style={{ minHeight: 52, fontSize: 15, fontWeight: 700, borderRadius: 16 }}
       >
-        {state === "locating"
-          ? <><Loader2 size={18} className="animate-spin" />{t("Определяем…", "Aniqlanmoqda…")}</>
+        {busy
+          ? <><Loader2 size={18} className="animate-spin" />{state === "sending" ? t("Отправляем…", "Yuborilmoqda…") : t("Определяем…", "Aniqlanmoqda…")}</>
           : <><MapPin size={18} />{t("Поделиться геолокацией", "Joylashuvni yuborish")}</>}
       </button>
 

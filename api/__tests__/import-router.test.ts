@@ -462,6 +462,14 @@ describe("импорт: долг, числа, повторная загрузк�
     expect(shopsTable).toHaveLength(0);
   });
 
+  it("телефон длиннее, чем помещается в карточку, — строка с причиной, остальные заведены", async () => {
+    const { importRouter } = await import("../import-router");
+    const caller = importRouter.createCaller(buildCtx());
+    const base64 = shopsCsv([["Альфа", "+998 90 111 22 33 / +998 91 444 55 66", "", "0"], ["Бета", "+998901112233", "", "0"]]);
+    const result = await caller.executeImport({ type: "shops", base64, filename: "s.csv" });
+    expect(result).toMatchObject({ success: 1, errors: ["Строка 2: Телефон — не длиннее 20 символов"] });
+  });
+
   it("тот же файл второй раз не заводит магазины и долги заново", async () => {
     const { importRouter } = await import("../import-router");
     const caller = importRouter.createCaller(buildCtx());

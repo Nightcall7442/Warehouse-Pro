@@ -18,6 +18,14 @@ import {
 
 const describeIf = hasRealDb ? describe : describe.skip;
 
+/*
+  Сентябрь теми же моментами, какими его считает getPeriod, — по Ташкенту.
+  Время машины здесь не годится: в UTC «30 сентября, 23:59» — это уже 1 октября
+  в Ташкенте, период перестаёт быть целым месяцем, а у такого нормы нет.
+*/
+const start = new Date("2026-09-01T00:00:00+05:00");
+const end = new Date("2026-09-30T23:59:59+05:00");
+
 describeIf("оклад против плана на настоящей базе", () => {
   let db: ServiceDb;
   let s: Seeded;
@@ -27,9 +35,6 @@ describeIf("оклад против плана на настоящей базе"
   beforeEach(async () => { await truncateAll(); s = await seed(); });
 
   it("зарплата берёт оклад из условий оплаты, KPI — план из норм", async () => {
-    const start = new Date(2026, 8, 1); // сентябрь 2026 по локальному времени процесса
-    const end = new Date(2026, 8, 30, 23, 59, 59);
-
     await db.insert(schema.commissions).values({
       tenantId: s.tenantId, userId: s.agentId, periodType: "monthly",
       periodStart: sql`'2026-09-01'`, periodEnd: sql`'2026-09-30'`,
@@ -50,8 +55,6 @@ describeIf("оклад против плана на настоящей базе"
   });
 
   it("без строки условий оплаты оклад нулевой, даже если план задан", async () => {
-    const start = new Date(2026, 8, 1);
-    const end = new Date(2026, 8, 30, 23, 59, 59);
     await db.insert(schema.salesTargets).values({
       tenantId: s.tenantId, userId: s.agentId, periodType: "monthly",
       periodStart: sql`'2026-09-01'`, periodEnd: sql`'2026-09-30'`,

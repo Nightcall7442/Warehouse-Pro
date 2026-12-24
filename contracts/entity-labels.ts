@@ -106,6 +106,29 @@ export const RETURN_REASON_LABEL: Record<Return["reason"], Label> = {
 };
 
 /**
+ * Почему магазин отдал товар обратно курьеру — у двери, в день доставки.
+ *
+ * Телефон шлёт код кнопки, кодом причина и хранится: заказ один, а читают его
+ * на двух языках. До людей код доезжал как есть — агенту в Telegram и магазину
+ * в накладной приходило «no_space». Набор и слова — те же, что на телефоне
+ * (Warehouse-Pro-Mobile, src/lib/return-reason.ts).
+ */
+export const HANDBACK_REASON_LABEL: Record<string, Label> = {
+  changed_mind: { ru: "Передумал",          uz: "Fikridan qaytdi" },
+  no_space:     { ru: "Не влезло в машину", uz: "Mashinaga sig'madi" },
+  damaged:      { ru: "Товар испорчен",     uz: "Tovar buzilgan" },
+  wrong_item:   { ru: "Не тот товар",       uz: "Boshqa tovar" },
+  wrong_client: { ru: "Не тот клиент",      uz: "Boshqa mijoz" },
+  other:        { ru: "Другое",             uz: "Boshqa sabab" },
+};
+
+/** Причина словами. Написанное своими словами — как есть; не названа — пусто. */
+export function handbackReason(reason: string | null | undefined, lang: Lang = "ru"): string {
+  const text = (reason ?? "").trim();
+  return text ? labelled(HANDBACK_REASON_LABEL, text, lang) : "";
+}
+
+/**
  * Кто человек в организации.
  *
  * `superadmin` здесь не для красоты: он есть в перечислении базы, и без него

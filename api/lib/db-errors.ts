@@ -93,3 +93,22 @@ export function isDuplicateEntry(err: unknown): boolean {
 export function isDuplicateOf(err: unknown, indexName: string): boolean {
   return chainOf(err).some(e => (e.sqlMessage ?? e.message ?? "").includes(indexName));
 }
+
+/*
+  База или сеть до неё подвели, а не запрос: через минуту то же самое пройдёт.
+  Соединение оборвано или не открылось, пул занят, два запроса заперли друг
+  друга, сервер MySQL перезапускается, чтение прервано по тайм-ауту.
+*/
+const TEMPORARY = new Set([
+  "ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH",
+  "PROTOCOL_CONNECTION_LOST", "PROTOCOL_SEQUENCE_TIMEOUT",
+  "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT", "ER_CON_COUNT_ERROR", "ER_TOO_MANY_USER_CONNECTIONS",
+  "ER_SERVER_SHUTDOWN", "ER_QUERY_INTERRUPTED", "ER_QUERY_TIMEOUT", "ER_NEW_ABORTING_CONNECTION",
+]);
+/** Этим ошибкам mysql2 кода не даёт: пул переполнен, соединение уже закрыто. */
+const TEMPORARY_TEXT = /^(Queue limit reached|No connections available|Pool is closed|Can't add new command when connection is in closed state)/;
+
+/** Сбой, который пройдёт сам, — на любом уровне вложенности. */
+export function isTemporaryFailure(err: unknown): boolean {
+  return chainOf(err).some(e => (e.code !== undefined && TEMPORARY.has(e.code)) || TEMPORARY_TEXT.test(e.message ?? ""));
+}

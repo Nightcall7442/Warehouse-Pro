@@ -136,6 +136,8 @@ export async function noOrderReport(db: Db, tenantId: number, f: NoOrderFilter):
     sql`p.status = 'visited'`,
     sql`p.plan_date >= ${f.from}`,
     sql`p.plan_date <= ${f.to}`,
+    // Мерчендайзер заказов не берёт: его визиты все оказались бы «без заказа».
+    sql`COALESCE(u.role, '') <> 'merchandiser'`,
   ];
   if (f.agentId) where.push(sql`p.agent_id = ${f.agentId}`);
   if (f.territoryId) where.push(sql`s.territory_id = ${f.territoryId}`);

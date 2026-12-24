@@ -1,0 +1,1 @@
+ALTER TABLE `returns` ADD `completed_at` timestamp;

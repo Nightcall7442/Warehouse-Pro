@@ -16,6 +16,8 @@ import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PhonePlan, useVisitPhoto } from "@/components/phone/PhonePlan";
 import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
+import { notify } from "@/lib/toast";
+import { errorText } from "@/lib/error-text";
 import { noOrderReasonText } from "@contracts/no-order-reason";
 
 const STATUS_CONFIG = {
@@ -54,7 +56,8 @@ function DesktopAgentPlans() {
   const { data: plans, isLoading, isError, refetch } = trpc.agent.getPlans.useQuery({ date: dateStr });
   const utils  = trpc.useUtils();
   const update = trpc.agent.updatePlanStatus.useMutation({
-    onSuccess: () => utils.agent.getPlans.invalidate(),
+    onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
+    onError: e => notify.error(errorText(e)),
   });
 
   /*
@@ -230,6 +233,13 @@ function DesktopAgentPlans() {
                           <p className="text-xs mt-1" style={{ color: "var(--color-warning-text)" }} data-testid="plan-no-order">
                             {t("Без заказа", "Buyurtmasiz")}: {noOrderReasonText(plan.noOrderReason, plan.noOrderNote, lang)}
                           </p>
+                        )}
+
+                        {plan.status === "skipped" && (
+                          <button onClick={() => update.mutate({ planId: plan.id, status: "planned" })} disabled={update.isPending}
+                            className="neo-btn tap px-3 text-xs mt-2">
+                            {t("Вернуть в план", "Rejaga qaytarish")}
+                          </button>
                         )}
 
                         {/* Кнопки действий */}

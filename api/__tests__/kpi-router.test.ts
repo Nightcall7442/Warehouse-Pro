@@ -56,7 +56,7 @@ interface FakeOrder { id: number; tenantId: number; agentId: number; courierId: 
 interface FakePlan { id: number; tenantId: number; agentId: number; shopId: number; status: string; planDate: Date; }
 interface FakeReturn { id: number; tenantId: number; agentId: number; createdAt: Date; }
 interface FakeShop { id: number; tenantId: number; agentId: number | null; debt: string; status: string; }
-interface FakeTarget { id: number; tenantId: number; userId: number; targetAmount: string; }
+interface FakeTarget { id: number; tenantId: number; userId: number; targetAmount: string; periodStart: Date; }
 interface FakeCommission { id: number; tenantId: number; userId: number; commissionRate: string; }
 interface FakeLocation { id: number; tenantId: number; agentId: number; lat: string; lng: string; createdAt: Date; }
 interface FakeReport { id: number; tenantId: number; userId: number; createdAt: Date; }
@@ -88,7 +88,7 @@ function resetTables() {
     { id: 2, tenantId: 1, agentId: 10, debt: "0.00", status: "active" },
   ];
   targetsTable = [
-    { id: 1, tenantId: 1, userId: 10, targetAmount: "10000.00" },
+    { id: 1, tenantId: 1, userId: 10, targetAmount: "10000.00", periodStart: new Date("2026-01-01T00:00:00Z") },
   ];
   commissionsTable = [
     { id: 1, tenantId: 1, userId: 10, commissionRate: "5" },
@@ -189,6 +189,8 @@ function makeMockDb() {
                 const rawSql = sqlObj.strings.join("?");
                 if (/count\(\*/.test(rawSql)) {
                   row[key] = latestFiltered.length;
+                } else if (/^MAX\(/.test(rawSql)) {
+                  row[key] = null; // отметок времени у стенда нет
                 } else if (/COALESCE\(SUM/.test(rawSql)) {
                   // For SUM queries, try to sum a numeric field from the rows
                   // Try to find the column being summed

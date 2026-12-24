@@ -223,6 +223,14 @@ routes.post("/api/login", async (c) => {
   }
 });
 
+/** Адрес снимается, только если он всё ещё у этого человека: на другом телефоне он мог войти заново. */
+async function forgetPushAddress(userId: number, address: string): Promise<void> {
+  const { getDb } = await import("../queries/connection");
+  const { users } = await import("@db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  await getDb().update(users).set({ pushToken: null }).where(and(eq(users.id, userId), eq(users.pushToken, address)));
+}
+
 routes.post("/api/logout", async (c) => {
   /*
     Выход отзывает ЭТУ сессию, а не только стирает куку. Раньше токен жил
@@ -239,6 +247,14 @@ routes.post("/api/logout", async (c) => {
       const { revokeSession } = await import("../auth/revocation");
       const claim = await verifySessionToken(token);
       if (claim?.jti && claim.exp) await revokeSession(claim.jti, claim.exp);
+      /*
+        Телефон присылает и свой адрес уведомлений. Снимали его отдельной
+        просьбой после выхода — уже без ключа, и она всегда получала отказ:
+        телефон лежал в столе и показывал на экране блокировки заказы человека,
+        который из него вышел. Чужой адрес так не снять — только свой.
+      */
+      const said = await c.req.json<{ pushToken?: unknown } | null>().catch(() => null);
+      if (claim && typeof said?.pushToken === "string") await forgetPushAddress(claim.userId, said.pushToken);
     }
   } catch (e) {
     logger.warn("logout: не удалось отозвать сессию", { error: e instanceof Error ? e.message : String(e) });
@@ -332,7 +348,7 @@ routes.post("/api/logout-all", async (c) => {
     if (await isDemoUser(db, claim.userId)) return c.json({ error: DEMO_BLOCKED_MESSAGE }, 403);
 
     await db.update(users)
-      .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1` })
+      .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null })
       .where(eq(users.id, claim.userId));
     invalidateAuthUser(claim.userId);
 

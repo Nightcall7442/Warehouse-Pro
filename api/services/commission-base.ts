@@ -49,6 +49,8 @@ import {
 } from "@db/schema";
 import { revenueOrderConditions, deliveredQty } from "../lib/order-status";
 import { commissionDay } from "./commission-day";
+import { returnDoneAt } from "./revenue-returns";
+import { momentUtc } from "../lib/date-range";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -126,8 +128,8 @@ export async function salesByProduct(
     .where(and(
       eq(returns.tenantId, tenantId),
       eq(returns.status, "completed"),
-      sql`${returns.createdAt} >= ${periodStart}`,
-      sql`${returns.createdAt} <= ${periodEnd}`,
+      sql`${returnDoneAt} >= ${momentUtc(periodStart)}`,
+      sql`${returnDoneAt} <= ${momentUtc(periodEnd)}`,
       ...revenueOrderConditions(tenantId),
       eq(orders.agentId, agentId),
     ))
