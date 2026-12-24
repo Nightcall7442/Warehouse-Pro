@@ -1,6 +1,7 @@
 import { startOfMonth, startOfWeek, subDays } from "date-fns";
 import { bizNow, format } from "@/lib/business-time";
 import type { OrderSortKey, OrderSortDir } from "@contracts/order-list";
+import { CLOSED_ORDER_STATUSES, OPEN_ORDER_STATUSES } from "@contracts/constants";
 
 /*
   Что показывает страница «Заказы» — один расчёт на таблицу, плитки,
@@ -50,6 +51,22 @@ export type OrdersView = {
   sortBy?: OrderSortKey;
   sortDir?: OrderSortDir;
 };
+
+/*
+  На какой вкладке лежат заказы с таким статусом.
+
+  Вкладка сужает список на сервере: «Активные» — только незакрытые, «Архив» —
+  только закрытые. Плитка «Доставлены 57», нажатая на «Активных», просила
+  «незакрытые И доставленные» — и под числом 57 стояло «Нет заказов». Туда же
+  вели строки «Статусы заказов» на Главной: ссылка без вкладки открывает
+  «Активные». Статус теперь главнее: выбран закрытый — показывается архив,
+  открытый — работа; снят — вкладка снова та, что выбрал человек.
+*/
+export function sectionFor(section: OrdersView["section"], status: string): OrdersView["section"] {
+  if ((CLOSED_ORDER_STATUSES as readonly string[]).includes(status)) return "archive";
+  if ((OPEN_ORDER_STATUSES as readonly string[]).includes(status)) return "active";
+  return section;
+}
 
 type Period = { dateFrom?: string; dateTo?: string };
 type ListStatus = "new" | "processing" | "shipped" | "pending" | "delivered" | "cancelled" | "returned";
@@ -105,15 +122,57 @@ export function ordersQuery(v: OrdersView, today: Date = bizNow()) {
   return {
     /** Таблица, доска — и Excel/PDF: выгрузка обязана унести то, что на экране. */
     list,
-    /** Плитки-отчёт: «Всего», «Доставлены», «Отменены», сумма — всегда за период. */
-    reportStats: { ...narrow, ...(preset ?? withFallback(v, monthToDate(today))), status },
+    /*
+      Плитки-отчёт: «Всего», «Доставлены», «Отменены» — всегда за период.
+      Выбранный статус сюда не идёт: плитки — это выбор между статусами, а с
+      ним сервер считал один, и после нажатия на «Новые» у всех остальных
+      стоял ноль — «В обработке 0», хотя работа там есть.
+    */
+    reportStats: { ...narrow, ...(preset ?? withFallback(v, monthToDate(today))) },
     /** Плитки-очереди: «Ожидает», «Новые», «В обработке», «Отгружены», «Ждут расчёта». */
-    queueStats: { ...narrow, ...(preset ?? withFallback(v, {})), status },
-    /** «По агентам» и выпадашка агентов — тот же срез, что таблица. */
-    agentSummary: { ...period, archived: v.section === "archive", search: narrow.search },
+    queueStats: { ...narrow, ...(preset ?? withFallback(v, {})) },
+    /*
+      «По агентам» и выпадашка агентов — тот же срез, что таблица, кроме самих
+      агентов: иначе из выпадашки нельзя было бы выбрать второго. Плитки,
+      оплата и курьер сюда не доходили: нажато «Новые», а у агентов стояли
+      все заказы вкладки.
+    */
+    agentSummary: {
+      ...period, archived: v.section === "archive", search: narrow.search,
+      status: status as ListStatus | undefined, paymentMethod: narrow.paymentMethod,
+      courierId: narrow.courierId, awaitingMoney: awaitingMoney || undefined,
+    },
     /** Что стоит в полях дат: то, что применено к таблице. */
     shown: { dateFrom: period.dateFrom ?? "", dateTo: period.dateTo ?? "" },
   };
+}
+
+type Totals = {
+  sumByStatus?: Record<string, number>; awaitingMoneySum?: number;
+  deliveredCount?: number; cancelledCount?: number; returnedCount?: number;
+};
+
+/**
+ * На какую сумму заказы, что стоят в таблице.
+ *
+ * Рядом с «87 в работе» стояла сумма всех заказов месяца: число из одного
+ * набора, деньги из другого. Отменённые и удалённые в сумму не входят — по ним
+ * денег не будет; сколько их среди показанных, говорим отдельно. Удалённых
+ * сервер не считает вовсе: это то, на что список архива длиннее сводки.
+ */
+export function shownMoney(v: OrdersView, report?: Totals, queue?: Totals, total = 0): { sum: number; cancelled: number; deleted: number } | null {
+  const awaitingMoney = v.status === "money";
+  const from = awaitingMoney || v.section === "active" ? queue : report;
+  if (!from?.sumByStatus) return null;
+  const asked = v.chips.status || (awaitingMoney ? "" : v.status);
+  if (awaitingMoney && !asked) return { sum: from.awaitingMoneySum ?? 0, cancelled: 0, deleted: 0 };
+  if (asked) return { sum: from.sumByStatus[asked] ?? 0, cancelled: 0, deleted: 0 };
+  const archive = v.section === "archive";
+  const statuses: readonly string[] = archive ? CLOSED_ORDER_STATUSES : OPEN_ORDER_STATUSES;
+  const sum = statuses.reduce((s, x) => (x === "cancelled" ? s : s + (from.sumByStatus?.[x] ?? 0)), 0);
+  if (!archive) return { sum, cancelled: 0, deleted: 0 };
+  const { deliveredCount = 0, cancelledCount = 0, returnedCount = 0 } = from;
+  return { sum, cancelled: cancelledCount, deleted: Math.max(0, total - deliveredCount - cancelledCount - returnedCount) };
 }
 
 /** Заголовок выгрузки — по-русски, это бумага. */

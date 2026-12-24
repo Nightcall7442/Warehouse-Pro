@@ -87,8 +87,8 @@ export function OrderFilterChips({ dates, filters, onChange, savedFilters, onSav
       {((savedFilters?.length ?? 0) > 0 || (activeCount > 0 && onSave)) && (
         <FilterGroup label={t("Сохранённые", "Saqlangan")}>
           {savedFilters?.map(f => (
-            <span key={f.id} className="pick-chip" style={{ paddingRight: onDelete ? 4 : undefined }}>
-              <button type="button" className="inline-flex items-center gap-1.5" onClick={() => onLoad?.(f.filterConfig as ActiveFilters)}><Bookmark size={13} />{f.name}</button>
+            <span key={f.id} className="pick-chip pick-saved">
+              <button type="button" onClick={() => onLoad?.(f.filterConfig as ActiveFilters)}><Bookmark size={13} /><span>{f.name}</span></button>
               {onDelete && (
                 <button type="button" className="pick-chip-x" onClick={() => onDelete(f.id)} aria-label={`${t("Удалить фильтр", "Filtrni o'chirish")}: ${f.name}`}><X size={13} /></button>
               )}

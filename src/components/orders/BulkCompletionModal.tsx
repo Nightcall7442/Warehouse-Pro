@@ -3,9 +3,11 @@ import { AlertTriangle, ChevronDown } from "lucide-react";
 import { QuantityInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
 import { PayWays } from "@/components/ui/PayWays";
-import { useTranslate } from "@/i18n";
+import { useLang, useTranslate } from "@/i18n";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
+import { formatQty } from "@/lib/format";
 import { plural } from "@/lib/plural";
+import { unitShort } from "@/lib/units";
 
 /**
  * Массовое завершение заказов: у каждого своя оплата и свой возврат.
@@ -21,7 +23,7 @@ import { plural } from "@/lib/plural";
  *
  * Деньги правятся там, где их видно рядом с суммой заказа, а итог по всей
  * пачке — на экране до нажатия, а не после. Массовую запись денег нельзя
- * отменить: одно нажатие пишет оплаты по полусотне заказов. Поэтому итог
+ * отменить разом: одно нажатие пишет оплаты по полусотне заказов. Поэтому итог
  * внизу — не украшение, а главная часть окна.
  */
 
@@ -56,6 +58,8 @@ interface Props {
   open: boolean;
   onClose: () => void;
   orders: BulkOrder[];
+  /** Отмечены, но в ответ не пришли: удалены, пока их отмечали. */
+  missing?: number;
   currency: string;
   saving: boolean;
   onSave: (entries: BulkEntry[]) => void;
@@ -81,39 +85,34 @@ function orderTotalAfterReturns(order: BulkOrder, returns: Record<number, number
   return Math.max(0, newSubtotal - newSubtotal * (discountPct / 100));
 }
 
-export function BulkCompletionModal({ open, onClose, orders, currency, saving, onSave }: Props) {
-  const t = useTranslate();
+const tiyin = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * Что стоит в поле, пока его не тронули: остаток к оплате, а не вся сумма —
+ * часть денег могли принять раньше. У заказа «в долг» — ничего: предложенная
+ * сумма записывалась наличными, которых магазин не отдавал, стоило не
+ * заметить одну строку из двадцати.
+ */
+const offered = (o: BulkOrder, maxPay: number) => (o.paymentMethod === "debt" ? "0" : String(tiyin(maxPay)));
+
+export function BulkCompletionModal({ open, onClose, orders, missing = 0, currency, saving, onSave }: Props) {
+  const t = useTranslate();
+  const { lang } = useLang();
+
+  /** Только то, что вписал человек: нетронутое поле само идёт за остатком, когда товар возвращают. */
   const [paid, setPaid] = useState<Record<number, string>>({});
   const [returns, setReturns] = useState<Record<number, Record<number, number>>>({});
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [method, setMethod] = useState<"cash" | "card" | "transfer">("cash");
 
-  /**
-   * Сброс при открытии и при смене набора заказов.
-   *
-   * Начальное значение — null, а НЕ текущий ключ. useState(ключ) запоминает
-   * его при первой отрисовке, и окно, появившееся сразу открытым, пропускало
-   * бы заполнение: ровно так ломалось окно завершения одного заказа, и в
-   * запрос уходил пустой список позиций.
-   */
-  const key = open ? orders.map(o => o.id).join(",") : null;
-  const [lastKey, setLastKey] = useState<string | null>(null);
-  if (lastKey !== key) {
-    setLastKey(key);
-    if (open) {
-      const next: Record<number, string> = {};
-      for (const o of orders) {
-        // По умолчанию — остаток к оплате, а не полная сумма: часть денег по
-        // заказу могла быть принята раньше, и предлагать взять её повторно
-        // нельзя. С тийинами: округлённый до сума остаток записывался долгом в 40 тийинов.
-        next[o.id] = String(Math.max(0, Math.round((Number(o.total) - Number(o.alreadyPaid)) * 100) / 100));
-      }
-      setPaid(next);
-      setReturns({});
-      setExpanded({});
-      setMethod("cash");
-    }
+  // Открыли заново — поля пустые. Набор заказов сменился под рукой (один удалили) — вписанное остаётся.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setPaid({});
+    setReturns({});
+    setExpanded({});
+    setMethod("cash");
   }
 
   const money = (n: number) => n.toLocaleString("ru") + " " + currency;
@@ -123,9 +122,12 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
     const total = orderTotalAfterReturns(o, ret);
     const already = Number(o.alreadyPaid);
     const maxPay = Math.max(0, total - already);
-    const pay = Math.min(Math.max(0, Number(paid[o.id] ?? 0) || 0), maxPay);
-    const returnedValue = Number(o.total) - total;
-    return { order: o, total, already, maxPay, pay, debt: Math.max(0, maxPay - pay), returnedValue };
+    const field = paid[o.id] ?? offered(o, maxPay);
+    const asked = Math.max(0, Number(field) || 0);
+    const pay = Math.min(asked, maxPay);
+    const returnedValue = Math.max(0, tiyin(Number(o.total) - total));
+    // Вписали больше остатка — запишется остаток, и об этом сказано у строки, а не после.
+    return { order: o, total, already, field, over: asked - maxPay > 0.005, pay, debt: Math.max(0, maxPay - pay), returnedValue };
   });
 
   const sum = {
@@ -151,7 +153,7 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
         // как «доставлена полностью», и как «возвращена целиком».
         deliveredItems: order.items.map(l => ({
           itemId: l.id,
-          deliveredQuantity: Math.max(0, Number(l.quantity) - (ret[l.id] ?? 0)),
+          deliveredQuantity: Math.max(0, Math.round((Number(l.quantity) - (ret[l.id] ?? 0)) * 1000) / 1000),
         })),
         paidAmount: pay.toFixed(2),
         paymentMethod: method,
@@ -189,11 +191,13 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
         <AlertTriangle size={17} aria-hidden />
         <p>
           {t(
-            "Заказы получат статус «Доставлен», товар спишется со склада. Отменить массовую запись нельзя — проверьте суммы внизу.",
-            "Buyurtmalar «Yetkazildi» holatini oladi, tovar omboridan yechiladi. Ommaviy yozuvni bekor qilib bo'lmaydi — pastdagi summalarni tekshiring.",
+            "Заказы получат статус «Доставлен», товар спишется со склада. Разом это не отменить, только по одному заказу — проверьте суммы внизу.",
+            "Buyurtmalar «Yetkazildi» holatini oladi, tovar omboridan yechiladi. Hammasini birdan bekor qilib bo'lmaydi, faqat bittalab — pastdagi summalarni tekshiring.",
           )}
         </p>
       </div>
+
+      {missing > 0 && <p className="quiet-line">{t(`Ещё ${missing} из отмеченных уже удалены — здесь их нет.`, `Belgilanganlardan yana ${missing} tasi o'chirilgan — bu yerda yo'q.`)}</p>}
 
       <div>
         <p className={modalSectionLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
@@ -201,24 +205,23 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
       </div>
 
       <div className="batch-list">
-        {rows.map(({ order, total, already, debt }) => {
+        {rows.map(({ order, total, already, field, over, pay, debt, returnedValue }) => {
           const isOpen = !!expanded[order.id];
           const ret = returns[order.id] ?? {};
-          const returnedCount = Object.values(ret).reduce((s, q) => s + q, 0);
           return (
             <section key={order.id}>
               <button type="button" className="batch-who" aria-expanded={isOpen} onClick={() => setExpanded(p => ({ ...p, [order.id]: !isOpen }))}>
                 <ChevronDown size={17} aria-hidden />
                 <span>
                   <b>{order.shopName ?? "—"}</b>
-                  <small>{order.orderNumber}{returnedCount > 0 && ` · ${t("возврат", "qaytarish")} ${returnedCount}`}</small>
+                  <small>{order.orderNumber}{returnedValue > 0 && ` · ${t("возврат на", "qaytarish")} ${money(returnedValue)}`}</small>
                 </span>
                 <strong>{money(total)}</strong>
               </button>
 
               <label className="field">
                 <span>{t("Оплачено", "To'landi")}<i className="sr-only"> {order.orderNumber}</i></span>
-                <SumInput className="neo-input" value={paid[order.id] ?? ""} onValueChange={v => setPaid(p => ({ ...p, [order.id]: v }))} />
+                <SumInput className="neo-input" value={field} onValueChange={v => setPaid(p => ({ ...p, [order.id]: v }))} />
               </label>
               <p>
                 <span>{t("В долг", "Qarzga")}</span>
@@ -226,6 +229,8 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
               </p>
 
               {already > 0 && <small>{t("Ранее принято", "Avval olingan")}: {money(already)}</small>}
+              {order.paymentMethod === "debt" && paid[order.id] === undefined && <small>{t("Заказ в долг: впишите сумму, если деньги отдали.", "Buyurtma qarzga: pul berilgan bo'lsa, summani yozing.")}</small>}
+              {over && <small data-tone="warning">{t("Больше остатка — запишется", "Qoldiqdan ko'p — yoziladi")} {money(pay)}</small>}
 
               {isOpen && (
                 <div className="batch-lines">
@@ -235,7 +240,7 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
                       <label key={line.id}>
                         <span>
                           <b><i className="sr-only">{t("Вернули", "Qaytarildi")} </i>{line.productName ?? "—"}</b>
-                          <small>{ordered} {line.unit ?? ""} × {Number(line.unitPrice).toLocaleString("ru")}</small>
+                          <small>{formatQty(ordered)} {unitShort(line.unit, lang)} × {formatQty(line.unitPrice)}</small>
                         </span>
                         <QuantityInput
                           className="neo-input"

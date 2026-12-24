@@ -11,6 +11,7 @@ import { PremiumSelect } from "@/components/PremiumSelect";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { CompletionFlowModal } from "@/components/orders/CompletionFlowModal";
 import type { CompletionData, CompletionMode } from "@/components/orders/CompletionFlowModal";
+import { deleteOrderQuestion } from "@/lib/delete-order";
 import { HoldReasonBanner } from "@/components/orders/HoldReasonBanner";
 import { OneCExport } from "@/components/orders/OneCExport";
 import { OrderAdjustments } from "@/components/orders/OrderAdjustments";
@@ -315,10 +316,7 @@ export default function OrderDetail() {
   );
 
   const askDelete = async () => {
-    const ok = await confirm({
-      title: t("Удалить заказ?", "Buyurtmani o'chirish?"), message: t("Это действие нельзя отменить", "Bu amalni qaytarib bo'lmaydi"),
-      confirmText: t("Удалить", "O'chirish"), danger: true,
-    });
+    const ok = await confirm(deleteOrderQuestion(t, order.orderNumber));
     if (ok) deleteOrder.mutate({ id: order.id });
   };
 
@@ -464,8 +462,10 @@ export default function OrderDetail() {
         open={showCompletion}
         onClose={() => { setShowCompletion(false); setPendingStatus(null); }}
         mode={completionMode}
+        canPay={can("payments.accept")}
         orderNumber={order.orderNumber}
         orderTotal={order.total}
+        alreadyPaid={Number(order.paidTotal ?? 0)}
         items={(order.items ?? []).map(i => ({
           id: i.id, productName: i.productName ?? "", productCode: i.productCode ?? undefined, quantity: Number(i.quantity),
           unitPrice: i.unitPrice, unit: i.unit ?? undefined, subtotal: i.subtotal,

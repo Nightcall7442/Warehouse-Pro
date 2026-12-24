@@ -6,7 +6,7 @@
  *  - `new TRPCError({ message })` с любым кодом, кроме INTERNAL_SERVER_ERROR
  *    (внутренние ошибки форматтер прячет за общей фразой);
  *  - `new Error("…")` с кириллицей — бизнес-отказ голым throw, который
- *    форматтер пропускает человеку (isOperatorFacingError в middleware.ts);
+ *    форматтер пропускает человеку (isOperatorFacingError в lib/refusal.ts);
  *  - свой текст проверки входа zod: `.min(1, "Введите пароль")`,
  *    `.refine(f, "…")`, `ctx.addIssue({ message })` — его форматтер
  *    показывает вместо общей фразы о поле;

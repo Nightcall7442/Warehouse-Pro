@@ -43,7 +43,8 @@ export function ShopEditForm({ shop, agents, focusGps, onDone }: {
   const [editData, setEditData] = useState<Record<string, unknown>>({});
   const [gpsText, setGpsText] = useState<string | null>(null);
   const updateShop = trpc.shop.update.useMutation({
-    onSuccess: () => { utils.shop.getById.invalidate({ id: shop.id }); onDone(); notify.success(t("Магазин обновлён", "Do'kon yangilandi")); },
+    // Весь раздел: новое имя и лимит нужны и списку, к которому сейчас вернутся.
+    onSuccess: () => { void utils.shop.invalidate(); onDone(); notify.success(t("Магазин обновлён", "Do'kon yangilandi")); },
     onError:   (e) => notify.error(errorText(e)),
   });
   const known = shop as Record<string, unknown>;

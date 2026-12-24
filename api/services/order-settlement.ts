@@ -3,6 +3,8 @@ import { orders, shops, payments } from "@db/schema";
 import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
 import { isDuplicateOf } from "../lib/db-errors";
+import type { UiLang } from "@contracts/error-messages";
+import { failureList, type OrderFailure } from "./order-failures";
 import type { Db, Actor, OrderPaymentInput } from "./order-shared";
 import { traceDebtChange, applyPartialPayment, applyPartialDelivery, isRepeatOfCompletedDelivery } from "./order-shared";
 import { updateStatus } from "./order-status";
@@ -109,12 +111,12 @@ export async function recordPartialDelivery(
  * bad row (already cancelled, zero total, etc.) doesn't block the rest.
  */
 
-export async function bulkCompleteWithPayment(db: Db, tenantId: number, actor: Actor, orderIds: number[]) {
-  if (orderIds.length === 0) return { updated: 0, failed: [] as Array<{ orderId: number; error: string }> };
+export async function bulkCompleteWithPayment(db: Db, tenantId: number, actor: Actor, orderIds: number[], lang: UiLang): Promise<{ updated: number; failed: OrderFailure[] }> {
+  if (orderIds.length === 0) return { updated: 0, failed: [] };
   if (orderIds.length > 100) throw new Error("Максимум 100 заказов за раз");
 
   let updated = 0;
-  const failed: Array<{ orderId: number; error: string }> = [];
+  const failures = failureList(lang);
 
   for (const orderId of orderIds) {
     try {
@@ -152,14 +154,12 @@ export async function bulkCompleteWithPayment(db: Db, tenantId: number, actor: A
       }));
       updated++;
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      logger.warn("Bulk complete-with-payment failed for order", { orderId, error: message });
-      failed.push({ orderId, error: message });
+      failures.add(orderId, e, "Bulk complete-with-payment failed for order");
     }
   }
 
   await invalidateReports(tenantId, "order");
-  return { updated, failed };
+  return { updated, failed: await failures.named(db, tenantId) };
 }
 
 /**
@@ -189,9 +189,10 @@ export async function bulkCompleteDetailed(
     paymentMethod: "cash" | "card" | "transfer";
     notes?: string;
   }>,
-) {
+  lang: UiLang,
+): Promise<{ updated: number; failed: OrderFailure[] }> {
   let updated = 0;
-  const failed: Array<{ orderId: number; error: string }> = [];
+  const failures = failureList(lang);
 
   for (const entry of entries) {
     try {
@@ -218,14 +219,12 @@ export async function bulkCompleteDetailed(
       });
       updated++;
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      logger.warn("Bulk detailed completion failed for order", { orderId: entry.orderId, error: message });
-      failed.push({ orderId: entry.orderId, error: message });
+      failures.add(entry.orderId, e, "Bulk detailed completion failed for order");
     }
   }
 
   await invalidateReports(tenantId, "order");
-  return { updated, failed };
+  return { updated, failed: await failures.named(db, tenantId) };
 }
 
 export async function recordDeliveryAndPayment(

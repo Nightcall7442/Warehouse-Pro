@@ -43,7 +43,7 @@ const ITEMS = [
   { id: 2625, productName: "TOSHKENT suv", quantity: 2, unitPrice: "59500.00", subtotal: "119000.00", deliveredQuantity: null, returnReason: null },
 ];
 
-function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined" = "partial_payment", orderTotal = "379000.00") {
+function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined" = "partial_payment", orderTotal = "379000.00", more: { alreadyPaid?: number; canPay?: boolean } = {}) {
   return render(
     <LangProvider>
       <CompletionFlowModal
@@ -56,6 +56,7 @@ function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined"
         currency="сум"
         saving={false}
         onSave={onSave}
+        {...more}
       />
     </LangProvider>,
   );
@@ -164,5 +165,52 @@ describe("окно завершения заказа", () => {
     fireEvent.change(screen.getByLabelText(/Сумма оплаты|To'lov summasi/), { target: { value: "200.000" } });
     завершить();
     expect(onSave.mock.calls[0][0]).toMatchObject({ paidAmount: "200000", debtAmount: "24100" });
+  });
+
+  /*
+    Предоплата. Окно знало только сумму заказа: «Полностью» ставило её целиком,
+    сервер отказывал («не может превышать сумму заказа»), а «В долг» показывало
+    на предоплату больше, чем магазин должен.
+  */
+  it("принятое раньше второй раз не предлагается и в долг не попадает", () => {
+    const onSave = vi.fn();
+    open(onSave, "partial_payment", "379000.00", { alreadyPaid: 100_000 });
+    expect(цифры(screen.getByTestId("completion-owed").textContent!)).toBe("279000");
+    fireEvent.click(screen.getByRole("button", { name: "Полностью" }));
+    expect(цифры((screen.getByLabelText(/Сумма оплаты/) as HTMLInputElement).value)).toBe("279000");
+    fireEvent.change(screen.getByLabelText(/Сумма оплаты/), { target: { value: "300.000" } });
+    завершить();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(цифры(screen.getByRole("alert").textContent!)).toBe("279000");
+    fireEvent.change(screen.getByLabelText(/Сумма оплаты/), { target: { value: "200.000" } });
+    завершить();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ paidAmount: "200000", debtAmount: "79000" });
+  });
+
+  /*
+    «Частичный возврат» был отдельным статусом; его убрали — и записать, что
+    магазин оставил не всё, у одного заказа стало негде.
+  */
+  it("«Магазин вернул часть товара» раскрывает товары, и возврат без причины — тоже возврат", () => {
+    const onSave = vi.fn();
+    open(onSave);
+    expect(screen.queryByRole("button", { name: "Оставил" })).toBeNull();
+    fireEvent.click(screen.getByTestId("completion-returns"));
+    expect(screen.queryByTestId("completion-returns")).toBeNull();
+    вернутьОдну();
+    завершить();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      hasReturns: true, paidAmount: "0",
+      items: [{ itemId: 2624, deliveredQuantity: 1, returnReason: undefined }, { itemId: 2625, deliveredQuantity: 2 }],
+    });
+  });
+
+  it("нет права принимать оплату — денег не спрашивает и говорит почему", () => {
+    const onSave = vi.fn();
+    open(onSave, "partial_payment", "379000.00", { canPay: false });
+    expect(screen.queryByLabelText(/Сумма оплаты/)).toBeNull();
+    expect(screen.getByText(/принимать деньги вам не разрешено/)).toBeTruthy();
+    завершить();
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty("paidAmount");
   });
 });

@@ -11,6 +11,8 @@ import { repeatDraft } from "./services/order-repeat";
 
 /** Кто делает правку — для журнала действий службы заказа. */
 const actorOf = (ctx: { user: { id: number; role: string; name: string } }) => ({ id: ctx.user.id, role: ctx.user.role, name: ctx.user.name });
+/** Язык экрана: причины по заказам пачки приходят в ответе, мимо форматтера отказов. */
+const langOf = (ctx: { req: Request }) => parseUiLang(ctx.req.headers.get("x-lang"));
 // Погрузочные листы живут своим модулем: с заказом у них общая только ссылка.
 import { ordersBeforeRun, tellRun } from "./services/courier-notice";
 import { LoadingListService } from "./services/loading-list";
@@ -27,6 +29,7 @@ import { holdReasonText } from "@contracts/hold-reason";
 import { overdueHold } from "./services/overdue-hold";
 import { sinceDay, untilDay } from "./lib/date-range";
 import { recordedAtInput } from "./lib/event-time";
+import { parseUiLang } from "@contracts/error-messages";
 
 /**
  * Скидка — процент от суммы заказа, от нуля до ста.
@@ -116,18 +119,21 @@ export const orderRouter = createRouter({
       const statusCounts = await db.select({
         status: orders.status,
         count: sql<number>`count(*)`,
+        sum: sql<string>`COALESCE(SUM(${orders.total}), 0)`,
       }).from(orders)
         .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .where(and(...conditions))
         .groupBy(orders.status);
 
       const statusMap: Record<string, number> = {};
+      const sumByStatus: Record<string, number> = {};
       for (const row of statusCounts) {
         statusMap[row.status] = Number(row.count);
+        sumByStatus[row.status] = Number(row.sum ?? 0);
       }
 
       // Ждут расчёта — очередь оператора на вечер (services/order-close.ts).
-      const [awaiting] = await db.select({ n: sql<number>`count(*)` }).from(orders)
+      const [awaiting] = await db.select({ n: sql<number>`count(*)`, sum: sql<string>`COALESCE(SUM(${orders.total}), 0)` }).from(orders)
         .leftJoin(shops, and(eq(orders.shopId, shops.id), eq(shops.tenantId, ctx.tenant.id)))
         .where(and(...conditions, eq(orders.status, "delivered"), isNull(orders.closedAt)));
 
@@ -142,6 +148,10 @@ export const orderRouter = createRouter({
         deliveredCount: statusMap["delivered"] ?? 0,
         cancelledCount: statusMap["cancelled"] ?? 0,
         returnedCount: statusMap["returned"] ?? 0,
+        // Сумма рядом с числом: «87 в работе на …» — это 87 заказов в работе, а
+        // не выручка месяца. Из этих двух строк экран складывает ровно то, что в таблице.
+        sumByStatus,
+        awaitingMoneySum: Number(awaiting?.sum ?? 0),
       };
       };
       if (!isManager) return compute();
@@ -179,6 +189,13 @@ export const orderRouter = createRouter({
       dateTo: z.string().optional(),
       archived: z.boolean().optional(),
       search: z.string().optional(),
+      // Те же отборы, что у таблицы: нажатая плитка «Новые» или курьер в
+      // фильтрах меняли таблицу и не меняли «По агентам» — на одном экране
+      // под одними нажатыми кнопками стояли разные заказы.
+      status: z.enum(["new", "processing", "shipped", "pending", "delivered", "cancelled", "returned"]).optional(),
+      paymentMethod: z.enum(["cash", "card", "transfer", "debt"]).optional(),
+      courierId: z.number().int().positive().optional(),
+      awaitingMoney: z.boolean().optional(),
     }).optional())
     .query(async ({ input, ctx }) => {
       const db = getDb();
@@ -193,11 +210,16 @@ export const orderRouter = createRouter({
       const conditions = [eq(orders.tenantId, tenantId), isNull(orders.deletedAt)];
       if (input?.dateFrom) conditions.push(sinceDay(orders.createdAt, input.dateFrom));
       if (input?.dateTo)   conditions.push(untilDay(orders.createdAt, input.dateTo));
-      if (input?.archived !== undefined) {
+      // «Ждут расчёта» — поперёк вкладок, как у таблицы (order-read.list).
+      if (input?.awaitingMoney) conditions.push(eq(orders.status, "delivered"), isNull(orders.closedAt));
+      else if (input?.archived !== undefined) {
         conditions.push(input.archived
           ? inArray(orders.status, CLOSED_ORDER_STATUSES)
           : inArray(orders.status, OPEN_ORDER_STATUSES));
       }
+      if (input?.status) conditions.push(eq(orders.status, input.status));
+      if (input?.paymentMethod) conditions.push(eq(orders.paymentMethod, input.paymentMethod));
+      if (input?.courierId) conditions.push(eq(orders.courierId, input.courierId));
       if (input?.search?.trim()) {
         // The shop name lives on a table joined *after* orders below, and a
         // JOIN condition cannot reference a table that hasn't been joined yet
@@ -219,7 +241,11 @@ export const orderRouter = createRouter({
         agentId:   users.id,
         agentName: users.name,
         orderCount: sql<number>`COUNT(${orders.id})`,
-        totalValue: sql<string>`COALESCE(SUM(CAST(${orders.total} AS DECIMAL(15,2))), 0)`,
+        // Без отменённых — тем же правилом, что итог над таблицей (stats):
+        // по ним денег не будет. Когда их и просят — их сумма.
+        totalValue: input?.status
+          ? sql<string>`COALESCE(SUM(CAST(${orders.total} AS DECIMAL(15,2))), 0)`
+          : sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'cancelled' THEN 0 ELSE CAST(${orders.total} AS DECIMAL(15,2)) END), 0)`,
         openCount: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} IN ('new','processing','shipped','pending') THEN 1 ELSE 0 END), 0)`,
         deliveredCount: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN 1 ELSE 0 END), 0)`,
         /*
@@ -259,6 +285,7 @@ export const orderRouter = createRouter({
           END
         ), 0))`,
         lastOrderAt: sql<string | null>`MAX(${orders.createdAt})`,
+        role: users.role, status: users.status,
       })
         .from(users)
         // LEFT so an agent with nothing in this window still gets a row.
@@ -273,11 +300,15 @@ export const orderRouter = createRouter({
             sql`EXISTS (SELECT 1 FROM ${orders} o2 WHERE o2.agent_id = ${users.id} AND o2.tenant_id = ${tenantId} AND o2.deleted_at IS NULL)`,
           )!,
         ))
-        .groupBy(users.id, users.name)
+        .groupBy(users.id, users.name, users.role, users.status)
         .orderBy(desc(sql`COUNT(${orders.id})`));
 
-      return rows.map(r => ({
+      return rows.map(({ role, status, ...r }) => ({
         ...r,
+        // Работает агентом сейчас. «За период — ничего» важно о нём, а не об
+        // уволенном и не о курьере, который однажды завёл заказ: их нулевые
+        // строки экран прячет.
+        current: role === "agent" && status === "active",
         orderCount: Number(r.orderCount),
         openCount: Number(r.openCount),
         deliveredCount: Number(r.deliveredCount),
@@ -734,7 +765,7 @@ export const orderRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       return OrderService.bulkUpdateStatus(
         ctx.db, ctx.tenant.id, input.orderIds, input.status,
-        ctx.user.id, input.comment,
+        actorOf(ctx), langOf(ctx), input.comment,
       );
     }),
 
@@ -744,7 +775,7 @@ export const orderRouter = createRouter({
       orderIds: z.array(z.number().int().positive()).min(1).max(100),
     }))
     .mutation(async ({ input, ctx }) => {
-      return OrderService.bulkCompleteWithPayment(ctx.db, ctx.tenant.id, { id: ctx.user.id, role: ctx.user.role }, input.orderIds);
+      return OrderService.bulkCompleteWithPayment(ctx.db, ctx.tenant.id, { id: ctx.user.id, role: ctx.user.role }, input.orderIds, langOf(ctx));
     }),
 
   // ── Позиции нескольких заказов: для окна массового завершения ──────────────
@@ -772,22 +803,22 @@ export const orderRouter = createRouter({
     }))
     .mutation(async ({ input, ctx }) => {
       return OrderService.bulkCompleteDetailed(ctx.db, ctx.tenant.id,
-        { id: ctx.user.id, role: ctx.user.role }, input.entries);
+        { id: ctx.user.id, role: ctx.user.role }, input.entries, langOf(ctx));
     }),
 
   // ── Bulk Assign Agent ───────────────────────────────────────────────────────
   bulkAssignAgent: operatorQuery
     .input(z.object({
-      orderIds: z.array(z.number().int().positive()).min(1),
+      orderIds: z.array(z.number().int().positive()).min(1).max(500),
       agentId: z.number().int().positive(),
     }))
     .mutation(async ({ input, ctx }) => {
-      return OrderService.bulkAssignAgent(ctx.db, ctx.tenant.id, input.orderIds, input.agentId);
+      return OrderService.bulkAssignAgent(ctx.db, ctx.tenant.id, input.orderIds, input.agentId, actorOf(ctx));
     }),
 
   bulkAssignCourier: operatorQuery
     .input(z.object({
-      orderIds: z.array(z.number().int().positive()).min(1),
+      orderIds: z.array(z.number().int().positive()).min(1).max(500),
       courierId: z.number().int().positive(),
     }))
     .mutation(async ({ input, ctx }) => {

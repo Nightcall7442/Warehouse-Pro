@@ -29,7 +29,7 @@ const stub = vi.hoisted(() => {
     close: vi.fn(), confirmBank: vi.fn(), invalidate: vi.fn(),
   };
   const q = (get: () => unknown) => (_input?: unknown, _opts?: unknown) => ({ data: get(), isLoading: false, isError: false, refetch: vi.fn() });
-  const mut = (fn: (v: unknown) => unknown) => (opts?: { onSuccess?: (r: unknown, v: unknown) => void }) => ({ mutate: (v: unknown) => { const r = fn(v); opts?.onSuccess?.(r, v); }, isPending: false });
+  const mut = (fn: (v: unknown) => unknown) => (opts?: { onSuccess?: (r: unknown, v: unknown) => void; onError?: (e: unknown) => void }) => ({ mutate: (v: unknown) => { let r; try { r = fn(v); } catch (e) { opts?.onError?.(e); return; } opts?.onSuccess?.(r, v); }, isPending: false });
   return {
     state,
     trpc: {
@@ -41,19 +41,19 @@ const stub = vi.hoisted(() => {
         confirmBank: { useMutation: mut(v => { state.confirmBank(v); return { confirmed: 1 }; }) },
         acceptExcess: { useMutation: mut(() => ({ amount: 0, number: "" })) },
       },
-      useUtils: () => ({ order: { money: { invalidate: state.invalidate }, getById: { invalidate: state.invalidate }, list: { invalidate: state.invalidate }, stats: { invalidate: state.invalidate } } }),
     },
   };
 });
 vi.mock("@/providers/trpc", () => ({ trpc: stub.trpc }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1, role: "operator", name: "Дилноза" } }) }));
 vi.mock("@/hooks/useCan", () => ({ useCan: () => () => true }));
+vi.mock("@/hooks/useOrderCacheSync", () => ({ useInvalidateOrderCaches: () => stub.state.invalidate }));
 vi.mock("@/lib/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 const { MoneyBlock } = await import("@/components/orders/OrderMoney");
 
 const show = () => render(<LangProvider><MoneyBlock orderId={1534} status="delivered" courierName="Ботир" /></LangProvider>);
 const input = (id: string) => screen.getByTestId(id) as HTMLInputElement;
-beforeEach(() => { stub.state.close.mockReset(); stub.state.confirmBank.mockReset(); stub.state.money.closedAt = null; stub.state.money.awaiting = true; stub.state.money.shortage = null; });
+beforeEach(() => { stub.state.invalidate.mockReset(); stub.state.close.mockReset(); stub.state.confirmBank.mockReset(); stub.state.money.closedAt = null; stub.state.money.awaiting = true; stub.state.money.shortage = null; });
 afterEach(cleanup);
 
 describe("ждёт расчёта", () => {
@@ -68,6 +68,15 @@ describe("ждёт расчёта", () => {
     expect(btn.disabled).toBe(false);
     fireEvent.click(btn);
     expect(stub.state.close).toHaveBeenCalledWith({ orderId: 1534, cashReceived: 1_200_000, extra: undefined, acceptDebt: true, debtDueDate: undefined, note: undefined });
+    // Долг магазина, «Контроль», отчёты — всё, что двигают деньги, а не четыре запроса заказов.
+    expect(stub.state.invalidate).toHaveBeenCalledTimes(1);
+  });
+  it("отказ или обрыв — экран перечитан: ответ мог потеряться после записи", () => {
+    stub.state.close.mockImplementation(() => { throw new Error("Нет связи"); });
+    show();
+    fireEvent.click(input("close-accept-debt"));
+    fireEvent.click(screen.getByTestId("close-order"));
+    expect(stub.state.invalidate).toHaveBeenCalledTimes(1);
   });
   it("сдал меньше — недостача видна до нажатия и уходит в запрос как есть", () => {
     show();
@@ -125,9 +134,11 @@ describe("рабочее место оператора", () => {
     expect(orders).not.toContain("OrderSlideOver");
     // Пометка в переходе — чтобы «Назад» в карточке вернул этот же список (hooks/useBackToOrders).
     expect(orders).toContain("const openOrder = (id: number) => navigate(`/orders/${id}`, { state: FROM_ORDERS_LIST });");
-    expect(orders).toContain("onClick={() => openOrder(o.id as number)}");
+    // Одна дорога у строки, карточки на телефоне, доски и групп по агентам.
+    expect(orders.match(/=\{openOrder\}/g)?.length).toBe(3);
+    expect(orders).toContain("onOpen={() => openOrder(o.id)}");
     // Очередь считается без периода по умолчанию — отдельным запросом (lib/orders-query).
-    expect(orders).toContain('{ key: "money", n: queue?.awaitingMoneyCount ?? 0, ru: "Ждут расчёта"');
+    expect(read("src/components/orders/OrdersToolbar.tsx")).toContain('{ key: "money", count: "awaitingMoneyCount", queue: true, urgent: true, ru: "Ждут расчёта"');
     expect(read("src/lib/orders-query.ts")).toContain("awaitingMoney: awaitingMoney || undefined,");
   });
   it("карточка: две колонки, деньги справа с курьером, состав и переписка слева", () => {

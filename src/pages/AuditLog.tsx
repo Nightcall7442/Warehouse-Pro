@@ -12,7 +12,7 @@ import {
   User, Package, Settings, AlertTriangle, Key,
   RefreshCw, Download,
   ShoppingCart, CreditCard, Store, Building2, Truck, ClipboardList,
-  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck,
+  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { notify } from "@/lib/toast";
@@ -81,6 +81,7 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "order.invoices_printed":          { icon: Printer, gradient: PRIMARY },
   "order.payment_recorded":          { icon: CreditCard, gradient: SUCCESS },
   "order.reopened":                  { icon: Undo2, gradient: WARNING },
+  "order.agent_changed":             { icon: Users, gradient: WARNING },
   // Четыре действия писались в журнал (traceOrderChange), но подписи не имели
   // и показывались кодом — «order.update_items».
   "order.update":                    { icon: ShoppingCart, gradient: PRIMARY },

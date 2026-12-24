@@ -23,8 +23,8 @@ const strip = (code: string) =>
   code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 describe("массовая смена статуса спрашивает", () => {
-  const ORDERS = strip(read("src/pages/Orders.tsx"));
-  const block = ORDERS.slice(ORDERS.indexOf("onChangeStatus={"), ORDERS.indexOf("onComplete={"));
+  const BULK = strip(read("src/components/orders/OrdersBulk.tsx"));
+  const block = BULK.slice(BULK.indexOf("onChangeStatus={"), BULK.indexOf("onComplete={"));
 
   it("перед bulkUpdateStatus стоит confirm с числом заказов и целевым статусом", () => {
     expect(block, "смена статуса снова идёт без вопроса").toContain("await confirm({");

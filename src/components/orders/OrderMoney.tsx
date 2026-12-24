@@ -6,6 +6,7 @@ import { useLang } from "@/i18n";
 import { useCan } from "@/hooks/useCan";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
 import { SumInput } from "@/components/ui/SumInput";
 import { SectionNotice } from "@/components/SectionNotice";
@@ -43,7 +44,7 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
   const { symbol } = useCurrency();
   const { user } = useAuth();
   const can = useCan();
-  const utils = trpc.useUtils();
+  const invalidateOrderCaches = useInvalidateOrderCaches();
   const isOffice = user?.role === "ceo" || user?.role === "operator";
   const canClose = isOffice && can("payments.accept");
 
@@ -60,24 +61,30 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
   const [note, setNote] = useState("");
   const cash = cashInput ?? (m && m.claimed > 0 ? String(m.claimed) : "");
 
-  const refresh = () => { utils.order.money.invalidate({ orderId }); utils.order.getById.invalidate(); utils.order.list.invalidate(); utils.order.stats.invalidate(); };
+  /*
+    Расчёт двигает не только этот заказ: долг магазина, «Контроль», деньги на
+    руках у курьера, «По агентам», отчёты. Обновлялись четыре запроса заказов,
+    и рядом ещё полминуты стояли прежние долг и «Ждут расчёта». После отказа —
+    тоже: ответ мог потеряться уже после записи.
+  */
+  const onError = (e: unknown) => { notify.error(errorText(e)); invalidateOrderCaches(); };
   const close = trpc.order.close.useMutation({
     onSuccess: r => {
-      refresh();
+      invalidateOrderCaches();
       notify.success(r.shortage > 0
         ? t(`Расчёт закрыт. Недостача ${clean(r.shortage)} ${symbol} — на курьере`, `Hisob-kitob yopildi. Kamomad ${clean(r.shortage)} ${symbol} — kuryerda`)
         : r.remainder > 0 ? t(`Расчёт закрыт. Долг магазина ${clean(r.remainder)} ${symbol}`, `Hisob-kitob yopildi. Do'kon qarzi ${clean(r.remainder)} ${symbol}`)
         : t("Расчёт закрыт — оплачено полностью", "Hisob-kitob yopildi — to'liq to'langan"));
     },
-    onError: e => notify.error(errorText(e)),
+    onError,
   });
   const acceptExcess = trpc.order.acceptExcess.useMutation({
-    onSuccess: r => { refresh(); notify.success(t(`Излишек ${clean(r.amount)} ${symbol} принят`, `Ortiqcha ${clean(r.amount)} ${symbol} qabul qilindi`)); },
-    onError: e => notify.error(errorText(e)),
+    onSuccess: r => { invalidateOrderCaches(); notify.success(t(`Излишек ${clean(r.amount)} ${symbol} принят`, `Ortiqcha ${clean(r.amount)} ${symbol} qabul qilindi`)); },
+    onError,
   });
   const confirmBank = trpc.order.confirmBank.useMutation({
-    onSuccess: () => { refresh(); notify.success(t("Отмечено: пришло на счёт", "Belgilandi: hisobga keldi")); },
-    onError: e => notify.error(errorText(e)),
+    onSuccess: () => { invalidateOrderCaches(); notify.success(t("Отмечено: пришло на счёт", "Belgilandi: hisobga keldi")); },
+    onError,
   });
 
   // Предпросмотр того, что запишет «Закрыть расчёт» — та же арифметика, что на сервере (closeMath).

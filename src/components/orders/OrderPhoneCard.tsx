@@ -1,9 +1,8 @@
 import { CheckSquare, Square } from "lucide-react";
 import { format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { StatusBadge } from "./theme";
-import { PAYMENT, STATUS } from "./theme-tokens";
-import { colorMix } from "@/lib/color-mix";
+import { PayTag, StatusBadge } from "./theme";
+import { STATUS } from "./theme-tokens";
 
 /**
  * Заказ на телефоне: магазин и сумма — первой строкой, их и ищут глазами.
@@ -15,7 +14,6 @@ export function OrderPhoneCard({ order: o, lang, total, selected, onToggle, onOp
   order: { orderNumber: string; status: string; shopName?: string | null; agentName?: string | null; createdAt?: string | Date | null; paymentMethod?: string | null };
   lang: "ru" | "uz"; total: string; selected?: boolean; onToggle?: () => void; onOpen: () => void; selectLabel: string;
 }) {
-  const pay = o.paymentMethod ? PAYMENT[o.paymentMethod] : undefined;
   return (
     <div className="order-card" data-selected={selected || undefined} style={{ "--strip": STATUS[o.status]?.dot ?? "var(--color-text-tertiary)" } as React.CSSProperties} onClick={onOpen}>
       {onToggle && (
@@ -33,7 +31,7 @@ export function OrderPhoneCard({ order: o, lang, total, selected, onToggle, onOp
         </p>
         <div className="flex items-center gap-2">
           <StatusBadge status={o.status} lang={lang} />
-          {pay && <span style={{ fontSize: 11.5, fontWeight: 600, padding: "4px 9px", borderRadius: 999, color: pay.color, background: colorMix(pay.color, 9) }}>{pay[lang]}</span>}
+          <PayTag method={o.paymentMethod} lang={lang} />
         </div>
       </div>
     </div>

@@ -148,12 +148,12 @@ describe("layoutStorageKey", () => {
  * shifted by one reads as a data bug rather than a markup one.
  */
 describe("the orders table renders from the config", () => {
-  const page = readFileSync(resolve(__dirname, "../../pages/Orders.tsx"), "utf8");
+  const page = readFileSync(resolve(__dirname, "OrdersTable.tsx"), "utf8");
 
   it("maps the same array for headers and for cells", () => {
-    // tableColumns — видимые столбцы без тех, что на узком окне стоят второй строкой под соседом.
-    expect(page).toMatch(/const tableColumns = cols\.columns\.filter\(/);
-    const maps = page.match(/tableColumns\.map\(/g) ?? [];
+    // shown — видимые столбцы без тех, что на узком окне стоят второй строкой под соседом.
+    expect(page).toMatch(/const shown = columns\.filter\(/);
+    const maps = page.match(/\bshown\.map\(/g) ?? [];
     expect(maps.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -165,6 +165,7 @@ describe("the orders table renders from the config", () => {
   // hiding a column leaves those rows spanning past the end of the table.
   it("computes colSpan from the visible columns", () => {
     expect(page).not.toMatch(/colSpan=\{10\}/);
-    expect(page).toMatch(/colSpan=\{tableColumns\.length \+ 1\}/);
+    expect(page).toMatch(/const span = shown\.length \+ 1;/);
+    expect(page).toMatch(/colSpan=\{span\}/);
   });
 });

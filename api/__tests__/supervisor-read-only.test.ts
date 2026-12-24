@@ -25,6 +25,8 @@ const SHOP_DETAIL = read("src/pages/ShopDetail.tsx");
 const SHOP_LIST = read("src/components/shops/ShopList.tsx");
 const SHOP_CARD = read("src/components/shops/ShopCard.tsx");
 const ORDERS = read("src/pages/Orders.tsx");
+const ORDERS_TABLE = read("src/components/orders/OrdersTable.tsx");
+const ORDER_ACTIONS = read("src/components/orders/OrderRowActions.tsx");
 const KANBAN = read("src/components/orders/OrderKanbanBoard.tsx");
 const ROUTER = read("api/router.ts");
 
@@ -194,17 +196,20 @@ describe("заказы: смотреть можно, вести нельзя", (
       «В работу» и «Выполнен» зовут order.updateStatus (operatorQuery). Вторая
       — через окно приёмки, то есть отказ прилетал уже после заполнения формы.
     */
-    const at = ORDERS.indexOf("if (OPEN_STATUSES.includes(o.status)) {");
+    const at = ORDER_ACTIONS.indexOf("if (OPEN_STATUSES.includes(o.status)) {");
     expect(at, "действия строки не найдены").toBeGreaterThan(0);
-    expect(ORDERS.slice(at, at + 600)).toContain("if (!isOperatorOrCeo) return null;");
+    expect(ORDER_ACTIONS.slice(at, at + 600)).toContain("if (!isOperatorOrCeo) return null;");
+    // Страница отдаёт строкам свою роль, а не «да» всем подряд.
+    expect(ORDERS).toContain("order={o} isOperatorOrCeo={isOperatorOrCeo} canDelete={canDeleteOrders}");
   });
 
   it("панель массовых действий и выделение — только оператору", () => {
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n    <OrderBulkActions");
+    expect(ORDERS).toContain("{isOperatorOrCeo && <OrdersBulk ");
     // Столбец галочек — в шапке и в каждой строке — под тем же условием.
-    expect(ORDERS).toMatch(/\{isOperatorOrCeo && \(\s*<th data-col="check"/);
-    expect(ORDERS).toMatch(/\{isOperatorOrCeo && \(\s*<td data-col="check"/);
-    expect(ORDERS.match(/<t[hd] data-col="check"/g)?.length).toBe(2);
+    expect(ORDERS_TABLE).toMatch(/\{isOperatorOrCeo && \(\s*<th data-col="check"/);
+    expect(ORDERS_TABLE).toMatch(/\{isOperatorOrCeo && \(\s*<td data-col="check"/);
+    expect(ORDERS_TABLE.match(/<t[hd] data-col="check"/g)?.length).toBe(2);
+    expect(ORDERS).toContain("isOperatorOrCeo={isOperatorOrCeo} pick={pick}");
   });
 
   it("доска смотрится, но не двигается", () => {

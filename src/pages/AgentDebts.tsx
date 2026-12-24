@@ -61,7 +61,6 @@ export default function AgentDebts() {
   const { lang } = useLang();
   const { fmt } = useCurrency();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
-  const invalidateOrderCaches = useInvalidateOrderCaches();
   const phone = useIsMobile();
 
   const { data, isLoading, isLoadingError, refetch } = trpc.agent.myDebts.useQuery({ withCash: true });
@@ -184,7 +183,6 @@ export default function AgentDebts() {
           onClose={() => setCollecting(null)}
           onDone={() => {
             setCollecting(null);
-            invalidateOrderCaches();
             refetch();
           }}
         />
@@ -197,6 +195,7 @@ export default function AgentDebts() {
 function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => void; onDone: () => void }) {
   const { lang } = useLang();
   const { fmt } = useCurrency();
+  const invalidateOrderCaches = useInvalidateOrderCaches();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
 
   const remaining = Number(debt.remaining);
@@ -208,10 +207,12 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
 
   const record = trpc.order.recordPartialPayment.useMutation({
     onSuccess: () => {
+      invalidateOrderCaches();
       notify.success(t("Оплата принята", "To'lov qabul qilindi"));
       onDone();
     },
-    onError: e => notify.error(errorText(e)),
+    // Ответ мог потеряться после записи: список обязан показать, что на самом деле.
+    onError: e => { notify.error(errorText(e)); invalidateOrderCaches(); },
   });
 
   const value = Number(amount);

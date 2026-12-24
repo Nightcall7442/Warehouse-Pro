@@ -51,8 +51,10 @@ describe("подпись референса и плитки", () => {
 
   it("«Заказы»: счётчик под заголовком — за период, чтобы не спорить с чипом «Всего»", () => {
     // С 29.09.2026 у «Активных» периода по умолчанию нет (lib/orders-query):
-    // тогда счётчик — «в работе», но по-прежнему не «всего».
-    expect(read("pages/Orders.tsx")).toContain('{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}');
+    // тогда счётчик — «в работе» (у денежной очереди — «ждут расчёта»), но по-прежнему не «всего».
+    const bar = read("components/orders/OrdersToolbar.tsx");
+    expect(bar).toContain('const when = list.dateFrom || list.dateTo ? t("за период", "davr uchun") : v.status === "money" ? t("ждут расчёта", "hisob-kitob kutmoqda") : t("в работе", "ishda");');
+    expect(bar.match(/\{total\.toLocaleString\("ru-RU"\)\} \{when\}/g)?.length, "компьютер и телефон говорят одно").toBe(2);
   });
 });
 

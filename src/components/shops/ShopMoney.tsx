@@ -5,6 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCan } from "@/hooks/useCan";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { notify } from "@/lib/toast";
 import { bizToday, format } from "@/lib/business-time";
@@ -55,7 +56,7 @@ export function ShopMoney({ shopId }: { shopId: number }) {
 
   const payments = debtQ.data?.paymentHistory ?? [];
   const can = useCan();
-  const utils = trpc.useUtils();
+  const invalidateOrderCaches = useInvalidateOrderCaches();
   const [all, setAll] = useState(false);
   const [reversing, setReversing] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -63,8 +64,8 @@ export function ShopMoney({ shopId }: { shopId: number }) {
     onSuccess: () => {
       notify.success(t("Платёж сторнирован", "To'lov bekor qilindi"));
       setReversing(null); setReason("");
-      utils.shop.getDebtDetails.invalidate({ shopId });
-      utils.shop.getById.invalidate({ id: shopId });
+      // Сторно возвращает долг магазину, заказу и «Контролю» — не только этой карточке.
+      invalidateOrderCaches();
     },
     onError: e => notify.error(errorText(e)),
   });

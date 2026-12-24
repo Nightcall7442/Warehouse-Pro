@@ -4,6 +4,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput";
 import { unitShort } from "@/lib/units";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { trpc } from "@/providers/trpc";
+import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
 import { useLang } from "@/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -155,10 +156,8 @@ export function LoadingListsModal({ open, onOpenChange }: { open: boolean; onOpe
     }
   };
 
-  const refresh = () => {
-    utils.order.listLoadingLists.invalidate();
-    utils.order.list.invalidate();
-  };
+  // Отгрузка листа и курьер меняют заказы, склад и рейс курьера — обновляется всё, что их показывает.
+  const refresh = useInvalidateOrderCaches();
 
   const advance = trpc.order.updateLoadingListStatus.useMutation({
     onSuccess: () => { refresh(); notify.success(t("Статус изменён", "Holat o'zgartirildi")); },

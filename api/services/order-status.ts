@@ -1,5 +1,6 @@
 import { inBackground } from "../lib/graceful-shutdown";
 import { eq, and, ne, sql, isNull, isNotNull, inArray } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { applyStockEffect, releaseStock, reserveStock } from "./stock-ledger";
 import { orders, orderItems, warehouseStock, shops, users, payments } from "@db/schema";
 import { PaymentService } from "./payment";
@@ -8,6 +9,8 @@ import { isReopen, reversesRevenue, assertReopenable, clearDeliveryTrace, dateSe
 import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
 import { affectedRows } from "../lib/db-rows";
+import type { UiLang } from "@contracts/error-messages";
+import { failureList, type OrderFailure } from "./order-failures";
 import type { Db, Tx, AuditActor } from "./order-shared";
 import { tellCalledOff, type RoadOrder } from "./courier-notice";
 import { orderWarehouseId, isVanOrder, releasesStock, settleShopDebt, returnedQuantitiesByProduct, heldQuantity, stockEffect, productNames, productLabel, canCancelAnyOrder, orderAccessError, traceOrderChange, traceDebtChange } from "./order-shared";
@@ -597,29 +600,29 @@ export async function restore(db: Db, tenantId: number, orderId: number, actor?:
 export async function bulkUpdateStatus(
   db: Db, tenantId: number, orderIds: number[],
   newStatus: "new" | "processing" | "shipped" | "pending" | "delivered" | "cancelled" | "returned",
-  actorId?: number, comment?: string,
-) {
-  if (orderIds.length === 0) return { updated: 0, failed: [] as Array<{ orderId: number; error: string }> };
+  /** Кто: откат доставки и сторно денег за машину пишутся в журнал по каждому заказу — раньше без имени. */
+  actor: AuditActor, lang: UiLang, comment?: string,
+): Promise<{ updated: number; failed: OrderFailure[] }> {
+  if (orderIds.length === 0) return { updated: 0, failed: [] };
   if (orderIds.length > 100) throw new Error("Максимум 100 заказов за раз");
 
   let updated = 0;
-  const failed: Array<{ orderId: number; error: string }> = [];
+  const failures = failureList(lang);
   for (const orderId of orderIds) {
     try {
-      await updateStatus(db, tenantId, orderId, newStatus);
+      await updateStatus(db, tenantId, orderId, newStatus, actor);
       updated++;
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      logger.warn("Bulk status update failed for order", { orderId, error: message });
-      failed.push({ orderId, error: message });
+      failures.add(orderId, e, "Bulk status update failed for order");
     }
   }
+  const failed = await failures.named(db, tenantId);
 
   // Audit log
   try {
     const { recordAudit } = await import("./audit-log");
     await recordAudit(db, {
-      tenantId, actorId, action: "order.bulk_status_change",
+      tenantId, actorId: actor.id, actorName: actor.name, action: "order.bulk_status_change",
       targetType: "order", meta: { orderIds, newStatus, updated, failed, comment },
     });
   } catch { /* audit is non-blocking */ }
@@ -627,21 +630,44 @@ export async function bulkUpdateStatus(
   return { updated, failed };
 }
 
-export async function bulkAssignAgent(db: Db, tenantId: number, orderIds: number[], agentId: number) {
-  if (orderIds.length === 0) return { updated: 0 };
+/**
+ * Передать заказы другому сотруднику.
+ *
+ * По agentId считаются выручка, показатели и зарплата, поэтому передача — не
+ * пометка, а перенос чужих денег. Раньше она проходила без следа в журнале,
+ * принимала уволенного сотрудника, трогала удалённые заказы и всегда отвечала
+ * числом ЗАПРОШЕННЫХ. Сотрудник — действующий (то же правило, что при
+ * оформлении заказа на другого), удалённые пропускаются, в журнале остаётся,
+ * у кого заказы были: ошибочную передачу иначе не вернуть.
+ */
+export async function bulkAssignAgent(db: Db, tenantId: number, orderIds: number[], agentId: number, actor?: AuditActor): Promise<{ updated: number; skipped: number }> {
+  const ids = [...new Set(orderIds)];
+  if (ids.length === 0) return { updated: 0, skipped: 0 };
 
-  // Verify agent exists and belongs to tenant
-  const [agent] = await db.select({ id: users.id }).from(users)
-    .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId))).limit(1);
-  if (!agent) throw new Error("Агент не найден");
+  const [agent] = await db.select({ id: users.id, name: users.name }).from(users)
+    .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId), eq(users.status, "active"))).limit(1);
+  if (!agent) throw new TRPCError({ code: "NOT_FOUND", message: "Сотрудник не найден в вашей организации" });
 
-  await db.update(orders)
-    .set({ agentId })
-    .where(and(eq(orders.tenantId, tenantId), inArray(orders.id, orderIds)));
-  // Переназначение меняет agentId — отчёты по агентам и зарплата считают по нему.
-  await invalidateReports(tenantId, "order.assign");
+  const theirs = and(eq(orders.tenantId, tenantId), inArray(orders.id, ids), isNull(orders.deletedAt));
+  const before = await db.select({ number: orders.orderNumber, agentId: orders.agentId, agentName: users.name }).from(orders)
+    .leftJoin(users, and(eq(users.id, orders.agentId), eq(users.tenantId, tenantId))).where(theirs);
+  const [result] = await db.update(orders).set({ agentId }).where(theirs);
+  const updated = affectedRows(result) ?? 0;
 
-  return { updated: orderIds.length };
+  const moved = before.filter(o => o.agentId !== agentId);
+  if (moved.length > 0) {
+    await invalidateReports(tenantId, "order.assign");
+    const { recordAudit } = await import("./audit-log");
+    await recordAudit(db, {
+      tenantId, actorId: actor?.id, actorName: actor?.name, action: "order.agent_changed", targetType: "order",
+      meta: {
+        from: [...new Set(moved.map(o => o.agentName ?? "—"))].join(", "), to: agent.name,
+        orderNumbers: moved.map(o => o.number), actorRole: actor?.role,
+      },
+    });
+  }
+
+  return { updated, skipped: ids.length - updated };
 }
 
 // ── Partial Payment ────────────────────────────────────────────────────────

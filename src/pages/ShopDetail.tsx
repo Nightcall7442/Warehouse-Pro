@@ -169,8 +169,17 @@ export default function ShopDetail() {
   const { data: usersData } = trpc.user.list.useQuery({ page: 1, pageSize: 100 }, { enabled: canEdit });
   const agents = useMemo(() => (usersData?.data ?? []).filter((u: { role: string }) => u.role === "agent"), [usersData?.data]);
 
+  /*
+    Правка магазина видна не только в его карточке: список и карта помнят
+    прошлый ответ полминуты. Обновлялась одна карточка — убранный в архив
+    магазин ещё стоял в списке, к которому человек тут же возвращался.
+  */
+  const refreshShops = () => void utils.shop.invalidate();
+  // Уходим со страницы: перечитывать карточку, которой больше нет, незачем — следующая страница возьмёт свежее сама.
+  const leaveStale = () => { void utils.shop.invalidate(undefined, { refetchType: "none" }); goBack(); };
+
   const uploadPhoto = trpc.shop.uploadPhoto.useMutation({
-    onSuccess: () => { utils.shop.getById.invalidate({ id: Number(id) }); notify.success(t("Фото обновлено", "Rasm yangilandi")); },
+    onSuccess: () => { refreshShops(); notify.success(t("Фото обновлено", "Rasm yangilandi")); },
     onError:   (e) => notify.error(errorText(e)),
   });
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -201,18 +210,18 @@ export default function ShopDetail() {
 
   const archiveShop = trpc.shop.archive.useMutation({
     onSuccess: r => {
-      goBack();
+      leaveStale();
       notify.success(t("Магазин убран в архив", "Do'kon arxivga olindi")
         + (r.visits > 0 ? t(`. Снято визитов: ${r.visits}`, `. Olib tashlangan tashriflar: ${r.visits}`) : ""));
     },
     onError:   (e: { message: string }) => notify.error(errorText(e)),
   });
   const restoreShopMutation = trpc.shop.restore.useMutation({
-    onSuccess: () => { utils.shop.getById.invalidate({ id: Number(id) }); notify.success(t("Магазин вернулся в работу", "Do'kon ishga qaytdi")); },
+    onSuccess: () => { refreshShops(); notify.success(t("Магазин вернулся в работу", "Do'kon ishga qaytdi")); },
     onError:   (e: { message: string }) => notify.error(errorText(e)),
   });
   const deleteForever = trpc.shop.deleteForever.useMutation({
-    onSuccess: () => { goBack(); notify.success(t("Магазин удалён", "Do'kon o'chirildi")); },
+    onSuccess: () => { leaveStale(); notify.success(t("Магазин удалён", "Do'kon o'chirildi")); },
     onError:   (e: { message: string }) => notify.error(errorText(e)),
   });
 

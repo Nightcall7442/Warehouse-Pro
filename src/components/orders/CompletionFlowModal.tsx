@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, RotateCcw } from "lucide-react";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel, modalFieldLabel } from "@/components/ui/AppModal";
 import { QuantityInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
 import { PayWays } from "@/components/ui/PayWays";
+import { formatQty } from "@/lib/format";
 import { cleanNum } from "@/lib/invoice-templates";
-import { unitShort } from "@/lib/units";
+import { qtyByUnit, unitShort } from "@/lib/units";
 
 export type CompletionMode = "partial_return" | "partial_payment" | "combined";
 
@@ -40,6 +41,8 @@ export interface CompletionData {
     deliveredQuantity: number;
     returnReason?: string;
   }>;
+  /** Вернули хоть что-то: по самим строкам частичный возврат без причины не отличить от полной доставки. */
+  hasReturns?: boolean;
   paidAmount?: string;
   paymentMethod?: "cash" | "card" | "transfer";
   debtAmount?: string;
@@ -52,14 +55,18 @@ interface Props {
   mode: CompletionMode;
   orderNumber: string;
   orderTotal: string;
+  /** Сколько по заказу уже принято: предоплата или деньги, оставшиеся после возврата в работу. */
+  alreadyPaid?: number;
   items: OrderItem[];
   currency: string;
   saving: boolean;
+  /** Принимать оплату можно не каждому: без права окно закрывает заказ, не спрашивая денег. */
+  canPay?: boolean;
   onSave: (data: CompletionData) => void;
 }
 
 export function CompletionFlowModal({
-  open, onClose, mode, orderNumber, orderTotal, items, currency, saving, onSave,
+  open, onClose, mode, orderNumber, orderTotal, alreadyPaid = 0, items, currency, saving, canPay = true, onSave,
 }: Props) {
   const t = useTranslate();
   const { lang } = useLang();
@@ -69,8 +76,17 @@ export function CompletionFlowModal({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const showReturnItems = mode === "partial_return" || mode === "combined";
-  const showPayment = mode === "partial_payment" || mode === "combined";
+  /*
+    Магазин вернул часть — товары раскрываются в этом же окне.
+
+    Раньше это был отдельный статус заказа. Статус убрали, и вместе с ним
+    пропала возможность: у одного заказа окно спрашивало только деньги, а
+    «взяли три из пяти» можно было записать лишь через пачку, отметив заказ
+    галочкой. Справка при этом обещала товары именно здесь.
+  */
+  const [withReturns, setWithReturns] = useState(false);
+  const showReturnItems = mode === "partial_return" || mode === "combined" || withReturns;
+  const showPayment = canPay && mode !== "partial_return";
   const total = Number(orderTotal);
   /**
    * Какие именно позиции сейчас в окне.
@@ -128,6 +144,7 @@ export function CompletionFlowModal({
         isReturned: false,
         reason: "",
       })));
+      setWithReturns(false);
       setPaidAmount("");
       setPaymentMethod("cash");
       setNotes("");
@@ -136,7 +153,8 @@ export function CompletionFlowModal({
   }
 
   const totalReturned = itemStates.reduce((s, it) => s + it.returnedQty, 0);
-  const totalKept = itemStates.reduce((s, it) => s + (it.orderedQty - it.returnedQty), 0);
+  /** Количества — по своим единицам: пять бутылок и пять килограммов вместе не «10». */
+  const byUnit = (qty: (it: ItemReturnState) => number) => qtyByUnit(itemStates.map(it => ({ unit: it.unit ?? null, totalQty: qty(it) })), lang);
   /*
     Сколько магазин должен за то, что оставил: итог минус вернувшийся товар.
 
@@ -154,7 +172,10 @@ export function CompletionFlowModal({
   const dueAmount = returnedValue > 0 && goodsValue > 0
     ? Math.round(Math.max(0, goodsValue - returnedValue) * total / goodsValue * 100) / 100
     : total;
-  const debt = Math.max(0, Math.round((dueAmount - Number(paidAmount || 0)) * 100) / 100);
+  // Принятое раньше второй раз не берут: «Полностью» предлагало всю сумму заказа с
+  // предоплатой, сервер отказывал, а «В долг» показывало больше, чем магазин должен.
+  const owed = Math.max(0, Math.round((dueAmount - alreadyPaid) * 100) / 100);
+  const debt = Math.max(0, Math.round((owed - Number(paidAmount || 0)) * 100) / 100);
 
   function toggleReturned(idx: number) {
     setItemStates(prev => prev.map((it, i) => {
@@ -188,9 +209,11 @@ export function CompletionFlowModal({
       if (paidAmount && (isNaN(paid) || paid < 0)) {
         return lang === "uz" ? "Noto'g'ri to'lov summasi" : "Некорректная сумма оплаты";
       }
-      if (paid > dueAmount) {
-        const due = `${cleanNum(dueAmount)} ${currency}`;
-        return returnedValue > 0
+      if (paid > owed) {
+        const due = `${cleanNum(owed)} ${currency}`;
+        return alreadyPaid > 0
+          ? t(`Больше остатка: по заказу осталось принять ${due}`, `Qoldiqdan ko'p: buyurtma bo'yicha ${due} qoldi`)
+          : returnedValue > 0
           ? t(`Больше, чем стоит оставленный товар: ${due}`, `Qoldirilgan tovar narxidan ko'p: ${due}`)
           : t("Сумма оплаты не может превышать сумму заказа", "To'lov summasi buyurtma summasidan oshmasligi kerak");
       }
@@ -208,12 +231,12 @@ export function CompletionFlowModal({
 
     const deliveredItems = itemStates.map(it => ({
       itemId: it.itemId,
-      // Вернули часть строки — довезли остальное, а не ничего.
-      deliveredQuantity: it.orderedQty - it.returnedQty,
+      // Вернули часть строки — довезли остальное, а не ничего. Округление — от хвостов дробей: 1,1 − 0,3.
+      deliveredQuantity: Math.round((it.orderedQty - it.returnedQty) * 1000) / 1000,
       returnReason: it.isReturned || it.returnedQty > 0 ? (it.reason || undefined) : undefined,
     }));
 
-    const data: CompletionData = { items: deliveredItems, notes: notes || undefined };
+    const data: CompletionData = { items: deliveredItems, hasReturns: totalReturned > 0, notes: notes || undefined };
     if (showPayment) {
       data.paidAmount = paidAmount || "0";
       data.paymentMethod = paymentMethod;
@@ -262,7 +285,7 @@ export function CompletionFlowModal({
                 <div key={it.itemId} data-back={it.isReturned || undefined}>
                   <p>
                     <b>{it.productName}</b>
-                    <small>{it.productCode && `${it.productCode} · `}{it.orderedQty} {unitLabel} × {cleanNum(it.unitPrice)} {currency}</small>
+                    <small>{it.productCode && `${it.productCode} · `}{formatQty(it.orderedQty)} {unitLabel} × {cleanNum(it.unitPrice)} {currency}</small>
                   </p>
                   <button type="button" className="neo-btn" data-tone={it.isReturned ? "danger" : "success"} onClick={() => toggleReturned(idx)}
                     title={it.isReturned ? t("Магазин вернул этот товар", "Do'kon bu tovarni qaytardi") : t("Магазин оставил этот товар", "Do'kon bu tovarni oldi")}>
@@ -285,9 +308,23 @@ export function CompletionFlowModal({
             })}
           </div>
           <div className="sums" style={{ marginTop: 14 }}>
-            <p><span>{t("Оставлено", "Olingan")}</span><b data-tone="success">{totalKept}</b></p>
-            <p><span>{t("Возврат", "Qaytarilgan")}</span><b data-tone={totalReturned > 0 ? "danger" : "quiet"}>{totalReturned}</b></p>
+            <p><span>{t("Оставлено", "Olingan")}</span><b data-tone="success">{byUnit(it => it.orderedQty - it.returnedQty)}</b></p>
+            <p><span>{t("Возврат", "Qaytarilgan")}</span><b data-tone={totalReturned > 0 ? "danger" : "quiet"}>{byUnit(it => it.returnedQty)}</b></p>
           </div>
+        </div>
+      )}
+
+      {mode === "partial_payment" && !withReturns && (
+        <button type="button" className="done-back" onClick={() => setWithReturns(true)} data-testid="completion-returns">
+          <RotateCcw size={17} aria-hidden />{t("Магазин вернул часть товара", "Do'kon tovarning bir qismini qaytardi")}
+        </button>
+      )}
+
+      {/* Право «Принимать оплату» закрыто: сервер откажет, поэтому и не спрашиваем. */}
+      {!canPay && mode !== "partial_return" && (
+        <div className="notice" data-tone="warning"><AlertTriangle size={17} aria-hidden />
+          <p>{t("Заказ закроется без оплаты: принимать деньги вам не разрешено. Сумма останется за магазином, пока её не запишет тот, у кого есть это право.",
+            "Buyurtma to'lovsiz yopiladi: sizga pul qabul qilishga ruxsat yo'q. Summani huquqi bor xodim yozmaguncha u do'kon qarzida turadi.")}</p>
         </div>
       )}
 
@@ -297,13 +334,17 @@ export function CompletionFlowModal({
           <div className="sums">
             {returnedValue > 0 && <p><span>{t("Сумма заказа", "Buyurtma summasi")}</span><b>{cleanNum(total)} {currency}</b></p>}
             <p data-total=""><span>{returnedValue > 0 ? t("К оплате без возврата", "Qaytarishsiz to'lanadigan") : t("Сумма заказа", "Buyurtma summasi")}</span><b data-testid="completion-due">{cleanNum(dueAmount)} {currency}</b></p>
+            {alreadyPaid > 0 && <>
+              <p><span>{t("Уже принято", "Avval olingan")}</span><b data-tone="success">{cleanNum(alreadyPaid)} {currency}</b></p>
+              <p><span>{t("Осталось принять", "Olish kerak")}</span><b data-testid="completion-owed">{cleanNum(owed)} {currency}</b></p>
+            </>}
           </div>
           <div>
             <label htmlFor="paid-amount" className={modalFieldLabel}>{t("Сумма оплаты", "To'lov summasi")}</label>
             <SumInput id="paid-amount" data-testid="completion-paid" className="neo-input done-paid"
               value={paidAmount} onValueChange={v => { setPaidAmount(v); setError(null); }} placeholder="0" />
             <div className="done-quick">
-              <button type="button" className="neo-btn" onClick={() => { setPaidAmount(String(dueAmount)); setError(null); }}>{t("Полностью", "To'liq")}</button>
+              <button type="button" className="neo-btn" onClick={() => { setPaidAmount(String(owed)); setError(null); }}>{t("Полностью", "To'liq")}</button>
               <button type="button" className="neo-btn" onClick={() => { setPaidAmount("0"); setError(null); }}>{t("Ничего", "Hech narsa")}</button>
             </div>
           </div>

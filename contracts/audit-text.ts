@@ -40,7 +40,7 @@ const KEY_LABEL: Record<string, Label> = {
   disposition: { ru: "Решение по товару", uz: "Tovar bo'yicha qaror" },
   discount: { ru: "Скидка", uz: "Chegirma" }, discountPct: { ru: "Скидка", uz: "Chegirma" }, commissionRate: { ru: "Комиссия", uz: "Komissiya" },
   // документы и объекты
-  orderNumber: { ru: "Заказ", uz: "Buyurtma" }, listNumber: { ru: "Лист", uz: "Varaqa" }, arrivalNumber: { ru: "Приход", uz: "Kirim" },
+  orderNumber: { ru: "Заказ", uz: "Buyurtma" }, orderNumbers: { ru: "Заказы", uz: "Buyurtmalar" }, listNumber: { ru: "Лист", uz: "Varaqa" }, arrivalNumber: { ru: "Приход", uz: "Kirim" },
   number: { ru: "Номер", uz: "Raqam" }, code: { ru: "Код", uz: "Kod" }, name: { ru: "Название", uz: "Nomi" },
   shopName: { ru: "Магазин", uz: "Do'kon" }, shop: { ru: "Магазин", uz: "Do'kon" }, productName: { ru: "Товар", uz: "Tovar" },
   warehouseName: { ru: "Склад", uz: "Ombor" }, partner: { ru: "Партнёр", uz: "Hamkor" },
@@ -90,6 +90,7 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
   "order.invoices_printed": { ru: "Напечатаны накладные", uz: "Yuk xatlari chop etildi" },
   "order.payment_recorded": { ru: "Принята оплата", uz: "To'lov qabul qilindi" },
   "order.reopened": { ru: "Заказ возвращён в работу", uz: "Buyurtma ishga qaytarildi" },
+  "order.agent_changed": { ru: "Заказы переданы другому сотруднику", uz: "Buyurtmalar boshqa xodimga o'tkazildi" },
   "order.update": { ru: "Изменены условия заказа", uz: "Buyurtma shartlari o'zgartirildi" },
   "order.update_items": { ru: "Изменён состав заказа", uz: "Buyurtma tarkibi o'zgartirildi" },
   "order.delete": { ru: "Заказ удалён", uz: "Buyurtma o'chirildi" },

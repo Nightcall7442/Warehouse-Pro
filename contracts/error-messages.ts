@@ -176,7 +176,6 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "Ни у одного магазина не заполнен город — группировать нечего": { uz: "Birorta do'konda shahar to'ldirilmagan — guruhlash uchun hech narsa yo'q" },
   "Ни у одного магазина не заполнен район — группировать нечего": { uz: "Birorta do'konda tuman to'ldirilmagan — guruhlash uchun hech narsa yo'q" },
   "Получилось бы {0} новых территорий при пределе {1}. Похоже, поле «{2}» заполнено разнобоем — проверьте справочник магазинов, иначе разнобой переедет в территории.": { uz: "{0} ta yangi hudud chiqardi, chegara esa {1}. Do'konlardagi maydon turlicha to'ldirilganga o'xshaydi — do'konlar ro'yxatini tekshiring, aks holda chalkashlik hududlarga o'tadi." },
-  "Агент не найден": { uz: "Agent topilmadi" },
   "Можно смотреть только свои планы визитов.": { uz: "Faqat o'z tashrif rejalaringizni ko'rish mumkin." },
   "План не найден или назначен другому сотруднику": { uz: "Reja topilmadi yoki boshqa xodimga biriktirilgan" },
   "План для этого агента и магазина на эту дату уже существует": { uz: "Bu agent va do'kon uchun shu sanaga reja allaqachon bor" },

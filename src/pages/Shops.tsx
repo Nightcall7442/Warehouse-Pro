@@ -127,7 +127,7 @@ function DesktopShops() {
   const utils = trpc.useUtils();
 
   const createMutation = trpc.shop.create.useMutation({
-    onSuccess: () => { utils.shop.list.invalidate(); utils.shop.cities.invalidate(); setShowForm(false); notify.success(lang === "uz" ? "Do'kon qo'shildi" : "Магазин добавлен"); },
+    onSuccess: () => { void utils.shop.invalidate(); setShowForm(false); notify.success(lang === "uz" ? "Do'kon qo'shildi" : "Магазин добавлен"); },
     onError: (e) => notify.error(errorText(e)),
   });
   /*
@@ -139,7 +139,8 @@ function DesktopShops() {
   */
   const archiveMutation = trpc.shop.archive.useMutation({
     onSuccess: (r) => {
-      utils.shop.list.invalidate();
+      // Весь раздел: карта, города и карточка магазина тоже помнят прошлый ответ.
+      void utils.shop.invalidate();
       setSelected(new Set());
       notify.success([
         t(`В архиве: ${r.archived}`, `Arxivda: ${r.archived}`),
@@ -152,7 +153,7 @@ function DesktopShops() {
 
   const restoreMutation = trpc.shop.restore.useMutation({
     onSuccess: () => {
-      utils.shop.list.invalidate();
+      void utils.shop.invalidate();
       setSelected(new Set());
       notify.success(t("Возвращено в работу", "Ishga qaytarildi"));
     },
@@ -320,7 +321,7 @@ function DesktopShops() {
       </div>
 
       <div key="shop-import">
-        {canEdit && showImport && can("import.run") && <ExcelImport type="shops" onDone={() => { setShowImport(false); utils.shop.list.invalidate(); }} onCancel={() => setShowImport(false)} />}
+        {canEdit && showImport && can("import.run") && <ExcelImport type="shops" onDone={() => { setShowImport(false); void utils.shop.invalidate(); }} onCancel={() => setShowImport(false)} />}
       </div>
 
       <ShopStats stats={kpiStats} lang={lang} />
