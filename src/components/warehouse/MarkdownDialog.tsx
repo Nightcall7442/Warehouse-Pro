@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useMoney } from "./use-money";
 import { notify } from "@/lib/toast";
 import { SumInput } from "@/components/ui/SumInput";
-import { normalizeDecimalInput } from "@/lib/decimal-input";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { formatQty } from "@/lib/format";
 import { discountMoney, discountedPrice } from "@contracts/expiry";
-import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
+import { AppModal } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
 import type { ExpiryRowView } from "./expiry-view";
 import { errorText } from "@/lib/error-text";
 
@@ -47,8 +48,7 @@ export function MarkdownDialog({ row, seesCost, onClose }: { row: ExpiryRowView;
     onError: (e) => notify.error(errorText(e)),
   });
 
-  const onPct = (raw: string) => {
-    const v = normalizeDecimalInput(raw);
+  const onPct = (v: string) => {
     setPct(v);
     const n = Number(v);
     if (n > 0 && n < 100) setPrice(String(discountedPrice(row.price, n)));
@@ -65,53 +65,44 @@ export function MarkdownDialog({ row, seesCost, onClose }: { row: ExpiryRowView;
   return (
     <AppModal open onClose={onClose} maxWidth={460}
       title={t("Уценить партию", "Partiyani arzonlashtirish")} subtitle={row.productName ?? ""}
-      footer={<>
-        <button type="button" onClick={onClose} className="neo-btn tap flex-1">{t("Отмена", "Bekor")}</button>
-        <button type="button" data-testid="markdown-submit"
-          onClick={() => valid && set.mutate({ batchId: row.batchId, price: numPrice })}
-          disabled={!valid || set.isPending}
-          className="neo-btn-primary tap flex-1 flex items-center justify-center gap-2 disabled:opacity-40">
-          {set.isPending && <Loader2 size={16} className="animate-spin" />}
-          {t("Уценить", "Arzonlashtirish")}
-        </button>
-      </>}
+      footer={<ModalFoot onCancel={onClose} label={t("Уценить", "Arzonlashtirish")} busy={set.isPending} disabled={!valid} testId="markdown-submit"
+        onSubmit={() => valid && set.mutate({ batchId: row.batchId, price: numPrice })} />}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={modalFieldLabel} htmlFor="md-pct">{t("Скидка, %", "Chegirma, %")}</label>
-          <input id="md-pct" className="neo-input w-full font-data tap" inputMode="decimal" value={pct} onChange={e => onPct(e.target.value)} data-testid="markdown-pct" />
-        </div>
-        <div>
-          <label className={modalFieldLabel} htmlFor="md-price">{t("Цена за", "Narx:")} {unit}</label>
-          <SumInput id="md-price" className="neo-input w-full font-data tap" value={price} onValueChange={onPrice} data-testid="markdown-price" />
-        </div>
+      <div className="doc-fields" data-two="">
+        <label className="field">
+          <span>{t("Скидка, %", "Chegirma, %")}</span>
+          <DecimalInput className="neo-input" value={pct} onValueChange={onPct} data-testid="markdown-pct" />
+        </label>
+        <label className="field">
+          <span>{t("Цена за", "Narx:")} {unit}</span>
+          <SumInput className="neo-input" value={price} onValueChange={onPrice} data-testid="markdown-price" />
+        </label>
       </div>
 
-      <p className="font-data" style={{ fontSize: 14, marginTop: 14, color: "var(--color-text-secondary)" }}>
-        <span style={{ textDecoration: "line-through", color: "var(--color-text-tertiary)" }}>{fmt(row.price)}</span>
-        {" → "}
-        <b style={{ color: "var(--color-text-primary)" }}>{fmt(numPrice)}</b>
-      </p>
+      <div className="sums">
+        <p><span>{t("Сейчас в карточке", "Hozir kartochkada")}</span><b data-tone="quiet"><s>{fmt(row.price)}</s></b></p>
+        <p data-total=""><span>{t("Станет", "Bo'ladi")}</span><b data-tone={!valid && numPrice > 0 ? "danger" : undefined}>{fmt(numPrice)}</b></p>
+        {money && money.costKnown && valid && !money.belowCost && (
+          <p><span>{t(`Маржа после скидки, за ${unit}`, `Chegirmadan keyingi marja, ${unit} uchun`)}</span><b data-tone="success">{fmt(money.unitMargin)}</b></p>
+        )}
+      </div>
       {!valid && numPrice > 0 && (
-        <p style={{ fontSize: 13, color: "var(--color-danger-text)", marginTop: 6 }}>{t("Уценка — это цена ниже цены карточки", "Arzonlashtirish — kartochka narxidan past narx")}</p>
+        <div className="notice" data-tone="danger"><AlertTriangle size={18} aria-hidden /><p>{t("Уценка — это цена ниже цены карточки", "Arzonlashtirish — kartochka narxidan past narx")}</p></div>
       )}
 
-      {money && money.costKnown && valid && (
-        money.belowCost ? (
-          <div className="rounded-xl" style={{ marginTop: 12, padding: 12, background: "var(--color-warning-subtle)", fontSize: 13, color: "var(--color-text-primary)", lineHeight: 1.5 }} data-testid="markdown-below-cost">
-            <b style={{ color: "var(--color-warning-text)" }}>{t("Ниже закупки", "Xariddan past")}</b>{" "}
+      {money && money.costKnown && valid && money.belowCost && (
+        <div className="notice" data-tone="warning" data-testid="markdown-below-cost">
+          <AlertTriangle size={18} aria-hidden />
+          <p>
+            <b>{t("Ниже закупки", "Xariddan past")}</b>{" "}
             {t(`на ${fmt(-money.unitMargin)} за ${unit}.`, `${unit} uchun ${fmt(-money.unitMargin)} ga.`)}{" "}
             {t(`Списать остаток ${formatQty(row.unsold)} ${unit} — потерять ${fmt(money.writeOff)}. Продать по этой цене — вернуть ${fmt(money.recovered)}. Решать вам.`,
                `Qolgan ${formatQty(row.unsold)} ${unit} ni hisobdan chiqarish — ${fmt(money.writeOff)} yo'qotish. Shu narxda sotish — ${fmt(money.recovered)} qaytarish. Qaror sizda.`)}
-          </div>
-        ) : (
-          <p style={{ fontSize: 13, marginTop: 12, color: "var(--color-success-text)" }}>
-            {t(`Маржа после скидки: ${fmt(money.unitMargin)} за ${unit}`, `Chegirmadan keyingi marja: ${unit} uchun ${fmt(money.unitMargin)}`)}
           </p>
-        )
+        </div>
       )}
 
-      <p style={{ fontSize: 12, marginTop: 14, color: "var(--color-text-tertiary)", lineHeight: 1.55 }}>
+      <p className="modal-note" style={{ marginTop: 0 }}>
         {t(`Цена для всех магазинов до ${until} или пока партия не продана — потом вернётся сама. Кому по прайс-листу и так дешевле, останется дешевле. Агенты увидят товар с пометкой «Продать первым».`,
            `Narx barcha do'konlar uchun ${until} gacha yoki partiya sotilguncha — keyin o'zi qaytadi. Narxlar ro'yxati bo'yicha arzonroq bo'lganlarga arzonroq qoladi. Agentlar tovarni «Birinchi sotish» belgisi bilan ko'radi.`)}
       </p>

@@ -140,11 +140,11 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           {/* Пока реквизиты не прочитаны, печатать нельзя: в шапке накладной
               стояло бы «Warehouse Pro» — имя поставщика системы на бумаге,
               которую арендатор отдаёт своему покупателю. */}
-          <button type="button" onClick={handlePrint} disabled={!result || !!whyNot} className="neo-btn-primary flex-1" data-testid="invoices-print">
-            <Printer size={16} />{t("Печать", "Chop etish")}
-          </button>
-          <button type="button" onClick={() => onOpenChange(false)} className="neo-btn flex-1">
+          <button type="button" onClick={() => onOpenChange(false)} className="neo-btn">
             {t("Отмена", "Bekor qilish")}
+          </button>
+          <button type="button" onClick={handlePrint} disabled={!result || !!whyNot} className="neo-btn-primary" data-testid="invoices-print">
+            <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
         </>
       }

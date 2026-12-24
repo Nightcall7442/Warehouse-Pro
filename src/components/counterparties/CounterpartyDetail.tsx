@@ -1,388 +1,217 @@
 import { useState } from "react";
-import { bizToday, format } from "@/lib/business-time";
-import { Printer, Pencil, Loader2, AlertTriangle } from "lucide-react";
+import type { CSSProperties } from "react";
+import { AlertTriangle, Pencil, Printer } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { AppModal } from "@/components/ui/AppModal";
-import { COLORS, F, money, PAYMENT_METHODS } from "./constants";
+import { DateRangePicker } from "@/components/DateRangePicker";
+import { RowCard } from "@/components/RowCard";
+import { SectionNotice } from "@/components/SectionNotice";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useSellerCompany } from "@/hooks/useSellerCompany";
+import { bizToday, format } from "@/lib/business-time";
+import { errorText } from "@/lib/error-text";
+import { money, PAYMENT_METHODS } from "./constants";
+import { operationOf, printReconciliation } from "./reconciliation-paper";
+import type { ActBlock } from "./reconciliation-paper";
+import type { CounterpartyRow } from "./CounterpartyList";
 import type { PayableSupply } from "./PaymentForm";
 
-import { useSellerCompany } from "@/hooks/useSellerCompany";
-import { printDocument } from "@/lib/print";
-import { DateRangePicker } from "@/components/DateRangePicker";
-
 type Tab = "debts" | "payments" | "reconciliation";
-
-const th: React.CSSProperties = {
-  fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-  letterSpacing: "0.06em", color: COLORS.textTertiary, padding: "10px 12px",
-  textAlign: "left", borderBottom: `1px solid ${COLORS.border}`,
-  background: COLORS.surfaceLight, whiteSpace: "nowrap",
-};
-const td: React.CSSProperties = {
-  padding: "11px 12px", borderBottom: `1px solid ${COLORS.border}`,
-  fontSize: "13px", color: COLORS.textPrimary,
-};
-
-const esc = (s: string | null | undefined) =>
-  (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const day = (v: string | Date) => format(new Date(v), "dd.MM.yyyy");
 
 /**
  * Карточка контрагента: долги, платежи и акт сверки.
  *
  * Три вкладки, а не один длинный свиток: у них разные вопросы. «Сколько
  * должны и по каким партиям» — вкладка долгов, «когда и чем платили» —
- * платежей, «сойдёмся ли мы с заводом» — акт сверки. Смешать их в одну ленту
- * значит заставить искать нужное в чужих строках.
+ * платежей, «сойдёмся ли мы с заводом» — акт сверки. На телефоне строки —
+ * карточками: таблица на семь столбцов уезжала вбок вместе с кнопкой «Оплатить».
  */
-export function CounterpartyDetail({ supplierId, lang, onClose, onEdit, onPay, onReturn }: {
+export function CounterpartyDetail({ supplierId, known, lang, onClose, onEdit, onPay, onReturn }: {
   supplierId: number;
+  /** Строка списка: имя, телефон и долг видны сразу, а не когда придут поставки. */
+  known?: CounterpartyRow;
   lang: string;
   onClose: () => void;
-  onEdit: () => void;
-  /** Нет обработчика — оплата этому человеку закрыта: кнопку не рисуем. */
+  /** Нет обработчика — действие этому человеку закрыто: кнопку не рисуем. */
+  onEdit?: () => void;
   onPay?: (supply: PayableSupply) => void;
   /** Возврат товара поставщику по этой поставке — гасит долг по себестоимости. */
   onReturn?: (supply: PayableSupply) => void;
 }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const phone = useIsMobile();
   const [tab, setTab] = useState<Tab>("debts");
-
   // Своя сторона акта сверки — оттуда же, откуда её берут накладные.
-
   const { company: seller } = useSellerCompany();
-  // Период акта сверки. Пусто — за всё время: так документ открывается с
-  // полной картиной, а сузить период — осознанное действие.
+  // Период акта. Пусто — за всё время: документ открывается с полной картиной,
+  // а сузить период — осознанное действие.
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const { data: supplies, isLoading: suppliesLoading } =
-    trpc.supplier.supplies.useQuery({ supplierId, pageSize: 200 });
-  const { data: payments, isLoading: paymentsLoading } =
-    trpc.supplier.payments.useQuery({ supplierId, limit: 200 }, { enabled: tab === "payments" });
-  const { data: reconciliation, isLoading: reconLoading } =
-    trpc.supplier.reconciliation.useQuery(
-      { supplierId, from: from || undefined, to: to || undefined },
-      { enabled: tab === "reconciliation" },
-    );
+  const supplies = trpc.supplier.supplies.useQuery({ supplierId, pageSize: 200 });
+  const payments = trpc.supplier.payments.useQuery({ supplierId, limit: 200 }, { enabled: tab === "payments" });
+  const act = trpc.supplier.reconciliation.useQuery({ supplierId, from: from || undefined, to: to || undefined }, { enabled: tab === "reconciliation" });
 
-  const rows = supplies?.data ?? [];
-  const name = rows[0]?.supplierName ?? reconciliation?.supplier?.name ?? "";
+  const rows = supplies.data?.data ?? [];
   const unpaid = rows.filter(r => r.debt > 0);
+  const late = unpaid.filter(r => r.overdue).length;
+  const owed = (currency: string) => unpaid.filter(r => r.currency === currency).reduce((s, r) => s + r.debt, 0);
+  const debtUzs = known?.debtUzs ?? owed("UZS");
+  const debtUsd = known?.debtUsd ?? owed("USD");
+  const facts = [known?.contactName, known?.phone, known?.inn && `${t("ИНН", "STIR")} ${known.inn}`].filter(Boolean).join(" · ");
 
-  const debtUzs = unpaid.filter(r => r.currency === "UZS").reduce((s, r) => s + r.debt, 0);
-  const debtUsd = unpaid.filter(r => r.currency === "USD").reduce((s, r) => s + r.debt, 0);
-
-  /*
-    Акт сверки подписывают обе стороны, и обе должны быть на нём названы.
-
-    Стояло «От нашей организации» — безымянной строкой над чертой для подписи,
-    и нигде выше своего имени тоже не было. Такой акт контрагенту отдать
-    нельзя: по нему не видно, с кем сверялись. Реквизиты берутся оттуда же,
-    откуда их берут накладные, — из настроек организации.
-  */
-  function printReconciliation() {
-    if (!reconciliation) return;
-
-    const period = reconciliation.from || reconciliation.to
-      ? `за период ${reconciliation.from ? format(new Date(reconciliation.from), "dd.MM.yyyy") : "начала"} — ${reconciliation.to ? format(new Date(reconciliation.to), "dd.MM.yyyy") : "сегодня"}`
-      : "за всё время";
-
-    const blocks = reconciliation.byCurrency.map(block => {
-      if (!block) return "";
-      const lines = block.rows.map(r => `<tr>
-        <td>${format(new Date(r.date), "dd.MM.yyyy")}</td>
-        <td>${r.kind === "supply" ? "Поставка" : "Оплата"}</td>
-        <td>${esc(r.docNumber)}</td>
-        <td class="num">${r.debit ? r.debit.toLocaleString("ru-RU") : ""}</td>
-        <td class="num">${r.credit ? r.credit.toLocaleString("ru-RU") : ""}</td>
-        <td class="num b">${r.balance.toLocaleString("ru-RU")}</td>
-      </tr>`).join("");
-
-      return `<h3>Расчёты в ${esc(block.currency)}</h3>
-      <table>
-        <thead><tr>
-          <th>Дата</th><th>Операция</th><th>Документ</th>
-          <th class="num">Долг +</th><th class="num">Оплата −</th><th class="num">Остаток</th>
-        </tr></thead>
-        <tbody>
-          <tr class="opening"><td colspan="5">Входящий остаток</td><td class="num b">${block.opening.toLocaleString("ru-RU")}</td></tr>
-          ${lines}
-          <tr class="closing">
-            <td colspan="3">Обороты за период</td>
-            <td class="num">${block.turnoverDebit.toLocaleString("ru-RU")}</td>
-            <td class="num">${block.turnoverCredit.toLocaleString("ru-RU")}</td>
-            <td class="num b">${block.closing.toLocaleString("ru-RU")}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="total">Задолженность на конец периода: <b>${block.closing.toLocaleString("ru-RU")} ${esc(block.currency)}</b></p>`;
-    }).join("");
-
-    printDocument(`<!doctype html><html lang="ru"><head><meta charset="utf-8">
-      <title>Акт сверки — ${esc(reconciliation.supplier?.name)}</title>
-      <style>
-        body{font-family:Arial,sans-serif;font-size:12px;color:#111;padding:28px}
-        h1{font-size:18px;margin:0 0 4px}
-        h3{font-size:13px;margin:22px 0 8px}
-        .meta{color:#555;margin-bottom:6px}
-        table{width:100%;border-collapse:collapse;margin-bottom:8px}
-        th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}
-        th{background:#f0f0f0}
-        .num{text-align:right;white-space:nowrap}
-        .b{font-weight:700}
-        .opening td,.closing td{background:#f7f7f7;font-weight:600}
-        .total{font-size:13px;margin:0 0 18px}
-        .sign{margin-top:36px;display:flex;justify-content:space-between}
-        .sign div{width:45%;border-top:1px solid #333;padding-top:6px}
-        /* Поля задаёт @page, а не отступ у body: отступ не повторяется на
-           второй странице. Размер бумаги не объявлен намеренно — объявленный
-           size отключает в Chrome выбор ориентации, а акт сверки за квартал
-           печатают альбомом. */
-        @page{margin:12mm}
-        thead{display:table-header-group}
-        tr{break-inside:avoid;page-break-inside:avoid}
-        h3{break-after:avoid}
-        @media print{
-          body{padding:0}
-          th,.opening td,.closing td{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-        }
-      </style></head><body>
-      <h1>Акт сверки взаимных расчётов</h1>
-      ${seller.name ? `<div class="meta">Организация: <b>${esc(seller.name)}</b>${seller.inn ? ` · ИНН ${esc(seller.inn)}` : ""}</div>` : ""}
-      <div class="meta">Контрагент: <b>${esc(reconciliation.supplier?.name)}</b>${reconciliation.supplier?.inn ? ` · ИНН ${esc(reconciliation.supplier.inn)}` : ""}</div>
-      <div class="meta">Период: ${period}</div>
-      <div class="meta">Составлен: ${format(new Date(), "dd.MM.yyyy")}</div>
-      ${blocks || "<p>Движений за период не было.</p>"}
-      <div class="sign"><div>${seller.name ? esc(seller.name) : "От нашей организации"}</div><div>${esc(reconciliation.supplier?.name) || "От контрагента"}</div></div>
-      </body></html>`);
-  }
+  const wait = <p className="pick-empty">{t("Загружаю…", "Yuklanmoqda…")}</p>;
+  const failed = (q: { error: unknown; refetch: () => unknown }) => <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => q.refetch()} />;
+  const method = (m: string) => PAYMENT_METHODS[m]?.[lang === "uz" ? "uz" : "ru"] ?? m;
+  const dueText = (r: typeof rows[number]) => r.debt > 0 && r.dueDate
+    ? r.overdue ? t(`просрочено с ${day(r.dueDate)}`, `${day(r.dueDate)} dan o'tgan`) : t(`оплатить до ${day(r.dueDate)}`, `${day(r.dueDate)} gacha to'lash`)
+    : null;
+  const acts = (r: typeof rows[number]) => {
+    const supply: PayableSupply = { id: r.id, supplyNumber: r.supplyNumber, supplierName: r.supplierName, currency: r.currency, debt: r.debt };
+    return (
+      <>
+        {/* Возврат не зависит от долга: оплаченную поставку тоже возвращают, сервер зачтёт не больше остатка. */}
+        {onReturn && (
+          <button type="button" data-testid={`cp-return-${r.id}`} className="row-btn" onClick={() => onReturn(supply)}>{t("Вернуть товар", "Mahsulot qaytarish")}</button>
+        )}
+        {r.debt > 0 && onPay && (
+          <button type="button" data-testid={`cp-pay-${r.id}`} className="row-btn row-btn-main" onClick={() => onPay(supply)}>{t("Оплатить", "To'lash")}</button>
+        )}
+      </>
+    );
+  };
 
   return (
-    <AppModal
-      open
-      onClose={onClose}
-      maxWidth={860}
-      title={name || t("Контрагент", "Kontragent")}
-      subtitle={t("Расчёты и задолженность", "Hisob-kitob va qarzdorlik")}
-      headerActions={
-        <button type="button" onClick={onEdit} className="app-modal-close" aria-label={t("Изменить", "O'zgartirish")}><Pencil size={17} /></button>
-      }
+    <AppModal open onClose={onClose} maxWidth={860}
+      title={known?.name ?? rows[0]?.supplierName ?? act.data?.supplier?.name ?? t("Контрагент", "Kontragent")}
+      subtitle={facts || t("Расчёты и задолженность", "Hisob-kitob va qarzdorlik")}
+      headerActions={onEdit && <button type="button" onClick={onEdit} className="app-modal-close" aria-label={t("Изменить", "O'zgartirish")}><Pencil size={17} /></button>}
     >
-      {/* Сводка долга — всегда наверху, независимо от вкладки: это главный
-          вопрос к карточке, и он не должен зависеть от того, куда человек
-          успел переключиться. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "4px" }}>
-        {[
-          { label: t("Долг, сум", "Qarz, so'm"), value: money(debtUzs, "UZS"), danger: debtUzs > 0 },
-          ...(debtUsd > 0 ? [{ label: t("Долг, $", "Qarz, $"), value: money(debtUsd, "USD"), danger: true }] : []),
-          { label: t("Непогашенных поставок", "To'lanmagan yetkazishlar"), value: String(unpaid.length), danger: false },
-        ].map(card => (
-          <div key={card.label} style={{ padding: "14px 16px", borderRadius: "12px", background: COLORS.surfaceLight }}>
-            <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: COLORS.textTertiary, margin: "0 0 6px" }}>{card.label}</p>
-            <p style={{ fontSize: "18px", fontWeight: 700, color: card.danger ? COLORS.dangerText : COLORS.textPrimary, margin: 0 }}>{card.value}</p>
+      {/* Долг — всегда наверху, на какой бы вкладке человек ни был: это главный вопрос к карточке. */}
+      <div className="wells" data-bare="">
+        <div><span>{t("Наш долг", "Bizning qarz")}</span><b style={debtUzs > 0 || debtUsd > 0 ? { color: "var(--color-danger-text)" } : undefined}>{debtUzs > 0 || debtUsd <= 0 ? money(debtUzs, "UZS") : money(debtUsd, "USD")}</b>{debtUzs > 0 && debtUsd > 0 && <small>+ {money(debtUsd, "USD")}</small>}</div>
+        <div><span>{t("Не оплачено поставок", "To'lanmagan yetkazishlar")}</span><b>{supplies.data ? unpaid.length : "…"}</b>{late > 0 && <small style={{ color: "var(--color-danger-text)" }}>{t(`просрочено: ${late}`, `muddati o'tgan: ${late}`)}</small>}</div>
+      </div>
+      {known?.notes && <p className="modal-note" style={{ marginTop: 12 }}>{known.notes}</p>}
+
+      <div className="seg" data-fill="" role="group" aria-label={t("Раздел карточки", "Kartochka bo'limi")}>
+        {([["debts", t("Поставки", "Yetkazishlar")], ["payments", t("Платежи", "To'lovlar")], ["reconciliation", t("Акт сверки", "Solishtirma")]] as const).map(([key, label]) => (
+          <button key={key} type="button" data-testid={`cp-tab-${key}`} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === "debts" && (supplies.isError ? failed(supplies) : supplies.isLoading ? wait
+        : rows.length === 0 ? <p className="pick-empty">{t("Поставок от него ещё не было", "Undan hali yetkazib berish bo'lmagan")}</p>
+        : phone ? (
+          <div className="list-stack">
+            {rows.map(r => (
+              <RowCard key={r.id} title={r.supplyNumber} value={money(r.debt > 0 ? r.debt : r.amount, r.currency)} tone={r.debt > 0 ? "danger" : undefined}
+                strip={r.overdue ? "var(--color-danger)" : r.debt > 0 ? "var(--color-warning)" : undefined}
+                note={[day(r.supplyDate), r.arrivalNumber, r.debt <= 0 ? t("оплачено", "to'langan") : r.paid > 0 && t(`оплачено ${money(r.paid, r.currency)} из ${money(r.amount, r.currency)}`, `${money(r.amount, r.currency)} dan ${money(r.paid, r.currency)} to'langan`)].filter(Boolean).join(" · ")}>
+                {dueText(r) && (
+                  <span className="state-pill" data-plain="" style={{ "--pill": r.overdue ? "var(--color-danger-text)" : "var(--color-text-secondary)" } as CSSProperties}>
+                    {r.overdue && <AlertTriangle size={13} />}{dueText(r)}
+                  </span>
+                )}
+                <span className="row-card-actions">{acts(r)}</span>
+              </RowCard>
+            ))}
           </div>
-        ))}
-      </div>
-
-      {/* Вкладки */}
-      <div style={{ display: "flex", gap: "6px", borderBottom: `1px solid ${COLORS.border}`, marginBottom: "4px" }}>
-        {([
-          { key: "debts" as const,          label: t("Долги", "Qarzlar") },
-          { key: "payments" as const,       label: t("Платежи", "To'lovlar") },
-          { key: "reconciliation" as const, label: t("Акт сверки", "Solishtirma dalolatnoma") },
-        ]).map(x => (
-          <button
-            key={x.key}
-            data-testid={`cp-tab-${x.key}`}
-            onClick={() => setTab(x.key)}
-            style={{
-              padding: "10px 16px", border: "none", background: "none", cursor: "pointer",
-              fontFamily: F.body, fontSize: "13px",
-              fontWeight: tab === x.key ? 700 : 500,
-              color: tab === x.key ? COLORS.primaryText : COLORS.textSecondary,
-              borderBottom: `2px solid ${tab === x.key ? "var(--color-primary)" : "transparent"}`,
-              marginBottom: "-1px",
-            }}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Долги ── */}
-      {tab === "debts" && (
-        suppliesLoading ? <Loading /> : rows.length === 0 ? (
-          <Empty text={t("Поставок нет", "Yetkazib berishlar yo'q")} />
         ) : (
-          <div style={{ overflowX: "auto", borderRadius: "12px", border: `1px solid ${COLORS.border}` }}>
-            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: "620px" }}>
-              <thead>
-                <tr>{[t("Документ", "Hujjat"), t("Дата", "Sana"), t("Срок", "Muddat"), t("Сумма", "Summa"), t("Оплачено", "To'langan"), t("Остаток", "Qoldiq"), ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr>
-              </thead>
+          <div className="table-card">
+            <table className="orders-table" data-plain="">
+              <thead><tr><th>{t("Поставка", "Yetkazish")}</th><th>{t("Дата", "Sana")}</th><th className="cell-num">{t("Сумма", "Summa")}</th><th className="cell-num">{t("Остаток", "Qoldiq")}</th><th /></tr></thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.id}>
-                    <td style={td}>
-                      <div style={{ fontWeight: 500 }}>{r.supplyNumber}</div>
-                      {r.arrivalNumber && <div style={{ fontSize: "11px", color: COLORS.textTertiary }}>{r.arrivalNumber}</div>}
-                    </td>
-                    <td style={{ ...td, color: COLORS.textSecondary, whiteSpace: "nowrap" }}>{format(new Date(r.supplyDate), "dd.MM.yyyy")}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap", color: r.overdue ? COLORS.dangerText : COLORS.textSecondary, fontWeight: r.overdue ? 600 : 400 }}>
-                      {r.dueDate ? (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                          {r.overdue && <AlertTriangle size={12} />}
-                          {format(new Date(r.dueDate), "dd.MM.yyyy")}
-                        </span>
-                      ) : "—"}
-                    </td>
-                    <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount, r.currency)}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap", color: COLORS.successText }}>{money(r.paid, r.currency)}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap", fontWeight: 700, color: r.debt > 0 ? COLORS.dangerText : COLORS.textTertiary }}>
-                      {money(r.debt, r.currency)}
-                    </td>
-                    <td style={{ ...td, textAlign: "right" }}>
-                      {r.debt > 0 && onPay && (
-                        <button
-                          data-testid={`cp-pay-${r.id}`}
-                          onClick={() => onPay({ id: r.id, supplyNumber: r.supplyNumber, supplierName: r.supplierName, currency: r.currency, debt: r.debt })}
-                          className="neo-btn-primary neo-btn-sm"
-                          style={{ whiteSpace: "nowrap" }}
-                        >
-                          {t("Оплатить", "To'lash")}
-                        </button>
-                      )}
-                      {/* Возврат не зависит от долга: оплаченную поставку
-                          тоже возвращают, сервер зачтёт не больше остатка. */}
-                      {onReturn && (
-                        <button
-                          data-testid={`cp-return-${r.id}`}
-                          onClick={() => onReturn({ id: r.id, supplyNumber: r.supplyNumber, supplierName: r.supplierName, currency: r.currency, debt: r.debt })}
-                          className="neo-btn neo-btn-sm"
-                          style={{ whiteSpace: "nowrap", marginLeft: 6 }}
-                        >
-                          {t("Вернуть товар", "Mahsulot qaytarish")}
-                        </button>
-                      )}
-                    </td>
+                    <td><b>{r.supplyNumber}</b>{r.arrivalNumber && <span className="cell-sub">{r.arrivalNumber}</span>}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{day(r.supplyDate)}{dueText(r) && <span className="cell-sub" style={r.overdue ? { color: "var(--color-danger-text)" } : undefined}>{dueText(r)}</span>}</td>
+                    <td className="cell-num">{money(r.amount, r.currency)}{r.paid > 0 && r.debt > 0 && <span className="cell-sub">{t("оплачено", "to'langan")} {money(r.paid, r.currency)}</span>}</td>
+                    <td className="cell-num" style={r.debt > 0 ? { fontWeight: 700, color: "var(--color-danger-text)" } : undefined}>{r.debt > 0 ? money(r.debt, r.currency) : t("оплачено", "to'langan")}</td>
+                    <td><span className="cell-actions">{acts(r)}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )
-      )}
+        ))}
 
-      {/* ── Платежи ── */}
-      {tab === "payments" && (
-        paymentsLoading ? <Loading /> : (payments ?? []).length === 0 ? (
-          <Empty text={t("Платежей не было", "To'lovlar bo'lmagan")} />
+      {tab === "payments" && (payments.isError ? failed(payments) : payments.isLoading ? wait
+        : (payments.data ?? []).length === 0 ? <p className="pick-empty">{t("Платежей не было", "To'lovlar bo'lmagan")}</p>
+        : phone ? (
+          <div className="list-stack">
+            {(payments.data ?? []).map(p => <RowCard key={p.id} title={method(p.paymentMethod)} value={money(p.amount, p.currency)} tone="success" note={[day(p.paidAt), p.supplyNumber, p.authorName].filter(Boolean).join(" · ")} />)}
+          </div>
         ) : (
-          <div style={{ overflowX: "auto", borderRadius: "12px", border: `1px solid ${COLORS.border}` }}>
-            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: "560px" }}>
-              <thead>
-                <tr>{[t("Дата", "Sana"), t("Документ", "Hujjat"), t("Способ", "Usul"), t("Кто внёс", "Kim kiritdi"), t("Сумма", "Summa")].map(h => <th key={h} style={th}>{h}</th>)}</tr>
-              </thead>
+          <div className="table-card">
+            <table className="orders-table" data-plain="">
+              <thead><tr><th>{t("Дата", "Sana")}</th><th>{t("Поставка", "Yetkazish")}</th><th>{t("Способ", "Usul")}</th><th>{t("Кто внёс", "Kim kiritdi")}</th><th className="cell-num">{t("Сумма", "Summa")}</th></tr></thead>
               <tbody>
-                {(payments ?? []).map(p => (
+                {(payments.data ?? []).map(p => (
                   <tr key={p.id}>
-                    <td style={{ ...td, whiteSpace: "nowrap", color: COLORS.textSecondary }}>{format(new Date(p.paidAt), "dd.MM.yyyy")}</td>
-                    <td style={td}>{p.supplyNumber}</td>
-                    <td style={{ ...td, color: COLORS.textSecondary }}>{PAYMENT_METHODS[p.paymentMethod]?.[lang === "uz" ? "uz" : "ru"] ?? p.paymentMethod}</td>
-                    <td style={{ ...td, color: COLORS.textSecondary }}>{p.authorName ?? "—"}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap", fontWeight: 700, color: COLORS.successText }}>{money(p.amount, p.currency)}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{day(p.paidAt)}</td><td>{p.supplyNumber}</td><td>{method(p.paymentMethod)}</td><td>{p.authorName ?? "—"}</td>
+                    <td className="cell-num" style={{ fontWeight: 700, color: "var(--color-success-text)" }}>{money(p.amount, p.currency)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )
-      )}
+        ))}
 
-      {/* ── Акт сверки ── */}
       {tab === "reconciliation" && (
-        <div>
-          <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
+        <>
+          <div className="act-top">
             {/* Пустой период — акт за всё время, поэтому в календаре есть «Сбросить». */}
-            <DateRangePicker
-              from={from}
-              to={to}
-              max={bizToday()}
-              onChange={(f, tt) => { setFrom(f); setTo(tt); }}
-              onClear={() => { setFrom(""); setTo(""); }}
-              placeholder={t("За всё время", "Butun davr")}
-              active={!!(from || to)}
-              align="start"
-              aria-label={t("Период", "Davr")}
-              testId="counterparty-range"
-            />
-            <button
-              onClick={printReconciliation}
-              disabled={!reconciliation}
-              className="neo-btn"
-              style={{ height: "42px", display: "flex", alignItems: "center", gap: "6px", opacity: reconciliation ? 1 : 0.5 }}
-            >
-              <Printer size={15} /> {t("Печать", "Chop etish")}
-            </button>
+            <DateRangePicker from={from} to={to} max={bizToday()} onChange={(f, tt) => { setFrom(f); setTo(tt); }} onClear={() => { setFrom(""); setTo(""); }}
+              placeholder={t("За всё время", "Butun davr")} active={!!(from || to)} align="start" aria-label={t("Период", "Davr")} testId="counterparty-range" />
+            <button type="button" className="neo-btn" disabled={!act.data} onClick={() => act.data && printReconciliation(act.data, seller)}><Printer size={16} />{t("Печать", "Chop etish")}</button>
           </div>
-
-          {reconLoading ? <Loading /> : !reconciliation || reconciliation.byCurrency.length === 0 ? (
-            <Empty text={t("Движений за период не было", "Davr uchun harakat bo'lmagan")} />
-          ) : reconciliation.byCurrency.map(block => block && (
-            <div key={block.currency} style={{ marginBottom: "20px" }}>
-              <p style={{ fontSize: "12px", fontWeight: 700, color: COLORS.textPrimary, margin: "0 0 8px" }}>
-                {t("Расчёты в", "Hisob-kitob")} {block.currency}
-              </p>
-              <div style={{ overflowX: "auto", borderRadius: "12px", border: `1px solid ${COLORS.border}` }}>
-                <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: "600px" }}>
-                  <thead>
-                    <tr>{[t("Дата", "Sana"), t("Операция", "Amal"), t("Документ", "Hujjat"), t("Долг +", "Qarz +"), t("Оплата −", "To'lov −"), t("Остаток", "Qoldiq")].map(h => <th key={h} style={th}>{h}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ background: COLORS.surfaceLight }}>
-                      <td style={{ ...td, fontWeight: 600 }} colSpan={5}>{t("Входящий остаток", "Kirish qoldig'i")}</td>
-                      <td style={{ ...td, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{block.opening.toLocaleString("ru-RU")}</td>
-                    </tr>
-                    {block.rows.map((r, i) => (
-                      <tr key={i}>
-                        <td style={{ ...td, whiteSpace: "nowrap", color: COLORS.textSecondary }}>{format(new Date(r.date), "dd.MM.yyyy")}</td>
-                        <td style={td}>{r.kind === "supply" ? t("Поставка", "Yetkazish") : t("Оплата", "To'lov")}</td>
-                        <td style={{ ...td, color: COLORS.textSecondary }}>{r.docNumber}</td>
-                        <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{r.debit ? r.debit.toLocaleString("ru-RU") : ""}</td>
-                        <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: COLORS.successText }}>{r.credit ? r.credit.toLocaleString("ru-RU") : ""}</td>
-                        <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", fontWeight: 600 }}>{r.balance.toLocaleString("ru-RU")}</td>
-                      </tr>
-                    ))}
-                    <tr style={{ background: COLORS.surfaceLight }}>
-                      <td style={{ ...td, fontWeight: 600 }} colSpan={3}>{t("Обороты за период", "Davr aylanmasi")}</td>
-                      <td style={{ ...td, textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>{block.turnoverDebit.toLocaleString("ru-RU")}</td>
-                      <td style={{ ...td, textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>{block.turnoverCredit.toLocaleString("ru-RU")}</td>
-                      <td style={{ ...td, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap", color: block.closing > 0 ? COLORS.dangerText : COLORS.textPrimary }}>
-                        {block.closing.toLocaleString("ru-RU")}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
-        </div>
+          {act.isError ? failed(act) : act.isLoading ? wait
+            : !act.data || act.data.byCurrency.length === 0 ? <p className="pick-empty">{t("Движений за период не было", "Davr uchun harakat bo'lmagan")}</p>
+            : act.data.byCurrency.map(block => block && <ActCard key={block.currency} block={block} lang={lang} phone={phone} />)}
+        </>
       )}
     </AppModal>
   );
 }
 
-function Loading() {
+/** Расчёты в одной валюте: сумы и доллары не складываются, у каждой — свой остаток. */
+function ActCard({ block, lang, phone }: { block: ActBlock; lang: string; phone: boolean }) {
+  const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const sum = (n: number) => money(n, block.currency);
+  const name = (r: ActBlock["rows"][number]) => operationOf(r)[lang === "uz" ? "uz" : "ru"];
   return (
-    <div style={{ padding: "40px", textAlign: "center" }}>
-      <Loader2 size={26} className="animate-spin" style={{ color: "var(--color-primary-text)" }} />
-    </div>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return (
-    <div style={{ padding: "40px", textAlign: "center", color: COLORS.textTertiary, fontSize: "13px" }}>
-      {text}
-    </div>
+    <section className="act-block">
+      <h3 className="modal-section">{block.currency === "UZS" ? t("Расчёты в сумах", "So'mdagi hisob-kitob") : t("Расчёты в долларах", "Dollardagi hisob-kitob")}</h3>
+      <div className="wells" data-bare="">
+        <div><span>{t("Было на начало", "Davr boshida")}</span><b>{sum(block.opening)}</b></div>
+        <div><span>{t("Поставлено", "Yetkazilgan")}</span><b>{sum(block.turnoverDebit)}</b></div>
+        <div><span>{t("Погашено", "To'langan")}</span><b>{sum(block.turnoverCredit)}</b></div>
+        <div><span>{t("Остаток на конец", "Davr oxirida")}</span><b style={block.closing > 0 ? { color: "var(--color-danger-text)" } : undefined}>{sum(block.closing)}</b></div>
+      </div>
+      {phone ? (
+        <div className="list-stack">
+          {block.rows.map((r, i) => <RowCard key={i} title={name(r)} value={r.debit ? `+ ${sum(r.debit)}` : `− ${sum(r.credit)}`} tone={r.debit ? undefined : "success"} note={`${day(r.date)} · ${r.docNumber} · ${t("остаток", "qoldiq")} ${sum(r.balance)}`} />)}
+        </div>
+      ) : (
+        <div className="table-card">
+          <table className="orders-table" data-plain="">
+            <thead><tr><th>{t("Дата", "Sana")}</th><th>{t("Операция", "Amal")}</th><th className="cell-num">{t("Долг +", "Qarz +")}</th><th className="cell-num">{t("Погашено −", "To'langan −")}</th><th className="cell-num">{t("Остаток", "Qoldiq")}</th></tr></thead>
+            <tbody>
+              {block.rows.map((r, i) => (
+                <tr key={i}>
+                  <td style={{ whiteSpace: "nowrap" }}>{day(r.date)}</td>
+                  <td>{name(r)}<span className="cell-sub">{r.docNumber}</span></td>
+                  <td className="cell-num">{r.debit ? sum(r.debit) : ""}</td>
+                  <td className="cell-num" style={{ color: "var(--color-success-text)" }}>{r.credit ? sum(r.credit) : ""}</td>
+                  <td className="cell-num" style={{ fontWeight: 600 }}>{sum(r.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

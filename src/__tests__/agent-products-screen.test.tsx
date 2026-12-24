@@ -175,7 +175,7 @@ describe("«Что продаёт каждый агент»", () => {
     h.rows = ROWS;
     page();
     const qty = screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent);
-    expect(qty).toContain("120 шт · 25.5 кг · 10 ящ");
+    expect(qty).toContain("120 шт · 25,5 кг · 10 ящ");
     expect(qty.join(" ")).not.toContain("155.5");
   });
 
@@ -183,7 +183,7 @@ describe("«Что продаёт каждый агент»", () => {
     h.lang = "uz";
     h.rows = ROWS;
     page();
-    expect(screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent)).toContain("120 dona · 25.5 kg · 10 quti");
+    expect(screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent)).toContain("120 dona · 25,5 kg · 10 quti");
     // Ячейки — отдельно от шапки: шапка одна удовлетворяла проверку, пока
     // строки таблицы печатали «шт».
     const cells = screen.getAllByRole("cell").map(c => (c.textContent ?? "").trim());

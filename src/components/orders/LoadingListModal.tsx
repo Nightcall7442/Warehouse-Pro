@@ -77,22 +77,22 @@ export function LoadingListModal({ open, onOpenChange, orderIds, onDone }: Props
       maxWidth={760}
       footer={result ? (
         <>
-          <button type="button" onClick={handlePrint} className="neo-btn-primary flex-1">
-            <Printer size={16} />{t("Печать", "Chop etish")}
-          </button>
           {/* Лист уже записан: закрыть без печати — не «отмена», он в «Погрузочных листах». */}
-          <button type="button" onClick={() => { onDone(); close(); }} className="neo-btn flex-1">
+          <button type="button" onClick={() => { onDone(); close(); }} className="neo-btn">
             {t("Готово, без печати", "Tayyor, chop etmasdan")}
+          </button>
+          <button type="button" onClick={handlePrint} className="neo-btn-primary">
+            <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
         </>
       ) : (
         <>
-          <button type="button" onClick={handleGenerate} disabled={loading || orderIds.length === 0} className="neo-btn-primary flex-1">
+          <button type="button" onClick={close} disabled={loading} className="neo-btn">
+            {t("Отмена", "Bekor qilish")}
+          </button>
+          <button type="button" onClick={handleGenerate} disabled={loading || orderIds.length === 0} className="neo-btn-primary">
             {loading ? <Loader2 size={16} className="animate-spin" /> : <ClipboardList size={16} />}
             {t("Сформировать лист", "Varaqa tuzish")}
-          </button>
-          <button type="button" onClick={close} disabled={loading} className="neo-btn flex-1">
-            {t("Отмена", "Bekor qilish")}
           </button>
         </>
       )}

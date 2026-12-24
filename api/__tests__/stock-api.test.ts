@@ -302,6 +302,15 @@ describe("warehouse.adjustStock — stock adjustment via API", () => {
     expect(stock.currentStock).toBe("200.00");
   });
 
+  it("ноль — это пересчёт пустой полки; приход и расход нулём, пустое и слово не принимаются", async () => {
+    const { warehouseRouter } = await import("../warehouse-router");
+    const caller = warehouseRouter.createCaller(makeCtx(1, 1, "operator"));
+    for (const type of ["in", "out"] as const) await expect(caller.adjustStock({ productId: 1, quantity: "0", type })).rejects.toThrow();
+    for (const quantity of ["", " ", "абв", "-1"]) await expect(caller.adjustStock({ productId: 1, quantity, type: "adjustment" }), `«${quantity}»`).rejects.toThrow();
+    await caller.adjustStock({ productId: 1, quantity: "0", type: "adjustment" });
+    expect(stockTable.find(s => s.productId === 1 && s.tenantId === 1)!.currentStock).toBe("0.00");
+  });
+
   it("creates a stock movement record", async () => {
     const { warehouseRouter } = await import("../warehouse-router");
     const caller = warehouseRouter.createCaller(makeCtx(1, 1, "operator"));

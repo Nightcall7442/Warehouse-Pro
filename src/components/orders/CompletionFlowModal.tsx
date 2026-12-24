@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { AlertTriangle, Banknote, CreditCard, Repeat } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel, modalFieldLabel } from "@/components/ui/AppModal";
 import { QuantityInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
+import { PayWays } from "@/components/ui/PayWays";
 import { cleanNum } from "@/lib/invoice-templates";
 import { unitShort } from "@/lib/units";
 
@@ -44,12 +45,6 @@ export interface CompletionData {
   debtAmount?: string;
   notes?: string;
 }
-
-const PM_OPTIONS = [
-  { value: "cash" as const, label: { ru: "Наличные", uz: "Naqd" }, icon: Banknote },
-  { value: "card" as const, label: { ru: "Карта", uz: "Plastik" }, icon: CreditCard },
-  { value: "transfer" as const, label: { ru: "Перечисление", uz: "O'tkazma" }, icon: Repeat },
-];
 
 interface Props {
   open: boolean;
@@ -236,11 +231,11 @@ export function CompletionFlowModal({
 
   const footer = (
     <>
-      <button type="button" onClick={handleSave} disabled={saving} className="neo-btn-primary flex-1" data-testid="completion-save">
-        {saving ? t("Сохранение...", "Saqlanmoqda...") : t("Завершить заказ", "Buyurtmani tugatish")}
-      </button>
-      <button type="button" onClick={onClose} disabled={saving} className="neo-btn flex-1">
+      <button type="button" onClick={onClose} disabled={saving} className="neo-btn">
         {t("Отмена", "Bekor qilish")}
+      </button>
+      <button type="button" onClick={handleSave} disabled={saving} className="neo-btn-primary" data-testid="completion-save">
+        {saving ? t("Сохранение...", "Saqlanmoqda...") : t("Завершить заказ", "Buyurtmani tugatish")}
       </button>
     </>
   );
@@ -319,13 +314,7 @@ export function CompletionFlowModal({
 
           <div>
             <p className={modalFieldLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
-            <div className="pay-ways">
-              {PM_OPTIONS.map(pm => (
-                <button key={pm.value} type="button" aria-pressed={paymentMethod === pm.value} onClick={() => setPaymentMethod(pm.value)}>
-                  <pm.icon size={19} />{lang === "uz" ? pm.label.uz : pm.label.ru}
-                </button>
-              ))}
-            </div>
+            <PayWays value={paymentMethod} onPick={setPaymentMethod} />
           </div>
         </>
       )}

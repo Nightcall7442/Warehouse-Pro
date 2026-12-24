@@ -9,6 +9,7 @@ import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useAuth } from "@/hooks/useAuth";
 import { useOfflineCopy } from "@/hooks/useOfflineCopy";
 import { AppModal } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
 import { ActionBar } from "@/components/ActionBar";
 import { KpiIcon } from "@/components/KpiIcon";
 import { PageHead } from "@/components/PageHead";
@@ -79,19 +80,7 @@ function AddShopModal({ onClose }: { onClose: () => void }) {
       subtitle={t("Появится в вашем списке сразу", "Ro'yxatingizda darhol ko'rinadi")}
       maxWidth={560}
       footer={
-        <>
-          <button
-            onClick={handleSave}
-            disabled={createMutation.isPending || !form.name.trim()}
-            className="neo-btn-primary tap flex-1 flex items-center justify-center gap-2 disabled:opacity-40"
-          >
-            {createMutation.isPending && <Loader2 size={14} className="animate-spin" />}
-            {t("Добавить магазин", "Do'kon qo'shish")}
-          </button>
-          <button onClick={onClose} className="neo-btn tap px-4">
-            {t("Отмена", "Bekor")}
-          </button>
-        </>
+        <ModalFoot onCancel={onClose} label={t("Добавить магазин", "Do'kon qo'shish")} busy={createMutation.isPending} disabled={!form.name.trim()} onSubmit={handleSave} />
       }
     >
       <div className="doc-fields">

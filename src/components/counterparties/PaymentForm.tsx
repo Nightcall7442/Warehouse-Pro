@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
-import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
+import { AppModal } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { PayWays } from "@/components/ui/PayWays";
 import { SumInput } from "@/components/ui/SumInput";
-import { PremiumSelect } from "@/components/PremiumSelect";
-import { COLORS, money, PAYMENT_METHODS } from "./constants";
+import { money } from "./constants";
 
 export interface PayableSupply {
   id: number;
@@ -61,88 +61,39 @@ export function PaymentForm({ open, supply, isPending, lang, onPay, onClose }: {
       title={t("Платёж контрагенту", "Kontragentga to'lov")}
       subtitle={`${supply.supplierName} · ${supply.supplyNumber}`}
       footer={
-        <>
-          <button
-            data-testid="payment-submit"
-            onClick={() => canPay && onPay({
-              supplyId: supply.id, amount, paymentMethod: method,
-              notes: notes || undefined, idempotencyKey,
-            })}
-            disabled={!canPay}
-            className="neo-btn-primary flex-1 h-11 text-sm flex items-center justify-center gap-2"
-            style={{ opacity: canPay ? 1 : 0.5 }}
-          >
-            {isPending && <Loader2 size={15} className="animate-spin" />}
-            {t("Записать платёж", "To'lovni yozish")}
-          </button>
-          <button onClick={onClose} className="neo-btn flex-1 h-11 text-sm">{t("Отмена", "Bekor qilish")}</button>
-        </>
+        <ModalFoot onCancel={onClose} label={t("Записать платёж", "To'lovni yozish")} busy={isPending} disabled={!canPay} testId="payment-submit"
+          onSubmit={() => canPay && onPay({ supplyId: supply.id, amount, paymentMethod: method, notes: notes || undefined, idempotencyKey })} />
       }
     >
-      <div className="space-y-4">
-        <div style={{ padding: "14px 16px", borderRadius: "12px", background: COLORS.surfaceLight, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: "13px", color: COLORS.textSecondary }}>{t("Остаток долга", "Qarz qoldig'i")}</span>
-          <span style={{ fontSize: "18px", fontWeight: 700, color: COLORS.dangerText }}>{money(supply.debt, supply.currency)}</span>
-        </div>
+      <div className="sums"><p data-total=""><span>{t("Остаток долга", "Qarz qoldig'i")}</span><b data-tone="danger">{money(supply.debt, supply.currency)}</b></p></div>
 
-        <div>
-          <label className={modalFieldLabel}>{t("Сумма платежа", "To'lov summasi")} ({supply.currency})</label>
-          <SumInput
-            data-testid="payment-amount"
-            className="neo-input"
-            style={{ width: "100%", textAlign: "right", fontSize: "17px", fontWeight: 600 }}
-            value={amount}
-            onValueChange={setAmount}
-          />
-          {tooMuch && (
-            <p style={{ fontSize: "12px", color: COLORS.dangerText, margin: "6px 0 0" }}>
-              {t("Больше остатка — платёж не пройдёт", "Qoldiqdan ko'p — to'lov o'tmaydi")}
-            </p>
-          )}
-        </div>
-
+      <div>
+        <label className="field">
+          <span>{t("Сумма платежа", "To'lov summasi")} ({supply.currency})</span>
+          <SumInput data-testid="payment-amount" className="neo-input done-paid" value={amount} onValueChange={setAmount} />
+          {tooMuch && <small data-tone="danger">{t("Больше остатка — платёж не пройдёт", "Qoldiqdan ko'p — to'lov o'tmaydi")}</small>}
+        </label>
         {/* Частые доли остатка одним нажатием: половина и «всё». Именно так
             обычно и платят — «половину сейчас, остальное потом». */}
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className="done-quick">
           {[
             { label: "50%", value: supply.debt / 2 },
             { label: t("Весь остаток", "Butun qoldiq"), value: supply.debt },
           ].map(preset => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => setAmount(preset.value.toFixed(2))}
-              className="neo-btn"
-              style={{ flex: 1, height: "36px", fontSize: "12px" }}
-            >
-              {preset.label}
-            </button>
+            <button key={preset.label} type="button" onClick={() => setAmount(preset.value.toFixed(2))} className="neo-btn">{preset.label}</button>
           ))}
         </div>
-
-        <div>
-          <label className={modalFieldLabel}>{t("Способ оплаты", "To'lov usuli")}</label>
-          <PremiumSelect
-            value={method}
-            onChange={v => setMethod(v as "cash" | "card" | "transfer")}
-            options={(["cash", "card", "transfer"] as const).map(k => ({
-              value: k, label: PAYMENT_METHODS[k][lang === "uz" ? "uz" : "ru"],
-            }))}
-            width="100%"
-          />
-        </div>
-
-        <div>
-          <label className={modalFieldLabel}>{t("Примечание", "Izoh")}</label>
-          <input
-            className="neo-input"
-            style={{ width: "100%" }}
-            placeholder={t("Необязательно", "Ixtiyoriy")}
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-          />
-        </div>
       </div>
+
+      <div className="field">
+        <span>{t("Способ оплаты", "To'lov usuli")}</span>
+        <PayWays value={method} onPick={setMethod} />
+      </div>
+
+      <label className="field">
+        <span>{t("Примечание", "Izoh")}</span>
+        <input className="neo-input" placeholder={t("Необязательно", "Ixtiyoriy")} value={notes} onChange={e => setNotes(e.target.value)} />
+      </label>
     </AppModal>
   );
 }

@@ -399,7 +399,7 @@ function DesktopShops() {
       </div>
 
       <div key="territory-manager">
-        {showTerritoryManager && <TerritoryManager lang={lang} onClose={() => setShowTerritoryManager(false)} />}
+        {showTerritoryManager && <TerritoryManager onClose={() => setShowTerritoryManager(false)} />}
       </div>
     </div>
   );

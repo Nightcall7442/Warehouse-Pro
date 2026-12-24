@@ -20,6 +20,7 @@ import { SupplierReturnForm } from "./SupplierReturnForm";
 import type { CounterpartyRow } from "./CounterpartyList";
 import type { PayableSupply } from "./PaymentForm";
 import { errorText } from "@/lib/error-text";
+import { money } from "./constants";
 
 /**
  * Раздел «Контрагенты и долги» — вкладка страницы «Приходы».
@@ -102,7 +103,9 @@ export function CounterpartiesSection() {
       setReturning(null);
       notify.success(res.duplicate
         ? t("Этот возврат уже был записан", "Bu qaytarish allaqachon yozilgan")
-        : t(`Возврат записан: долг уменьшен на ${res.credited}`, `Qaytarish yozildi: qarz ${res.credited} ga kamaydi`));
+        : res.credited > 0
+          ? t(`Возврат записан: долг меньше на ${money(res.credited, returning?.currency ?? "UZS")}`, `Qaytarish yozildi: qarz ${money(res.credited, returning?.currency ?? "UZS")} ga kamaydi`)
+          : t("Возврат записан, товар списан со склада. Долга по поставке уже не было", "Qaytarish yozildi, mahsulot ombordan chiqarildi. Yetkazish bo'yicha qarz yo'q edi"));
     },
     onError: (e) => notify.error(errorText(e)),
   });
@@ -189,16 +192,11 @@ export function CounterpartiesSection() {
           isPending={createMutation.isPending || updateMutation.isPending}
           onClose={() => { setFormOpen(false); setEditing(null); }}
           onSave={(values) => {
-            const payload = {
-              name:        values.name.trim(),
-              contactName: values.contactName.trim() || undefined,
-              phone:       values.phone.trim() || undefined,
-              inn:         values.inn.trim() || undefined,
-              address:     values.address.trim() || undefined,
-              notes:       values.notes.trim() || undefined,
-            };
-            if (editing) updateMutation.mutate({ id: editing.id, ...payload });
-            else createMutation.mutate(payload);
+            const [name, contactName, phone, inn, address, notes] = [values.name, values.contactName, values.phone, values.inn, values.address, values.notes].map(v => v.trim());
+            // Стёртое поле уходит пустым (null), а не пропускается: иначе старый
+            // телефон или ИНН из карточки было не убрать — «Сохранено», а он на месте.
+            if (editing) updateMutation.mutate({ id: editing.id, name, contactName: contactName || null, phone: phone || null, inn: inn || null, address: address || null, notes: notes || null });
+            else createMutation.mutate({ name, contactName: contactName || undefined, phone: phone || undefined, inn: inn || undefined, address: address || undefined, notes: notes || undefined });
           }}
         />
       )}
@@ -206,13 +204,14 @@ export function CounterpartiesSection() {
       {detailId !== null && (
         <CounterpartyDetail
           supplierId={detailId}
+          known={rows.find(r => r.id === detailId)}
           lang={lang}
           onClose={() => setDetailId(null)}
-          onEdit={() => {
+          onEdit={canManageSuppliers ? () => {
             const row = rows.find(r => r.id === detailId) ?? null;
             setEditing(row);
             setFormOpen(true);
-          }}
+          } : undefined}
           onPay={canManageSuppliers ? setPaying : undefined}
           onReturn={canManageSuppliers ? setReturning : undefined}
         />

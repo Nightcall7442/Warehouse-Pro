@@ -108,7 +108,7 @@ export function ExpiringBatches({ onOpenTransfers }: {
       const b = await utils.warehouseReports.productBatches.fetch({ productId: r.productId, warehouseId: r.warehouseId });
       setWriteOff({ row: r, onHand: b.onHand });
     } catch (e) {
-      notify.error((e as Error).message);
+      notify.error(errorText(e));
     } finally {
       setOpening(null);
     }

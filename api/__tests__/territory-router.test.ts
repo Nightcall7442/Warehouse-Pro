@@ -27,7 +27,7 @@ import { territories, shops } from "@db/schema";
 import { makeConditionEvaluator } from "./helpers/fake-conditions";
 
 // ── Fake tables ──────────────────────────────────────────────────────────────
-type FakeTerritory = { id: number; tenantId: number; name: string; color: string | null; };
+type FakeTerritory = { id: number; tenantId: number; name: string; color: string | null; centerLat?: string | null; centerLng?: string | null; };
 interface FakeShop { id: number; tenantId: number; name: string; city: string; district?: string; address: string; status: string; territoryId: number | null; }
 
 let territoriesTable: FakeTerritory[] = [];
@@ -252,6 +252,13 @@ describe("territory.update", () => {
     const caller = territoryRouter.createCaller(makeCtx(1, 1, "supervisor"));
     await caller.update({ id: 1, color: "#AABBCC" });
     expect(territoriesTable.find((t) => t.id === 1)!.color).toBe("#AABBCC");
+  });
+
+  it("центр можно убрать: null стирает точку, а не пропускается", async () => {
+    Object.assign(territoriesTable[0], { centerLat: "41.55000000", centerLng: "60.63000000" });
+    const { territoryRouter } = await import("../territory-router");
+    await territoryRouter.createCaller(makeCtx(1, 1, "supervisor")).update({ id: 1, name: "Central", centerLat: null, centerLng: null });
+    expect(territoriesTable[0]).toMatchObject({ centerLat: null, centerLng: null });
   });
 
   it("only updates territories in same tenant", async () => {
@@ -572,7 +579,7 @@ describe("предпросмотр объясняет свой ответ", () =
       «Создать 0» при непривязанных магазинах говорило «делать нечего», хотя
       привязать ещё требовалось.
     */
-    const view = readFileSync(join(process.cwd(), "src", "components", "shops", "TerritoryManager.tsx"), "utf8");
+    const view = readFileSync(join(process.cwd(), "src", "components", "shops", "TerritoryFromShops.tsx"), "utf8");
 
     expect(view).toContain("Привязать ${p.toAssign} магазинов");
     expect(view).toContain("Создать ${p.toCreate} и привязать ${p.toAssign}");

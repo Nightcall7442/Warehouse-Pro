@@ -224,8 +224,9 @@ export const territoryRouter = createRouter({
       id: z.number(),
       name: z.string().min(1).max(255).optional(),
       color: z.string().max(7).optional(),
-      centerLat: z.number().min(-90).max(90).optional(),
-      centerLng: z.number().min(-180).max(180).optional(),
+      // null — центр убрали: раньше стёртая точка молча оставалась прежней.
+      centerLat: z.number().min(-90).max(90).nullable().optional(),
+      centerLng: z.number().min(-180).max(180).nullable().optional(),
       radiusKm: z.number().min(0.1).max(1000).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -234,8 +235,8 @@ export const territoryRouter = createRouter({
       const data: Record<string, unknown> = {};
       if (rest.name !== undefined) data.name = rest.name;
       if (rest.color !== undefined) data.color = rest.color;
-      if (rest.centerLat !== undefined) data.centerLat = rest.centerLat.toFixed(8);
-      if (rest.centerLng !== undefined) data.centerLng = rest.centerLng.toFixed(8);
+      if (rest.centerLat !== undefined) data.centerLat = rest.centerLat?.toFixed(8) ?? null;
+      if (rest.centerLng !== undefined) data.centerLng = rest.centerLng?.toFixed(8) ?? null;
       if (rest.radiusKm !== undefined) data.radiusKm = rest.radiusKm.toFixed(2);
       await db.update(territories).set(data)
         .where(and(eq(territories.id, id), eq(territories.tenantId, ctx.tenant.id)));

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { AlertTriangle, Banknote, ChevronDown, CreditCard, Repeat } from "lucide-react";
+import { AlertTriangle, ChevronDown } from "lucide-react";
 import { QuantityInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
-import { useTranslate, useLang } from "@/i18n";
+import { PayWays } from "@/components/ui/PayWays";
+import { useTranslate } from "@/i18n";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { plural } from "@/lib/plural";
 
@@ -80,15 +81,8 @@ function orderTotalAfterReturns(order: BulkOrder, returns: Record<number, number
   return Math.max(0, newSubtotal - newSubtotal * (discountPct / 100));
 }
 
-const PM_OPTIONS = [
-  { value: "cash" as const, icon: Banknote, ru: "Наличные", uz: "Naqd" },
-  { value: "card" as const, icon: CreditCard, ru: "Карта", uz: "Karta" },
-  { value: "transfer" as const, icon: Repeat, ru: "Перечисление", uz: "O'tkazma" },
-];
-
 export function BulkCompletionModal({ open, onClose, orders, currency, saving, onSave }: Props) {
   const t = useTranslate();
-  const { lang } = useLang();
 
   const [paid, setPaid] = useState<Record<number, string>>({});
   const [returns, setReturns] = useState<Record<number, Record<number, number>>>({});
@@ -173,11 +167,11 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
         <p><span>{t("В долг", "Qarzga")}</span><b data-tone="warning">{money(sum.debt)}</b></p>
         <p><span>{t("Возвращено", "Qaytarildi")}</span><b>{money(sum.returned)}</b></p>
       </div>
-      <button type="button" className="neo-btn-primary" onClick={handleSave} disabled={saving || rows.length === 0}>
-        {saving ? t("Записываю…", "Yozilmoqda…") : t(`Записать ${rows.length}`, `${rows.length} tasini yozish`)}
-      </button>
       <button type="button" className="neo-btn" onClick={onClose} disabled={saving}>
         {t("Отмена", "Bekor qilish")}
+      </button>
+      <button type="button" className="neo-btn-primary" onClick={handleSave} disabled={saving || rows.length === 0}>
+        {saving ? t("Записываю…", "Yozilmoqda…") : t(`Записать ${rows.length}`, `${rows.length} tasini yozish`)}
       </button>
     </div>
   );
@@ -203,16 +197,7 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
 
       <div>
         <p className={modalSectionLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
-        <div className="pay-ways">
-          {PM_OPTIONS.map(pm => {
-            const Icon = pm.icon;
-            return (
-              <button key={pm.value} type="button" aria-pressed={method === pm.value} onClick={() => setMethod(pm.value)}>
-                <Icon size={18} /> {lang === "uz" ? pm.uz : pm.ru}
-              </button>
-            );
-          })}
-        </div>
+        <PayWays value={method} onPick={setMethod} />
       </div>
 
       <div className="batch-list">

@@ -5,7 +5,6 @@
  * цвета статусов, итоговую строку.
  */
 import { movementKind, movementDocument, movementNote } from "@/lib/stock-movement-text";
-import { formatQty } from "@/lib/format";
 import { notify } from "@/lib/toast";
 import { loadExcelJs } from "@/lib/excel-library";
 import { bizDateText, bizDateTimeText } from "@/lib/business-time";
@@ -442,11 +441,14 @@ export function formatWarehouseForExport(stock: Record<string, unknown>[]) {
  * товару, и его имя стоит в заголовке отчёта. Повторять его в каждой
  * строке значит занимать самое широкое место ничем.
  */
+/** Количество — числом: у Excel своя запятая, а «1 480» текстом не сложить и не отсортировать. */
+const qtyCell = (v: number | string | null | undefined): number => Number(Number(v ?? 0).toFixed(3)) || 0;
+
 export function formatMovementsForExport(movements: Record<string, unknown>[], lang = "ru") {
   return movements.map(m => ({
     "Дата":       paperDay(m.createdAt) ?? "",
     "Вид":        movementKind(m.type as string, lang),
-    "Количество": formatQty(m.quantity as number),
+    "Количество": qtyCell(m.quantity as number),
     "Документ":   movementDocument(m.referenceType as string, m.referenceNumber as string | null, lang),
     "Примечание": movementNote(m.notes as string, lang),
   }));
@@ -581,7 +583,7 @@ export function formatPnLForExport(data: {
     const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
     rows.push({
       Показатель: p.productName,
-      "Объём": formatQty(p.totalQty),
+      "Объём": qtyCell(p.totalQty),
       Выручка: revenue.toFixed(0),
       "Себестоимость": cost.toFixed(0),
       Прибыль: profit.toFixed(0),

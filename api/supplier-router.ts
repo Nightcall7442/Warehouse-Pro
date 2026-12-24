@@ -10,6 +10,7 @@ import { logger } from "./lib/logger";
 import { isDuplicateOf } from "./lib/db-errors";
 import type { getDb } from "./queries/connection";
 import { invalidateReports } from "./lib/report-cache";
+import { dateColumnDay, dayKey } from "./lib/period";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
 type Db = ReturnType<typeof getDb>;
@@ -338,7 +339,9 @@ export const supplierRouter = createRouter({
         .where(and(...conditions))
         .orderBy(desc(supplies.supplyDate), desc(supplies.id));
 
-      const today = new Date(new Date().toDateString());
+      // День — ташкентский, как в списке и сводке: по часам сервера (UTC) до пяти
+      // утра в списке уже стояло «просрочено», а в карточке ещё нет.
+      const today = dayKey(new Date());
       let mapped = rows.map(r => {
         const amount = Number(r.amount);
         const paid   = Number(r.paid);
@@ -346,7 +349,7 @@ export const supplierRouter = createRouter({
         return {
           ...r,
           amount, paid, debt,
-          overdue: !!r.dueDate && debt > 0 && new Date(r.dueDate) < today,
+          overdue: !!r.dueDate && debt > 0 && dateColumnDay(r.dueDate) < today,
         };
       });
 
@@ -410,8 +413,7 @@ export const supplierRouter = createRouter({
         amount,
         paid,
         debt: Math.round((amount - paid) * 100) / 100,
-        overdue: !!supply.dueDate && amount - paid > 0
-          && new Date(supply.dueDate) < new Date(new Date().toDateString()),
+        overdue: !!supply.dueDate && amount - paid > 0 && dateColumnDay(supply.dueDate) < dayKey(new Date()),
         payments,
       };
     }),

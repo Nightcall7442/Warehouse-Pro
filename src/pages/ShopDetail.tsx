@@ -14,7 +14,7 @@ import { labelled, ORDER_STATUS_LABEL } from "@/lib/entity-labels";
 import { format } from "@/lib/business-time";
 import {
   Phone, MapPin, Pencil, Plus, User, FileText, Images,
-  Loader2, Trash2, ChevronDown, ChevronRight, Camera, Archive, RotateCcw, ShoppingCart,
+  ArrowDownToLine, ArrowUpFromLine, Loader2, Trash2, ChevronDown, ChevronRight, Camera, Archive, RotateCcw, ShoppingCart,
 } from "lucide-react";
 import { ActionBar } from "@/components/ActionBar";
 import { Amount } from "@/components/Amount";
@@ -30,7 +30,9 @@ import { ShopMoney } from "@/components/shops/ShopMoney";
 import { ShopPriceList } from "@/components/shops/ShopPriceList";
 import { useAuth } from "@/hooks/useAuth";
 import { canOperate } from "@/lib/permissions";
-import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
+import { AppModal } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { PayWays } from "@/components/ui/PayWays";
 import { ShopOrderButtons } from "@/components/orders/RepeatOrderButtons";
 import { usesQuickOrder } from "@/lib/quick-order";
 import { ShopReturnButton } from "@/components/returns/WebReturn";
@@ -68,64 +70,42 @@ export function PaymentModal({ shopId, shopName, onClose }: { shopId: number; sh
   const amt = Number(amount);
   const valid = Number.isFinite(amt) && amt > 0;
   const options = [
-    { val: "payment", labelRu: "Оплата — уменьшает долг", labelUz: "To'lov — qarzni kamaytiradi" },
-    { val: "debt",    labelRu: "Начисление — увеличивает", labelUz: "Hisoblash — oshiradi" },
+    { val: "payment", icon: ArrowDownToLine, name: t("Оплата", "To'lov"), hint: t("уменьшает долг", "qarzni kamaytiradi") },
+    { val: "debt", icon: ArrowUpFromLine, name: t("Начисление", "Hisoblash"), hint: t("увеличивает долг", "qarzni oshiradi") },
   ] as const;
-  const methods = [
-    { val: "cash", ru: "Наличные", uz: "Naqd" }, { val: "card", ru: "Карта", uz: "Karta" }, { val: "transfer", ru: "Перечисление", uz: "O'tkazma" },
-  ] as const;
-  const pick = (active: boolean) => `py-2.5 px-3 rounded-lg border text-xs font-medium text-left transition-all ${active ? "border-primary bg-primary/10 text-primary" : "border-border-subtle text-secondary hover:border-border-strong"}`;
 
   return (
     <AppModal open onClose={onClose} dirty={amount !== "" || notes !== ""} maxWidth={480}
       title={t("Платёж магазина", "Do'kon to'lovi")} subtitle={shopName}
-      footer={<>
-        <button
-          data-testid="payment-submit"
-          onClick={() => valid && addPayment.mutate({ shopId, amount, type, paymentMethod: method, notes: notes || undefined, idempotencyKey })}
-          disabled={addPayment.isPending || !valid}
-          className="neo-btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-40">
-          {addPayment.isPending && <Loader2 size={14} className="animate-spin" />}
-          {t("Записать", "Kiritish")}
-        </button>
-        <button onClick={onClose} className="neo-btn px-5">{t("Отмена", "Bekor")}</button>
-      </>}
+      footer={<ModalFoot onCancel={onClose} label={t("Записать", "Kiritish")} busy={addPayment.isPending} disabled={!valid} testId="payment-submit"
+        onSubmit={() => valid && addPayment.mutate({ shopId, amount, type, paymentMethod: method, notes: notes || undefined, idempotencyKey })} />}
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="pick-two">
         {options.map(o => (
-          <button key={o.val} type="button" onClick={() => setType(o.val)} className={pick(type === o.val)} data-testid={`payment-type-${o.val}`}>
-            {lang === "uz" ? o.labelUz : o.labelRu}
+          <button key={o.val} type="button" aria-pressed={type === o.val} onClick={() => setType(o.val)} data-testid={`payment-type-${o.val}`}>
+            <o.icon size={18} /><span><b>{o.name}</b><small>{o.hint}</small></span>
           </button>
         ))}
       </div>
 
-      <div>
-        <label className={modalFieldLabel}>{t("Сумма", "Summa")}</label>
-        <SumInput data-testid="payment-amount"
-          className="neo-input w-full font-data text-lg"
-          placeholder="0" value={amount} onValueChange={setAmount} autoFocus />
-      </div>
+      <label className="field">
+        <span>{t("Сумма", "Summa")}</span>
+        <SumInput data-testid="payment-amount" className="neo-input done-paid" placeholder="0" value={amount} onValueChange={setAmount} autoFocus />
+      </label>
 
       {/* Способ оплаты — только у оплаты: начисление денег не двигает. Карта и
           перевод уходят «в пути» и ждут выписки; наличные офиса получены сразу. */}
       {type === "payment" && (
-        <div>
-          <label className={modalFieldLabel}>{t("Способ", "Usul")}</label>
-          <div className="grid grid-cols-3 gap-2">
-            {methods.map(m => (
-              <button key={m.val} type="button" onClick={() => setMethod(m.val)} className={pick(method === m.val)} data-testid={`payment-method-${m.val}`}>
-                {lang === "uz" ? m.uz : m.ru}
-              </button>
-            ))}
-          </div>
+        <div className="field">
+          <span>{t("Способ", "Usul")}</span>
+          <PayWays value={method} onPick={setMethod} testId="payment-method" />
         </div>
       )}
 
-      <div>
-        <label className={modalFieldLabel}>{t("Примечание", "Izoh")}</label>
-        <input className="neo-input w-full" placeholder={t("Комментарий…", "Izoh…")}
-          value={notes} onChange={e => setNotes(e.target.value)} />
-      </div>
+      <label className="field">
+        <span>{t("Примечание", "Izoh")}</span>
+        <input className="neo-input" placeholder={t("Комментарий…", "Izoh…")} value={notes} onChange={e => setNotes(e.target.value)} />
+      </label>
     </AppModal>
   );
 }

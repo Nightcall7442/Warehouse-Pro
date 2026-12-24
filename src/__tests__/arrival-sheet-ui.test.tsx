@@ -40,7 +40,7 @@ describe("лист прихода", () => {
     render(<Sheet initial={[{ ...rowFromProduct(juice), expected: "24" }, rowFromProduct(water)]} spy={spy} />);
     fireEvent.change(cellOf("arrival-cell-quantity-0"), { target: { value: "22" } });
     expect(spy.mock.calls.at(-1)![0][0].quantity).toBe("22");
-    expect(screen.getByTestId("arrival-diff-0").textContent).toBe("-2");
+    expect(screen.getByTestId("arrival-diff-0").textContent).toBe("−2");
   });
 
   it("Enter — вниз по столбцу", () => {

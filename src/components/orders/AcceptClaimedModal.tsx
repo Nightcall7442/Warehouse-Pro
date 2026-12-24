@@ -78,12 +78,12 @@ export function AcceptClaimedModal({ open, orderIds, onClose, onDone }: {
     <button type="button" className="neo-btn-primary flex-1" onClick={close} data-testid="claim-done">{t("Готово", "Tayyor")}</button>
   ) : (
     <>
-      <button type="button" className="neo-btn-primary flex-1" data-testid="claim-accept"
+      <button type="button" className="neo-btn" onClick={close} disabled={accept.isPending}>{t("Отмена", "Bekor qilish")}</button>
+      <button type="button" className="neo-btn-primary" data-testid="claim-accept"
         disabled={ready.length === 0 || accept.isPending || plan.isFetching}
         onClick={() => { snapshot.current = rows; accept.mutate({ items: ready.map(r => ({ orderId: r.id, claimed: r.claimed })) }); }}>
         {accept.isPending ? t("Закрываю…", "Yopilmoqda…") : t(`Принять ${ready.length}`, `${ready.length} tasini qabul qilish`)}
       </button>
-      <button type="button" className="neo-btn flex-1" onClick={close} disabled={accept.isPending}>{t("Отмена", "Bekor qilish")}</button>
     </>
   );
 

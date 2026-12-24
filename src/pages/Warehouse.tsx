@@ -142,9 +142,7 @@ export default function Warehouse() {
   // Строка живёт в SearchInput: страница на 700+ строк не должна
   // перерисовываться на каждую набранную букву.
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  // `unit` is captured for the adjust dialog, which today renders quantities
-  // without a unit label — AdjustModal takes no unit prop yet.
-  const [adjusting, setAdjusting] = useState<{ id: number; name: string; stock: number; unit: string; unitWeight: number } | null>(null);
+  const [adjusting, setAdjusting] = useState<{ id: number; name: string; stock: number; free: number; unit: string; unitWeight: number } | null>(null);
   // Раздел из адреса: /warehouse?tab=reports — сюда ведут главная и прежний /warehouse-reports.
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<Tab>(() => {
@@ -178,7 +176,7 @@ export default function Warehouse() {
   const canAdjust = can("warehouse.adjust");
   const canDeleteProduct = can("products.manage");
 
-  const handleAdjust = useCallback((item: { id: number; name: string; stock: number; unit: string; unitWeight: number }) => {
+  const handleAdjust = useCallback((item: { id: number; name: string; stock: number; free: number; unit: string; unitWeight: number }) => {
     setAdjusting(item);
   }, []);
 
@@ -365,7 +363,7 @@ export default function Warehouse() {
     </button>
   );
 
-  const adjustArgs = (item: StockRow) => ({ id: item.productId, name: item.productName ?? "", stock: Number(item.currentStock ?? 0), unit: item.unit ?? "pcs", unitWeight: Number(item.unitWeight ?? 0) });
+  const adjustArgs = (item: StockRow) => ({ id: item.productId, name: item.productName ?? "", stock: Number(item.currentStock ?? 0), free: Number(item.available ?? 0), unit: item.unit ?? "pcs", unitWeight: Number(item.unitWeight ?? 0) });
 
   return (
     <>
@@ -375,6 +373,8 @@ export default function Warehouse() {
           productId={adjusting.id}
           productName={adjusting.name}
           currentStock={adjusting.stock}
+          free={adjusting.free}
+          unit={adjusting.unit}
           unitWeight={adjusting.unitWeight}
           warehouseId={warehouseId ?? undefined}
           onSave={d => adjustMutation.mutate(d as Parameters<typeof adjustMutation.mutate>[0])}

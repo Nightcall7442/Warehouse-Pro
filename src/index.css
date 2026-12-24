@@ -3880,8 +3880,8 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .sheet-total[data-tone="success"] { color: var(--color-success-text); }
   .price-foot { margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-tertiary); }
   .table-card + div > .price-foot, .list-stack + div > .price-foot { margin-top: 10px; }
-  .price-shops .pick-row > .tick-box { width: 22px; height: 22px; border-radius: 7px; background: transparent; color: var(--color-on-primary); }
-  .price-shops .pick-row > .tick-box[data-on] { background: var(--color-primary); }
+  .pick-row > .tick-box { width: 22px; height: 22px; border-radius: 7px; background: transparent; color: var(--color-on-primary); }
+  .pick-row > .tick-box[data-on] { background: var(--color-primary); }
   .price-shops .pick-row > em { flex: none; max-width: 46%; text-align: right; font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--color-text-tertiary); }
   .price-shops .pick-row > em[data-tone="warning"], .doc-bar > p > b { font-weight: 600; color: var(--color-warning-text); }
   .price-card { padding: 14px; }
@@ -3926,6 +3926,164 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
     .price-tier-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
     .price-tier-form > :is(.field:first-child, .neo-btn-primary) { grid-column: 1 / -1; }
     .price-tier-list s { display: block; margin: 0; font-size: 12.5px; }
+  }
+
+  /* ── Вопрос перед действием: на телефоне — лист снизу ── */
+  .ask { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ask-shade { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
+  .ask-card { position: relative; width: 100%; max-width: 440px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; border-radius: 24px; outline: none; background: var(--color-surface); box-shadow: 0 25px 80px -12px rgba(0,0,0,.42), 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 7%, transparent); animation: ask-in .16s ease-out; }
+  .ask-text { display: flex; align-items: flex-start; gap: 14px; min-height: 0; padding: 24px 24px 22px; overflow-y: auto; overscroll-behavior: contain; }
+  .ask-text > div:last-child { flex: 1; min-width: 0; }
+  .ask-text h2 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; color: var(--color-text-primary); overflow-wrap: anywhere; }
+  .ask-text p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+  .ask-foot { flex-shrink: 0; display: flex; gap: 10px; padding: 0 24px 22px; }
+  .ask-foot > button { flex: 1 1 0; min-height: 48px; padding: 8px 14px; justify-content: center; font-size: 14px; line-height: 1.25; }
+  @keyframes ask-in { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* Низ окна: «Отмена» — главное действие (ModalFoot). */
+  .app-modal-foot:has(> .modal-foot-note) { flex-wrap: wrap; }
+  .app-modal-foot > .modal-foot-note { flex: 1 1 100%; min-width: 0; }
+  .modal-foot-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 13.5px; font-weight: 600; color: var(--color-text-secondary); }
+  .modal-foot-line b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .modal-foot-line b[data-tone="danger"] { color: var(--color-danger-text); }
+  .modal-foot-line b[data-tone="warning"] { color: var(--color-warning-text); }
+  .app-modal-foot > .neo-btn, .app-modal-foot > .neo-btn-primary { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; padding-inline: 12px; line-height: 1.25; }
+  .app-modal-foot > .neo-btn-primary { flex-grow: 1.5; }
+  .app-modal-foot > .neo-btn-primary > svg { flex-shrink: 0; }
+  .app-modal-foot > .neo-btn-primary[data-tone="danger"] { color: #fff; background: var(--color-danger-strong); }
+
+  /* Чем платят: четыре способа — в два ряда на телефоне. */
+  .pay-ways[data-four] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pay-ways > button > svg { flex-shrink: 0; }
+
+  /* Строка «товар — сколько»: загрузка машины, продажа, расчёт, возврат. */
+  .count-list { border-radius: 16px; overflow: hidden; border: 1px solid var(--color-border-subtle); background: color-mix(in srgb, var(--color-text-primary) 2.5%, transparent); }
+  .count-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 14px; }
+  .count-row + .count-row { border-top: 1px solid var(--color-border-subtle); }
+  .count-row > p { flex: 1; min-width: 0; margin: 0; }
+  .count-row b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .count-row small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .count-row small > strong { font-weight: 700; color: var(--color-text-primary); }
+  .count-row em { display: block; margin-top: 2px; font-size: 12px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .count-row em[data-tone="danger"] { color: var(--color-danger-text); }
+  .count-row em[data-tone="warning"] { color: var(--color-warning-text); }
+  .count-row > .neo-input { width: 96px; height: 44px; flex-shrink: 0; padding: 0 12px; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .count-row > .sheet-remove { margin-right: -6px; }
+  .count-row > label { flex-shrink: 0; width: 92px; }
+  .count-row > label[data-wide] { width: 136px; }
+  .count-row > label > span { display: block; margin: 0 2px 3px; font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--color-text-tertiary); }
+  .count-row > label > .neo-input { width: 100%; height: 44px; padding: 0 12px; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .count-row[data-money] > .sheet-remove { align-self: flex-end; height: 44px; }
+
+  /* Выбор кнопками: дело со словами, что оно меняет, и причина из списка. */
+  .pick-two, .pick-three { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pick-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pick-many { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); }
+  .pick-two > button, .pick-three > button, .pick-many > button { min-width: 0; border-radius: 16px; border: 1.5px solid var(--color-border); text-align: left; cursor: pointer; color: var(--color-text-secondary); transition: border-color .15s, background .15s; }
+  .pick-two > button, .pick-three > button { display: flex; align-items: center; gap: 11px; min-height: 60px; padding: 9px 12px; }
+  .pick-many > button { min-height: 46px; padding: 8px 13px; border-radius: 14px; font: 600 13.5px/1.3 'Manrope', sans-serif; }
+  .pick-two > button[aria-pressed="true"], .pick-three > button[aria-pressed="true"], .pick-many > button[aria-pressed="true"] { color: var(--color-primary-text); border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 9%, transparent); }
+  .pick-two svg, .pick-three svg { flex-shrink: 0; }
+  .pick-two span, .pick-three span { flex: 1; min-width: 0; }
+  .pick-two b, .pick-three b { display: block; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); }
+  .pick-two small, .pick-three small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); }
+  @media (min-width: 768px) { .pick-three > button { flex-direction: column; justify-content: center; gap: 6px; min-height: 92px; padding: 11px 8px; text-align: center; } .pick-three span { flex: none; } }
+  @media (max-width: 767.98px) { .pick-three { grid-template-columns: minmax(0, 1fr); } .pick-three > button { min-height: 54px; } }
+
+  /* Пачка товаров: поиск с категорией, счёт найденного, список с отметками. */
+  .pick-top { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .pick-top > * { flex: 1 1 200px; min-width: 0; }
+  .pick-top > .pick-search { flex: 3 1 260px; margin: 0; }
+  .pick-top .premium-select-trigger { height: 46px; min-height: 46px; }
+  .pick-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .pick-bar > .row-btn { flex-shrink: 0; }
+  .pick-box[data-h="tall"] { max-height: 52dvh; }
+  .pick-row > span[data-side] { flex: 0 0 auto; max-width: 42%; text-align: right; }
+  .pick-row > span[data-side] > b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pick-row > strong[data-tone="quiet"] { font-size: 13.5px; color: var(--color-text-primary); }
+
+  /* Дело сделано: значок, слово и куда идти дальше. */
+  .done-word { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 6px 0 2px; text-align: center; }
+  .done-word > p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-text-secondary); }
+  .done-word > p > b { color: var(--color-text-primary); }
+  .wells[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wells b[data-tone="quiet"] { color: var(--color-text-tertiary); }
+  .wells b[data-tone="danger"] { color: var(--color-danger-text); }
+  .wells b[data-tone="success"] { color: var(--color-success-text); }
+  .doc-fields[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .count-row[data-bad] { background: color-mix(in srgb, var(--color-danger) 6%, transparent); }
+  .count-row[data-bad] > .neo-input { border-color: var(--color-danger); }
+  .count-row[data-off] { opacity: .55; }
+  .field > small[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
+  .wells[data-bare] { padding: 0; }
+
+  /* ── Машины на складе ── */
+  .van-stack { display: flex; flex-direction: column; gap: 18px; }
+  .van-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
+  .van-card { padding: 18px; border-radius: 22px; background: var(--color-surface); box-shadow: var(--shadow-raised); border: 1px solid color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
+  .van-card[data-off] { opacity: .6; }
+  .van-card > header { display: flex; align-items: center; gap: 12px; }
+  .van-card p { flex: 1; min-width: 0; margin: 0; }
+  .van-card p[data-side] { flex: 0 0 auto; text-align: right; }
+  .van-card b { display: block; font-size: 15.5px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .van-card p[data-side] b { font-size: 17px; white-space: nowrap; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .van-card b[data-tone="quiet"] { color: var(--color-text-tertiary); }
+  .van-card small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .van-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  .van-acts > .row-btn { min-height: 44px; padding: 6px 8px; justify-content: center; gap: 7px; font-size: 13px; line-height: 1.2; }
+  .van-acts > .row-btn > svg { flex-shrink: 0; }
+  .van-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--color-text-primary); }
+  .van-past > .van-title { margin: 0 0 10px 4px; }
+  .van-none { color: var(--color-text-tertiary); }
+  .line-row > strong[data-tone="danger"], .row-card-note em[data-tone="danger"], .orders-table td[data-tone="danger"], .orders-table td b[data-tone="danger"] { color: var(--color-danger-text); }
+  .row-card-note em { font-style: normal; font-weight: 600; color: var(--color-text-primary); }
+
+  @media (max-width: 767.98px) {
+    .ask { align-items: flex-end; padding: 0; }
+    .ask-card { max-width: none; max-height: calc(100dvh - 36px); border-radius: 24px 24px 0 0; animation: sheet-up .22s ease-out; }
+    .ask-text { padding: 22px 18px 20px; }
+    .ask-foot { padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .ask-foot > button { min-height: 50px; }
+    .pay-ways[data-four] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pay-ways[data-four] > button { flex-direction: row; min-height: 52px; gap: 8px; }
+    /* Три поля в строку на телефоне не встают: имя сверху, под ним количество и цена. */
+    .count-row[data-money] { display: grid; grid-template-columns: 96px minmax(0, 1fr) 36px; gap: 9px 10px; padding: 12px 12px 13px 14px; }
+    .count-row[data-money] > p { grid-column: 1 / 3; }
+    .count-row[data-money] > .sheet-remove { grid-column: 3; grid-row: 1; align-self: start; height: 36px; }
+    .count-row[data-money] > label { width: auto; grid-row: 2; }
+    .count-row[data-money] > label[data-wide] { width: auto; grid-column: 2 / 4; }
+    .van-card { padding: 16px 14px 14px; }
+    .van-owing > .line-row { flex-wrap: wrap; row-gap: 10px; }
+    .van-owing > .line-row > .row-btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+  }
+  @media (max-width: 400px) { .pay-ways:not([data-four]) > button { padding-inline: 1px; font-size: 12.5px; } }
+
+  /* ── Территории ── */
+  .terr-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .terr-acts > button { flex: 1 1 150px; min-height: 46px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .terr-acts > button > svg { flex-shrink: 0; }
+  .count-list > .line-row { padding: 8px 8px 8px 14px; }
+  .count-list > .line-row:first-child { border-top: 0; }
+  .terr-row { flex-wrap: nowrap; gap: 4px; }
+  .terr-row > span { padding: 0 6px 0 10px; }
+  .terr-dot { width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatches > button { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; color: #fff; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .swatches > button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text-primary); }
+  .doc-fields[data-place] { grid-template-columns: minmax(0, 1fr) 130px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 240px; overflow-y: auto; }
+  .chips > span { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .chips > span > b { font-variant-numeric: tabular-nums; }
+  .chips > span[data-old] { color: var(--color-text-tertiary); background: transparent; box-shadow: inset 0 0 0 1px var(--color-border); }
+
+  /* ── Карточка поставщика ── */
+  .orders-table[data-plain] tbody tr { cursor: default; }
+  .act-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .act-top > .neo-btn { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; }
+  .act-block { display: grid; gap: 12px; }
+  .act-block > h3 { margin: 0; }
+  @media (max-width: 767.98px) {
+    .act-top > * { flex: 1 1 auto; justify-content: center; }
   }
 
   /* ── Отчёты, финансы, журнал ── */

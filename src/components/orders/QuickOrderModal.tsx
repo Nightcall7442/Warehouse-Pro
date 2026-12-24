@@ -226,31 +226,31 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
 
   const footer = step === 1 ? (
     <>
+      <button type="button" onClick={close} className="neo-btn">
+        {t("Отмена", "Bekor qilish")}
+      </button>
       <button
         type="button"
         onClick={() => setStep(2)}
         disabled={!shopId || cart.length === 0}
-        className="neo-btn-primary flex-1"
+        className="neo-btn-primary"
       >
         {t("Далее", "Keyingi")}
-      </button>
-      <button type="button" onClick={close} className="neo-btn flex-1">
-        {t("Отмена", "Bekor qilish")}
       </button>
     </>
   ) : (
     <>
+      <button type="button" onClick={() => setStep(1)} className="neo-btn">
+        {t("Назад", "Orqaga")}
+      </button>
       <button
         type="button"
         onClick={handleSubmit}
         disabled={createOrder.isPending}
-        className="neo-btn-primary flex-1"
+        className="neo-btn-primary"
       >
         {createOrder.isPending && <Loader2 size={15} className="animate-spin" />}
         {t("Создать заказ", "Buyurtma yaratish")}
-      </button>
-      <button type="button" onClick={() => setStep(1)} className="neo-btn flex-1">
-        {t("Назад", "Orqaga")}
       </button>
     </>
   );

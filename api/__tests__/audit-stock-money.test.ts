@@ -392,6 +392,21 @@ describe("StockService.adjust: чужой товар и остаток в мин
     expect(row.available).toBe("20.00");
     expect(Number(row.currentStock)).toBe(Number(row.available) + Number(row.reserved));
   });
+
+  it("пересчёт в ноль проходит: полка пуста, а в базе ещё числится товар", async () => {
+    const row = stockRow({ currentStock: "7.00", reserved: "0.00", available: "7.00" });
+    const { StockService } = await import("../services/stock");
+    await StockService.adjust(mockDb, 1, 1, 0, "adjustment", "пересчёт");
+    expect(row.currentStock).toBe("0.00");
+    expect(row.available).toBe("0.00");
+  });
+
+  it("ноль прихода и ноль списания — ничего не движение, а ошибка", async () => {
+    stockRow({ currentStock: "7.00", reserved: "0.00", available: "7.00" });
+    const { StockService } = await import("../services/stock");
+    for (const type of ["in", "out"] as const) await expect(StockService.adjust(mockDb, 1, 1, 0, type)).rejects.toThrow();
+    await expect(StockService.adjust(mockDb, 1, 1, Number.NaN, "adjustment")).rejects.toThrow();
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

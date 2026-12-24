@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { bizTime, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { Banknote, CheckCircle2, Loader2, MapPin, Phone, Wallet } from "lucide-react";
+import { Banknote, CheckCircle2, MapPin, Phone, Wallet } from "lucide-react";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
@@ -16,6 +16,8 @@ import { SearchField } from "@/components/phone/kit";
 import { plural } from "@/lib/plural";
 import { errorText } from "@/lib/error-text";
 import { SumInput } from "@/components/ui/SumInput";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { PayWays } from "@/components/ui/PayWays";
 
 /**
  * «Мои долги» — то, что магазины должны по заказам этого агента.
@@ -230,28 +232,20 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
       subtitle={`${debt.shopName} · ${debt.orderNumber}`}
       maxWidth={420}
       footer={
-        <button
-          onClick={() => record.mutate({ orderId: debt.orderId, paidAmount: String(value), method, idempotencyKey })}
-          disabled={!valid || record.isPending}
-          className="neo-btn-primary tap w-full disabled:opacity-40"
-          data-testid="collect-submit"
-        >
-          {record.isPending
-            ? <Loader2 size={16} className="animate-spin" />
-            : t("Принять", "Qabul qilish")}
-        </button>
+        <ModalFoot onCancel={onClose} label={t("Принять", "Qabul qilish")} busy={record.isPending} disabled={!valid} testId="collect-submit"
+          onSubmit={() => record.mutate({ orderId: debt.orderId, paidAmount: String(value), method, idempotencyKey })} />
       }
     >
       <div className="form-stack">
         <label className="field">
           <span>{t("Сумма", "Summa")}</span>
           <SumInput
-            className="neo-input"
+            className="neo-input done-paid"
             value={amount}
             onValueChange={setAmount}
             data-testid="collect-amount"
           />
-          <small style={tooMuch ? { fontWeight: 600, color: "var(--color-danger-text)" } : undefined}>
+          <small data-tone={tooMuch ? "danger" : undefined}>
             {tooMuch
               ? t(`Больше остатка: ${fmt(remaining)}`, `Qoldiqdan ko'p: ${fmt(remaining)}`)
               : `${t("Остаток", "Qoldiq")}: ${fmt(remaining)}`}
@@ -260,13 +254,7 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
 
         <div className="field">
           <span>{t("Способ", "Usul")}</span>
-          <div className="seg" style={{ display: "flex" }} role="group" aria-label={t("Способ оплаты", "To'lov usuli")}>
-            {(["cash", "card", "transfer"] as const).map(m => (
-              <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} style={{ flex: 1, minHeight: 44, padding: "0 8px" }}>
-                {m === "cash" ? t("Наличные", "Naqd") : m === "card" ? t("Карта", "Karta") : t("Перечисление", "O'tkazma")}
-              </button>
-            ))}
-          </div>
+          <PayWays value={method} onPick={setMethod} />
         </div>
 
         {/* Говорим прямо, что оплата уйдёт в офис. Не угроза, а честность:

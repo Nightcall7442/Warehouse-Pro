@@ -116,11 +116,12 @@ export const warehouseRouter = createRouter({
       warehouseId: z.number().int().positive().optional(),
       quantity:    z.string().refine(v => {
         const n = Number(v);
-        return Number.isFinite(n) && n > 0;
+        return v.trim() !== "" && Number.isFinite(n) && n >= 0;
       }, "Количество должно быть положительным числом"),
       type:      z.enum(["in", "out", "adjustment"]),
       notes:     z.string().optional(),
-    }))
+    // Ноль — только у пересчёта: полка пуста, а в базе товар ещё числится.
+    }).refine(d => d.type === "adjustment" || Number(d.quantity) > 0, { path: ["quantity"], message: "Количество должно быть положительным числом" }))
     .mutation(async ({ input, ctx }) => {
       const { getClientIp } = await import("./lib/rate-limit");
       return StockService.adjust(ctx.db, ctx.tenant.id, input.productId, Number(input.quantity), input.type, input.notes, {
