@@ -9,7 +9,8 @@
  * правит, иначе открытый экран переписывал бы закрытый месяц.
  *
  * Нарочная поломка: в kpi.salary считай период без offset — падает первая
- * проверка; верни запись при любом offset — вторая.
+ * проверка; верни запись при любом offset — вторая; месяц приёма бери по UTC —
+ * третья.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as t from "@db/schema";
@@ -21,11 +22,11 @@ let mem = memoryDb(everyTable());
 vi.mock("../queries/connection", () => ({ getDb: () => mem.db }));
 
 let tenant = 940;
-const salary = async (offset?: number) => {
+const salary = async (offset?: number, createdAt?: Date) => {
   const { kpiRouter } = await import("../kpi-router");
   return kpiRouter.createCaller({
     req: new Request("http://localhost/"), resHeaders: new Headers(), db: mem.db,
-    user: { id: 10, tenantId: tenant, role: "agent", status: "active", name: "Рустам", email: "a@t" },
+    user: { id: 10, tenantId: tenant, role: "agent", status: "active", name: "Рустам", email: "a@t", ...(createdAt && { createdAt }) },
     tenant: { id: tenant, slug: "t", name: "T", plan: "trial", status: "active" },
   } as never).salary(offset === undefined ? undefined : { period: "month", offset });
 };
@@ -59,4 +60,11 @@ it("посмотреть прошлый месяц — не завести на 
   expect(rows()).toEqual(["2026-10-01"]);
   await salary(0);
   expect(rows()).toEqual(["2026-10-01", "2026-12-01"]);
+});
+
+it("сервер называет месяц, с которого человек работает: дальше телефон не листает", async () => {
+  // 30 сентября, 22:00 по UTC — в Ташкенте уже 1 октября.
+  expect(await salary(0, new Date("2026-09-30T22:00:00Z"))).toMatchObject({ firstMonth: "2026-10" });
+  expect(await salary(1, new Date("2026-09-30T22:00:00Z"))).toMatchObject({ firstMonth: "2026-10", totalSalary: 5_000_000 });
+  expect(await salary(0)).not.toHaveProperty("firstMonth");
 });

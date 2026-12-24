@@ -32,7 +32,8 @@ export async function recordPartialPayment(
     // Повтор той же попытки: транзакция откатилась целиком, лишней строки
     // нет, долг не тронут. Разбирать код безопасно только при переданном
     // ключе — без ключа конфликтовать нечему (см. services/payment.ts).
-    if (input.idempotencyKey && (isDuplicateOf(e, "uq_payments_idempotency") || await paidWithKey(db, tenantId, input))) {
+    // Не удалась сама сверка — отвечаем первой причиной, а не её сбоем.
+    if (input.idempotencyKey && (isDuplicateOf(e, "uq_payments_idempotency") || await paidWithKey(db, tenantId, input).catch(() => false))) {
       return { success: true, duplicate: true };
     }
     throw e;

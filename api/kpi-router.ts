@@ -6,6 +6,7 @@ import { getDb } from "./queries/connection";
 import { getPeriod, dayKey, monthRange } from "./lib/period";
 import { onDate } from "./lib/date-range";
 import { averageScore } from "@contracts/kpi-score";
+import { businessDay } from "@contracts/business-time";
 import { calculateAgentKpi, calculateAllAgentsKpi, calculateCourierStats, calculateSalary, getAgentList, getCourierList, getCourierDaily } from "./services/kpi";
 import { calculateFraudMetricsForAgents } from "./services/anti-fraud";
 import { reportCached, invalidateReports, ReportTTL } from "./lib/report-cache";
@@ -294,7 +295,7 @@ export const kpiRouter = createRouter({
       // как раз за прошлый месяц: сверить полученное человеку было не с чем.
       offset: z.number().int().min(0).max(36).default(0),
     }).optional())
-    .query(({ input, ctx }) => {
+    .query(async ({ input, ctx }) => {
       const period = input?.period ?? "month", offset = input?.offset ?? 0;
       const p = getPeriod(period, offset);
 
@@ -310,9 +311,12 @@ export const kpiRouter = createRouter({
         ОБЯЗАН остаться внутри расчёта, а не после reportCached: иначе
         SELECT … FOR UPDATE шёл бы на каждое попадание, и «без базы» не было бы.
       */
-      return reportCached(ctx.tenant.id, "kpi.salary", { userId: ctx.user.id, ...span(p) }, ReportTTL.minute, () =>
+      const salary = await reportCached(ctx.tenant.id, "kpi.salary", { userId: ctx.user.id, ...span(p) }, ReportTTL.minute, () =>
         // Прошлый месяц — только взгляд: закрытую строку расчёта просмотром не трогаем.
         calculateSalary(getDb(), ctx.user.id, ctx.tenant.id, p.periodStart, p.periodEnd, undefined, period === "month" && offset === 0));
+      // До первого месяца человека листать нечего: оклад расчёт ставит целиком за
+      // любой месяц, и принятый вчера увидел бы «осталось получить» за прошлый год.
+      return ctx.user.createdAt ? { ...salary, firstMonth: businessDay(ctx.user.createdAt).slice(0, 7) } : salary;
     }),
 
   /*
