@@ -18,6 +18,7 @@ import { errorText } from "@/lib/error-text";
 import { SumInput } from "@/components/ui/SumInput";
 import { ModalFoot } from "@/components/ui/ModalFoot";
 import { PayWays } from "@/components/ui/PayWays";
+import { finder } from "@contracts/search-text";
 
 /**
  * «Мои долги» — то, что магазины должны по заказам этого агента.
@@ -75,8 +76,8 @@ export default function AgentDebts() {
   // Магазинов, а не строк: «шесть точек» — это шесть остановок за день.
   const shops = useMemo(() => new Set(debts.filter(d => Number(d.remaining) > 0).map(d => d.shopId)).size, [debts]);
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const found = q ? debts.filter(d => d.shopName.toLowerCase().includes(q) || d.orderNumber.toLowerCase().includes(q)) : debts;
+    const hit = finder(search);
+    const found = debts.filter(d => hit(d.shopName, d.orderNumber));
     // Где деньги уже взяты, ехать не за чем — в конец списка.
     return [...found.filter(d => Number(d.remaining) > 0), ...found.filter(d => Number(d.remaining) <= 0)];
   }, [debts, search]);

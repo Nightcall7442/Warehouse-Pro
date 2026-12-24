@@ -22,6 +22,7 @@ import { notify } from "@/lib/toast";
 import { plural } from "@/lib/plural";
 import { addToCart, asLine, clearCart, useCatalogCart } from "@/lib/catalog-cart";
 import { bizDateTimeText } from "@/lib/business-time";
+import { finder } from "@contracts/search-text";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    КАТАЛОГ АГЕНТА — то, чем он пользуется у прилавка.
@@ -242,9 +243,9 @@ export default function Catalog() {
   */
   const sellFirstCount = useMemo(() => products.filter(p => p.markdown).length, [products]);
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const hit = finder(search);
     const list = products.filter(p =>
-      (!q || p.name.toLowerCase().includes(q) || (p.code ?? "").toLowerCase().includes(q)) &&
+      hit(p.name, p.code) &&
       (!category || p.category === category) &&
       (!sellFirst || p.markdown)
     );

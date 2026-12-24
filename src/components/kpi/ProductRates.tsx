@@ -113,7 +113,7 @@ export function ProductRates({ t }: { t: (ru: string, uz: string) => string }) {
       {adding && (
         <div className="flex flex-col gap-2" style={{ marginBottom: 14 }}>
           <SearchInput
-            onSearch={setSearch}
+            value={search} onSearch={setSearch}
             placeholder={t("Название или код товара", "Tovar nomi yoki kodi")}
           />
           {productsQ.isLoading ? (

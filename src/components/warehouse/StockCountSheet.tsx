@@ -19,6 +19,7 @@ import { formatQty } from "@/lib/format";
 import { gridKey, nextCell } from "@/lib/grid-nav";
 import { notify } from "@/lib/toast";
 import { qtyByUnit, unitShort } from "@/lib/units";
+import { finder } from "@contracts/search-text";
 
 type Shown = "all" | "left" | "diff";
 
@@ -102,9 +103,9 @@ export function StockCountSheet({ id, warehouses, onBack }: { id: number; wareho
   }, [items, lang]);
 
   const visible = useMemo(() => {
-    const s = search.trim().toLowerCase();
+    const hit = finder(search);
     return items.filter(it => {
-      if (s && !it.productName.toLowerCase().includes(s) && !(it.productCode ?? "").toLowerCase().includes(s) && !(it.barcode ?? "").includes(s)) return false;
+      if (!hit(it.productName, it.productCode, it.barcode)) return false;
       if (shown === "left") return it.counted == null;
       if (shown === "diff") { const d = diffOf(it); return d != null && d !== 0; }
       return true;

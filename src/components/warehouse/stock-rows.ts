@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { barcodeVariants } from "@contracts/barcode";
 import { isLowStock } from "@/lib/low-stock";
+import { finder } from "@contracts/search-text";
 
 /**
  * Строка остатков и свод склада.
@@ -57,12 +58,12 @@ export function useStockFilter(all: StockRow[] | undefined, { search, category, 
     [all],
   );
   const rows = useMemo(() => {
-    const q = foundByServer ? "" : search.trim().toLowerCase();
+    const q = foundByServer ? "" : search.trim(), hit = finder(q);
     if (!all || (!q && !category && !lowOnly)) return all;
     // Сканер-пистолет печатает код прямо в поиск, и нуль впереди он может потерять.
     const codes = new Set(barcodeVariants(q));
     return all.filter(r =>
-      (!q || r.productName.toLowerCase().includes(q) || (r.productCode ?? "").toLowerCase().includes(q) || (!!r.barcode && codes.has(r.barcode)))
+      (hit(r.productName, r.productCode) || (!!r.barcode && codes.has(r.barcode)))
       && (!category || r.category === category)
       && (!lowOnly || isLow(r)));
   }, [all, search, category, lowOnly, foundByServer]);

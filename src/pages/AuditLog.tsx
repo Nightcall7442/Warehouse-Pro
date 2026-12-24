@@ -111,6 +111,8 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "shop.payment_grace_changed":      { icon: Store, gradient: WARNING },
   "product.updated":                 { icon: Tag, gradient: PRIMARY },
   "product.deleted":                 { icon: Trash2, gradient: DANGER },
+  "product.category_renamed":        { icon: Tag, gradient: PRIMARY },
+  "product.category_deleted":        { icon: Trash2, gradient: WARNING },
   "price_list.item_set":             { icon: Tag, gradient: PRIMARY },
   "price.markdown_set":              { icon: Tag, gradient: PRIMARY },
   "price.markdown_cleared":          { icon: Tag, gradient: PRIMARY },
@@ -379,7 +381,7 @@ export default function AuditLog() {
                     </div>
                     {open && (
                       <div className="log-tech">
-                        <div>{t("Запись", "Yozuv")} #{entry.id} · {entry.action}{entry.targetType ? ` · ${entry.targetType} #${entry.targetId}` : ""}{entry.ip ? ` · IP ${entry.ip}` : ""}</div>
+                        <div>{t("Запись", "Yozuv")} #{entry.id} · {entry.action}{entry.targetType ? ` · ${entry.targetType}${entry.targetId ? ` #${entry.targetId}` : ""}` : ""}{entry.ip ? ` · IP ${entry.ip}` : ""}</div>
                         {entry.meta !== null && Object.keys(entry.meta as object).length > 0 ? <div>{JSON.stringify(entry.meta)}</div> : null}
                       </div>
                     )}

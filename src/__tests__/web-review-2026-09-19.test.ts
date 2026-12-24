@@ -12,8 +12,9 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 
 describe("боковое меню", () => {
   it("у каждого пункта меню есть значок в карте Layout — «Возвраты» стояли без значка", () => {
-    const layout = read("components/Layout.tsx");
-    const start = layout.indexOf("const iconMap");
+    // Карта значков — одна на меню, нижнюю панель и поиск (Ctrl+K).
+    const layout = read("lib/nav-icons.ts");
+    const start = layout.indexOf("const NAV_ICONS");
     // Без комментариев: имя значка в пояснении — не значок в карте.
     const map = layout.slice(start, layout.indexOf("\n};", start)).split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
     const names = new Set(map.match(/\b[A-Z][A-Za-z0-9]+\b/g) ?? []);

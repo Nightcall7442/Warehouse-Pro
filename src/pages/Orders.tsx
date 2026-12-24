@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useLastPage } from "@/hooks/useLastPage";
 import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData } from "@tanstack/react-query";
 import { Archive, ClipboardList } from "lucide-react";
@@ -138,13 +139,8 @@ function OperatorOrders() {
     placeholderData: keepPreviousData,
   });
   const rows = data?.data ?? [];
-  const lastPage = data ? Math.max(1, Math.ceil(data.total / v.pageSize)) : undefined;
-  const { page, setPage } = v;
-  useEffect(() => {
-    // Последнюю страницу разобрали пачкой — показываем ту, что стала последней.
-    // Стояло «Нет заказов», хотя впереди было ещё три страницы работы.
-    if (lastPage !== undefined && !isPlaceholderData && !board && page > lastPage) setPage(lastPage);
-  }, [lastPage, isPlaceholderData, board, page, setPage]);
+  // Последнюю страницу разобрали пачкой — показываем ту, что стала последней.
+  useLastPage(v.page, v.pageSize, isPlaceholderData || board ? undefined : data?.total, v.setPage);
 
   // Плитки описывают тот же срез, что и таблица под ними. Очереди и отчёт —
   // два запроса: у очереди нет периода по умолчанию, у отчёта он есть. Выбран

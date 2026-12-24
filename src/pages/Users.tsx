@@ -1,14 +1,16 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { keepPreviousData } from "@tanstack/react-query";
-import { FileDown, Search, UserCheck, UserPlus, Users as UsersIcon, UserX } from "lucide-react";
+import { FileDown, UserCheck, UserPlus, Users as UsersIcon, UserX } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { plural } from "@/lib/plural";
 import { exportToExcel, formatUsersForExport } from "@/lib/excel";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPage } from "@/hooks/useLastPage";
+import { SearchInput } from "@/components/SearchInput";
+import { useUrlState, urlPage, urlString, type UrlCodec } from "@/hooks/useUrlState";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ActionBar } from "@/components/ActionBar";
@@ -17,7 +19,7 @@ import { PageHead } from "@/components/PageHead";
 import { Pager } from "@/components/Pager";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { StatTile } from "@/components/StatTile";
-import { QueryErrorFallback } from "@/components/QueryErrorFallback";
+import { SectionNotice } from "@/components/SectionNotice";
 import { WorkZoneSelector } from "@/components/agents/WorkZoneSelector";
 import { AgentTerritoriesSection } from "@/components/users/AgentTerritoriesSection";
 import { InviteForm } from "@/components/users/InviteForm";
@@ -31,16 +33,15 @@ import { ROLES, type Role } from "@contracts/types";
 const PAGE_SIZE = 25;
 // The filter select carries "" for "all roles"; the list query wants no role at all.
 const isRole = (value: string): value is Role => ROLES.some(r => r === value);
+const ROLE_CODEC: UrlCodec<string> = { parse: raw => (isRole(raw) ? raw : ""), format: v => v || null };
 
 export default function Users() {
-  const [page, setPage] = useState(1);
+  // Отбор — в адресе: поиск по программе (Ctrl+K) открывает список сразу с
+  // найденным человеком, а «Назад» и F5 не сбрасывают его.
+  const [page, setPage] = useUrlState("page", 1, urlPage);
   useScrollTopOnChange(page);
-  const [search, setSearch] = useState("");
-  // Поле ввода остаётся мгновенным, а в запрос уходит придержанное
-  // значение: иначе каждая буква — это новый ключ запроса, у которого
-  // ещё нет данных, и страница успевает смениться скелетоном.
-  const debouncedSearch = useDebouncedValue(search);
-  const [role, setRole] = useState("");
+  const [search, setSearch] = useUrlState("search", "", urlString);
+  const [role, setRole] = useUrlState("role", "", ROLE_CODEC);
   const [showInvite, setShowInvite] = useState(false);
   const [resetUser, setResetUser] = useState<{ id: number; name: string } | null>(null);
   const [workZoneAgent, setWorkZoneAgent] = useState<{ id: number; name: string } | null>(null);
@@ -49,9 +50,9 @@ export default function Users() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
-  const { data, isLoading, isLoadingError, refetch } = trpc.user.list.useQuery({
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.user.list.useQuery({
     page, pageSize: PAGE_SIZE,
-    search: debouncedSearch || undefined,
+    search: search || undefined,
     role: isRole(role) ? role : undefined,
   }, {
     // Прошлый список остаётся на экране, пока грузится новый: без этого
@@ -59,6 +60,7 @@ export default function Users() {
     // ввод — именно это и выглядело как перезагрузка.
     placeholderData: keepPreviousData,
   });
+  useLastPage(page, PAGE_SIZE, isPlaceholderData ? undefined : data?.total, setPage);
   /*
     Запрос для выгрузки — отдельный, с большой страницей и выключенный до
     нажатия.
@@ -72,7 +74,7 @@ export default function Users() {
   */
   const { refetch: refetchAllUsers, isFetching: exporting } = trpc.user.list.useQuery({
     page: 1, pageSize: 5000,
-    search: debouncedSearch || undefined,
+    search: search || undefined,
     role: isRole(role) ? role : undefined,
   }, { enabled: false });
 
@@ -114,13 +116,8 @@ export default function Users() {
   /* ── Derived stats ─────────────────────────────────────────────────────── */
   // По всему отбору, с сервера: по странице в 25 строк «активных» было
   // столько, сколько поместилось на экран.
-  const stats = useMemo(() => ({
-    total: data?.total ?? 0,
-    active: data?.active ?? 0,
-    inactive: (data?.total ?? 0) - (data?.active ?? 0),
-  }), [data]);
-
-  if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
+  // Не загрузились — прочерк: «0 сотрудников» было бы неправдой.
+  const stats = data ? { total: data.total, active: data.active, inactive: data.total - data.active } : { total: "—", active: "—", inactive: "—" };
 
   // Новый поиск или должность — всегда с первой страницы: иначе запрос уходил
   // за третью страницу списка, в котором осталась одна, и экран был пуст.
@@ -128,19 +125,16 @@ export default function Users() {
   const changeRole = (value: string) => { setRole(value); setPage(1); };
 
   const exportAll = async () => {
-    const { data: all } = await refetchAllUsers();
-    // Пустой набор уходит в выгрузку, а не отсекается здесь: она
-    // называет его отказом словами.
+    const { data: all, error } = await refetchAllUsers();
+    // Отказ сервера — не «выгружать нечего»: пустой набор называет словами сама выгрузка.
+    if (error) { notify.error(errorText(error)); return; }
     await exportToExcel(formatUsersForExport(all?.data ?? []), "users-export", "Пользователи", t("Список пользователей", "Foydalanuvchilar ro'yxati"));
   };
 
   const roles = [{ value: "", label: t("Все должности", "Barcha lavozimlar") }, ...Object.entries(ROLE_LABELS).map(([k, v]) => ({ value: k, label: lang === "uz" ? v.uz : v.ru }))];
   const searchField = (
-    <div className="relative" style={{ flex: "1 1 180px", minWidth: 0 }}>
-      <Search size={17} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
-      <input className="tool-search" data-hotkey-search="" value={search} onChange={e => changeSearch(e.target.value)}
-        placeholder={t("Имя или почта", "Ism yoki pochta")} aria-label={t("Поиск пользователей", "Foydalanuvchi qidirish")} />
-    </div>
+    <SearchInput value={search} onSearch={changeSearch} style={{ flexBasis: 180 }} label={t("Поиск пользователей", "Foydalanuvchi qidirish")}
+      placeholder={phone ? t("Имя или телефон", "Ism yoki telefon") : t("Имя, почта или телефон", "Ism, pochta yoki telefon")} />
   );
 
   return (
@@ -173,7 +167,7 @@ export default function Users() {
       <div className="kpi-strip" data-fit="">
         <StatTile icon={UsersIcon} color="amber" label={t("Всего", "Jami")} value={stats.total} loading={isLoading} />
         <StatTile icon={UserCheck} color="green" label={t("Активные", "Faollar")} value={stats.active} loading={isLoading} />
-        <StatTile icon={UserX} color={stats.inactive > 0 ? "red" : "gray"} label={t("Неактивные", "Nofaollar")} value={stats.inactive} loading={isLoading} />
+        <StatTile icon={UserX} color={Number(stats.inactive) > 0 ? "red" : "gray"} label={t("Неактивные", "Nofaollar")} value={stats.inactive} loading={isLoading} />
       </div>
 
       {phone && (
@@ -215,7 +209,9 @@ export default function Users() {
         </div>
       )}
 
-      <UserTable
+      {isLoadingError ? (
+        <SectionNotice kind="error" message={t("Список сотрудников не загрузился", "Xodimlar ro'yxati yuklanmadi")} onRetry={() => void refetch()} />
+      ) : <UserTable
         users={data?.data ?? []}
         isLoading={isLoading}
         lang={lang}
@@ -224,7 +220,8 @@ export default function Users() {
         onReactivate={(id) => updateUser.mutate({ id, status: "active" })}
         onWorkZone={(id, name) => setWorkZoneAgent({ id, name })}
         onTransferCredentials={(id, name, email) => setTransferUser({ id, name, email })}
-      />
+        onReset={search || role ? () => { changeSearch(""); setRole(""); } : undefined}
+      />}
       <Pager page={page} pageSize={PAGE_SIZE} total={data?.total ?? 0} onPage={setPage} />
 
       <AgentTerritoriesSection lang={lang} />

@@ -15,6 +15,7 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { deleteProductQuestion } from "@/lib/delete-product";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { PageHead } from "@/components/PageHead";
 import { KpiCard } from "@/components/reports/ReportKpiCards";
@@ -119,16 +120,7 @@ export default function Warehouse() {
    * чему видно, что рука попала не в ту строку.
    */
   const handleDelete = useCallback(async ({ productId, productName }: StockRow) => {
-    const ok = await confirm({
-      title: t("Удалить товар?", "Mahsulotni o'chirish?"),
-      message: productName
-        ? t(`«${productName}» исчезнет из каталога и остатков. Это нельзя отменить.`,
-             `«${productName}» katalog va qoldiqlardan yo'qoladi. Buni qaytarib bo'lmaydi.`)
-        : t("Товар исчезнет из каталога и остатков. Это нельзя отменить.",
-             "Mahsulot katalog va qoldiqlardan yo'qoladi. Buni qaytarib bo'lmaydi."),
-      danger: true,
-      confirmText: t("Удалить", "O'chirish"),
-    });
+    const ok = await confirm(deleteProductQuestion(t, productName));
     if (ok) deleteMutation.mutate({ id: productId });
   }, [confirm, deleteMutation, t]);
 

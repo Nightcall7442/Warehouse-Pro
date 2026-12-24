@@ -20,6 +20,7 @@ import { useRenderWindow } from "@/hooks/useRenderWindow";
 import { ShopLightDot } from "@/components/shops/ShopLight";
 import { useShopLights } from "@/components/shops/shop-light-ui";
 import { errorText } from "@/lib/error-text";
+import { finder } from "@contracts/search-text";
 
 // ── Форма добавления магазина агентом ─────────────────────────────────────────
 function AddShopModal({ onClose }: { onClose: () => void }) {
@@ -187,12 +188,9 @@ export default function AgentShops() {
     приходят все действующие, а закрепление превратилось из условия
     видимости в порядок: за свои агент отвечает, их и надо видеть сверху.
   */
+  const hit = finder(search);
   const filtered = shops
-    ?.filter(s =>
-      !search ||
-      s.name?.toLowerCase().includes(search.toLowerCase()) ||
-      s.ownerName?.toLowerCase().includes(search.toLowerCase())
-    )
+    ?.filter(s => hit(s.name, s.ownerName) || hit.phone(s.phone))
     .slice()
     .sort((a, b) => {
       const mine = (s: typeof a) => (s.agentId === user?.id ? 0 : 1);

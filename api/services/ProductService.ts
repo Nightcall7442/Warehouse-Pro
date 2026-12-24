@@ -5,9 +5,10 @@ import {
   orderItems,
   warehouses,
 } from "@db/schema";
-import { eq, like, and, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { movementReferenceNumber } from "../lib/movement-reference";
-import { sanitizeString, sanitizeSearch } from "../lib/sanitize";
+import { sanitizeString } from "../lib/sanitize";
+import { productMatches } from "../lib/search-text";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "../lib/cache";
 import { barcodeVariants } from "@contracts/barcode";
 
@@ -66,7 +67,7 @@ export const ProductService = {
     const cacheKey = CacheKeys.productList(tenantId, page, pageSize, filters?.search, filters?.category);
     return withTenantDataCache(tenantId, cacheKey, CacheTTL.products, async () => {
     const conditions = [eq(products.tenantId, tenantId)];
-    if (filters?.search) conditions.push(like(products.name, `%${sanitizeSearch(filters.search)}%`));
+    if (filters?.search?.trim()) conditions.push(productMatches(filters.search));
     if (filters?.category) conditions.push(eq(products.category, filters.category));
     const where = and(...conditions);
 

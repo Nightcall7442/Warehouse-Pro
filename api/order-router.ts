@@ -24,6 +24,7 @@ import { OPEN_ORDER_STATUSES, CLOSED_ORDER_STATUSES } from "./lib/order-status";
 import { NotificationService } from "./services/NotificationService";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { orderMatches, shopMatches } from "./lib/order-search";
+import { likeTerm } from "./lib/search-text";
 import { ORDER_SORT_KEYS, ORDER_SORT_DIRS } from "@contracts/order-list";
 import { holdReasonText } from "@contracts/hold-reason";
 import { overdueHold } from "./services/overdue-hold";
@@ -231,7 +232,7 @@ export const orderRouter = createRouter({
         //
         // Столбцы подзапроса названы буквально (s2.name): ${shops.name}
         // внутри него указал бы на внешнюю таблицу, которой здесь нет.
-        conditions.push(sql`(${orders.orderNumber} LIKE ${`%${input.search.trim()}%`} OR EXISTS (
+        conditions.push(sql`(${orders.orderNumber} LIKE ${likeTerm(input.search)} OR EXISTS (
           SELECT 1 FROM ${shops} s2 WHERE s2.id = ${orders.shopId} AND s2.tenant_id = ${tenantId}
             AND ${shopMatches(input.search, { name: sql.raw("s2.name"), ownerName: sql.raw("s2.owner_name"), phone: sql.raw("s2.phone") })}
         ))`);

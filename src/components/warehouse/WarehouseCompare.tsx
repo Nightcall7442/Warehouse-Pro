@@ -10,6 +10,7 @@ import { SectionNotice } from "@/components/SectionNotice";
 import { ShowMore } from "@/components/ShowMore";
 import { formatQty } from "@/lib/format";
 import { qtyByUnit, unitShort } from "@/lib/units";
+import { finder } from "@contracts/search-text";
 
 type Warehouse = { id: number; name: string; isDefault?: boolean | null };
 type Product = {
@@ -48,7 +49,7 @@ export function WarehouseCompare({ warehouses }: { warehouses: Warehouse[] }) {
     return Array.from(byProduct.values()).sort((a, b) => a.name.localeCompare(b.name, "ru"));
   }, [q.data]);
   const s = search.trim().toLowerCase();
-  const rows = useMemo(() => all.filter(p => !s || p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s)), [all, s]);
+  const rows = useMemo(() => { const hit = finder(s); return all.filter(p => hit(p.name, p.code)); }, [all, s]);
   // Рисуется окно; итоги — по всем найденным, а не по показанным.
   const win = useRenderWindow(rows, s);
 

@@ -21,8 +21,9 @@ const stub = vi.hoisted(() => {
   const query = (data: unknown) => () => ({ data, isLoading: false, isError: false, refetch: vi.fn() });
   const sent = vi.fn();
   const saved: { done?: () => void } = {};
+  const stale: string[] = [];
   return {
-    sent, saved,
+    sent, saved, stale,
     trpc: {
       product: {
         getById: { useQuery: query({
@@ -36,7 +37,7 @@ const stub = vi.hoisted(() => {
       },
       auth: { me: { useQuery: query({ id: 1, name: "Оператор", role: "operator" }) } },
       warehouseReports: { productBatches: { useQuery: query({ onHand: 0, inBatches: 0, untracked: 0, batches: [] }) } },
-      useUtils: () => ({ product: { getById: { invalidate: vi.fn() } } }),
+      useUtils: () => ({ product: { invalidate: () => { stale.push("product"); } }, warehouse: { invalidate: () => { stale.push("warehouse"); } } }),
     },
   };
 });
@@ -83,6 +84,8 @@ describe("отменённая правка товара не сохраняет
     type("Название", "Печенье «Юбилейное»");
     press("Сохранить");
     act(() => stub.saved.done!());
+    // Обновлялась одна карточка: в списке и на складе ещё полминуты стояли прежние имя и цена.
+    expect(stub.stale).toEqual(["product", "warehouse"]);
     expect(screen.queryByLabelText("Название"), "после сохранения форма осталась открытой").toBeNull();
     press("Изменить");
     press("Сохранить");

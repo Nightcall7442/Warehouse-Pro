@@ -30,7 +30,7 @@ import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { OversightShops } from "@/components/phone/OversightShops";
 
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPage } from "@/hooks/useLastPage";
 import { useUrlState, urlString, urlMaybeString, urlNumber, urlPage, urlBool, urlEnum } from "@/hooks/useUrlState";
 import { useShopLights } from "@/components/shops/shop-light-ui";
 import { errorText } from "@/lib/error-text";
@@ -70,10 +70,6 @@ function DesktopShops() {
   const [page, setPage] = useUrlState("page", 1, urlPage);
   useScrollTopOnChange(page);
   const [search, setSearch] = useUrlState("search", "", urlString);
-  // Поле ввода остаётся мгновенным, а в запрос уходит придержанное
-  // значение: иначе каждая буква — это новый ключ запроса, у которого
-  // ещё нет данных, и страница успевает смениться скелетоном.
-  const debouncedSearch = useDebouncedValue(search);
   // Город и район — только чтение: на самой странице их никто не выставляет.
   // Так было и раньше, но незаметно: лежали они в useState, начинались с
   // undefined, и единственным, кто их трогал, был сброс фильтров — то есть
@@ -100,12 +96,13 @@ function DesktopShops() {
   */
   const districtsQ = trpc.shop.districts.useQuery({ city });
 
-  const { data, isLoading, isLoadingError, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, search: debouncedSearch || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined, territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived }, {
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, search: search || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined, territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived }, {
     // Прошлый список остаётся на экране, пока грузится новый: без этого
     // смена запроса обнуляет data, и страница падает в скелетон на каждый
     // ввод — именно это и выглядело как перезагрузка.
     placeholderData: keepPreviousData,
   });
+  useLastPage(page, 25, isPlaceholderData ? undefined : data?.total, setPage);
   // Светофор каждой строки страницы — одним запросом, не по магазину.
   const pageIds = useMemo(() => (data?.data ?? []).map(s => s.id), [data]);
   const lights = useShopLights(pageIds);

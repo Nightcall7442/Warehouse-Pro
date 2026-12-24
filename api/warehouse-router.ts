@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { createRouter, operatorQuery, can } from "./middleware";
 import { warehouseStock, products, stockMovements, settings, orderItems, orders, warehouses } from "@db/schema";
-import { eq, like, and, sql, desc, lt } from "drizzle-orm";
+import { eq, and, sql, desc, lt } from "drizzle-orm";
 import { momentUtc } from "./lib/date-range";
+import { productMatches } from "./lib/search-text";
 import { movementReferenceNumber } from "./lib/movement-reference";
 import { StockService } from "./services/stock";
 import { lowStockCondition, notInVan } from "./services/reorder";
@@ -40,7 +41,7 @@ export const warehouseRouter = createRouter({
 
       const stockCond = [eq(warehouseStock.tenantId, tenantId)];
       if (targetWarehouseId) stockCond.push(eq(warehouseStock.warehouseId, targetWarehouseId));
-      if (input?.search) stockCond.push(like(products.name, `%${input.search}%`));
+      if (input?.search?.trim()) stockCond.push(productMatches(input.search));
       if (input?.category) stockCond.push(eq(products.category, input.category));
       const where = and(...stockCond);
 

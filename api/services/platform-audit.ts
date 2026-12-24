@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, like, lt, or, sql } from "drizzle-orm";
 import { platformAudit, tenants } from "@db/schema";
 import { PLATFORM_ACTION_GROUPS, type PlatformAction } from "@contracts/platform-journal";
 import { logger } from "../lib/logger";
+import { likeTerm } from "../lib/search-text";
 import { getClientIp } from "../lib/rate-limit";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
@@ -108,7 +109,7 @@ export async function listPlatformAudit(db: Db, f: PlatformJournalFilters, now =
   if (f.days) where.push(gte(platformAudit.createdAt, new Date(now.getTime() - f.days * 86_400_000)));
   if (f.before) where.push(lt(platformAudit.id, f.before));
   if (f.q?.trim()) {
-    const word = `%${f.q.trim().replace(/[%_\\]/g, "")}%`;
+    const word = likeTerm(f.q);
     where.push(or(
       like(platformAudit.tenantName, word),
       like(platformAudit.actorName, word),

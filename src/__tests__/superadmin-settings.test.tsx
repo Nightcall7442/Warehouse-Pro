@@ -77,7 +77,6 @@ vi.mock("@/hooks/useNotifications", () => ({ useNotifications: () => ({ unreadCo
 vi.mock("@/hooks/useTheme", () => ({ useTheme: () => ({ theme: "light", toggle: () => {} }) }));
 vi.mock("@/components/brand/AppBrand", () => ({ AppBrand: () => null }));
 vi.mock("@/components/brand/SupportLine", () => ({ SupportLine: () => null }));
-vi.mock("@/components/GlobalSearch", () => ({ GlobalSearch: () => null }));
 vi.mock("@/components/TrialBanner", () => ({ TrialBanner: () => null }));
 vi.mock("@/components/OfflineQueueBadge", () => ({ OfflineQueueBadge: () => null }));
 // Разделы организации здесь не открываются — достаточно, что их нет в списке.

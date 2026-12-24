@@ -5,6 +5,7 @@ import { PremiumSelect } from "@/components/PremiumSelect";
 import { UNITS } from "@/lib/units";
 import { CategoryAutocomplete } from "./CategoryAutocomplete";
 import { ProductTaxFields } from "./ProductTaxFields";
+import { PRODUCT_TEXT_MAX } from "@contracts/product-text";
 
 export type ProductFieldKey =
   | "code" | "barcode" | "name" | "category" | "unit" | "costPrice" | "unitPrice" | "unitWeight" | "reorderPoint"
@@ -16,27 +17,31 @@ export type ProductFieldKey =
  * Подпись стоит над полем, а не внутри него: в заполненном поле подсказка
  * исчезает, и «10» рядом с «12» — то ли порог дозаказа, то ли упаковка.
  */
-export function ProductFields({ lang, value, onChange, categories, isNew }: {
+export function ProductFields({ lang, value, onChange, categories, isNew, missing }: {
   lang: string;
   value: (key: ProductFieldKey) => string;
   onChange: (patch: Partial<Record<ProductFieldKey, string>>) => void;
   categories: string[];
   /** Новый товар: обязательные поля со звёздочкой и штрих-код — правка карточки его не меняет. */
   isNew?: boolean;
+  /** Обязательные поля, которые забыли, — подсвечиваются после «Сохранить». */
+  missing?: ReadonlySet<ProductFieldKey>;
 }) {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const star = isNew ? " *" : "";
   const field = (label: string, input: ReactNode, half?: boolean) => (
     <label className="field" data-half={half || undefined}><span>{label}</span>{input}</label>
   );
-  const text = (key: ProductFieldKey, testId?: string, placeholder?: string) => (
-    <input className="neo-input" data-testid={testId} placeholder={placeholder} value={value(key)} onChange={e => onChange({ [key]: e.target.value })} />
+  // Предел — столбца таблицы: лишнее не набирается, а не отвергается после «Сохранить».
+  const text = (key: keyof typeof PRODUCT_TEXT_MAX, testId?: string, placeholder?: string) => (
+    <input className="neo-input" data-testid={testId} placeholder={placeholder} maxLength={PRODUCT_TEXT_MAX[key]} value={value(key)} aria-invalid={missing?.has(key) || undefined}
+      onChange={e => onChange({ [key]: e.target.value })} />
   );
   const number = (key: ProductFieldKey, testId?: string, placeholder?: string) => (
     <DecimalInput className="neo-input font-data" data-testid={testId} placeholder={placeholder} value={value(key)} onValueChange={v => onChange({ [key]: v })} />
   );
   const money = (key: ProductFieldKey, testId?: string) => (
-    <SumInput className="neo-input font-data" data-testid={testId} value={value(key)} onValueChange={v => onChange({ [key]: v })} />
+    <SumInput className="neo-input font-data" data-testid={testId} value={value(key)} aria-invalid={missing?.has(key) || undefined} onValueChange={v => onChange({ [key]: v })} />
   );
   const code = field(t("Код", "Kod") + star, text("code", "product-code"));
   const name = field(t("Название", "Nomi") + star, text("name", "product-name"), true);

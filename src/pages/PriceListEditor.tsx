@@ -26,13 +26,12 @@ import { ShowMore } from "@/components/ShowMore";
 import { errorText } from "@/lib/error-text";
 import { usePageTitle } from "@/lib/page-title";
 import { plural } from "@/lib/plural";
+import { finder } from "@contracts/search-text";
 
 const GRID = "price";
 /** Строк за раз: каталог бывает на тысячи позиций, нужное находят поиском. На телефоне строка — карточка. */
 const ROWS = 300, CARDS = 60;
 // Постоянные объекты: SearchInput — memo, новый стиль на каждый рендер перерисовывал бы его.
-const SEARCH_BOX = { flex: "1 1 220px", minWidth: 0 };
-const NO_STYLE = {};
 /** Число без валюты: в столбце «сум» на каждой строке только мешает читать. */
 const plain = (v: number) => v.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
@@ -92,9 +91,8 @@ export default function PriceListEditor() {
   const [onlyOwn, setOnlyOwn] = useState(false);
   const categories = useMemo(() => [...new Set(catalogRows.map(r => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [catalogRows]);
   const found = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return rows.filter(r => (!cat || r.category === cat) && (!onlyOwn || r.price !== "")
-      && (!s || r.name.toLowerCase().includes(s) || r.code.toLowerCase().includes(s)));
+    const hit = finder(q);
+    return rows.filter(r => (!cat || r.category === cat) && (!onlyOwn || r.price !== "") && hit(r.name, r.code));
   }, [rows, q, cat, onlyOwn]);
   const win = useRenderWindow(found, `${q.trim().toLowerCase()}|${cat}|${onlyOwn}`, phone ? CARDS : ROWS);
   const shown = win.shown;
@@ -148,8 +146,8 @@ export default function PriceListEditor() {
   type ShopLike = { id: number; name: string; address?: string | null; city?: string | null };
   const shopRows = useMemo(() => ((shopsQ.data?.data ?? []) as ShopLike[]), [shopsQ.data]);
   const shopsFound = useMemo(() => {
-    const s = sq.trim().toLowerCase();
-    return shopRows.filter(sh => !s || sh.name.toLowerCase().includes(s) || (sh.address ?? "").toLowerCase().includes(s) || (sh.city ?? "").toLowerCase().includes(s));
+    const hit = finder(sq);
+    return shopRows.filter(sh => hit(sh.name, sh.address, sh.city));
   }, [shopRows, sq]);
   // Рисуется окно; «Отметить найденные» по-прежнему берёт весь shopsFound.
   const shopsWin = useRenderWindow(shopsFound, sq.trim().toLowerCase());
@@ -292,8 +290,7 @@ export default function PriceListEditor() {
       {tab === "prices" && (
         <>
           <div className="tool-row price-tools">
-            <SearchInput placeholder={t("Название или код", "Nomi yoki kodi")} initialValue={q} onSearch={setQ} testId="price-grid-search"
-              style={SEARCH_BOX} inputClassName="tool-search" inputStyle={NO_STYLE} iconSize={17} />
+            <SearchInput placeholder={t("Название или код", "Nomi yoki kodi")} value={q} onSearch={setQ} testId="price-grid-search" />
             <button type="button" className="tool-btn tool-btn-wide" aria-pressed={onlyOwn} onClick={() => setOnlyOwn(v => !v)} data-testid="price-grid-only-own">
               {t("Со своей ценой", "O'z narxi bilan")}
             </button>
@@ -400,8 +397,7 @@ export default function PriceListEditor() {
       {tab === "shops" && (
         <>
           <div className="tool-row price-tools">
-            <SearchInput placeholder={t("Магазин, адрес, город", "Do'kon, manzil, shahar")} initialValue={sq} onSearch={setSq} testId="price-shops-search"
-              style={SEARCH_BOX} inputClassName="tool-search" inputStyle={NO_STYLE} iconSize={17} />
+            <SearchInput placeholder={t("Магазин, адрес, город", "Do'kon, manzil, shahar")} value={sq} onSearch={setSq} testId="price-shops-search" />
             {shopsFound.length > 0 && (
               <button type="button" className="tool-btn tool-btn-wide" onClick={toggleAllShops} data-testid="price-shops-all">
                 {allShopsOn ? t("Снять найденные", "Topilganlarni olib tashlash") : t(`Отметить найденные · ${shopsFound.length}`, `Topilganlarni belgilash · ${shopsFound.length}`)}

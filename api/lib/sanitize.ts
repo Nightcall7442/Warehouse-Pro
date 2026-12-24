@@ -43,12 +43,3 @@ export function isSafeUrl(url: string): boolean {
   if (lower.startsWith("data:") && !lower.startsWith("data:image/")) return false;
   return true;
 }
-
-/** Strip potential SQL injection patterns from search strings */
-export function sanitizeSearch(input: string): string {
-  return input
-    .replace(/['";\\]/g, "")
-    .replace(/--/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .trim();
-}

@@ -26,6 +26,7 @@ import { SalaryFund } from "@/components/salaries/SalaryFund";
 import { SalaryCards, SalaryTable } from "@/components/salaries/SalaryList";
 import { SalaryModal } from "@/components/salaries/SalaryModal";
 import { heldOf, payoutNo, periodLabel, PERIODS, type PaidTo, type Payout, type PeriodKind, type SalaryRow } from "@/components/salaries/salary-model";
+import { finder } from "@contracts/search-text";
 
 /**
  * Зарплаты — сколько организация начислила за период, сколько отдала и сколько
@@ -122,12 +123,11 @@ export default function Salaries() {
   const dueOf = (r: SalaryRow) => Number(r.totalSalary ?? 0) - (paidByUser.get(r.agentId)?.total ?? 0);
 
   const rows = useMemo(() => {
-    const q = debouncedSearch.trim().toLowerCase();
+    const hit = finder(debouncedSearch);
     return allRows.filter(r => {
       if (role && r.role !== role) return false;
       if (onlyDue && dueOf(r) <= 0) return false;
-      if (q && !r.agentName.toLowerCase().includes(q)) return false;
-      return true;
+      return hit(r.agentName);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allRows, role, onlyDue, debouncedSearch, paidByUser]);
@@ -161,8 +161,8 @@ export default function Salaries() {
   }, [allRows, paidByUser]);
 
   const payouts = useMemo(() => {
-    const q = debouncedSearch.trim().toLowerCase();
-    return ((paidQuery.data ?? []) as Payout[]).filter(p => !q || p.userName.toLowerCase().includes(q) || payoutNo(p).toLowerCase().includes(q));
+    const hit = finder(debouncedSearch);
+    return ((paidQuery.data ?? []) as Payout[]).filter(p => hit(p.userName, payoutNo(p)));
   }, [paidQuery.data, debouncedSearch]);
 
   const roleOptions = useMemo(() => {

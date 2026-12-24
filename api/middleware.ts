@@ -18,6 +18,7 @@ const FIELD_LABELS: Record<string, { ru: string; uz: string }> = {
   phone: { ru: "Телефон", uz: "Telefon" }, email: { ru: "Email", uz: "Email" },
   password: { ru: "Пароль", uz: "Parol" }, orgName: { ru: "Название организации", uz: "Tashkilot nomi" },
   ownerName: { ru: "Имя владельца", uz: "Egasining ismi" }, category: { ru: "Категория", uz: "Kategoriya" },
+  packLabel: { ru: "Название упаковки", uz: "Qadoq nomi" },
   description: { ru: "Описание", uz: "Tavsif" }, city: { ru: "Город", uz: "Shahar" },
   district: { ru: "Район", uz: "Tuman" }, address: { ru: "Адрес", uz: "Manzil" },
   barcode: { ru: "Штрихкод", uz: "Shtrixkod" }, unitPrice: { ru: "Цена продажи", uz: "Sotuv narxi" },

@@ -3,8 +3,9 @@ import { createRouter, operatorQuery, can } from "./middleware";
 import { suppliers, supplies, supplierPayments, users, products, warehouses } from "@db/schema";
 import { applyStockEffect } from "./services/stock-ledger";
 import { recordAudit } from "./services/audit-log";
-import { eq, and, sql, desc, like } from "drizzle-orm";
-import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
+import { eq, and, sql, desc } from "drizzle-orm";
+import { sanitizeString } from "./lib/sanitize";
+import { supplierMatches } from "./lib/search-text";
 import { decimalOrDefault } from "./lib/zod-decimal";
 import { logger } from "./lib/logger";
 import { isDuplicateOf } from "./lib/db-errors";
@@ -180,7 +181,7 @@ export const supplierRouter = createRouter({
       const tenantId = ctx.tenant.id;
 
       const conditions = [eq(suppliers.tenantId, tenantId)];
-      if (input?.search) conditions.push(like(suppliers.name, `%${sanitizeSearch(input.search)}%`));
+      if (input?.search?.trim()) conditions.push(supplierMatches(input.search));
       if (!input?.includeInactive) conditions.push(eq(suppliers.status, "active"));
 
       const rows = await db.select({

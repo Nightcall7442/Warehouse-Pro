@@ -42,7 +42,7 @@ const KEY_LABEL: Record<string, Label> = {
   // документы и объекты
   orderNumber: { ru: "Заказ", uz: "Buyurtma" }, orderNumbers: { ru: "Заказы", uz: "Buyurtmalar" }, listNumber: { ru: "Лист", uz: "Varaqa" }, arrivalNumber: { ru: "Приход", uz: "Kirim" },
   number: { ru: "Номер", uz: "Raqam" }, code: { ru: "Код", uz: "Kod" }, name: { ru: "Название", uz: "Nomi" },
-  shopName: { ru: "Магазин", uz: "Do'kon" }, shop: { ru: "Магазин", uz: "Do'kon" }, productName: { ru: "Товар", uz: "Tovar" },
+  shopName: { ru: "Магазин", uz: "Do'kon" }, shop: { ru: "Магазин", uz: "Do'kon" }, productName: { ru: "Товар", uz: "Tovar" }, products: { ru: "Товары", uz: "Tovarlar" },
   warehouseName: { ru: "Склад", uz: "Ombor" }, partner: { ru: "Партнёр", uz: "Hamkor" },
   fromWarehouse: { ru: "Откуда", uz: "Qayerdan" }, toWarehouse: { ru: "Куда", uz: "Qayerga" },
   orderIds: { ru: "Заказы", uz: "Buyurtmalar" }, orders: { ru: "Заказов", uz: "Buyurtmalar" }, ids: { ru: "Записи", uz: "Yozuvlar" },
@@ -115,6 +115,8 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
   "shop.payment_grace_changed": { ru: "Изменена отсрочка оплаты магазина", uz: "Do'kon to'lov muddati o'zgartirildi" },
   "product.updated": { ru: "Обновлён товар", uz: "Tovar yangilandi" },
   "product.deleted": { ru: "Удалён товар", uz: "Tovar o'chirildi" },
+  "product.category_renamed": { ru: "Переименована категория", uz: "Kategoriya nomi o'zgartirildi" },
+  "product.category_deleted": { ru: "Удалена категория", uz: "Kategoriya o'chirildi" },
   "price_list.item_set": { ru: "Цена в прайс-листе", uz: "Narxlar ro'yxatida narx" },
   "price.markdown_set": { ru: "Уценка по сроку годности", uz: "Yaroqlilik muddati bo'yicha arzonlashtirish" },
   "price.markdown_cleared": { ru: "Уценка снята", uz: "Arzonlashtirish bekor qilindi" },

@@ -4,6 +4,7 @@ import { createRouter, authedQuery, supervisorQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { territories, shops } from "@db/schema";
 import { eq, and, sql, isNull, inArray } from "drizzle-orm";
+import { isStillReferenced } from "./lib/db-errors";
 import { haversineKm } from "./lib/geo";
 import { territoryAt } from "./services/territory-match";
 
@@ -287,24 +288,25 @@ export const territoryRouter = createRouter({
   delete: supervisorQuery
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      await db.update(shops).set({ territoryId: null })
+      // Одной транзакцией: отказ приходил, когда магазины уже остались без
+      // территории, — «удалить нельзя», а раскладка по районам стёрта.
+      await getDb().transaction(async (tx) => {
+      await tx.update(shops).set({ territoryId: null })
         .where(and(eq(shops.territoryId, input.id), eq(shops.tenantId, ctx.tenant.id)));
       try {
-        await db.delete(territories)
+        await tx.delete(territories)
           .where(and(eq(territories.id, input.id), eq(territories.tenantId, ctx.tenant.id)));
       } catch (err: unknown) {
         // territories has no soft-delete column, so unlike shops/products a
         // restrict FK (agentTerritories, salesTargets still pointing at it)
         // can't be papered over — but it should surface as a clear business
         // rejection, not the raw MySQL 500 this used to throw.
-        const code = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code ?? "";
-        const msg = (err as { cause?: { message?: string }; message?: string })?.cause?.message ?? (err as { message?: string })?.message ?? "";
-        if (code === "ER_ROW_IS_REFERENCED" || code === "ER_ROW_IS_REFERENCED_2" || msg.includes("foreign key") || msg.includes("a child row")) {
+        if (isStillReferenced(err)) {
           throw new Error("Невозможно удалить территорию: за ней ещё закреплены агенты или планы продаж");
         }
         throw err;
       }
+      });
       return { success: true };
     }),
 

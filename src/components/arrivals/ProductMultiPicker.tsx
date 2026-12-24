@@ -8,6 +8,7 @@ import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { formatQty } from "@/lib/format";
 import type { ProductLike } from "@/lib/arrival-sheet";
+import { finder } from "@contracts/search-text";
 
 export type PickerProduct = ProductLike & { category?: string | null; available?: string | number | null; barcode?: string | null };
 
@@ -36,10 +37,8 @@ export function ProductMultiPicker({ onClose, products, already, onPick }: {
 
   const categories = useMemo(() => [...new Set(products.map(p => p.category).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b)), [products]);
   const found = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return products.filter(p =>
-      (!cat || p.category === cat) &&
-      (!s || p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s) || (p.barcode ?? "").toLowerCase() === s));
+    const hit = finder(q), code = q.trim();
+    return products.filter(p => (!cat || p.category === cat) && (hit(p.name, p.code) || p.barcode === code));
   }, [products, q, cat]);
   const shown = found.slice(0, SHOWN);
   const selectable = found.filter(p => !already.has(p.id));

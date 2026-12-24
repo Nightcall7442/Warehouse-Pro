@@ -1,5 +1,6 @@
-import { Search, X, AlertCircle } from "lucide-react";
+import { X, AlertCircle } from "lucide-react";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SearchInput } from "@/components/SearchInput";
 
 interface AgentOption { id: number; name: string; }
 type SortBy = "newest" | "debtDesc" | "debtAsc";
@@ -51,10 +52,7 @@ export function ShopFilters({ lang, search, setSearch, viewMode, setViewMode, ag
         <button type="button" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>{t("Все магазины", "Barcha do'konlar")}</button>
       </div>
 
-      <div style={{ position: "relative", flex: "1 1 180px", minWidth: 0 }}>
-        <Search size={17} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
-        <input className="tool-search" placeholder={t("Название, владелец, телефон…", "Nomi, egasi, telefon…")} data-hotkey-search="" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
-      </div>
+      <SearchInput placeholder={t("Название, владелец, телефон…", "Nomi, egasi, telefon…")} value={search} onSearch={v => { setSearch(v); setPage(1); }} style={{ flexBasis: 180 }} />
       {viewMode === "list" && agents.length > 0 && (
         <PremiumSelect value={agentFilter ?? ""} onChange={v => { setAgentFilter(v || undefined); setPage(1); }}
                     options={[{ value: "", label: t("Все агенты", "Barcha agentlar") }, ...(agents ?? []).map((a: { id: number; name: string }) => ({ value: String(a.id), label: a.name }))]}

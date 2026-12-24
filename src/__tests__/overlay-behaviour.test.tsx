@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState, type ReactNode } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -73,9 +74,9 @@ describe("замок прокрутки", () => {
   });
 });
 
-function Probe({ dirty, onClose }: { dirty?: boolean; onClose: () => void }) {
+function Probe({ dirty, onClose, children }: { dirty?: boolean; onClose: () => void; children?: ReactNode }) {
   useOverlay({ open: true, onClose, dirty });
-  return <div>окно</div>;
+  return <div>окно{children}</div>;
 }
 
 describe("useOverlay", () => {
@@ -94,6 +95,44 @@ describe("useOverlay", () => {
     expect(scrollLockDepth()).toBe(0);
     expect(document.activeElement).toBe(btn);
     btn.remove();
+  });
+});
+
+describe("окно с формой", () => {
+  afterEach(cleanup);
+  function Form({ onClose }: { onClose: () => void }) {
+    const [name, setName] = useState("");
+    return <Probe onClose={onClose} dirty={name !== ""}><input aria-label="Имя" value={name} onChange={e => setName(e.target.value)} /></Probe>;
+  }
+  it("первая буква делает окно несохранённым — и не уводит курсор из поля", () => {
+    const btn = document.createElement("button"); document.body.appendChild(btn); btn.focus();
+    const r = render(<Form onClose={() => {}} />);
+    const input = r.getByLabelText("Имя");
+    input.focus();
+    fireEvent.change(input, { target: { value: "м" } });
+    expect(document.activeElement, "после первой буквы фокус вернулся на кнопку, открывшую окно").toBe(input);
+    r.unmount();
+    expect(document.activeElement, "закрыли — а фокус не вернулся").toBe(btn);
+    btn.remove();
+  });
+  it("Escape закрывает по одному: сначала вопрос поверх, потом само окно", () => {
+    const lower = vi.fn(), upper = vi.fn();
+    render(<Probe onClose={lower} />);
+    const top = render(<Probe onClose={upper} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect([upper.mock.calls.length, lower.mock.calls.length], "вместе с вопросом закрылась и форма под ним").toEqual([1, 0]);
+    top.unmount();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(lower).toHaveBeenCalledTimes(1);
+  });
+  it("Escape, которым закрыли раскрытый список, окно не закрывает", () => {
+    const onClose = vi.fn();
+    render(<Probe onClose={onClose} />);
+    const taken = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", taken, { capture: true });
+    fireEvent.keyDown(document, { key: "Escape" });
+    document.removeEventListener("keydown", taken, { capture: true });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

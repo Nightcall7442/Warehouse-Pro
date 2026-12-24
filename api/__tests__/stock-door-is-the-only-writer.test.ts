@@ -20,7 +20,7 @@ import { join, relative } from "node:path";
 const API_DIR = join(__dirname, "..");
 const DOOR = "services/stock-ledger.ts";
 /** Возврат строк, снятых удалением товара, — не движение, а откат. */
-const INSERT_EXCEPTIONS = new Set(["product-router.ts"]);
+const INSERT_EXCEPTIONS = new Set(["services/product-removal.ts"]);
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {

@@ -20,6 +20,7 @@ import { ShowMore } from "@/components/ShowMore";
 import { useOfflineCopy, useShopPrices } from "@/hooks/useOfflineCopy";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../api/router";
+import { finder } from "@contracts/search-text";
 
 type CatalogProduct = inferRouterOutputs<AppRouter>["product"]["listAll"][number];
 /** «В прошлый раз»: среднее количество товара по последним заказам магазина (order.repeatDraft). */
@@ -78,8 +79,8 @@ export function ProductSelector({ items, onChange, cartOpen = false, onCartOpenC
   const byId = useMemo(() => new Map((catalog ?? []).map(p => [p.id as number, p])), [catalog]);
 
   const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    const matched = (catalog ?? []).filter(p => !q || p.name?.toLowerCase().includes(q) || (p.code ?? "").toLowerCase().includes(q));
+    const hit = finder(search);
+    const matched = (catalog ?? []).filter(p => hit(p.name, p.code));
     // Уценённые по сроку — первыми: директор уценил партию, которая иначе сгорит
     // (services/markdown.ts), и агенту её предлагать раньше прочих.
     return matched.some(p => p.markdown)

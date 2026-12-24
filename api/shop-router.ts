@@ -5,9 +5,11 @@ import { createRouter, operatorQuery, supervisorQuery, managementQuery, fieldSal
 import { getDb } from "./queries/connection";
 import { receivablesAging } from "./services/receivables";
 import { shops, users, orders, payments, territories } from "@db/schema";
-import { eq, like, and, or, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
+import { sanitizeString } from "./lib/sanitize";
+import { shopMatches } from "./lib/order-search";
+import { PHONE_TAIL } from "./lib/search-text";
 import { PaymentService } from "./services/payment";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "./lib/cache";
 import { parseLocationFromUrl } from "./lib/parse-location";
@@ -234,16 +236,14 @@ export const shopRouter = createRouter({
       const conditions = [eq(shops.tenantId, tenantId)];
       /*
         Поиск — по названию, владельцу и телефону, а не по одному названию.
+        Телефон — по цифрам: «90 123 45 67» и «+998901234567» — один номер.
 
         Оператор на звонке знает номер или имя хозяина, а вывеску — не всегда;
         строка поиска при этом отвечала только на название, и человек листал
         список руками. Один like на три столбца, условие внутри and — как и
         остальные фильтры.
       */
-      if (input?.search) {
-        const term = `%${sanitizeSearch(input.search)}%`;
-        conditions.push(or(like(shops.name, term), like(shops.ownerName, term), like(shops.phone, term))!);
-      }
+      if (input?.search?.trim()) conditions.push(shopMatches(input.search, shops, PHONE_TAIL));
       if (input?.city)     conditions.push(eq(shops.city, input.city));
       if (input?.district) conditions.push(eq(shops.district, input.district));
       if (input?.agentId)    conditions.push(eq(shops.agentId, input.agentId));

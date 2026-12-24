@@ -7,9 +7,6 @@ export type { ProductListProps } from "./ProductList";
 export { ProductFilters } from "./ProductFilters";
 export type { ProductFiltersProps } from "./ProductFilters";
 
-export { CategorySelector } from "./CategorySelector";
-export type { CategorySelectorProps } from "./CategorySelector";
-
 export { ProductForm } from "./ProductForm";
 export type { ProductFormProps } from "./ProductForm";
 

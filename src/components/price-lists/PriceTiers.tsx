@@ -9,6 +9,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput";
 import { SumInput } from "@/components/ui/SumInput";
 import { unitShort } from "@/lib/units";
 import { errorText } from "@/lib/error-text";
+import { finder } from "@contracts/search-text";
 
 type Tier = { id: number; productId: number; productName: string | null; price: string; minQuantity: string; unitPrice: string | null };
 type Product = { id: number; name: string; code?: string | null; unit?: string | null; unitPrice?: string | null };
@@ -38,9 +39,9 @@ export function PriceTiers({ listId, tiers, products }: { listId: number; tiers:
   const removeItem = trpc.priceList.removeItem.useMutation({ onSuccess: () => void refresh(), onError: e => notify.error(errorText(e)) });
 
   const found = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (s.length < 2 || picked) return [];
-    return products.filter(p => p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s)).slice(0, 8);
+    if (q.trim().length < 2 || picked) return [];
+    const hit = finder(q);
+    return products.filter(p => hit(p.name, p.code)).slice(0, 8);
   }, [q, picked, products]);
   const units = useMemo(() => new Map(products.map(p => [p.id, unitShort(p.unit)])), [products]);
 

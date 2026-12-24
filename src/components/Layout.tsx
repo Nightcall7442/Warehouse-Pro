@@ -8,7 +8,7 @@ import { useLocationPing } from "@/hooks/useLocationPing";
 import { useBackToOrders } from "@/hooks/useBackToOrders";
 import { useNotifications } from "@/hooks/useNotifications";
 import { NAV_ITEMS, activeMenuPath, navRows, pickActivePath, pageKey, type NavGroupKey } from "@/const";
-import { GlobalSearch } from "@/components/GlobalSearch";
+import { NAV_ICONS } from "@/lib/nav-icons";
 import { TrialBanner } from "@/components/TrialBanner";
 import { blockedByServer } from "@/lib/subscription-block";
 import { AnnouncementBanner } from "@/components/AnnouncementBanner";
@@ -23,29 +23,7 @@ import { useShownPageTitle } from "@/lib/page-title";
 import { useLang } from "@/i18n";
 import { ROLE_LABEL } from "@contracts/entity-labels";
 import { trpc } from "@/providers/trpc";
-import {
-  LayoutDashboard, Store, Package, ClipboardList, Truck,
-  Warehouse, BarChart3, Users, Settings, PlusCircle, MapPin,
-  Calendar, LogOut, X, Moon, Sun, WifiOff, Scan, Activity, RotateCcw,
-  TrendingUp, CreditCard, ChevronDown, ChevronRight, Bell, Zap, Wallet, LifeBuoy, BookOpen, Landmark, Shield, ShieldCheck,
-  ShoppingCart, House, ShoppingBag, LayoutGrid, Clipboard, User, Map as MapIcon, Target, ArrowLeft, ScrollText,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-
-const iconMap: Record<string, LucideIcon> = {
-  LayoutDashboard, Store, Package, ClipboardList, Truck,
-  Warehouse, BarChart3, Users, Settings, PlusCircle, MapPin,
-  Calendar, WifiOff, Scan, Activity, TrendingUp, CreditCard, Zap, Wallet, LifeBuoy, Landmark, Shield, ShieldCheck,
-  // «Возвраты» стояли в меню без значка: RotateCcw объявлен в const.ts, а сюда не попал.
-  RotateCcw,
-  // «Акт сверки» — тот же значок, что у блока акта в карточке магазина.
-  ScrollText,
-  // Группа «Продажи» (NAV_GROUPS).
-  ShoppingCart,
-  // Значки нижней панели — те же, что у вкладок мобилки (Feather: home,
-  // shopping-bag, grid, clipboard, user, map, target); Lucide — его ветка.
-  House, ShoppingBag, LayoutGrid, Clipboard, User, Map: MapIcon, Target,
-};
+import { ArrowLeft, Bell, BookOpen, ChevronDown, ChevronRight, LifeBuoy, LogOut, Moon, Sun, X } from "lucide-react";
 
 /*
   Имя раздела в шапке и в хлебных крошках.
@@ -250,10 +228,10 @@ const TabletMenu = memo(function TabletMenu({ unreadCount }: { unreadCount: numb
   const activePath = activeMenuPath(items, location.pathname);
   const entries: RailEntry[] = navRows(items, location.pathname, null).map(row => row.kind === "group"
     ? {
-        key: row.key, label: t(row.labelKey), icon: iconMap[row.icon], active: row.active, testId: `rail-group-${row.key}`,
+        key: row.key, label: t(row.labelKey), icon: NAV_ICONS[row.icon], active: row.active, testId: `rail-group-${row.key}`,
         children: items.filter(i => i.group === row.key).map(i => ({ key: i.path, label: t(i.labelKey), active: i.path === activePath, onClick: () => navigate(i.path) })),
       }
-    : { key: row.item.path, label: t(row.item.labelKey), icon: iconMap[row.item.icon], active: row.active, onClick: () => navigate(row.item.path) });
+    : { key: row.item.path, label: t(row.item.labelKey), icon: NAV_ICONS[row.item.icon], active: row.active, onClick: () => navigate(row.item.path) });
   const roleName = ROLE_LABEL[role as keyof typeof ROLE_LABEL]?.[lang] ?? role;
   return (
     <Suspense fallback={null}>
@@ -317,9 +295,6 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
         )}
       </div>
 
-      {/* Своего места в меню поиску не нужно: кнопка спрятана (см. GlobalSearch), а пустая строка под неё отнимала высоту у разделов. */}
-      <GlobalSearch />
-
       {/* User info */}
       <div className="px-4 pt-1 pb-2">
         <div className="neo-card-sm" style={{ padding: "12px 14px" }}>
@@ -352,7 +327,7 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
       <nav className="flex-1 py-2 overflow-y-auto premium-scrollbar">
         {rows.map(row => {
           if (row.kind === "group") {
-            const Icon = iconMap[row.icon];
+            const Icon = NAV_ICONS[row.icon];
             const Chevron = row.open ? ChevronDown : ChevronRight;
             return (
               <button
@@ -370,7 +345,7 @@ const Sidebar = memo(function Sidebar({ onClose, unreadCount = 0 }: { onClose?: 
             );
           }
           const { item, active, nested } = row;
-          const Icon = iconMap[item.icon];
+          const Icon = NAV_ICONS[item.icon];
           return (
             <button
               key={item.path}
@@ -592,7 +567,7 @@ const BottomNav = memo(function BottomNav() {
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bottom-nav-premium" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <div className="flex h-[60px] px-1 pt-1">
         {items.map(item => {
-          const Icon     = iconMap[item.icon];
+          const Icon     = NAV_ICONS[item.icon];
           const isActive = item.path === activePath;
           const label    = lang === "uz" ? item.uz : item.ru;
           return (

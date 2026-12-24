@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { Search, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
+import { PremiumSelect } from "@/components/PremiumSelect";
+import { SearchInput } from "@/components/SearchInput";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { CategorySelector } from "./CategorySelector";
+import { useTranslate } from "@/i18n";
 
 export interface ProductFiltersProps {
   search: string;
@@ -10,7 +12,7 @@ export interface ProductFiltersProps {
   category: string | undefined;
   onCategoryChange: (category: string | undefined) => void;
   categories: string[];
-  lang: string;
+  /** Нет — нет и права: окно открылось бы отказом. */
   onManageCategories?: () => void;
   /** Сколько товаров подходит — на кнопке, закрывающей «Фильтры» на телефоне. */
   total?: number;
@@ -27,21 +29,11 @@ export interface ProductFiltersProps {
  * список категорий и кнопка «Категории» стояли друг под другом и вместе с
  * плитками занимали весь первый экран.
  */
-export function ProductFilters({ search, onSearchChange, category, onCategoryChange, categories, lang, onManageCategories, total, tools, cta }: ProductFiltersProps) {
-  const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+export function ProductFilters({ search, onSearchChange, category, onCategoryChange, categories, onManageCategories, total, tools, cta }: ProductFiltersProps) {
+  const t = useTranslate();
   const phone = useIsMobile();
 
-  const field = (
-    <div style={{ position: "relative", flex: phone ? "1 1 0" : "1 1 200px", minWidth: 0 }}>
-      <Search size={17} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
-      <input
-        className="tool-search"
-        placeholder={phone ? t("Поиск товаров", "Mahsulot qidirish") : t("Поиск товаров…", "Mahsulot qidirish…")} data-hotkey-search=""
-        value={search}
-        onChange={e => onSearchChange(e.target.value)}
-      />
-    </div>
-  );
+  const field = <SearchInput value={search} onSearch={onSearchChange} placeholder={phone ? t("Поиск товаров", "Mahsulot qidirish") : t("Название, код или штрих-код", "Nomi, kodi yoki shtrix-kodi")} label={t("Поиск товаров", "Mahsulot qidirish")} />;
 
   /*
     Вход в управление категориями — с подписью и всегда.
@@ -84,7 +76,11 @@ export function ProductFilters({ search, onSearchChange, category, onCategoryCha
   return (
     <div className="tool-row">
       {field}
-      <CategorySelector value={category} onChange={onCategoryChange} categories={categories} lang={lang} />
+      {/* Категория из ссылки остаётся в списке, даже если её уже переименовали: иначе отбор стоит, а какой — не видно. */}
+      {(categories.length > 0 || category) && (
+        <PremiumSelect aria-label={t("Категория", "Kategoriya")} value={category ?? ""} onChange={v => onCategoryChange(v || undefined)} width="200px"
+          options={[{ value: "", label: t("Все категории", "Barcha kategoriyalar") }, ...(category && !categories.includes(category) ? [category, ...categories] : categories).map(c => ({ value: c, label: c }))]} />
+      )}
       {manage}
     </div>
   );

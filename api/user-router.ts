@@ -2,11 +2,11 @@ import { z } from "zod";
 import { createRouter, adminQuery, operatorQuery, authedQuery, superAdminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { users } from "@db/schema";
-import { eq, ne, like, and, sql, desc } from "drizzle-orm";
+import { eq, ne, and, sql, desc } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "./auth/password";
 import { TRPCError } from "@trpc/server";
 import { checkRateLimit, getClientIp, rateLimitSubject } from "./lib/rate-limit";
-import { sanitizeSearch } from "./lib/sanitize";
+import { personMatches } from "./lib/search-text";
 import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
 import { recordAudit, auditActor } from "./services/audit-log";
 import { ipOf, recordPlatformAudit } from "./services/platform-audit";
@@ -67,7 +67,8 @@ export const userRouter = createRouter({
       const offset   = (page - 1) * pageSize;
 
       const conditions = [eq(users.tenantId, tenantId)];
-      if (input?.search) conditions.push(like(users.name, `%${sanitizeSearch(input.search)}%`));
+      // Поле обещает «имя или почта», а искалось одно имя.
+      if (input?.search?.trim()) conditions.push(personMatches(input.search));
       if (input?.role)   conditions.push(eq(users.role, input.role));
       const where = and(...conditions);
 

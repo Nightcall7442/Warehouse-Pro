@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { KeyRound, MapPin, Power, ShieldCheck } from "lucide-react";
+import { KeyRound, MapPin, Power, ShieldCheck, UserSearch } from "lucide-react";
 import { format } from "@/lib/business-time";
 import { RowCard } from "@/components/RowCard";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -16,10 +16,18 @@ interface UserTableProps {
   onReactivate: (id: number) => void;
   onWorkZone: (id: number, name: string) => void;
   onTransferCredentials: (id: number, name: string, email: string) => void;
+  /** Снять отбор; нет отбора — нет и кнопки. */
+  onReset?: () => void;
+}
+
+/** Длинная почта переносится перед «@», а не посреди слова. */
+function Mail({ email }: { email: string }) {
+  const at = email.lastIndexOf("@");
+  return at < 0 ? <>{email}</> : <>{email.slice(0, at)}<wbr />{email.slice(at)}</>;
 }
 
 /** Сотрудники: телефон — карточками, планшет — почта под именем и вход под состоянием, компьютер — все колонки. */
-export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivate, onReactivate, onWorkZone, onTransferCredentials }: UserTableProps) {
+export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivate, onReactivate, onWorkZone, onTransferCredentials, onReset }: UserTableProps) {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const phone = useIsMobile();
   const tablet = useIsTablet();
@@ -47,14 +55,18 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
   );
 
   if (!isLoading && users.length === 0) return (
-    <div className="empty-card"><p>{t("Пользователи не найдены", "Foydalanuvchilar topilmadi")}</p></div>
+    <div className="empty-card" data-testid="users-empty">
+      <UserSearch size={28} aria-hidden />
+      <p>{t("Никого не нашлось", "Hech kim topilmadi")}</p>
+      {onReset && <button type="button" className="row-btn" style={{ marginTop: 10 }} onClick={onReset}>{t("Показать всех", "Hammasini ko'rsatish")}</button>}
+    </div>
   );
 
   if (phone) return (
     <div className="list-stack">
       {isLoading ? [1, 2, 3, 4].map(i => <div key={i} className="row-card animate-pulse" style={{ height: 128 }} />) : users.map(u => (
         <RowCard key={u.id} testId="user-card" lead={letter(u)} dim={u.status !== "active"} title={u.name} value={state(u)}
-          note={<><span style={{ overflowWrap: "anywhere" }}>{u.email}</span><br />{t("Вход", "Kirish")}: {lastSeen(u).toLowerCase()}</>}>
+          note={<><span style={{ overflowWrap: "anywhere" }}><Mail email={u.email} /></span><br />{t("Вход", "Kirish")}: {lastSeen(u).toLowerCase()}</>}>
           <RoleBadge role={u.role} lang={lang} /><span className="row-card-actions">{actions(u)}</span>
         </RowCard>
       ))}
@@ -67,7 +79,7 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
         <thead>
           <tr style={{ textAlign: "left" }}>
             <th>{t("Сотрудник", "Xodim")}</th>
-            {!tablet && <th>Email</th>}
+            {!tablet && <th>{t("Почта", "Pochta")}</th>}
             <th>{t("Должность", "Lavozim")}</th>
             <th>{t("Состояние", "Holat")}</th>
             {!tablet && <th>{t("Последний вход", "So'nggi kirish")}</th>}
@@ -84,11 +96,11 @@ export function UserTable({ users, isLoading, lang, onResetPassword, onDeactivat
                   {letter(u)}
                   <span className="min-w-0">
                     <b className="cell-name">{u.name}</b>
-                    {tablet && <span className="cell-sub" style={{ overflowWrap: "anywhere" }}>{u.email}</span>}
+                    {tablet && <span className="cell-sub" style={{ overflowWrap: "anywhere" }}><Mail email={u.email} /></span>}
                   </span>
                 </div>
               </td>
-              {!tablet && <td>{u.email}</td>}
+              {!tablet && <td><Mail email={u.email} /></td>}
               <td><RoleBadge role={u.role} lang={lang} /></td>
               <td>{state(u)}{tablet && <span className="cell-sub" style={{ whiteSpace: "nowrap" }}>{lastSeen(u)}</span>}</td>
               {!tablet && <td className="tabular-nums" style={{ whiteSpace: "nowrap" }}>{lastSeen(u)}</td>}

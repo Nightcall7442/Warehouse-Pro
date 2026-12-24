@@ -134,7 +134,7 @@ describe("пользователи", () => {
   it("активные считаются сервером по всему отбору, а не по странице", () => {
     expect(read("api/user-router.ts")).toContain("count(CASE WHEN ${users.status} = 'active' THEN 1 END)");
     const page = read("src/pages/Users.tsx");
-    expect(page).toContain("active: data?.active ?? 0");
+    expect(page).toContain("active: data.active");
     expect(page).not.toContain('list.filter((u) => u.status === "active")');
   });
 });

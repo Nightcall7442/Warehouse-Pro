@@ -119,17 +119,13 @@ export function OrdersToolbar({ v, out, cols, viewMode, total, report, queue, to
 
   const search = (
     <SearchInput
-      key={v.searchFieldKey}
       // Начало подсказки прежнее: по нему поле находит съёмка справки (scripts/screenshots.mjs).
       placeholder={narrow ? t("Поиск заказов", "Buyurtma qidirish")
         : stacked ? t("Поиск заказов: номер, магазин, тел.", "Buyurtma qidirish: raqam, do'kon, tel.")
         : t("Поиск заказов: номер, магазин, телефон…", "Buyurtma qidirish: raqam, do'kon, telefon…")}
-      initialValue={v.search}
+      value={v.search}
       onSearch={v.setSearch}
-      style={{ flex: "1 1 150px", minWidth: 0 }}
-      inputClassName="tool-search"
-      inputStyle={{}}
-      iconSize={17}
+      style={{ flexBasis: 150 }}
     />
   );
 

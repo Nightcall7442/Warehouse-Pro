@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useNavigationType } from "react-router";
+import { useCallback, useEffect, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { ORDER_SORT_KEYS, ORDER_SORT_DIRS, ORDER_PAGE_SIZES, type OrderSortKey } from "@contracts/order-list";
 import { useUrlState, urlString, urlPage, urlEnum, type UrlCodec } from "@/hooks/useUrlState";
 import { rememberOrdersList } from "@/hooks/useBackToOrders";
@@ -66,7 +66,6 @@ const FIRST_DIR: Record<OrderSortKey, "asc" | "desc"> = {
 export function useOrdersView(phone: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
-  const navigationType = useNavigationType();
 
   const [page, setPage] = useUrlState("page", 1, urlPage);
   const [sizeRaw, setSizeRaw] = useUrlState("size", String(ORDER_PAGE_SIZES[0]), SIZE_CODEC);
@@ -91,15 +90,6 @@ export function useOrdersView(phone: boolean) {
   const [chipStatus, setChipStatus] = useUrlState("chipStatus", "", CHIP_STATUS_CODEC);
   const [chipPay, setChipPay] = useUrlState("pay", "", PAY_CODEC);
 
-  /*
-    Поле поиска берёт из адреса только начальное значение. Если адрес сменил не
-    оно — пункт меню «Заказы» на этой же странице, шаг по истории, — поле
-    пересоздаётся с тем, что теперь в адресе; иначе в нём осталась бы строка,
-    которой таблица уже не ищет. Свои правки (replace — набор, фильтры) поле не
-    пересоздают: сбросился бы курсор посреди слова.
-  */
-  const [searchFieldKey, setSearchFieldKey] = useState(location.key);
-  if (navigationType !== "REPLACE" && searchFieldKey !== location.key) setSearchFieldKey(location.key);
   // Последний список этой вкладки — для «Назад» из карточки, открытой не отсюда.
   useEffect(() => { rememberOrdersList(location.search); }, [location.search]);
 
@@ -141,7 +131,7 @@ export function useOrdersView(phone: boolean) {
     view, q,
     page, setPage, pageSize: Number(sizeRaw),
     setPageSize: (size: string) => { setSizeRaw(size); setPage(1); },
-    search, setSearch, searchFieldKey,
+    search, setSearch,
     dateFrom, dateTo, pickDates, period,
     /** Статус, по которому отобран список, — с плитки или из «Фильтров». */
     status: chipStatus || status,

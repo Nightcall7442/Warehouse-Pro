@@ -247,6 +247,7 @@ export const SERVER_ERROR_TEXT: Record<string, ErrorText> = {
   "ИНН — 9 цифр, ПИНФЛ — 14 цифр": { uz: "STIR — 9 raqam, JShShIR — 14 raqam" },
   "ИКПУ (МХИК) — 17 цифр": { uz: "MXIK — 17 raqam" },
   "Код упаковки — не длиннее {0} знаков": { uz: "Qadoq kodi {0} belgidan uzun bo'lmasin" },
+  "Название категории — не длиннее {0} символов": { uz: "Kategoriya nomi — ko'pi bilan {0} belgi" },
   "Код упаковки длиннее {0} знаков": { uz: "Qadoq kodi {0} belgidan uzun" },
   "ИНН/ПИНФЛ «{0}»: {1}": { uz: "STIR/JShShIR «{0}»: {1}" },
   "ИКПУ «{0}»: {1}": { uz: "MXIK «{0}»: {1}" },

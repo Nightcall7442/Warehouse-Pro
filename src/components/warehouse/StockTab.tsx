@@ -53,8 +53,7 @@ export function StockTab({ all, rows, loading, stale, lowCount, filter, onFilter
   );
 
   const search = (
-    <SearchInput placeholder={t("Название, код или штрих-код", "Nomi, kodi yoki shtrix-kodi")} onSearch={onSearch} initialValue={filter.search}
-      style={{ flex: "1 1 200px", minWidth: 0 }} inputClassName="tool-search" inputStyle={{}} iconSize={17} testId="stock-search" />
+    <SearchInput placeholder={t("Название, код или штрих-код", "Nomi, kodi yoki shtrix-kodi")} onSearch={onSearch} value={filter.search} testId="stock-search" />
   );
 
   return (

@@ -1,4 +1,4 @@
-import { MapPin, CheckSquare, Square, Archive, RotateCcw } from "lucide-react";
+import { MapPin, CheckSquare, Square, Archive, RotateCcw, Store } from "lucide-react";
 import { Pager } from "@/components/Pager";
 import { plural } from "@/lib/plural";
 import { ShopCard } from "./ShopCard";
@@ -21,7 +21,7 @@ export function ShopList({ data, isLoading, lang, fmt, selectable = true, select
 }) {
   if (isLoading) return (
     <div className="list-stack">
-      {Array.from({ length: 4 }).map((_, i) => <div key={i} className="animate-pulse" style={{ height: 120, borderRadius: 18, background: "var(--color-surface-light)" }} />)}
+      {Array.from({ length: 4 }).map((_, i) => <div key={i} className="row-card animate-pulse" style={{ height: 132 }} />)}
     </div>
   );
   return (
@@ -40,8 +40,8 @@ export function ShopList({ data, isLoading, lang, fmt, selectable = true, select
 
       <div className="list-stack">
         {data?.length === 0
-          ? <p className="table-card" style={{ margin: 0, padding: "48px 24px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 14 }}>{t("Нет магазинов", "Do'kon yo'q")}</p>
-          : data?.map((s, i) => <ShopCard key={s.id} s={s} lang={lang} fmt={fmt} delay={i * 0.03} light={lights?.get(s.id)}
+          ? <div className="empty-card" data-testid="shops-empty"><Store size={28} aria-hidden /><p>{t("Магазинов не нашлось", "Do'kon topilmadi")}</p></div>
+          : data?.map(s => <ShopCard key={s.id} s={s} lang={lang} fmt={fmt} light={lights?.get(s.id)}
             onClick={() => onNavigate(s.id)}
             selected={selected.has(s.id)}
             onToggleSelect={selectable ? () => onToggleSelect(s.id) : undefined}

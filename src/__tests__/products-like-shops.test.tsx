@@ -113,14 +113,15 @@ describe("строка товара — как строка магазина", (
   it("обычный остаток — тихая цифра, без плашки и значка", () => {
     const r = row();
     const stock = within(r).getByText("134 шт");
-    expect(stock.style.background).toBe("");
+    expect(stock.className).toBe("");
     expect(r.querySelector("svg.lucide-alert-circle, svg.lucide-circle-alert")).toBeNull();
   });
 
   it("ниже точки дозаказа — красная плашка «мало», при нуле — «нет на складе»", () => {
     const low = row({ available: "3.000" });
     const pill = within(low).getByText(/3 шт · мало/);
-    expect(pill.style.background).toContain("--color-danger-subtle");
+    expect(pill.className).toBe("wide-row-alert");
+    expect(read("src/index.css")).toMatch(/\.wide-row-alert \{[^}]*--color-danger-subtle/);
     cleanup();
     const empty = row({ available: "0.000" });
     expect(within(empty).getByText("нет на складе")).toBeTruthy();
@@ -235,7 +236,7 @@ describe("одни детали на обе стороны", () => {
     for (const file of ["src/components/products/ProductFilters.tsx", "src/components/shops/ShopFilters.tsx"]) {
       const src = read(file);
       expect(src, file).toContain('className="tool-row"');
-      expect(src, file).toContain('className="tool-search"');
+      expect(src, file).toContain("<SearchInput ");
       expect(src, file).not.toContain("COLORS.surface");
     }
   });

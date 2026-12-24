@@ -20,7 +20,6 @@ import path from "node:path";
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const DETAIL = read("src/pages/ProductDetail.tsx");
 const PHOTO = read("src/components/products/ProductPhoto.tsx");
-const SEARCH = read("src/components/GlobalSearch.tsx");
 const APP = read("src/App.tsx");
 
 describe("карточка товара", () => {
@@ -50,30 +49,4 @@ describe("фото в списке товаров", () => {
   });
 });
 
-describe("общий поиск", () => {
-  it("магазины ищутся тем запросом, который роли отдадут", () => {
-    /*
-      shop.list — managementQuery. У полевых свой список закреплённых точек;
-      его и отбираем по строке на месте, а не спрашиваем чужой.
-    */
-    expect(SEARCH).toContain("{ enabled: searching && seesAllShops }");
-    expect(SEARCH).toContain("trpc.agent.myShops.useQuery(undefined,                      { enabled: searching && isFieldAgent })");
-  });
-
-  it("товары и заказы не спрашиваются у курьера", () => {
-    expect(SEARCH).toContain('const seesCatalog  = role !== "courier";');
-    expect(SEARCH).toContain("{ enabled: searching && seesCatalog }");
-  });
-
-  it("роли, которой нечего искать, окно не открывается", () => {
-    // Пустое «ничего не найдено» на любой запрос врёт: не «не нашлось», а
-    // «искать нечем».
-    expect(SEARCH).toContain("if (!seesAllShops && !seesCatalog && !isFieldAgent) return null;");
-  });
-
-  it("найденный магазин ведёт туда, куда роли можно", () => {
-    // Карточка точки закрыта полевым (RoleGuard на /shops/:id), а нужен им
-    // обычно заказ на эту точку.
-    expect(SEARCH).toContain("go(isFieldAgent ? `/orders/new?shopId=${s.id}` : `/shops/${s.id}`)");
-  });
-});
+// Общий поиск (Ctrl+K): кому что ищется — palette.test.tsx, поведением окна.

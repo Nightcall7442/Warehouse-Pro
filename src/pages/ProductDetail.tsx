@@ -15,6 +15,7 @@ import { PageHead } from "@/components/PageHead";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { deleteProductQuestion } from "@/lib/delete-product";
 import { ProductEditForm } from "@/components/products/ProductEditForm";
 import { ShopAvatar } from "@/components/shops/ShopAvatar";
 import { productInitials } from "@/lib/shop-avatar";
@@ -81,12 +82,19 @@ export default function ProductDetail() {
   );
 
   const deleteProduct = trpc.product.delete.useMutation({
-    onSuccess: () => { backToList(); notify.success(tr("Товар удалён", "Mahsulot o'chirildi")); },
+    onSuccess: () => {
+      // Списки — устаревшими, но не перезапрашивать сейчас: открытая карточка
+      // спросила бы товар, которого уже нет.
+      void utils.product.invalidate(undefined, { refetchType: "none" });
+      void utils.warehouse.invalidate(undefined, { refetchType: "none" });
+      backToList();
+      notify.success(tr("Товар удалён", "Mahsulot o'chirildi"));
+    },
     onError:   (e) => notify.error(errorText(e)),
   });
 
   const uploadPhoto = trpc.product.uploadPhoto.useMutation({
-    onSuccess: () => { utils.product.getById.invalidate({ id: Number(id) }); notify.success(tr("Фото обновлено", "Rasm yangilandi")); },
+    onSuccess: () => { void utils.product.invalidate(); notify.success(tr("Фото обновлено", "Rasm yangilandi")); },
     onError:   (e) => notify.error(errorText(e)),
   });
 
@@ -102,7 +110,7 @@ export default function ProductDetail() {
   };
 
   const handleDelete = async () => {
-    const ok = await confirm({ title:tr("Удалить товар?","Mahsulot o'chirilsinmi?"), message:tr("Все данные об остатках будут удалены.","Barcha qoldiq ma'lumotlari o'chiriladi."), confirmText:tr("Удалить","O'chirish"), danger:true });
+    const ok = await confirm(deleteProductQuestion(tr, product?.name));
     if (ok) deleteProduct.mutate({ id: Number(id) });
   };
 

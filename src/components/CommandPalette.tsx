@@ -1,300 +1,151 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKey } from "react";
 import { useNavigate } from "react-router";
+import { ArrowDown, ArrowUp, CornerDownLeft, RotateCcw, Search, SearchX, X } from "lucide-react";
 import { useLang } from "@/i18n";
-import { useCurrency } from "@/hooks/useCurrency";
-import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/hooks/useAuth";
+import { usePaletteSearch } from "@/hooks/usePaletteSearch";
+import { NAV_ICONS } from "@/lib/nav-icons";
 import { useOverlay } from "@/lib/overlay";
-import {
-  Search, ShoppingCart, Package, Store, Users, FileText,
-  BarChart3, Settings, Truck, ArrowRight,
-} from "lucide-react";
+import { placesFor } from "@/lib/palette";
+import { KpiIcon } from "@/components/KpiIcon";
 
-/** Товары, каталог и заказы — fieldSalesQuery: все, кроме курьера. */
-const FIELD_ROLES = ["ceo", "operator", "supervisor", "agent", "merchandiser"];
+/*
+  Поиск по программе: Ctrl+K с любой страницы или «/», если на странице нет
+  своего поля поиска. Разделы — из меню роли (lib/palette.ts), остальное
+  спрашивается у сервера (hooks/usePaletteSearch.ts).
 
-interface CommandItem {
-  id: string;
-  label: string;
-  labelUz?: string;
-  icon: React.ReactNode;
-  path?: string;
-  action?: () => void;
-  category: "nav" | "action" | "search";
-  /**
-   * Кому пункт показывать. Совпадает с RoleGuard того же маршрута в
-   * App.tsx — иначе палитра предлагает раздел, который тут же ответит
-   * «не для вашей роли». Совпадение проверяется тестом.
-   */
-  roles?: string[];
-}
+  Подвал окна давно обещал «↑↓ навигация, ↵ выбрать», а клавиш этих не слушал
+  никто: до строки можно было дойти только мышью или перебором Tab.
+*/
+
+const isPaletteKey = (e: KeyboardEvent) =>
+  (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.code === "KeyK" || e.key === "k");
 
 export function CommandPalette() {
-  const [open, setOpen] = useState(false);
-  useOverlay({ open, onClose: () => setOpen(false) });
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
-  const { lang } = useLang();
-  const { fmt } = useCurrency();
-
-  // Search products
-  const { data: products } = trpc.product.list.useQuery(
-    { page: 1, pageSize: 5, search: query.length > 1 ? query : undefined },
-    { enabled: open && query.length > 1 }
-  );
-
-  // Search shops
-  const { data: shops } = trpc.shop.list.useQuery(
-    { page: 1, pageSize: 5, search: query.length > 1 ? query : undefined },
-    { enabled: open && query.length > 1 }
-  );
-
-  // Search orders
-  const { data: orders } = trpc.order.list.useQuery(
-    { page: 1, pageSize: 5, search: query.length > 1 ? query : undefined },
-    { enabled: open && query.length > 1 }
-  );
-
-  // Роль решает, что показывать: палитра — второй вход в те же разделы, и
-  // предлагать закрытые значит вести в «не для вашей роли».
   const { user } = useAuth();
-  const role = user?.role;
-
-  // Люди — только тем, кому открыт user.list (руководитель, оператор); у
-  // остальных каждый поиск уходил в отказ в консоль.
-  const { data: usersData } = trpc.user.list.useQuery(
-    { page: 1, pageSize: 5, search: query.length > 1 ? query : undefined },
-    { enabled: open && query.length > 1 && (role === "ceo" || role === "operator") }
-  );
-
-  const t = useCallback((ru: string, uz: string) => lang === "uz" ? uz : ru, [lang]);
-
-  // Navigation items
-  const navItems: CommandItem[] = useMemo(() => ([
-    { id: "dashboard", label: "Главная", labelUz: "Bosh sahifa", icon: <BarChart3 size={16} />, path: "/dashboard", category: "nav", roles: ["ceo", "supervisor"] },
-    { id: "orders", label: "Заказы", labelUz: "Buyurtmalar", icon: <ShoppingCart size={16} />, path: "/orders", category: "nav", roles: FIELD_ROLES },
-    { id: "new-order", label: "Новый заказ", labelUz: "Yangi buyurtma", icon: <ArrowRight size={16} />, path: "/orders/new", category: "action", roles: FIELD_ROLES },
-    { id: "products", label: "Товары", labelUz: "Mahsulotlar", icon: <Package size={16} />, path: "/products", category: "nav", roles: FIELD_ROLES },
-    { id: "shops", label: "Магазины", labelUz: "Do'konlar", icon: <Store size={16} />, path: "/shops", category: "nav", roles: ["ceo", "operator", "supervisor"] },
-    { id: "warehouse", label: "Склад", labelUz: "Ombor", icon: <Package size={16} />, path: "/warehouse", category: "nav", roles: ["ceo", "operator"] },
-    { id: "deliveries", label: "Доставки", labelUz: "Yetkazishlar", icon: <Truck size={16} />, path: "/deliveries", category: "nav", roles: ["ceo", "operator", "courier"] },
-    { id: "reports", label: "Отчёты", labelUz: "Hisobotlar", icon: <FileText size={16} />, path: "/reports", category: "nav", roles: ["ceo", "operator", "supervisor", "merchandiser"] },
-    { id: "users", label: "Пользователи", labelUz: "Foydalanuvchilar", icon: <Users size={16} />, path: "/users", category: "nav", roles: ["ceo"] },
-    { id: "settings", label: "Настройки", labelUz: "Sozlamalar", icon: <Settings size={16} />, path: "/settings", category: "nav" },
-  ] as CommandItem[]).filter(item => !item.roles || (role !== undefined && item.roles.includes(role))), [role]);
-
-  // Filter items based on query
-  const filteredItems = useMemo(() => {
-    if (!query) return navItems;
-    const q = query.toLowerCase();
-    return navItems.filter(item =>
-      item.label.toLowerCase().includes(q) ||
-      item.labelUz?.toLowerCase().includes(q)
-    );
-  }, [query, navItems]);
-
-  // Grouped search results
-  const groupedSearchResults = useMemo(() => {
-    const groups: { label: string; items: CommandItem[] }[] = [];
-
-    if (products?.data?.length) {
-      groups.push({
-        label: t("Товары", "Mahsulotlar"),
-        items: products.data.map((p) => ({
-          id: `product-${p.id}`,
-          label: `${p.name} — ${fmt(p.unitPrice)}`,
-          icon: <Package size={16} />,
-          path: `/products/${p.id}`,
-          category: "search" as const,
-        })),
-      });
-    }
-    if (shops?.data?.length) {
-      groups.push({
-        label: t("Магазины", "Do'konlar"),
-        items: shops.data.map((s) => ({
-          id: `shop-${s.id}`,
-          label: `${s.name}${s.city ? `, ${s.city}` : ""}`,
-          icon: <Store size={16} />,
-          path: `/shops/${s.id}`,
-          category: "search" as const,
-        })),
-      });
-    }
-    if (orders?.data?.length) {
-      groups.push({
-        label: t("Заказы", "Buyurtmalar"),
-        items: orders.data.map((o) => ({
-          id: `order-${o.id}`,
-          label: `${o.orderNumber} — ${fmt(Number(o.total))}`,
-          icon: <ShoppingCart size={16} />,
-          path: `/orders/${o.id}`,
-          category: "search" as const,
-        })),
-      });
-    }
-    if (usersData?.data?.length) {
-      groups.push({
-        label: t("Пользователи", "Foydalanuvchilar"),
-        items: usersData.data.map((u) => ({
-          id: `user-${u.id}`,
-          label: `${u.name}${u.email ? ` — ${u.email}` : ""}`,
-          icon: <Users size={16} />,
-          path: `/users`,
-          category: "search" as const,
-        })),
-      });
-    }
-
-    return groups;
-  }, [products, shops, orders, usersData, fmt, t]);
-
-  const hasSearchResults = query.length > 1 && groupedSearchResults.length > 0;
+  const [open, setOpen] = useState(false);
 
   // Ctrl+K — по месту клавиши (e.code): в русской раскладке e.key здесь «л»,
   // и палитра не открывалась, пока человек не переключит язык.
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.code === "KeyK" || e.key === "k")) {
-        e.preventDefault();
-        setOpen(v => !v);
-      }
+    const onKey = (e: KeyboardEvent) => {
+      if (!isPaletteKey(e)) return;
+      e.preventDefault();
+      // Поверх открытого окна не встаёт: переход из поиска унёс бы набранное в нём.
+      setOpen(now => !now && document.querySelector('[aria-modal="true"]') === null);
     };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  // Focus input when opened
+  return open ? <PaletteWindow role={user?.role} onClose={() => setOpen(false)} /> : null;
+}
+
+interface Row {
+  id: string; to: string; title: string; note?: string; value?: string;
+  mark?: { text: string; color?: string };
+  /** Ответ на прошлые буквы: виден, пока едет новый, но по Enter не открывается. */
+  stale?: boolean;
+}
+
+function PaletteWindow({ role, onClose }: { role: string | undefined; onClose: () => void }) {
+  const { lang } = useLang();
+  const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useOverlay({ open: true, onClose });
+  // После useOverlay: он запоминает, куда вернуть фокус, и поле запоминать не должен.
+  useEffect(() => { input.current?.focus(); }, []);
+
+  const places = useMemo(() => placesFor(role, query, lang), [role, query, lang]);
+  const { groups, waiting, failed, retry, searches, short } = usePaletteSearch(query, role);
+
+  const sections = [
+    { id: "places", label: t("Разделы", "Bo'limlar"), icon: null, color: "amber" as const, rows: places.map((p): Row => ({ id: `place-${p.path}`, title: p.label, note: p.group, to: p.path })) },
+    ...groups.map(g => ({ ...g, rows: g.rows.map((r): Row => ({ ...r, stale: waiting })) })),
+  ].filter(s => s.rows.length > 0);
+  const rows = sections.flatMap(s => s.rows);
+  // Выбранная строка помнится по имени, а не по номеру: пришёл ответ сервера,
+  // строк стало больше — выбор остался там, где человек его поставил.
+  const at = Math.max(0, rows.findIndex(r => r.id === picked));
+  const active = rows[at];
+
   useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setQuery("");
-    }
-  }, [open]);
+    if (picked) document.getElementById(picked)?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
 
-  const handleSelect = useCallback((item: CommandItem) => {
-    if (item.path) {
-      navigate(item.path);
-    }
-    if (item.action) {
-      item.action();
-    }
-    setOpen(false);
-  }, [navigate]);
+  const go = (row: Row | undefined) => {
+    if (!row || row.stale) return;
+    onClose();
+    navigate(row.to);
+  };
+  const step = (by: number) => { if (rows.length) setPicked(rows[(at + by + rows.length) % rows.length].id); };
+  const onKeyDown = (e: ReactKey) => {
+    // Tab — тоже шаг по списку: за окном лежит страница, и уходить туда ему нельзя.
+    if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); step(1); }
+    else if (e.key === "ArrowUp" || e.key === "Tab") { e.preventDefault(); step(-1); }
+    else if (e.key === "Enter") { e.preventDefault(); go(active); }
+  };
 
-  if (!open) return null;
-
+  const label = searches ? t("Поиск по программе", "Dastur bo'yicha qidiruv") : t("Перейти в раздел", "Bo'limga o'tish");
   return (
-    <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-[15vh]"
-      style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)" }}
-      onClick={() => setOpen(false)}>
-      <div className="w-full max-w-lg rounded-2xl overflow-hidden animate-fade-up"
-        style={{ background: "var(--color-surface)", boxShadow: "0 25px 60px -15px rgba(0,0,0,0.3)" }}
-        onClick={e => e.stopPropagation()}>
-
-        {/* Search Input */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 20px", borderBottom: "1px solid var(--color-border)" }}>
-          <Search size={18} style={{ color: "var(--color-text-tertiary)", flexShrink: 0 }} />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder={t("Поиск товаров, магазинов, заказов, пользователей…", "Mahsulot, do'kon, buyurtma, foydalanuvchi qidirish…")}
-            style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: "15px", fontFamily: "'Manrope', sans-serif", color: "var(--color-text-primary)" }}
-          />
-          <kbd style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "var(--color-surface-light)", color: "var(--color-text-tertiary)", border: "1px solid var(--color-border)" }}>
-            ESC
-          </kbd>
+    <div className="fixed inset-0 find" role="dialog" aria-modal="true" aria-label={label} onClick={onClose} data-testid="palette">
+      <div className="find-box" onClick={e => e.stopPropagation()}>
+        <div className="find-field">
+          <Search size={19} aria-hidden />
+          <input ref={input} value={query} onChange={e => { setQuery(e.target.value); setPicked(null); }} onKeyDown={onKeyDown}
+            role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list" aria-activedescendant={active?.id} aria-label={label}
+            placeholder={searches ? t("Магазин, заказ или товар", "Do'kon, buyurtma, mahsulot") : t("Название раздела", "Bo'lim nomi")}
+            autoComplete="off" spellCheck={false} data-testid="palette-input" />
+          <button type="button" className="find-close" onClick={onClose} tabIndex={-1} aria-label={t("Закрыть поиск", "Qidiruvni yopish")}><kbd>Esc</kbd><X size={18} /></button>
         </div>
 
-        {/* Results */}
-        <div style={{ maxHeight: "400px", overflowY: "auto", padding: "8px" }}>
-          {!hasSearchResults && filteredItems.length === 0 ? (
-            <div style={{ padding: "32px", textAlign: "center", color: "var(--color-text-tertiary)", fontSize: "13px" }}>
-              {t("Ничего не найдено", "Hech narsa topilmadi")}
+        <div id="find-list" className="find-list premium-scrollbar" role="listbox" aria-label={label} aria-busy={waiting}>
+          {sections.map(s => (
+            <div key={s.id} role="group" aria-label={s.label} data-stale={(waiting && s.id !== "places") || undefined}>
+              <p aria-hidden>{s.label}</p>
+              {s.rows.map(r => {
+                const icon = s.icon ?? NAV_ICONS[places.find(p => p.path === r.to)?.icon ?? ""];
+                return (
+                  <button key={r.id} id={r.id} type="button" role="option" aria-selected={r === active} tabIndex={-1} className="find-row"
+                    onMouseMove={() => { if (r !== active) setPicked(r.id); }} onClick={() => go(r)}>
+                    {icon && <KpiIcon icon={icon} color={s.color} size={34} iconSize={17} />}
+                    <span className="find-name"><b>{r.title}</b>{r.note && <small>{r.note}</small>}</span>
+                    {(r.value || r.mark) && (
+                      <span className="find-side">
+                        {r.value && <b className="font-data">{r.value}</b>}
+                        {r.mark && <small style={{ color: r.mark.color }}>{r.mark.text}</small>}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            <>
-              {/* Grouped search results */}
-              {groupedSearchResults.map((group) => (
-                <div key={group.label}>
-                  <div style={{ padding: "8px 12px 4px", fontSize: "10px", fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                    {group.label}
-                  </div>
-                  {group.items.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => handleSelect(item)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: "12px", width: "100%", padding: "10px 12px",
-                        borderRadius: "10px", border: "none", cursor: "pointer", background: "transparent",
-                        transition: "background 0.1s", textAlign: "left",
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background = "var(--color-surface-light)"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                    >
-                      <div style={{ width: "32px", height: "32px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-surface-light)", color: "var(--color-text-secondary)", flexShrink: 0 }}>
-                        {item.icon}
-                      </div>
-                      <span style={{ flex: 1, fontSize: "14px", color: "var(--color-text-primary)", fontFamily: "'Manrope', sans-serif" }}>
-                        {item.label}
-                      </span>
-                      {item.path && <ArrowRight size={14} style={{ color: "var(--color-text-tertiary)" }} />}
-                    </button>
-                  ))}
-                </div>
-              ))}
+          ))}
 
-              {/* Navigation items */}
-              {filteredItems.length > 0 && (
-                <>
-                  {hasSearchResults && (
-                    <div style={{ padding: "12px 12px 4px", fontSize: "10px", fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em", borderTop: "1px solid var(--color-border)", marginTop: "4px" }}>
-                      {t("Навигация", "Navigatsiya")}
-                    </div>
-                  )}
-                  {filteredItems.map(item => (
-                    <button
-                      key={item.id}
-                      onClick={() => handleSelect(item)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: "12px", width: "100%", padding: "10px 12px",
-                        borderRadius: "10px", border: "none", cursor: "pointer", background: "transparent",
-                        transition: "background 0.1s", textAlign: "left",
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background = "var(--color-surface-light)"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                    >
-                      <div style={{ width: "32px", height: "32px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-surface-light)", color: "var(--color-text-secondary)", flexShrink: 0 }}>
-                        {item.icon}
-                      </div>
-                      <span style={{ flex: 1, fontSize: "14px", color: "var(--color-text-primary)", fontFamily: "'Manrope', sans-serif" }}>
-                        {lang === "uz" && item.labelUz ? item.labelUz : item.label}
-                      </span>
-                      {item.path && <ArrowRight size={14} style={{ color: "var(--color-text-tertiary)" }} />}
-                    </button>
-                  ))}
-                </>
-              )}
-            </>
+          {failed && (
+            <div className="notice" data-tone="danger" role="alert">
+              <span>{t("Поиск не ответил", "Qidiruv javob bermadi")}</span>
+              <button type="button" className="row-btn" onClick={retry}><RotateCcw size={15} />{t("Повторить", "Qayta urinish")}</button>
+            </div>
+          )}
+          {waiting && groups.length === 0 && !failed && <div className="rows-wait" aria-label={t("Ищем…", "Qidirilmoqda…")}><i /><i /></div>}
+          {!waiting && !failed && rows.length === 0 && (
+            <div className="find-none" data-testid="palette-empty">
+              {short ? <Search size={26} aria-hidden /> : <SearchX size={26} aria-hidden />}
+              <b>{short ? t("Ещё одна буква — и ищем", "Yana bir harf — va qidiramiz") : t(`«${query.trim()}» — ничего не нашлось`, `«${query.trim()}» — hech narsa topilmadi`)}</b>
+              {searches && <p>{t("Ищем по названию магазина, владельцу, телефону, номеру заказа, названию и коду товара.", "Do'kon nomi, egasi, telefoni, buyurtma raqami, mahsulot nomi va kodi bo'yicha qidiramiz.")}</p>}
+            </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div style={{ padding: "10px 16px", borderTop: "1px solid var(--color-border)", display: "flex", alignItems: "center", gap: "16px", fontSize: "11px", color: "var(--color-text-tertiary)" }}>
-          <span><kbd style={kbdStyle}>↑↓</kbd> {t("навигация", "navigatsiya")}</span>
-          <span><kbd style={kbdStyle}>↵</kbd> {t("выбрать", "tanlash")}</span>
-          <span><kbd style={kbdStyle}>esc</kbd> {t("закрыть", "yopish")}</span>
+        <div className="find-keys" aria-hidden>
+          <span><kbd><ArrowUp size={11} /></kbd><kbd><ArrowDown size={11} /></kbd>{t("выбрать", "tanlash")}</span>
+          <span><kbd><CornerDownLeft size={11} /></kbd>{t("открыть", "ochish")}</span>
         </div>
       </div>
     </div>
   );
 }
-
-const kbdStyle: React.CSSProperties = {
-  display: "inline-block", padding: "1px 4px", borderRadius: "3px",
-  background: "var(--color-surface-light)", border: "1px solid var(--color-border)",
-  fontSize: "10px", fontFamily: "monospace",
-};

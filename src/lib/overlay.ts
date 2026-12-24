@@ -61,22 +61,37 @@ export function lockScroll(): () => void {
 /** Сколько замков держат страницу — для тестов. */
 export function scrollLockDepth(): number { return depth; }
 
+/** Открытые окна, верхнее — последним. */
+const stack: object[] = [];
+
 /**
  * Поведение окна: пока open — страница прибита, Escape зовёт onClose (если
  * окно не dirty), при закрытии фокус возвращается туда, откуда открыли.
+ *
+ * Эффект зависит только от open. Зависел и от dirty — а он меняется с первой
+ * же набранной буквой: замок снимался и вешался заново, а фокус «возвращался»
+ * на кнопку, которой окно открыли. Вторую букву печатать было уже некуда.
+ *
+ * Escape закрывает по одному: вопрос поверх формы — только вопрос, а список,
+ * раскрытый в окне, — только список (его Escape приходит уже отменённым).
  */
 export function useOverlay({ open, onClose, dirty = false }: { open: boolean; onClose?: () => void; dirty?: boolean }): void {
-  const requestClose = useEffectEvent(() => onClose?.());
+  const onEscape = useEffectEvent(() => { if (!dirty) onClose?.(); });
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !dirty) requestClose(); };
+    const me = {};
+    stack.push(me);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && stack[stack.length - 1] === me) onEscape();
+    };
     document.addEventListener("keydown", onKey);
     const unlock = lockScroll();
     return () => {
       document.removeEventListener("keydown", onKey);
+      stack.splice(stack.indexOf(me), 1);
       unlock();
       previouslyFocused?.focus?.();
     };
-  }, [open, dirty]);
+  }, [open]);
 }

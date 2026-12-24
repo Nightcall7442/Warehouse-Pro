@@ -2,6 +2,7 @@ import { auditLog } from "@db/schema";
 import { describeMeta, AUDIT_ACTION_LABEL } from "@contracts/audit-text";
 import { eq, and, or, desc, sql, gte, lte, like } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { likeTerm } from "../lib/search-text";
 import { getClientIp } from "../lib/rate-limit";
 import { labelFor, labelsFor } from "./audit-labels";
 import { BUSINESS_OFFSET_MS } from "@contracts/business-time";
@@ -102,9 +103,9 @@ export interface AuditFilters {
   offset?: number;
 }
 
-/** Слово для LIKE: служебные знаки шаблона гасятся, пробелы по краям — прочь. */
+/** Журнал: кто, над чем, что сделал и подробности записи. */
 export function searchCondition(search: string) {
-  const word = `%${search.trim().replace(/[%_\\]/g, "")}%`;
+  const word = likeTerm(search);
   return or(
     like(auditLog.targetLabel, word),
     like(auditLog.actorName, word),

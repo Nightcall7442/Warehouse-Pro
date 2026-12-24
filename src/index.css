@@ -554,14 +554,6 @@
 }
 
 @layer components {
-  /* ProductCard's delete control: the button is a 44px touch target with a
-     transparent hit area around a 28px visible pill, so the hover feedback
-     has to live on the parent (JS mouseenter/leave has nothing to grab onto
-     when the styled element isn't the one being hovered). */
-  /* Корзинка в строке товара: тихая, пока на неё не навели. */
-  .product-delete:hover { color: var(--color-danger-text); background: var(--color-danger-subtle); }
-
-
   /* ══════════════════════════════════════════════════════════════════════
      NEUMORPHIC CARDS — The core of Soft UI
      ══════════════════════════════════════════════════════════════════════ */
@@ -1602,21 +1594,6 @@
     background: var(--color-primary);
     color: var(--color-on-primary, #ffffff);
     box-shadow: 2px 2px 4px color-mix(in srgb, var(--color-primary) 30%, transparent);
-  }
-
-  /* ══════════════════════════════════════════════════════════════════════
-     SEARCH RESULT ITEM — Touch-friendly hover/tap feedback
-     ══════════════════════════════════════════════════════════════════════ */
-  .search-result-item {
-    background: transparent;
-    transition: background 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .search-result-item:hover {
-    background: var(--color-surface-light, #f6f4f0);
-  }
-  .search-result-item:active {
-    background: var(--color-surface-hover, #e5e3de);
   }
 
   /* ══════════════════════════════════════════════════════════════════════
@@ -2896,6 +2873,11 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .tool-search { text-overflow: ellipsis; }
   .tool-search::placeholder { color: var(--color-text-tertiary); }
   .tool-search:focus { border-color: var(--color-primary); }
+  .search-box { position: relative; flex: 1 1 200px; min-width: 0; }
+  .search-box > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--color-text-tertiary); pointer-events: none; }
+  .search-box > .tool-search:not(:placeholder-shown) { padding-right: 44px; }
+  .search-clear { position: absolute; right: 0; top: 0; width: 44px; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 13px; color: var(--color-text-tertiary); cursor: pointer; transition: color .15s ease; }
+  .search-clear:hover { color: var(--color-text-primary); }
   .tool-btn {
     position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0;
     width: 44px; height: 44px; border-radius: 13px; cursor: pointer; white-space: nowrap;
@@ -3954,7 +3936,7 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .app-modal-foot > .neo-btn, .app-modal-foot > .neo-btn-primary { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; padding-inline: 12px; line-height: 1.25; }
   .app-modal-foot > .neo-btn-primary { flex-grow: 1.5; }
   .app-modal-foot > .neo-btn-primary > svg { flex-shrink: 0; }
-  .app-modal-foot > .neo-btn-primary[data-tone="danger"] { color: #fff; background: var(--color-danger-strong); }
+  .app-modal-foot > .neo-btn-primary[data-tone="danger"], .select-bar .neo-btn-primary[data-tone="danger"] { color: #fff; background: var(--color-danger-strong); }
 
   /* Чем платят: четыре способа — в два ряда на телефоне. */
   .pay-ways[data-four] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -4016,7 +3998,8 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .wells b[data-tone="success"] { color: var(--color-success-text); }
   .doc-fields[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .count-row[data-bad] { background: color-mix(in srgb, var(--color-danger) 6%, transparent); }
-  .count-row[data-bad] > .neo-input { border-color: var(--color-danger); }
+  /* Рамка у поля — тенью: своей границы у .neo-input нет, и border-color здесь ничего не красил. */
+  .neo-input[aria-invalid="true"], .count-row[data-bad] > .neo-input { box-shadow: var(--shadow-pressed), inset 0 0 0 1.5px var(--color-danger); }
   .count-row[data-off] { opacity: .55; }
   .field > small[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
   .wells[data-bare] { padding: 0; }
@@ -4069,7 +4052,11 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .count-list > .line-row { padding: 8px 8px 8px 14px; }
   .count-list > .line-row:first-child { border-top: 0; }
   .terr-row { flex-wrap: nowrap; gap: 4px; }
+  .cat-edit { gap: 8px; padding-inline: 12px; }
+  .cat-edit > input { flex: 1 1 200px; min-width: 0; }
+  .cat-edit > .row-btn { min-height: 44px; padding: 0 14px; }
   .terr-row > span { padding: 0 6px 0 10px; }
+  .terr-row > .icon-tile { flex: none; padding: 0; }
   .terr-dot { width: 16px; height: 16px; flex-shrink: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
   .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
   .swatches > button { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; color: #fff; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
@@ -4190,7 +4177,6 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
     .pick-top + .seg[data-fill] > button { flex: none; min-height: 38px; padding: 0 18px; }
   }
   .cell-input { width: 124px; height: 40px; padding: 0 12px; text-align: right; font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .neo-input.cell-input[aria-invalid="true"] { border-color: var(--color-danger); }
   .count-table td { padding-top: 7px; padding-bottom: 7px; }
   .count-row > strong { flex-shrink: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .count-row em[data-tone="success"] { color: var(--color-success-text); }
@@ -6362,4 +6348,86 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   /* Завершение заказа: возврат части товара раскрывается по нажатию. */
   .done-back { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 14px; cursor: pointer; font: 600 13.5px 'Manrope', sans-serif; color: var(--color-text-secondary); border: 1px dashed color-mix(in srgb, var(--color-text-primary) 18%, transparent); transition: color .15s ease, border-color .15s ease; }
   .done-back:hover { color: var(--color-text-primary); border-color: color-mix(in srgb, var(--color-primary) 50%, transparent); }
+
+  /* ── Поиск по программе (Ctrl+K) ─────────────────────────── */
+  .find { z-index: 9999; display: flex; align-items: flex-start; justify-content: center; padding: max(10vh, calc(env(safe-area-inset-top, 0px) + 16px)) 16px 16px; background: rgba(10, 12, 14, .55); backdrop-filter: blur(6px); }
+  .find-box { display: flex; flex-direction: column; width: 100%; max-width: 640px; max-height: min(640px, 80vh); overflow: hidden; border-radius: 22px; background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-popover, var(--shadow-lg)); border: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent); animation: find-in .16s cubic-bezier(.23, 1, .32, 1); }
+  @keyframes find-in { from { opacity: 0; transform: translateY(-8px) scale(.985); } }
+  .find-field { display: flex; align-items: center; gap: 12px; flex-shrink: 0; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--color-border-subtle); }
+  .find-field > svg { flex-shrink: 0; color: var(--color-text-tertiary); }
+  .find-field > input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; outline: none; background: transparent; box-shadow: none; font: 500 16px 'Manrope', sans-serif; color: var(--color-text-primary); text-overflow: ellipsis; }
+  .find-field > input:focus-visible { outline: none; }
+  .find-field > input::placeholder { color: var(--color-text-tertiary); }
+  .find-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; height: 44px; border-radius: 13px; color: var(--color-text-secondary); }
+  .find-close > svg { display: none; }
+  .find kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 7px; font: 700 11.5px 'Manrope', sans-serif; color: var(--color-text-secondary); background: var(--color-canvas, var(--color-bg)); border: 1px solid var(--color-border-subtle); }
+  .find-list { flex: 1; min-height: 0; padding: 6px 8px 10px; overflow-y: auto; overscroll-behavior: contain; }
+  .find-list [role="group"] > p { margin: 0; padding: 10px 10px 5px; font-size: 12.5px; font-weight: 600; color: var(--color-text-tertiary); }
+  .find-list [data-stale] { opacity: .5; transition: opacity .15s ease .1s; }
+  .find-list > .rows-wait, .find-list > .notice { margin: 8px 2px 2px; }
+  .find-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 12px 7px 9px; border-radius: 14px; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .find-row[aria-selected="true"] { background: var(--color-primary-subtle); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 32%, transparent); }
+  .find-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .find-name > b, .find-name > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .find-name > b { font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--color-text-primary); }
+  .find-name > small, .find-side > small { font-size: 12.5px; line-height: 1.35; color: var(--color-text-secondary); }
+  .find-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; text-align: right; white-space: nowrap; }
+  .find-side > b { font-size: 13.5px; font-weight: 700; color: var(--color-text-primary); }
+  .find-side > small { font-weight: 600; }
+  .find-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 24px 34px; text-align: center; }
+  .find-none > svg { margin-bottom: 4px; color: var(--color-text-tertiary); }
+  .find-none > b { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .find-none > p { max-width: 420px; margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-text-secondary); }
+  .find-keys { display: flex; align-items: center; gap: 18px; flex-shrink: 0; padding: 10px 18px; border-top: 1px solid var(--color-border-subtle); font-size: 12.5px; color: var(--color-text-tertiary); }
+  .find-keys > span { display: inline-flex; align-items: center; gap: 5px; }
+  .find-keys kbd { padding: 0; }
+  @media (max-width: 767.98px) {
+    .find { padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px; }
+    .find-box { max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px)); border-radius: 20px; }
+    .find-close > kbd { display: none; }
+    .find-close > svg { display: block; }
+  }
+  @media (hover: none) { .find-keys { display: none; } }
+
+  /* ── Строка списка на большом экране: фото · что это · итог · действие.
+        Одна на товары и магазины. ── */
+  .wide-row { display: flex; align-items: center; gap: 16px; padding: 18px; cursor: pointer; }
+  .wide-row[data-selected] { box-shadow: var(--shadow-raised), 0 0 0 2px var(--color-primary); }
+  .wide-row-check { width: 44px; height: 44px; margin: -12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--color-text-tertiary); cursor: pointer; }
+  .wide-row-main { flex: 1; min-width: 0; }
+  .wide-row-main > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  .wide-row-main > b > span { margin-right: 8px; vertical-align: middle; }
+  .wide-row-main > small { display: block; margin-top: 2px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .wide-row-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .wide-row-facts:empty { display: none; }
+  .wide-row-facts > span, .wide-row-who { display: inline-flex; align-items: center; gap: 5px; }
+  .wide-row-facts > span > svg, .wide-row-who > svg { flex-shrink: 0; }
+  .wide-row-sum { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .wide-row-sum > strong { font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--color-primary-text); }
+  .wide-row-sum > small, .wide-row-who { font-size: 12px; color: var(--color-text-tertiary); }
+  .wide-row-alert { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--color-danger-text); background: var(--color-danger-subtle); }
+  .wide-row-act { width: 44px; height: 44px; margin: -12px -6px -12px 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--color-text-tertiary); cursor: pointer; transition: color .15s ease, background .15s ease; }
+  .wide-row-act:hover { color: var(--color-danger-text); background: var(--color-danger-subtle); }
+  @media (max-width: 767.98px) {
+    .wide-row { flex-wrap: wrap; gap: 12px 14px; padding: 14px; }
+    .wide-row-sum { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+    .wide-row-sum:empty { display: none; }
+  }
+
+  /* ── Поле категории: список поверх страницы ── */
+  .cat-field { position: relative; }
+  .cat-field > input { padding-right: 44px; }
+  .cat-field > button { position: absolute; right: 0; top: 0; width: 44px; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); cursor: pointer; }
+  .cat-field > button > svg { transition: transform .15s ease; }
+  .cat-field > button[data-open] > svg { transform: rotate(180deg); }
+  .cat-pop { position: fixed; z-index: 99999; overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent); background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-popover, var(--shadow-lg)); }
+  .cat-pop > button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 7px 12px; border-radius: 11px; text-align: left; font: 500 14px 'Manrope', sans-serif; line-height: 1.3; overflow-wrap: anywhere; color: var(--color-text-primary); cursor: pointer; }
+  .cat-pop > button > span { flex: 1; min-width: 0; }
+  .cat-pop > button > svg { flex-shrink: 0; }
+  .cat-pop > button:hover, .cat-pop > button[data-active] { background: color-mix(in srgb, var(--color-text-primary) 7%, transparent); }
+  .cat-pop > button[aria-selected="true"] { font-weight: 700; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+  .cat-pop > button[data-new] { font-weight: 600; color: var(--color-primary-text); }
+  .cat-pop > button[data-new]:not(:first-child) { margin-top: 5px; }
+  .cat-pop > p { margin: 0; padding: 14px 12px; text-align: center; font-size: 13px; color: var(--color-text-tertiary); }
+  @media (pointer: coarse) { .cat-pop > button { min-height: 46px; } }
 }

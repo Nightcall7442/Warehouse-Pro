@@ -10,6 +10,7 @@ import { useRenderWindow } from "@/hooks/useRenderWindow";
 import { ShopLightDot } from "@/components/shops/ShopLight";
 import { useShopLights } from "@/components/shops/shop-light-ui";
 import type { ShopLight } from "@contracts/shop-light";
+import { finder } from "@contracts/search-text";
 
 /*
   Магазины на телефоне — экран «Магазины» мобилки v8 (Warehouse-Pro-Mobile,
@@ -22,7 +23,7 @@ import type { ShopLight } from "@contracts/shop-light";
   список и что делать по нажатию.
 */
 export type BrowserShop = {
-  id: number; name: string | null; ownerName?: string | null; debt?: string | number | null; status?: string | null;
+  id: number; name: string | null; ownerName?: string | null; phone?: string | null; debt?: string | number | null; status?: string | null;
   address?: string | null; city?: string | null; district?: string | null; photoUrl?: string | null;
   gpsLat?: string | number | null; gpsLng?: string | number | null;
 };
@@ -119,9 +120,9 @@ export function ShopBrowser({ shops, loading, onOpen, onOrder, onAdd, note }: {
   };
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const hit = finder(search);
     const list = shops
-      .filter(s => !q || s.name?.toLowerCase().includes(q) || s.ownerName?.toLowerCase().includes(q) || s.district?.toLowerCase().includes(q))
+      .filter(s => hit(s.name, s.ownerName, s.district) || hit.phone(s.phone))
       .map(s => {
         const lat = Number(s.gpsLat), lng = Number(s.gpsLng);
         return { s, d: here && lat && lng ? haversineKm(here.lat, here.lng, lat, lng) : Infinity };

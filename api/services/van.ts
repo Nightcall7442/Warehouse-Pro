@@ -4,6 +4,8 @@ import { planHasProTools } from "../../contracts/constants";
 import { badRequest } from "../lib/errors";
 import { cameLate, eventTime } from "../lib/event-time";
 import { sanitizeString } from "../lib/sanitize";
+import { shopMatches } from "../lib/order-search";
+import { PHONE_TAIL } from "../lib/search-text";
 import { isDuplicateEntry } from "../lib/db-errors";
 import { photoRef } from "../lib/photo-url";
 import { invalidateReports } from "../lib/report-cache";
@@ -214,7 +216,7 @@ export const VanService = {
       photoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt), gpsLat: shops.gpsLat, gpsLng: shops.gpsLng,
     })
       .from(shops)
-      .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"), ...(q ? [sql`(${shops.name} LIKE ${`%${q}%`} OR ${shops.ownerName} LIKE ${`%${q}%`})`] : [])))
+      .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"), ...(q ? [shopMatches(q, shops, PHONE_TAIL)] : [])))
       .orderBy(...nearest, shops.name).limit(30);
   },
 

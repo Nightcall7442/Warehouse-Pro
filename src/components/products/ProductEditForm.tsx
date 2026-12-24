@@ -28,7 +28,8 @@ export function ProductEditForm({ product, categories, onDone }: {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const update = trpc.product.update.useMutation({
-    onSuccess: () => { utils.product.getById.invalidate({ id: product.id }); onDone(); notify.success(t("Товар обновлён", "Mahsulot yangilandi")); },
+    // Весь раздел и склад: в списке ещё полминуты стояли прежние имя и цена.
+    onSuccess: () => { void utils.product.invalidate(); void utils.warehouse.invalidate(); onDone(); notify.success(t("Товар обновлён", "Mahsulot yangilandi")); },
     onError:   (e) => notify.error(errorText(e)),
   });
   return (
