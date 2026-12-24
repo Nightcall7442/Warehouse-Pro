@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createRouter, adminQuery, authedQuery, operatorQuery, can } from "./middleware";
 import { getDb } from "./queries/connection";
+import { recordedAtInput } from "./lib/event-time";
 import { monthlyOrderRoom } from "./lib/plan-limits";
 import { VanService, assertVanSelling, planAllowsVan, vanEnabled } from "./services/van";
 import { VanSettlement } from "./services/van-settlement";
@@ -67,6 +68,7 @@ export const vanRouter = createRouter({
     .input(z.object({
       vanId: id, shopId: id, items, paymentMethod: z.enum(["cash", "card", "transfer", "debt"]),
       paidAmount: money.optional(), expectedTotal: money, notes: z.string().max(500).optional(), idempotencyKey: z.string().min(8).max(100),
+      recordedAt: recordedAtInput,
     }))
     .mutation(async ({ input, ctx }) => {
       await assertVanSelling(getDb(), ctx.tenant.id, ctx.tenant.plan);

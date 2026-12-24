@@ -7,7 +7,7 @@ import { recalcShopDebt } from "./shop-debt";
 import { overdueHold } from "./overdue-hold";
 import { joinHoldReasons } from "@contracts/hold-reason";
 import { businessStamp } from "@contracts/business-time";
-import { eventTime } from "../lib/event-time";
+import { cameLate, eventTime } from "../lib/event-time";
 import { NotificationService } from "./NotificationService";
 import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
@@ -61,7 +61,7 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   // Оформлен без связи: дата заказа — когда его записали, а не когда он дошёл.
   const now = new Date();
   const takenAt = eventTime(input.recordedAt, now);
-  const late = now.getTime() - takenAt.getTime() > LATE_MS;
+  const late = cameLate(takenAt, now);
 
   let orderId: number;
   let orderTotal: number;
@@ -346,9 +346,6 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   // чтобы сказать это агенту словами, а не «скидка выше порога» про всё.
   return { id: orderId, orderNumber, total: orderTotal, held: Boolean(holdReason), holdReason, idempotent: false };
 }
-
-/** Отправленное сразу бывает в пути минуту-другую — это не «оформлен без связи». */
-const LATE_MS = 2 * 60_000;
 
 /**
  * Заказ, уже созданный с этим ключом: повтор отправки получает тот же ответ.

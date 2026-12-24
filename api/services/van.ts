@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { warehouses, warehouseStock, products, users, settings, orders, orderItems, payments, shops, stockTransfers } from "@db/schema";
 import { planHasProTools } from "../../contracts/constants";
 import { badRequest } from "../lib/errors";
+import { cameLate, eventTime } from "../lib/event-time";
 import { sanitizeString } from "../lib/sanitize";
 import { isDuplicateEntry } from "../lib/db-errors";
 import { invalidateReports } from "../lib/report-cache";
@@ -222,6 +223,8 @@ export const VanService = {
     /** Сумма, которую курьер видел и назвал магазину. */
     expectedTotal: number;
     notes?: string; idempotencyKey: string;
+    /** Когда продали: связь у магазина пропала, и продажа дошла позже (lib/event-time). */
+    recordedAt?: string;
   }) {
     const repeat = async () => {
       const [o] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, shopId: orders.shopId, warehouseId: orders.warehouseId, paymentMethod: orders.paymentMethod }).from(orders)
@@ -282,9 +285,10 @@ export const VanService = {
         if (credit > 0) await assertCredit(tx, tenantId, input.shopId, shop, credit);
 
         const now = new Date();
+        const soldAt = eventTime(input.recordedAt, now);
         const orderNumber = await insertOrder(tx, tenantId, (number) => ({
           tenantId, orderNumber: number, shopId: input.shopId, agentId: seller, courierId: seller, warehouseId: van.id,
-          status: "delivered" as const, deliveryStatus: "delivered" as const, deliveredAt: now,
+          status: "delivered" as const, deliveryStatus: "delivered" as const, deliveredAt: soldAt, ...(cameLate(soldAt, now) ? { createdAt: soldAt, receivedAt: now } : {}),
           deliveryResult: credit > 0 ? "partial_paid" : "paid",
           subtotal: total.toFixed(2), discount: "0.00", total: total.toFixed(2),
           notes: input.notes ? sanitizeString(input.notes) : null, idempotencyKey: input.idempotencyKey, paymentMethod: input.paymentMethod,
@@ -303,7 +307,7 @@ export const VanService = {
           await tx.insert(payments).values({
             tenantId, shopId: input.shopId, orderId: id, amount: paid.toFixed(2), type: "payment", paymentMethod: input.paymentMethod,
             status: credit > 0 ? "partially_paid" : "paid", totalOrderAmount: total.toFixed(2), paidAmount: paid.toFixed(2), debtAmount: credit.toFixed(2),
-            paidAt: now, notes: `Продажа с машины «${van.name}»`, createdBy: seller,
+            paidAt: soldAt, notes: `Продажа с машины «${van.name}»`, createdBy: seller,
           });
         }
         await recalcShopDebt(tx, tenantId, input.shopId);
