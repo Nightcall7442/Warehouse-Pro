@@ -161,9 +161,12 @@ export const stockCountRouter = createRouter({
           ...note,
         }).where(eq(stockCountItems.id, itemId));
       }
-      const [after] = await db.select({ counted: stockCountItems.counted }).from(stockCountItems)
-        .where(eq(stockCountItems.id, itemId)).limit(1);
-      return { counted: after?.counted == null ? null : Number(after.counted) };
+      // Учёт в минуту счёта — вместе с ответом: экран показывает разницу сразу, не перечитывая весь документ.
+      const [after] = await db.select({
+        counted: stockCountItems.counted,
+        book: sql<string>`COALESCE(${stockCountItems.bookAtCount}, ${stockCountItems.expected})`,
+      }).from(stockCountItems).where(eq(stockCountItems.id, itemId)).limit(1);
+      return { counted: after?.counted == null ? null : Number(after.counted), book: after?.book == null ? null : Number(after.book) };
     }),
 
   /**

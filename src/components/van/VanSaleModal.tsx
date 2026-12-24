@@ -4,14 +4,17 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
-import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
+import { AppModal, modalFieldLabel, modalSectionLabel } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { PayWays, type PayWay } from "@/components/ui/PayWays";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { SectionNotice } from "@/components/SectionNotice";
+import { PickSearch } from "@/components/orders/QuickOrderPick";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { formatQty } from "@/lib/format";
-import { COLORS } from "@/components/users/types";
-import { Check, X } from "lucide-react";
+import { Check, Store } from "lucide-react";
 import type { VanRef } from "./VansTab";
 
 /*
@@ -20,8 +23,8 @@ import type { VanRef } from "./VansTab";
 
   Сумму считает сервер (van.quote): у магазина может быть свой прайс-лист.
 */
-type Method = "cash" | "card" | "transfer" | "debt";
 type Shop = { id: number; name: string };
+const WAYS: readonly PayWay[] = ["cash", "card", "transfer", "debt"];
 
 export function VanSaleModal({ van, onClose }: { van: VanRef; onClose: () => void }) {
   const { lang } = useLang();
@@ -31,7 +34,7 @@ export function VanSaleModal({ van, onClose }: { van: VanRef; onClose: () => voi
   const [shop, setShop] = useState<Shop | null>(null);
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<number, string>>({});
-  const [method, setMethod] = useState<Method>("cash");
+  const [method, setMethod] = useState<PayWay>("cash");
   const [paid, setPaid] = useState("");
   // Ключ — один на окно: повтор после обрыва связи не продаёт второй раз.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -59,63 +62,70 @@ export function VanSaleModal({ van, onClose }: { van: VanRef; onClose: () => voi
     sale.mutate({ vanId: van.id, shopId: shop.id, items, paymentMethod: method, paidAmount: paidNow, expectedTotal: total, idempotencyKey });
   };
 
-  const METHODS: Array<[Method, string]> = [["cash", t("Наличные", "Naqd")], ["card", t("Карта", "Karta")], ["transfer", t("Перевод", "O'tkazma")], ["debt", t("В долг", "Qarzga")]];
   return (
-    <AppModal open onClose={onClose} dirty={lines.length > 0} maxWidth={760} title={t(`Продажа с «${van.name}»`, `«${van.name}» dan sotuv`)} subtitle={van.driverName ?? undefined}
-      footer={
-        <div className="flex gap-2 flex-wrap items-center">
-          <button type="button" className="neo-btn-primary flex items-center gap-2" onClick={submit} disabled={sale.isPending || !shop || !items.length || quote.isFetching || total == null} data-testid="van-sale-submit"><Check size={16} /> {t("Продать", "Sotish")}{total ? ` · ${fmt(total)}` : ""}</button>
-          <button type="button" className="neo-btn flex items-center gap-2" onClick={onClose}><X size={16} /> {t("Отмена", "Bekor")}</button>
-          {credit > 0 && <span className="text-sm" style={{ color: "var(--color-warning-text)" }}>{t("в долг магазина", "do'kon qarziga")} {fmt(credit)}</span>}
-        </div>
-      }>
-      <div className="space-y-5">
-        <div>
-          <span className={modalSectionLabel} style={{ color: COLORS.textTertiary }}>{t("Магазин", "Do'kon")}</span>
-          {shop ? (
-            <div className="flex items-center justify-between gap-2 p-3 rounded-xl" style={{ background: "var(--color-primary-subtle)" }}>
-              <b style={{ color: COLORS.textPrimary }}>{shop.name}</b>
-              <button type="button" className="neo-btn neo-btn-xs" onClick={() => setShop(null)}>{t("Сменить", "Almashtirish")}</button>
-            </div>
-          ) : (
-            <>
-              <input className="neo-input w-full" value={search} onChange={e => setSearch(e.target.value)} placeholder={t("Название магазина или владелец", "Do'kon nomi yoki egasi")} data-testid="van-sale-shop" />
-              <div className="mt-2 rounded-xl overflow-hidden" style={{ border: `1px solid ${COLORS.border}` }}>
-                {(shops.data ?? []).slice(0, 8).map(s => (
-                  <button key={s.id} type="button" className="w-full text-left px-4 py-2.5 text-sm hover:bg-surface-light flex items-center justify-between gap-3" onClick={() => setShop(s)}>
-                    <span style={{ color: COLORS.textPrimary }}>{s.name} <span style={{ color: COLORS.textTertiary, fontSize: 12 }}>{s.ownerName ?? ""}</span></span>
-                    {Number(s.debt ?? 0) > 0 && <span className="font-data text-xs" style={{ color: "var(--color-warning-text)" }}>{t("долг", "qarz")} {fmt(Number(s.debt))}</span>}
-                  </button>
-                ))}
-                {!shops.data?.length && <div className="px-4 py-3 text-sm" style={{ color: COLORS.textTertiary }}>{shops.isLoading ? t("Загрузка…", "Yuklanmoqda…") : shops.isError ? errorText(shops.error) : t("Ничего не найдено", "Hech narsa topilmadi")}</div>}
-              </div>
-            </>
-          )}
-        </div>
-
-        <div>
-          <span className={modalSectionLabel} style={{ color: COLORS.textTertiary }}>{t("Товар в машине", "Mashinadagi tovar")}</span>
-          {day.isError ? <SectionNotice kind="error" message={errorText(day.error)} onRetry={() => day.refetch()} /> : (
-            <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${COLORS.border}` }}>
-              {stock.map(l => (
-                <div key={l.productId} className="flex items-center gap-3 px-3 py-2">
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="text-sm truncate" style={{ color: COLORS.textPrimary }}>{l.name}</div>
-                    <div className="font-data text-xs" style={{ color: COLORS.textTertiary }}>{fmt(price.get(l.productId) ?? l.unitPrice)} · {t("годного", "yaroqli")} {formatQty(l.sellable)}</div>
-                  </div>
-                  <DecimalInput className="neo-input font-data" style={{ width: 88, textAlign: "right" }} placeholder="0" disabled={l.sellable <= 0} value={qty[l.productId] ?? ""} onValueChange={v => setQty(q => ({ ...q, [l.productId]: v }))} aria-label={l.name} data-testid={`van-sale-qty-${l.productId}`} />
-                </div>
+    <AppModal open onClose={onClose} dirty={lines.length > 0} maxWidth={620} title={t(`Продажа с «${van.name}»`, `«${van.name}» dan sotuv`)} subtitle={van.driverName ?? undefined}
+      footer={<ModalFoot onCancel={onClose} icon={Check} busy={sale.isPending} disabled={!shop || !items.length || quote.isFetching || total == null} onSubmit={submit} testId="van-sale-submit"
+        label={<>{t("Продать", "Sotish")}{total ? ` · ${fmt(total)}` : ""}</>} />}>
+      <div>
+        <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
+        {shop ? (
+          <div className="pick-box" data-h="free">
+            <div className="line-row"><Store size={17} aria-hidden /><span><b>{shop.name}</b></span><button type="button" className="row-btn tap" onClick={() => setShop(null)}>{t("Сменить", "Almashtirish")}</button></div>
+          </div>
+        ) : (
+          <>
+            <PickSearch value={search} onChange={setSearch} testId="van-sale-shop" placeholder={t("Название магазина или владелец", "Do'kon nomi yoki egasi")} />
+            <div className="pick-box" data-h="short">
+              {(shops.data ?? []).slice(0, 8).map(s => (
+                <button key={s.id} type="button" className="pick-row" onClick={() => setShop(s)}>
+                  <Store size={17} aria-hidden />
+                  <span><b>{s.name}</b>{s.ownerName && <small>{s.ownerName}</small>}</span>
+                  {Number(s.debt ?? 0) > 0 && <strong>{t("долг", "qarz")} {fmt(Number(s.debt))}</strong>}
+                </button>
               ))}
+              {!shops.data?.length && <p className="pick-empty">{shops.isLoading ? t("Загрузка…", "Yuklanmoqda…") : shops.isError ? errorText(shops.error) : t("Ничего не найдено", "Hech narsa topilmadi")}</p>}
             </div>
-          )}
-          {quote.isError && <p className="text-sm mt-2" style={{ color: "var(--color-danger-text)" }}>{errorText(quote.error)}</p>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="range-pills">{METHODS.map(([k, label]) => <button key={k} type="button" className={"range-pill tap" + (method === k ? " active" : "")} onClick={() => { setMethod(k); setPaid(""); }} data-testid={`van-sale-method-${k}`}>{label}</button>)}</div>
-          {method !== "debt" && <DecimalInput className="neo-input font-data" style={{ width: 160 }} value={paid} onValueChange={setPaid} placeholder={total ? String(total) : ""} aria-label={t("Заплатил сейчас", "Hozir to'ladi")} data-testid="van-sale-paid" />}
-        </div>
+          </>
+        )}
       </div>
+
+      <div>
+        <p className={modalSectionLabel}>{t("Товар в машине", "Mashinadagi tovar")}</p>
+        {day.isError ? <SectionNotice kind="error" message={errorText(day.error)} onRetry={() => day.refetch()} /> : (
+          <div className="count-list">
+            {stock.map(l => {
+              const much = Number(qty[l.productId]) > l.sellable;
+              return (
+                <div key={l.productId} className="count-row" data-bad={much ? "" : undefined} data-off={l.sellable <= 0 ? "" : undefined}>
+                  <p><b>{l.name}</b><small>{fmt(price.get(l.productId) ?? l.unitPrice)} · {t("годного", "yaroqli")} {formatQty(l.sellable)}</small></p>
+                  <DecimalInput className="neo-input" placeholder="0" disabled={l.sellable <= 0} value={qty[l.productId] ?? ""} onValueChange={v => setQty(q => ({ ...q, [l.productId]: v }))}
+                    aria-label={l.name} aria-invalid={much} data-testid={`van-sale-qty-${l.productId}`} />
+                </div>
+              );
+            })}
+            {day.data && !stock.length && <p className="pick-empty">{t("В машине пусто", "Mashina bo'sh")}</p>}
+          </div>
+        )}
+        {quote.isError && <p className="notice" data-tone="danger">{errorText(quote.error)}</p>}
+      </div>
+
+      <div>
+        <p className={modalFieldLabel}>{t("Способ оплаты", "To'lov usuli")}</p>
+        <PayWays ways={WAYS} value={method} onPick={k => { setMethod(k); setPaid(""); }} testId="van-sale-method" />
+      </div>
+      {method !== "debt" && (
+        <label className="field">
+          <span>{t("Заплатил сейчас", "Hozir to'ladi")}</span>
+          <SumInput className="neo-input" value={paid} onValueChange={setPaid} placeholder={total ? fmt(total) : t("вся сумма", "butun summa")} data-testid="van-sale-paid" />
+          <small>{t("Пусто — значит, заплатил всё", "Bo'sh qolsa — hammasini to'lagan")}</small>
+        </label>
+      )}
+      {!!total && (
+        <div className="sums">
+          {credit > 0 && <p><span>{t("В долг магазина", "Do'kon qarziga")}</span><b data-tone="warning">{fmt(credit)}</b></p>}
+          <p data-total=""><span>{t("Итого", "Jami")}</span><b>{fmt(total)}</b></p>
+        </div>
+      )}
     </AppModal>
   );
 }

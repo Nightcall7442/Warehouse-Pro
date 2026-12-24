@@ -1,13 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import { format } from "@/lib/business-time";
-import { Loader2 } from "lucide-react";
+import { Banknote, Loader2, Plus } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { labelled, PAYMENT_METHOD_LABEL } from "@/lib/entity-labels";
 import { errorText } from "@/lib/error-text";
+import { money } from "@/components/counterparties/constants";
+import { KpiIcon } from "@/components/KpiIcon";
 
 // ── Supplier Debt Section ────────────────────────────────────────────────────
 //
@@ -33,8 +35,9 @@ export function SupplierDebtSection({ arrivalId }: { arrivalId: number }) {
 
   const payMutation = trpc.supplier.pay.useMutation({
     onSuccess: () => {
-      utils.supplier.getSupplyByArrival.invalidate({ arrivalId });
-      utils.supplier.list.invalidate();
+      // Долг меняется и в карточке поставщика, и в столбце списка приходов.
+      void utils.supplier.invalidate();
+      void utils.arrival.list.invalidate();
       setShowPayForm(false);
       setPayAmount("");
       setPayNotes("");
@@ -47,96 +50,73 @@ export function SupplierDebtSection({ arrivalId }: { arrivalId: number }) {
   if (isLoading) return null;
   if (!supply) return null;
 
-  const currencyFmt = (n: number) => `${n.toLocaleString("ru-RU")} ${supply.currency}`;
+  const sum = (n: number) => money(n, supply.currency);
   const hasDebt = supply.debt > 0.005;
+  const paidPart = supply.amount > 0 ? Math.min(100, supply.paid / supply.amount * 100) : 0;
+  const ready = Number(payAmount) > 0;
 
   return (
-    <div style={{ marginTop: "20px" }}>
-      <p style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-tertiary)", marginBottom: "12px" }}>
-        {t("Долг поставщику", "Yetkazib beruvchiga qarz")}
-      </p>
-      <div style={{ padding: "16px", borderRadius: "12px", background: "var(--color-surface-light)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
-          <div>
-            <p style={{ fontSize: "14px", fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{supply.supplierName}</p>
-            <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{supply.supplyNumber}</p>
-          </div>
-          {supply.overdue && (
-            <span style={{ fontSize: "11px", fontWeight: 600, padding: "4px 10px", borderRadius: "8px", background: "color-mix(in srgb, var(--color-danger) 10%, transparent)", color: "var(--color-danger-text)" }}>
-              {t("Просрочено", "Muddati o'tgan")}
-            </span>
-          )}
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: hasDebt || showPayForm ? "12px" : 0 }}>
-          <div>
-            <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "4px" }}>{t("Сумма", "Summa")}</p>
-            <p style={{ fontSize: "14px", fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{currencyFmt(supply.amount)}</p>
-          </div>
-          <div>
-            <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "4px" }}>{t("Оплачено", "To'landi")}</p>
-            <p style={{ fontSize: "14px", fontWeight: 600, color: "var(--color-success-text, #16a34a)", margin: 0 }}>{currencyFmt(supply.paid)}</p>
-          </div>
-          <div>
-            <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "4px" }}>{t("Остаток", "Qoldiq")}</p>
-            <p style={{ fontSize: "14px", fontWeight: 700, color: hasDebt ? "var(--color-danger-text)" : "var(--color-text-primary)", margin: 0 }}>{currencyFmt(supply.debt)}</p>
+    <section className="section-card">
+      <div className="section-card-head">
+        <div className="card-title">
+          <KpiIcon icon={Banknote} color={hasDebt ? "red" : "green"} size={40} iconSize={19} />
+          <div className="min-w-0">
+            <h2>{t("Долг поставщику", "Yetkazib beruvchiga qarz")}</h2>
+            <p>{supply.supplierName} · {supply.supplyNumber}</p>
           </div>
         </div>
+        {supply.overdue && <span className="state-pill" style={{ "--pill": "var(--color-danger-text)" } as CSSProperties}>{t("Просрочено", "Muddati o'tgan")}</span>}
+      </div>
+      <div className="section-card-body">
+        <div className="debt-line">
+          <b data-tone={hasDebt ? "danger" : "success"}>{hasDebt ? sum(supply.debt) : t("Оплачено полностью", "To'liq to'langan")}</b>
+          <span>{t(`из ${sum(supply.amount)}`, `${sum(supply.amount)} dan`)}{supply.paid > 0 && hasDebt && <> · {t("оплачено", "to'landi")} {sum(supply.paid)}</>}</span>
+        </div>
+        <div className="debt-bar" aria-hidden><i style={{ width: `${paidPart}%` }} /></div>
 
         {supply.payments.length > 0 && (
-          <div style={{ marginBottom: hasDebt || showPayForm ? "12px" : 0 }}>
-            {supply.payments.map((p) => (
-              <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--color-border)", fontSize: "12px" }}>
-                <span style={{ color: "var(--color-text-secondary)" }}>
-                  {format(new Date(p.paidAt), "dd.MM.yyyy")} · {labelled(PAYMENT_METHOD_LABEL, p.paymentMethod, lang)}
-                </span>
-                <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>{currencyFmt(Number(p.amount))}</span>
-              </div>
+          <ul className="debt-pays">
+            {supply.payments.map(p => (
+              <li key={p.id}><span>{format(new Date(p.paidAt), "dd.MM.yyyy")} · {labelled(PAYMENT_METHOD_LABEL, p.paymentMethod, lang)}</span><b>{sum(Number(p.amount))}</b></li>
             ))}
-          </div>
+          </ul>
         )}
 
         {hasDebt && !showPayForm && (
-          <button onClick={() => { setPayAmount(supply.debt.toFixed(2)); setShowPayForm(true); }} className="neo-btn-primary neo-btn-sm">
-            {t("Записать платёж", "To'lov yozish")}
+          <button type="button" onClick={() => { setPayAmount(supply.debt.toFixed(2)); setShowPayForm(true); }} className="tool-btn tool-btn-wide" data-tone="primary" style={{ marginTop: 14 }}>
+            <Plus size={17} />{t("Записать платёж", "To'lov yozish")}
           </button>
         )}
 
         {hasDebt && showPayForm && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="font-label text-[10px] text-secondary mb-1.5 block">{t("Сумма", "Summa")} ({supply.currency})</label>
-                <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={payAmount} onValueChange={setPayAmount} />
-              </div>
-              <div>
-                <label className="font-label text-[10px] text-secondary mb-1.5 block">{t("Способ", "Usul")}</label>
-                <PremiumSelect value={payMethod} onChange={v => setPayMethod(v as "cash" | "card" | "transfer")}
-                  options={[
-                    { value: "cash", label: PAYMENT_METHOD_LABEL.cash[lang] },
-                    { value: "card", label: PAYMENT_METHOD_LABEL.card[lang] },
-                    { value: "transfer", label: PAYMENT_METHOD_LABEL.transfer[lang] },
-                  ]} width="100%" />
-              </div>
-            </div>
-            <input className="neo-input" placeholder={t("Примечание (необязательно)", "Izoh (ixtiyoriy)")} value={payNotes} onChange={e => setPayNotes(e.target.value)} />
-            <div className="flex gap-2">
-              <button
-                onClick={() => Number(payAmount) > 0 && payMutation.mutate({
+          <div className="doc-fields" style={{ marginTop: 14 }}>
+            <label className="field"><span>{t("Сумма", "Summa")}, {supply.currency === "UZS" ? t("сум", "so'm") : supply.currency}</span>
+              <SumInput className="neo-input" style={{ textAlign: "right" }} value={payAmount} onValueChange={setPayAmount} />
+            </label>
+            <label className="field"><span>{t("Способ", "Usul")}</span>
+              <PremiumSelect value={payMethod} onChange={v => setPayMethod(v as "cash" | "card" | "transfer")}
+                options={[
+                  { value: "cash", label: PAYMENT_METHOD_LABEL.cash[lang] },
+                  { value: "card", label: PAYMENT_METHOD_LABEL.card[lang] },
+                  { value: "transfer", label: PAYMENT_METHOD_LABEL.transfer[lang] },
+                ]} width="100%" />
+            </label>
+            <label className="field" data-wide=""><span>{t("Примечание", "Izoh")}</span>
+              <input className="neo-input" placeholder={t("Необязательно", "Ixtiyoriy")} value={payNotes} onChange={e => setPayNotes(e.target.value)} />
+            </label>
+            <div className="flex gap-2" style={{ gridColumn: "1 / -1" }}>
+              <button type="button" className="neo-btn-primary flex-1" style={{ minHeight: 44, justifyContent: "center" }} disabled={payMutation.isPending || !ready}
+                onClick={() => ready && payMutation.mutate({
                   supplyId: supply.id, amount: payAmount, paymentMethod: payMethod,
                   notes: payNotes || undefined, idempotencyKey,
-                })}
-                disabled={payMutation.isPending || !(Number(payAmount) > 0)}
-                className="neo-btn-primary neo-btn-sm flex-1"
-                style={{ opacity: payMutation.isPending || !(Number(payAmount) > 0) ? 0.5 : 1 }}
-              >
-                {payMutation.isPending ? <Loader2 size={13} className="animate-spin" /> : t("Сохранить", "Saqlash")}
+                })}>
+                {payMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : t("Сохранить", "Saqlash")}
               </button>
-              <button onClick={() => setShowPayForm(false)} className="neo-btn neo-btn-sm flex-1">{t("Отмена", "Bekor qilish")}</button>
+              <button type="button" onClick={() => setShowPayForm(false)} className="neo-btn flex-1" style={{ minHeight: 44, justifyContent: "center" }}>{t("Отмена", "Bekor qilish")}</button>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

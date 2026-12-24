@@ -81,12 +81,13 @@ describe("выгрузка не отменяется условием у выз�
       оттуда уберут, оно начнёт разрешать ровно ту беду, ради которой
       написано.
     */
-    const excel = readFileSync(join(SRC, "lib", "excel.ts"), "utf8");
-    const exp = readFileSync(join(SRC, "lib", "export.ts"), "utf8");
-
-    for (const [name, text] of [["lib/excel.ts", excel], ["lib/export.ts", exp]] as const) {
-      expect(text, `${name}: пустой набор проходит молча`).toMatch(/notify\.info\(/);
-      expect(text, `${name}: отказ сборки уходит в консоль`).toMatch(/catch[\s\S]{0,120}notify\.error\(/);
+    const lib = (name: string) => readFileSync(join(SRC, "lib", name), "utf8");
+    // Файл у обеих собирает одно место — оно и отвечает.
+    for (const name of ["excel.ts", "export.ts"]) {
+      expect(lib(name), `lib/${name}: файл собирается мимо общей книги`).toContain("await saveBook(");
     }
+    const book = lib("excel-book.ts");
+    expect(book, "пустой набор проходит молча").toMatch(/notify\.info\(/);
+    expect(book, "отказ сборки уходит в консоль").toMatch(/catch[\s\S]{0,120}notify\.error\(/);
   });
 });

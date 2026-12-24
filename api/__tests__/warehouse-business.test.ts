@@ -8,6 +8,7 @@ vi.mock("drizzle-orm", () => {
   return {
     eq: (col: unknown, val: unknown) => ({ __kind: "eq", col, val }),
     and: (...conds: unknown[]) => ({ __kind: "and", conds }),
+    or: (...conds: unknown[]) => ({ __kind: "or", conds }),
     like: (col: unknown, val: unknown) => ({ __kind: "like", col, val }),
     desc: (col: unknown) => ({ __kind: "desc", col }),
     sql: sqlFn,

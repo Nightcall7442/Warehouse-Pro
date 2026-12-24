@@ -1,4 +1,7 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { likeTerm, orPhone } from "./search-text";
+
+export { phoneDigits } from "./search-text";
 
 /*
   Строка поиска на «Заказах»: номер заказа, название магазина, его владелец и
@@ -28,18 +31,6 @@ import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
   «Всего» считала бы не те заказы, что стоят в таблице под ней.
 */
 
-/** Цифры номера, если строка похожа на телефон; иначе null. */
-export function phoneDigits(raw: string): string | null {
-  const s = raw.trim();
-  if (!/^[\d\s+()\-.]+$/.test(s)) return null;
-  let digits = s.replace(/\D/g, "");
-  if (digits.length < 5) return null;
-  // Полный номер с кодом страны находит и записанный без кода: «+998 90 123
-  // 45 67» → «901234567», а это подстрока обеих записей.
-  if (digits.length === 12 && digits.startsWith("998")) digits = digits.slice(3);
-  return digits;
-}
-
 /** Столбцы магазина — таблицей из join или подзапросом (s2.name). */
 export interface ShopSearchColumns {
   name: SQLWrapper;
@@ -47,17 +38,17 @@ export interface ShopSearchColumns {
   phone: SQLWrapper;
 }
 
-/** Магазин подходит под строку: название, владелец, телефон по цифрам. */
-export function shopMatches(raw: string, shop: ShopSearchColumns): SQL {
-  const term = `%${raw.trim()}%`;
-  const digits = phoneDigits(raw);
-  const byPhone = digits
-    ? sql` OR REGEXP_REPLACE(${shop.phone}, '[^0-9]', '') LIKE ${`%${digits}%`}`
-    : sql``;
-  return sql`(${shop.name} LIKE ${term} OR ${shop.ownerName} LIKE ${term}${byPhone})`;
+/**
+ * Магазин подходит под строку: название, владелец, телефон по цифрам.
+ * atLeast — сколько цифр уже считать телефоном: рядом с номерами заказов пять,
+ * в списках одних магазинов — PHONE_TAIL.
+ */
+export function shopMatches(raw: string, shop: ShopSearchColumns, atLeast = 5): SQL {
+  const term = likeTerm(raw);
+  return sql`(${shop.name} LIKE ${term} OR ${shop.ownerName} LIKE ${term}${orPhone(shop.phone, raw, atLeast)})`;
 }
 
 /** Заказ подходит под строку: его номер или его магазин. */
 export function orderMatches(raw: string, orderNumber: SQLWrapper, shop: ShopSearchColumns): SQL {
-  return sql`(${orderNumber} LIKE ${`%${raw.trim()}%`} OR ${shopMatches(raw, shop)})`;
+  return sql`(${orderNumber} LIKE ${likeTerm(raw)} OR ${shopMatches(raw, shop)})`;
 }

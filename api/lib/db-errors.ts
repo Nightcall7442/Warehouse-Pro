@@ -74,6 +74,12 @@ export function rootMessage(err: unknown): string {
   return !outer || outer === inner ? inner : `${inner} ← ${outer.slice(0, 200)}`;
 }
 
+/** Строку не удалить: на неё ссылаются другие таблицы (внешний ключ). */
+export function isStillReferenced(err: unknown): boolean {
+  return chainOf(err).some(e => e.code === "ER_ROW_IS_REFERENCED_2" || e.code === "ER_ROW_IS_REFERENCED" || e.errno === 1451
+    || !!e.message?.includes("a foreign key constraint fails"));
+}
+
 /** Нарушен какой-то уникальный индекс — на любом уровне вложенности. */
 export function isDuplicateEntry(err: unknown): boolean {
   return chainOf(err).some(e => e.code === "ER_DUP_ENTRY" || e.errno === 1062);

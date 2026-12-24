@@ -1,6 +1,6 @@
 import React from "react";
 import type { LucideIcon } from "lucide-react";
-import { COLORS } from "./types";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
 import { AppModal } from "@/components/ui/AppModal";
 
 /*
@@ -9,18 +9,15 @@ import { AppModal } from "@/components/ui/AppModal";
   обводка вокруг кнопок и полей читалась как чужой продукт («дёшево»).
   Цели касания — 44 точки.
 */
-export function Section({ title, icon: Icon, children }: {
-  title: string; icon: LucideIcon; children: React.ReactNode;
+export function Section({ title, icon, color = "amber", children }: {
+  title: string; icon: LucideIcon; color?: KpiColor; children: React.ReactNode;
 }) {
   return (
-    <section className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }}>
-      <div style={{ padding: "16px 20px 0", display: "flex", alignItems: "center", gap: "10px", minHeight: 44 }}>
-        <div style={{ width: "32px", height: "32px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-primary-subtle)", color: COLORS.primaryText, flexShrink: 0 }}>
-          <Icon size={16} />
-        </div>
-        <h3 style={{ fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary, margin: 0 }}>{title}</h3>
+    <section className="section-card console-form">
+      <div className="section-card-head">
+        <div className="card-title"><KpiIcon icon={icon} color={color} size={38} iconSize={18} /><h2>{title}</h2></div>
       </div>
-      <div style={{ padding: "14px 20px 20px" }}>{children}</div>
+      <div className="section-card-body">{children}</div>
     </section>
   );
 }
@@ -51,7 +48,7 @@ export function Modal({ onClose, title, subtitle, footer, maxWidth = 480, childr
 export function Input({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div>
-      <label style={{ fontSize: "12px", fontWeight: 600, color: COLORS.textSecondary, display: "block", marginBottom: "6px" }}>{label}</label>
+      <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)", display: "block", marginBottom: "6px" }}>{label}</label>
       <input {...props} className="neo-input w-full" style={{ minHeight: 44, fontSize: 14, ...props.style }} />
     </div>
   );

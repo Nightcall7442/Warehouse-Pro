@@ -1,16 +1,17 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { Loader2, Send, CheckCircle2, XCircle, CalendarDays, ShoppingCart, Package, AlertTriangle } from "lucide-react";
+import { Loader2, Send, XCircle, CalendarDays, ShoppingCart, Package, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { TelegramRules } from "./TelegramRules";
 import { TelegramTeam } from "./TelegramTeam";
 import { errorText } from "@/lib/error-text";
+import { KpiIcon } from "@/components/KpiIcon";
+import { Field, FieldGroup, SetRow, SetWait } from "./ui";
 
 export function TelegramSettings() {
   const [chatId, setChatId] = useState("");
-  const chatIdInputId = useId();
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const { user } = useAuth();
@@ -67,90 +68,57 @@ export function TelegramSettings() {
     onError:   (e) => notify.error(errorText(e)),
   });
 
+  // Готовая ссылка на бота есть не всегда: без неё ручной способ — единственный.
+  const manualOnly = !deepLink?.url;
+
   return (
-    <div className="space-y-4">
+    <div>
       {status?.connected ? (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg"
-          style={{ background: "rgba(74,222,128,.10)", border: "1px solid rgba(74,222,128,.25)" }}>
-          <CheckCircle2 size={18} className="text-success flex-shrink-0" />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-primary">{t("Telegram подключён", "Telegram ulangan")}</p>
-            <p className="text-xs text-secondary mt-0.5">chat_id: {status.chatId}</p>
-          </div>
-          <button onClick={() => remove.mutate()} disabled={remove.isPending}
-            className="neo-btn h-9 px-3 text-xs flex items-center gap-1.5"
-            style={{ color: "var(--color-danger)" }}>
-            {remove.isPending ? <Loader2 size={11} className="animate-spin" /> : <XCircle size={11} />}
-            {t("Отключить", "Uzish")}
+        <SetRow lead={<KpiIcon icon={Send} color="green" size={42} iconSize={19} />} title={t("Telegram подключён", "Telegram ulangan")} note={<>chat_id: <span className="font-data">{status.chatId}</span></>}>
+          <button type="button" onClick={() => remove.mutate()} disabled={remove.isPending} className="row-btn row-btn-danger set-row-off">
+            {remove.isPending ? <Loader2 size={16} className="animate-spin" /> : <XCircle size={16} />}{t("Отключить", "Uzish")}
           </button>
-        </div>
+        </SetRow>
       ) : (
-        <div className="space-y-4">
-          {/* One-tap deep link */}
-          {deepLink?.url && (
-            <a href={deepLink.url} target="_blank" rel="noopener noreferrer"
-              className="flex items-center gap-3 px-4 py-3 rounded-lg transition-all hover:opacity-90"
-              style={{ background: "linear-gradient(135deg, #0072ad, #005f8f)", color: "#fff" }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
-              </svg>
-              <div>
-                <p className="text-sm font-semibold">{t("Подключить в 1 клик", "1 bosishda ulash")}</p>
-                <p className="text-xs">{t("Откроется Telegram бот", "Telegram bot ochiladi")}</p>
-              </div>
+        <FieldGroup first>
+          {!manualOnly && (
+            <a href={deepLink.url} target="_blank" rel="noopener noreferrer" className="neo-btn-primary set-btn" data-full="">
+              <Send size={17} />{t("Подключить в 1 клик", "1 bosishda ulash")}
             </a>
           )}
+          {!manualOnly && <p className="set-hint">{t("Откроется Telegram бот", "Telegram bot ochiladi")}</p>}
 
-          <div className="px-4 py-3 rounded-lg space-y-2 text-sm" style={{ background: "var(--color-surface-light, #f6f4f0)" }}>
-            <p className="font-medium text-primary">{t("Или вручную:", "Yoki qo'lda:")}</p>
-            <ol className="list-decimal list-inside space-y-1.5 text-secondary">
-              <li>{t("Откройте Telegram → найдите", "Telegramni oching →")} <code className="px-1 rounded text-primary" style={{ background: "var(--color-primary-subtle)" }}>@userinfobot</code></li>
+          <div className="set-manual" data-only={manualOnly || undefined}>
+            <b>{manualOnly ? t("Подключить вручную", "Qo'lda ulash") : t("Или вручную", "Yoki qo'lda")}</b>
+            <ol>
+              <li>{t("Откройте Telegram → найдите", "Telegramni oching →")} <code>@userinfobot</code></li>
               <li>{t("Нажмите /start — получите свой числовой ID", "/start → raqamli ID olasiz")}</li>
               <li>{t("Вставьте ID ниже и нажмите «Подключить»", "ID-ni quyida kiriting va «Ulash» tugmasini bosing")}</li>
             </ol>
-          </div>
-          <div>
-            {/* Подпись стояла рядом с полем, а не вокруг него, и без htmlFor —
-                связи не было вовсе: скринридер читал безымянный инпут, а клик
-                по подписи не ставил в него курсор. */}
-            <label htmlFor={chatIdInputId} className="block text-[13px] font-medium text-secondary mb-1.5">
-              {t("Ваш Telegram chat ID", "Telegram chat ID")}
-            </label>
-            <div className="flex gap-2">
-              <input id={chatIdInputId} className="neo-input flex-1 font-data"
-                placeholder={t("Например: 123456789", "Masalan: 123456789")}
-                value={chatId} onChange={e => setChatId(e.target.value.replace(/\D/g, ""))} />
-              <button onClick={() => chatId && save.mutate({ chatId })}
-                disabled={save.isPending || !chatId}
-                className="neo-btn-primary flex items-center gap-2 disabled:opacity-40">
-                {save.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                {t("Подключить", "Ulash")}
+            <div className="set-inline">
+              <Field label={t("Ваш Telegram chat ID", "Telegram chat ID")}>
+                <input className="neo-input font-data" inputMode="numeric" placeholder={t("Например: 123456789", "Masalan: 123456789")}
+                  value={chatId} onChange={e => setChatId(e.target.value.replace(/\D/g, ""))} />
+              </Field>
+              <button type="button" onClick={() => chatId && save.mutate({ chatId })} disabled={save.isPending || !chatId} className={manualOnly ? "neo-btn-primary" : "neo-btn"}>
+                {save.isPending && <Loader2 size={16} className="animate-spin" />}{t("Подключить", "Ulash")}
               </button>
             </div>
           </div>
-        </div>
+        </FieldGroup>
       )}
 
-      <div style={{ borderTop: "1px solid var(--color-border, #d8d5cd)", paddingTop: 16 }}>
-        <p className="text-sm font-semibold text-primary mb-3">
-          {t("Вы будете получать", "Quyidagilarni olasiz")}
-        </p>
-        <ul className="space-y-2.5 text-sm text-secondary">
+      <FieldGroup title={t("Вы будете получать", "Quyidagilarni olasiz")}>
+        <ul className="set-list">
           {/* Список — ровно события из правил ниже; обещать то, чего бот не шлёт, нельзя. */}
           {[
             { Icon: CalendarDays,  text: t("Утром — план визитов и доставок", "Ertalab — tashrif va yetkazish rejasi") },
             { Icon: ShoppingCart,  text: t("Новые заказы и заказы, ждущие подтверждения", "Yangi va tasdiqlashni kutayotgan buyurtmalar") },
             { Icon: Package,       text: t("Доставлен / не доставлен, недостача при сборке", "Yetkazildi / yetkazilmadi, yig'ishda kamomad") },
             { Icon: AlertTriangle, text: t("Низкий остаток, просроченные долги, вечерняя сводка", "Kam qoldiq, muddati o'tgan qarzlar, kechki hisobot") },
-          ].map(({ Icon, text }) => (
-            <li key={text} className="flex items-center gap-2.5">
-              <Icon size={15} className="flex-shrink-0 text-tertiary" />
-              {text}
-            </li>
-          ))}
+          ].map(({ Icon, text }) => <li key={text}><Icon size={17} />{text}</li>)}
         </ul>
-      </div>
-
+      </FieldGroup>
 
       {/*
         Проверка и сводка — только директору: обе трогают организацию целиком.
@@ -160,64 +128,47 @@ export function TelegramSettings() {
         или нет. Без неё ответ приходил случайным событием через день.
       */}
       {user?.role === "ceo" && (
-        <div className="pt-4 space-y-3" style={{ borderTop: "1px solid var(--color-border)" }}>
-          <p className="text-sm font-semibold text-primary">
-            {t("Проверить и посмотреть", "Tekshirish va ko'rish")}
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            <input
-              className="neo-input flex-1 min-w-[200px]"
-              placeholder={t("Текст проверочного сообщения", "Sinov xabari matni")}
-              value={testText}
-              onChange={e => setTestText(e.target.value)}
-            />
-            <button
-              className="neo-btn"
-              disabled={broadcast.isPending}
+        <FieldGroup title={t("Проверить и посмотреть", "Tekshirish va ko'rish")}>
+          <div className="set-inline">
+            <Field label={t("Текст проверочного сообщения", "Sinov xabari matni")}>
+              <input className="neo-input" value={testText} onChange={e => setTestText(e.target.value)} />
+            </Field>
+            <button type="button" className="neo-btn" disabled={broadcast.isPending}
               onClick={() => {
                 const text = testText.trim();
                 if (!text) return notify.error(t("Напишите текст", "Matn yozing"));
                 broadcast.mutate({ message: text });
-              }}
-            >
+              }}>
               {t("Отправить проверку", "Sinov yuborish")}
             </button>
           </div>
 
-          <div>
-            <button className="neo-btn" onClick={() => setShowDigest(v => !v)}>
+          <div className="set-acts">
+            <button type="button" className="neo-btn" aria-expanded={showDigest} onClick={() => setShowDigest(v => !v)}>
               {showDigest
                 ? t("Скрыть сводку за день", "Kunlik hisobotni yashirish")
                 : t("Показать сводку за день", "Kunlik hisobotni ko'rsatish")}
             </button>
-            {showDigest && (
-              digestQ.isLoadingError ? (
-                <p className="text-sm text-danger mt-2">
-                  {t("Не удалось собрать сводку", "Hisobotni yig'ib bo'lmadi")}
-                </p>
-              ) : digestQ.isLoading ? (
-                <div className="h-20 bg-surface-light animate-pulse rounded-xl mt-2" />
-              ) : (
-                /*
-                  Показывается ровно тот текст, который уходит в телеграм, —
-                  не пересобранный из чисел. Иначе экран говорил бы одно, а
-                  сообщение приходило другое, и проверить это было бы нечем.
-                */
-                <pre className="mt-2 p-3 rounded-xl text-xs whitespace-pre-wrap"
-                  style={{ background: "var(--color-surface-light)", color: "var(--color-text-secondary)" }}>
-                  {digestQ.data?.text}
-                </pre>
-              )
-            )}
           </div>
-        </div>
+          {showDigest && (
+            digestQ.isLoadingError ? (
+              <p className="set-hint" data-tone="danger">{t("Не удалось собрать сводку", "Hisobotni yig'ib bo'lmadi")}</p>
+            ) : digestQ.isLoading ? <SetWait rows={3} /> : (
+              /*
+                Показывается ровно тот текст, который уходит в телеграм, —
+                не пересобранный из чисел. Иначе экран говорил бы одно, а
+                сообщение приходило другое, и проверить это было бы нечем.
+              */
+              <pre className="set-digest">{digestQ.data?.text}</pre>
+            )
+          )}
+        </FieldGroup>
       )}
 
       {/* Кому что приходит — только директору: это настройка организации, а не
           личная. Остальные видят выше, что придёт лично им. */}
       {user?.role === "ceo" && (
-        <div className="pt-4" style={{ borderTop: "1px solid var(--color-border)" }}>
+        <>
           {/*
             Подключение сотрудников стоит ПЕРЕД правилами рассылки.
 
@@ -227,7 +178,7 @@ export function TelegramSettings() {
           */}
           <TelegramTeam />
           <TelegramRules />
-        </div>
+        </>
       )}
     </div>
   );

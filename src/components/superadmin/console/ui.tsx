@@ -3,6 +3,11 @@ import { Link } from "react-router";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
+import { SectionNotice } from "@/components/SectionNotice";
+import { StatTile } from "@/components/StatTile";
+import { tintInk } from "@/lib/color-mix";
+import { errorText } from "@/lib/error-text";
+import type { KpiColor } from "@/components/KpiIcon";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Детали консоли платформы — на общей дизайн-системе продукта.
@@ -24,17 +29,17 @@ export type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "i
 const TONE: Record<Tone, { bg: string; fg: string }> = {
   neutral: { bg: "var(--color-surface-light)", fg: "var(--color-text-secondary)" },
   primary: { bg: "var(--color-primary-subtle)", fg: "var(--color-primary-text)" },
-  success: { bg: "var(--color-success-subtle)", fg: "var(--color-success-text)" },
-  warning: { bg: "var(--color-warning-subtle)", fg: "var(--color-warning-text)" },
-  danger:  { bg: "var(--color-danger-subtle)",  fg: "var(--color-danger-text)" },
-  info:    { bg: "var(--color-info-subtle)",    fg: "var(--color-info-text)" },
+  success: { bg: "var(--color-success-subtle)", fg: tintInk("var(--color-success-text)") },
+  warning: { bg: "var(--color-warning-subtle)", fg: tintInk("var(--color-warning-text)") },
+  danger:  { bg: "var(--color-danger-subtle)",  fg: tintInk("var(--color-danger-text)") },
+  info:    { bg: "var(--color-info-subtle)",    fg: tintInk("var(--color-info-text)") },
 };
 
-/** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия. */
-export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия; quiet убирает там и подпись. */
+export function PageHead({ title, subtitle, actions, quiet }: { title: string; subtitle?: ReactNode; actions?: ReactNode; quiet?: boolean }) {
   return (
-    <div className="flex items-end justify-between gap-3 flex-wrap" style={{ marginBottom: 20 }}>
-      <div className="min-w-0">
+    <div className={`${quiet && !actions ? "hidden md:flex" : "flex"} items-center md:items-end justify-between gap-3 flex-wrap`} style={{ marginBottom: 20 }}>
+      <div className={`min-w-0 ${quiet ? "hidden md:block" : ""}`}>
         <h1 className="hidden md:block" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.025em", color: "var(--color-text-primary)", margin: 0, lineHeight: 1.15 }}>{title}</h1>
         {subtitle && <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.45 }}>{subtitle}</p>}
       </div>
@@ -64,37 +69,22 @@ export function Panel({ title, count, action, children, testId, flush, style }: 
   );
 }
 
+/** Ответ не пришёл — так и сказано, с повтором: «организаций нет» и «сервер не ответил» — разные новости. */
+export function Failed({ q, bare }: { q: { error?: unknown; refetch: () => unknown }; /** Внутри панели своя карточка не нужна. */ bare?: boolean }) {
+  const notice = <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />;
+  return bare ? <div style={{ padding: "4px 20px 14px" }}>{notice}</div> : <div className="neo-card neo-card-static" style={{ padding: 20, borderRadius: 20 }}>{notice}</div>;
+}
+
 /**
- * Плитка показателя — тот же .kpi-hero, что у «Пользователей» директора.
+ * Плитка показателя — та же, что на главной директора (StatTile).
  * С адресом — вся плитка ссылка: за числом стоит список, и до него один шаг.
  */
-export function Tile({ label, value, suffix, hint, icon: Icon, tone = "primary", to, testId, loading }: {
+const TILE_COLOR: Record<Tone, KpiColor> = { neutral: "gray", primary: "amber", success: "green", warning: "orange", danger: "red", info: "blue" };
+export function Tile({ label, value, suffix, hint, icon, tone = "primary", to, testId, loading }: {
   label: string; value: ReactNode; suffix?: string; hint?: ReactNode; icon: LucideIcon; tone?: Tone;
   to?: string; testId?: string; loading?: boolean;
 }) {
-  const body = (
-    <>
-      <div className="flex items-start justify-between gap-2" style={{ marginBottom: 14 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>{label}</span>
-        <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: TONE[tone].bg }}>
-          <Icon size={18} color={TONE[tone].fg} />
-        </span>
-      </div>
-      {loading
-        ? <div style={{ height: 30, width: "60%", borderRadius: 8, background: "var(--color-surface-light)" }} />
-        : (
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{value}</span>
-            {suffix && <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-tertiary)" }}>{suffix}</span>}
-          </div>
-        )}
-      {hint && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 8, lineHeight: 1.4 }}>{hint}</div>}
-    </>
-  );
-  const style: CSSProperties = { padding: 18, borderRadius: 20, display: "block", textDecoration: "none", minHeight: 44 };
-  return to
-    ? <Link to={to} className="kpi-hero" style={style} data-testid={testId}>{body}</Link>
-    : <div className="kpi-hero" style={style} data-testid={testId}>{body}</div>;
+  return <StatTile icon={icon} color={TILE_COLOR[tone]} label={label} value={value} suffix={suffix} note={hint} to={to} testId={testId} loading={loading} />;
 }
 
 /** Метка: тариф, статус, «сверх тарифа». Мягкая заливка тоном, без рамки. */
@@ -173,7 +163,7 @@ export function Group({ children, testId }: { children: ReactNode; testId?: stri
   return <div data-testid={testId} style={{ background: "var(--color-surface)", boxShadow: "var(--shadow-sm)", borderRadius: 20, overflow: "hidden" }}>{children}</div>;
 }
 export function GroupLabel({ children }: { children: ReactNode }) {
-  return <p style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-tertiary)", letterSpacing: "0.07em", textTransform: "uppercase", margin: "0 0 8px 4px" }}>{children}</p>;
+  return <h2 style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 8px 4px" }}>{children}</h2>;
 }
 export function Line({ inset = 64 }: { inset?: number }) {
   return <div style={{ height: 1, background: "var(--color-border-subtle)", marginLeft: inset }} />;
@@ -187,8 +177,8 @@ export function Row({ icon: Icon, tone = "neutral", title, subtitle, right, to, 
   const t = danger ? TONE.danger : TONE[tone];
   const inner = (
     <>
-      <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: t.bg }}>
-        <Icon size={18} color={t.fg} />
+      <span className="icon-tile" style={{ "--tile": t.fg, width: 38, height: 38 } as CSSProperties}>
+        <Icon size={18} />
       </span>
       <span className="flex-1 min-w-0">
         <span className="block" style={{ fontSize: 14.5, fontWeight: 600, color: danger ? t.fg : "var(--color-text-primary)", overflowWrap: "anywhere" }}>{title}</span>

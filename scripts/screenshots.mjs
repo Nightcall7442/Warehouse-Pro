@@ -347,8 +347,9 @@ const PWA_SCENARIOS = {
     // Два товара в корзину: у них «− n +», у третьего ещё «В корзину», внизу — плашка.
     { name: "catalog", path: "/catalog", do: [["click", "css=[data-testid^=catalog-add-] >> nth=0"], ["wait", 400], ["click", "css=[data-testid^=catalog-add-] >> nth=0"], ["wait", 800]],
       marks: [["search", "ph=/Название или код|Nomi yoki kodi/"], ["stepper", "css=[data-testid^=catalog-stepper-] >> nth=0"], ["add", "css=[data-testid^=catalog-add-] >> nth=0"], ["cart", "testid=catalog-cart-bar"], ["checkout", "testid=catalog-checkout"]], after: [] },
+    // Имена меток прежние — они входят в имена картинок собранной книги: new — отбор по состоянию, rings — заголовок дня.
     { name: "orders", path: "/orders",
-      marks: [["refresh", "role=button:/^(Обновить|Yangilash)$/"], ["new", "role=button:/^(Новый|Yangi)$/"], ["rings", "text=/^(Всего|Jami)$/"], ["row", "testid=agent-order-row >> nth=0"], ["fab", "testid=agent-orders-fab"]] },
+      marks: [["refresh", "role=button:/^(Обновить|Yangilash)$/"], ["new", "testid=agent-orders-all"], ["rings", "css=.order-day-head >> nth=0"], ["row", "testid=agent-order-row >> nth=0"], ["fab", "testid=agent-orders-fab"]] },
     /* «Продать первым» (засев: уценка сметаны): фишка оставляет уценённые; карточка товара — цена до уценки зачёркнута. */
     { name: "catalog-sell-first", path: "/catalog", do: [["click", "testid=catalog-chip-sell-first"], ["wait", 700]],
       marks: [["chip", "testid=catalog-chip-sell-first"], ["badge", "css=[data-testid^=catalog-sell-first-] >> nth=0"]], after: [] },

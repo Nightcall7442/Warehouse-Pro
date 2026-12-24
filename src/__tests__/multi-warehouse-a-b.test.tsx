@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, within, fireEvent, cleanup, act } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
+import { MemoryRouter } from "react-router";
 import { LangProvider } from "@/i18n";
 
 /**
@@ -70,7 +71,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const wrap = (ui: React.ReactElement) => render(<LangProvider>{ui}</LangProvider>);
+const wrap = (ui: React.ReactElement) => render(<MemoryRouter><LangProvider>{ui}</LangProvider></MemoryRouter>);
 
 describe("A — один склад: ничего лишнего", () => {
   it("селектора склада в боковом меню больше нет", () => {
@@ -90,8 +91,10 @@ describe("A — один склад: ничего лишнего", () => {
 
   it("страница склада: фишки, «Сравнение» и «Перемещения» — только при multi", () => {
     const page = read("src/pages/Warehouse.tsx");
-    // «Сроки» тоже без фишек: продают только с основного, раздел сам говорит, где лежит партия.
-    expect(page).toContain("{multi && activeTab !== \"compare\" && activeTab !== \"transfers\" && activeTab !== \"reports\" && activeTab !== \"expiry\" && activeTab !== \"vans\" && (");
+    // Фишки — только там, где выбор склада что-то меняет: «Сроки» и «Прогноз» считают по-своему,
+    // «Инвентаризация» спрашивает склад при заведении документа.
+    expect(page).toContain('const PER_WAREHOUSE: readonly Tab[] = ["stock", "reorder", "deadstock"];');
+    expect(page).toContain("{multi && PER_WAREHOUSE.includes(activeTab) && (");
     expect(page).toContain("...(multi ? [");
     expect(page).toContain('{ key: "compare" as const');
     expect(page).toContain('{activeTab === "transfers" && multi && (');
@@ -158,7 +161,7 @@ describe("B — перемещение документом в один шаг",
     fireEvent.click(screen.getByText(/^Вода/));
     fireEvent.change(screen.getByTestId("transfer-search"), { target: { value: "со" } });
     fireEvent.click(screen.getByText(/^Сок/));
-    const lines = within(screen.getByTestId("transfer-lines")).getAllByRole("row").slice(1);
+    const lines = within(screen.getByTestId("transfer-lines")).getAllByTestId(/^transfer-line-/);
     expect(lines).toHaveLength(2);
     expect(lines[0].textContent).toContain("120 шт");
     const inputs = within(screen.getByTestId("transfer-lines")).getAllByPlaceholderText("0");

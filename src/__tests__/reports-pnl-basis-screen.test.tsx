@@ -19,9 +19,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
+type Sheet = { name: string; rows: Array<Record<string, unknown>> };
 const h = vi.hoisted(() => ({
   lang: "ru" as "ru" | "uz",
-  excel: [] as Array<Array<Record<string, unknown>>>,
+  excel: [] as Sheet[][],
   pdf: [] as string[],
 }));
 
@@ -39,8 +40,9 @@ vi.mock("@/i18n", () => ({
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1, role: "ceo" } }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: unknown) => String(v) }) }));
-vi.mock("@/lib/excel", () => ({
-  exportToExcel: vi.fn(async (rows: Array<Record<string, unknown>>) => { h.excel.push(rows); }),
+vi.mock("@/lib/excel", () => ({ exportToExcel: vi.fn() }));
+vi.mock("@/lib/excel-book", () => ({
+  saveBook: vi.fn(async (sheets: Sheet[]) => { h.excel.push(sheets); }),
 }));
 vi.mock("@/lib/export", () => ({
   exportToPDF: vi.fn((_title: string, html: string) => { h.pdf.push(html); }),
@@ -109,16 +111,16 @@ describe("«Обзор» и «Продажи» — в деньгах P&L", () =>
 
   it("доля в «Топ товаров» — от той же выручки: 600 из 800, а не из 1 000", () => {
     page("sales");
-    expect(screen.getByText("75.0%")).toBeTruthy();
-    expect(screen.getByText("25.0%")).toBeTruthy();
-    expect(screen.queryByText("60.0%"), "знаменатель — заказы до возвратов").toBeNull();
+    expect(screen.getByText("75%")).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
+    expect(screen.queryByText("60%"), "знаменатель — заказы до возвратов").toBeNull();
     expect(screen.getByTestId("top-products-basis").textContent).toContain("за вычетом возвратов");
   });
 
   it("единицы: 2,5 кг — не «3», у Cola — «шт» и сколько вернули", () => {
     page("sales");
     const c = cells();
-    expect(c).toContain("2.5 кг");
+    expect(c).toContain("2,5 кг");
     expect(c.some(x => x.startsWith("15 шт")), "штуки без единицы").toBe(true);
     expect(c.some(x => x.includes("вернули 5 шт"))).toBe(true);
     expect(c, "округлено до целых").not.toContain("3");
@@ -126,13 +128,13 @@ describe("«Обзор» и «Продажи» — в деньгах P&L", () =>
 
   it("«Обзор»: подсказка у товара — с единицей", () => {
     page("overview");
-    expect(screen.getByText("2.5 кг продано")).toBeTruthy();
+    expect(screen.getByText("2,5 кг продано")).toBeTruthy();
   });
 
   it("на узбекском — узбекские единицы", () => {
     h.lang = "uz";
     page("sales");
-    expect(cells()).toContain("2.5 kg");
+    expect(cells()).toContain("2,5 kg");
     expect(cells().some(x => x.startsWith("15 dona"))).toBe(true);
   });
 
@@ -141,14 +143,15 @@ describe("«Обзор» и «Продажи» — в деньгах P&L", () =>
     page("overview");
     fireEvent.click(screen.getByRole("button", { name: /Yig'ma/ }));
     await vi.waitFor(() => expect(h.excel).toHaveLength(1));
-    const sugar = h.excel[0].find(r => r["Показатель"] === "Сахар");
-    expect(sugar?.["Значение"]).toBe("2.5 кг");
-    const shop = h.excel[0].find(r => r["Показатель"] === "Хумо");
-    expect(Number(shop?.["Значение"]), "магазин — до возвратов").toBe(800);
+    const row = (sheet: string, column: string, name: string) =>
+      h.excel[0].find(s => s.name === sheet)?.rows.find(r => r[column] === name);
+    // Файл — для Excel: количество числом, единица рядом, а не «2,5 кг» текстом.
+    expect(row("Товары", "Товар", "Сахар")).toMatchObject({ Продано: 2.5, "Ед.": "кг", Выручка: 600 });
+    expect(row("Магазины", "Магазин", "Хумо")?.["Выручка"], "магазин — до возвратов").toBe(800);
 
     fireEvent.click(screen.getByRole("button", { name: /Chop|Печать|PDF/i }));
     await vi.waitFor(() => expect(h.pdf).toHaveLength(1));
-    expect(h.pdf[0]).toContain("2.5 кг");
+    expect(h.pdf[0]).toContain("2,5 кг");
     expect(h.pdf[0]).toContain("15 шт");
   });
 
@@ -156,11 +159,11 @@ describe("«Обзор» и «Продажи» — в деньгах P&L", () =>
     render(<PnLExpenseBreakdown
       cogsByProduct={[{ productName: "Сахар", unit: "kg", totalQty: "2.5", totalRevenue: "2500", totalCost: "1500" }]}
       fmt={v => String(v)} lang="ru" />);
-    expect(cells()).toContain("2.5 кг");
+    expect(cells()).toContain("2,5 кг");
     cleanup();
     render(<PnLExpenseBreakdown
       cogsByProduct={[{ productName: "Сахар", unit: "kg", totalQty: "2.5", totalRevenue: "2500", totalCost: "1500" }]}
       fmt={v => String(v)} lang="uz" />);
-    expect(cells()).toContain("2.5 kg");
+    expect(cells()).toContain("2,5 kg");
   });
 });

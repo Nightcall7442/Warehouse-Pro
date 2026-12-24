@@ -25,6 +25,8 @@ const SHOP_DETAIL = read("src/pages/ShopDetail.tsx");
 const SHOP_LIST = read("src/components/shops/ShopList.tsx");
 const SHOP_CARD = read("src/components/shops/ShopCard.tsx");
 const ORDERS = read("src/pages/Orders.tsx");
+const ORDERS_TABLE = read("src/components/orders/OrdersTable.tsx");
+const ORDER_ACTIONS = read("src/components/orders/OrderRowActions.tsx");
 const KANBAN = read("src/components/orders/OrderKanbanBoard.tsx");
 const ROUTER = read("api/router.ts");
 
@@ -135,9 +137,10 @@ describe("магазины: смотреть можно, править нель
       неё не имело смысла ограничивать ролью — такого действия не должно быть
       ни у кого, включая руководителя.
     */
-    const toolbar = SHOPS.slice(SHOPS.indexOf("{canEdit && (<>"), SHOPS.indexOf("</>)}"));
-    expect(toolbar, "кнопка импорта осталась снаружи").toContain("setShowImport");
-    expect(toolbar, "добавление осталось снаружи").toContain("setShowForm");
+    // Действия страницы — список для ActionBar: у импорта и добавления условие стоит в самой записи.
+    const action = (setter: string) => SHOPS.split("\n").find(l => l.includes("icon:") && l.includes(setter)) ?? "";
+    expect(action("setShowImport"), "кнопка импорта осталась снаружи").toMatch(/^\s*canEdit && can\("import\.run"\) && \{ icon:/);
+    expect(action("setShowForm"), "добавление осталось снаружи").toMatch(/^\s*canEdit && \{ icon:/);
     expect(SHOPS).toContain("{canEdit && showForm && <ShopForm");
     // Рядом с ролью — настройка организации: загрузку из файла арендатор
     // может закрыть своему оператору (Настройки → Права оператора).
@@ -147,16 +150,16 @@ describe("магазины: смотреть можно, править нель
   it("территории остаются доступны — это его работа", () => {
     // territory.create и соседи — supervisorQuery.
     expect(rolesOf(kindOfCall("territory.create"))).toContain("supervisor");
-    const at = SHOPS.indexOf("setShowTerritoryManager(true)");
-    expect(at, "кнопка территорий пропала").toBeGreaterThan(0);
-    expect(SHOPS.slice(at - 400, at), "территории закрыли вместе с правкой").not.toContain("{canEdit && (<>");
+    const line = SHOPS.split("\n").find(l => l.includes("setShowTerritoryManager(true)")) ?? "";
+    expect(line, "кнопка территорий пропала").toContain("icon:");
+    expect(line, "территории закрыли вместе с правкой").not.toContain("canEdit");
   });
 
   it("галочки для удаления пачкой — только тем, кто удаляет", () => {
     expect(SHOPS).toContain("selectable={canEdit}");
     expect(SHOPS).toContain('{canEdit && can("shops.delete") && selected.size > 0 && (');
     expect(SHOP_LIST).toContain("selectable = true");
-    expect(SHOP_LIST).toContain("{selectable && data && data.length > 0 && (");
+    expect(SHOP_LIST).toContain("{selectable && data && data.length > 0 ? (");
     expect(SHOP_LIST).toContain("onToggleSelect={selectable ? () => onToggleSelect(s.id) : undefined}");
   });
 
@@ -169,7 +172,9 @@ describe("магазины: смотреть можно, править нель
 
   it("карточка магазина: правка, удаление, платёж и фото закрыты", () => {
     expect(SHOP_DETAIL).toContain("const canEdit = canOperate(user?.role);");
-    expect(SHOP_DETAIL).toContain("{canEdit && (\n        <div className=\"flex gap-2\">");
+    expect(SHOP_DETAIL).toContain('canEdit && { icon: Pencil, label: t("Изменить", ');
+    expect(SHOP_DETAIL).toContain("{editing && canEdit && <ShopEditForm ");
+    expect(SHOP_DETAIL).toContain("canEdit && canDeleteForever && { icon: Trash2,");
     expect(SHOP_DETAIL).toContain('onClick={canEdit ? () => fileRef.current?.click() : undefined}');
     const pay = SHOP_DETAIL.indexOf('data-testid="payment-open"');
     expect(pay, "кнопка платежа не найдена").toBeGreaterThan(0);
@@ -191,15 +196,20 @@ describe("заказы: смотреть можно, вести нельзя", (
       «В работу» и «Выполнен» зовут order.updateStatus (operatorQuery). Вторая
       — через окно приёмки, то есть отказ прилетал уже после заполнения формы.
     */
-    const at = ORDERS.indexOf("if (OPEN_STATUSES.includes(o.status)) {");
+    const at = ORDER_ACTIONS.indexOf("if (OPEN_STATUSES.includes(o.status)) {");
     expect(at, "действия строки не найдены").toBeGreaterThan(0);
-    expect(ORDERS.slice(at, at + 600)).toContain("if (!isOperatorOrCeo) return null;");
+    expect(ORDER_ACTIONS.slice(at, at + 600)).toContain("if (!isOperatorOrCeo) return null;");
+    // Страница отдаёт строкам свою роль, а не «да» всем подряд.
+    expect(ORDERS).toContain("order={o} isOperatorOrCeo={isOperatorOrCeo} canDelete={canDeleteOrders}");
   });
 
   it("панель массовых действий и выделение — только оператору", () => {
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n    <OrderBulkActions");
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n                <th style={{ width: \"40px\"");
-    expect(ORDERS).toContain("{isOperatorOrCeo && (\n                      <td style={{ padding: \"14px 8px 14px 16px\"");
+    expect(ORDERS).toContain("{isOperatorOrCeo && <OrdersBulk ");
+    // Столбец галочек — в шапке и в каждой строке — под тем же условием.
+    expect(ORDERS_TABLE).toMatch(/\{isOperatorOrCeo && \(\s*<th data-col="check"/);
+    expect(ORDERS_TABLE).toMatch(/\{isOperatorOrCeo && \(\s*<td data-col="check"/);
+    expect(ORDERS_TABLE.match(/<t[hd] data-col="check"/g)?.length).toBe(2);
+    expect(ORDERS).toContain("isOperatorOrCeo={isOperatorOrCeo} pick={pick}");
   });
 
   it("доска смотрится, но не двигается", () => {

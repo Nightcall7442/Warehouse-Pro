@@ -27,11 +27,9 @@ test("регистрация: без телефона — отказ, с ним 
 
   const page = await browser.newPage();
   await page.goto("/register?utm_source=e2e_ads&ref=e2e");
-  // Три первых поля рисуются одним списком, и метки у них составные
-  // (register-${key}) — ищем по подсказке в поле, её видит и человек.
-  await page.getByPlaceholder("Ваше имя").fill("Дилноза");
-  await page.getByPlaceholder("Название компании").fill(org);
-  await page.getByPlaceholder("you@company.com").fill(email);
+  await page.getByTestId("register-name").fill("Дилноза");
+  await page.getByTestId("register-companyName").fill(org);
+  await page.getByTestId("register-email").fill(email);
   await page.getByTestId("register-password").fill("password123");
 
   // 1. Без телефона — отказ на месте.

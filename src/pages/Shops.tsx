@@ -6,13 +6,14 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
-import { exportToExcel } from "@/lib/excel";
+import { exportToExcel, formatShopsForExport } from "@/lib/excel";
 import { ExcelImport } from "@/components/ExcelImport";
 import { useNavigate } from "react-router";
-import { FileDown, Upload, Plus } from "lucide-react";
+import { FileDown, Map as MapIcon, Upload, Plus } from "lucide-react";
+import { ActionBar } from "@/components/ActionBar";
+import { PageHead } from "@/components/PageHead";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
-import { labelled, ACTIVE_STATUS_LABEL } from "@/lib/entity-labels";
 import { canOperate } from "@/lib/permissions";
 import type { AppRouter } from "../../api/router";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -20,16 +21,15 @@ import type { inferRouterOutputs } from "@trpc/server";
 /** Магазин ровно в том виде, в каком его отдаёт shop.list. */
 type ShopListRow = inferRouterOutputs<AppRouter>["shop"]["list"]["data"][number];
 import {
-  ShopForm, ShopStats, ShopFilters, TerritoriesGrid, ShopList, SelectionBar, CityBreadcrumb,
+  ArchiveSwitch, ShopForm, ShopStats, ShopFilters, TerritoriesGrid, ShopList, SelectionBar, CityBreadcrumb,
 } from "@/components/shops";
 import { TerritoryManager } from "@/components/shops/TerritoryManager";
 import type { ShopKpiStats } from "@/components/shops/ShopStats";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
-import { COLORS } from "@/components/shops/constants";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { OversightShops } from "@/components/phone/OversightShops";
 
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPage } from "@/hooks/useLastPage";
 import { useUrlState, urlString, urlMaybeString, urlNumber, urlPage, urlBool, urlEnum } from "@/hooks/useUrlState";
 import { useShopLights } from "@/components/shops/shop-light-ui";
 import { errorText } from "@/lib/error-text";
@@ -69,10 +69,6 @@ function DesktopShops() {
   const [page, setPage] = useUrlState("page", 1, urlPage);
   useScrollTopOnChange(page);
   const [search, setSearch] = useUrlState("search", "", urlString);
-  // Поле ввода остаётся мгновенным, а в запрос уходит придержанное
-  // значение: иначе каждая буква — это новый ключ запроса, у которого
-  // ещё нет данных, и страница успевает смениться скелетоном.
-  const debouncedSearch = useDebouncedValue(search);
   // Город и район — только чтение: на самой странице их никто не выставляет.
   // Так было и раньше, но незаметно: лежали они в useState, начинались с
   // undefined, и единственным, кто их трогал, был сброс фильтров — то есть
@@ -86,6 +82,7 @@ function DesktopShops() {
   const [territoryFilter, setTerritoryFilter] = useUrlState("territory", undefined, urlNumber);
   const [onlyDebtors, setOnlyDebtors] = useUrlState("debtors", false, urlBool);
   const [sortBy, setSortBy] = useUrlState("sort", "newest", SORT_CODEC);
+  const [exporting, setExporting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showTerritoryManager, setShowTerritoryManager] = useState(false);
@@ -99,12 +96,17 @@ function DesktopShops() {
   */
   const districtsQ = trpc.shop.districts.useQuery({ city });
 
-  const { data, isLoading, isLoadingError, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, search: debouncedSearch || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined, territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived }, {
+  const filters = {
+    search: search || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined,
+    territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived,
+  };
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, ...filters }, {
     // Прошлый список остаётся на экране, пока грузится новый: без этого
     // смена запроса обнуляет data, и страница падает в скелетон на каждый
     // ввод — именно это и выглядело как перезагрузка.
     placeholderData: keepPreviousData,
   });
+  useLastPage(page, 25, isPlaceholderData ? undefined : data?.total, setPage);
   // Светофор каждой строки страницы — одним запросом, не по магазину.
   const pageIds = useMemo(() => (data?.data ?? []).map(s => s.id), [data]);
   const lights = useShopLights(pageIds);
@@ -126,7 +128,7 @@ function DesktopShops() {
   const utils = trpc.useUtils();
 
   const createMutation = trpc.shop.create.useMutation({
-    onSuccess: () => { utils.shop.list.invalidate(); utils.shop.cities.invalidate(); setShowForm(false); notify.success(lang === "uz" ? "Do'kon qo'shildi" : "Магазин добавлен"); },
+    onSuccess: () => { void utils.shop.invalidate(); setShowForm(false); notify.success(lang === "uz" ? "Do'kon qo'shildi" : "Магазин добавлен"); },
     onError: (e) => notify.error(errorText(e)),
   });
   /*
@@ -138,7 +140,8 @@ function DesktopShops() {
   */
   const archiveMutation = trpc.shop.archive.useMutation({
     onSuccess: (r) => {
-      utils.shop.list.invalidate();
+      // Весь раздел: карта, города и карточка магазина тоже помнят прошлый ответ.
+      void utils.shop.invalidate();
       setSelected(new Set());
       notify.success([
         t(`В архиве: ${r.archived}`, `Arxivda: ${r.archived}`),
@@ -151,7 +154,7 @@ function DesktopShops() {
 
   const restoreMutation = trpc.shop.restore.useMutation({
     onSuccess: () => {
-      utils.shop.list.invalidate();
+      void utils.shop.invalidate();
       setSelected(new Set());
       notify.success(t("Возвращено в работу", "Ishga qaytarildi"));
     },
@@ -240,131 +243,68 @@ function DesktopShops() {
   if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
   if (isLoading && !data) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
-            <div style={{ height: "28px", width: "200px", borderRadius: "8px", background: COLORS.surfaceLight, marginBottom: "8px" }} />
-            <div style={{ height: "16px", width: "260px", borderRadius: "6px", background: COLORS.surfaceLight }} />
-          </div>
+      <div className="page-stack animate-pulse">
+        <PageHead title={t("Магазины", "Do'konlar")} subtitle={t("Управление точками продаж", "Savdo nuqtalarini boshqarish")} />
+        <div className="kpi-strip">
+          {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 122, borderRadius: 22, background: "var(--color-surface-light)" }} />)}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
-          {[0, 1, 2, 3].map(i => (
-            <div key={i} style={{ height: "140px", borderRadius: "24px", background: COLORS.surfaceLight, animation: `slideUp ${0.4 + i * 0.05}s ease` }} />
-          ))}
-        </div>
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} style={{ height: "96px", borderRadius: "24px", background: COLORS.surfaceLight, animation: `slideUp ${0.4 + i * 0.05}s ease` }} />
-        ))}
+        {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 96, borderRadius: 18, background: "var(--color-surface-light)" }} />)}
       </div>
     );
   }
 
+  /*
+    Файл — те магазины, что выбраны фильтрами, а не вся сеть: «Только должники»
+    на экране и пятьсот чужих точек в файле — это два разных ответа. Отказ
+    сервера называется словами: раньше нажатие кончалось ничем.
+  */
+  const exportShown = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const all: ShopListRow[] = [];
+      for (let p = 1; ; p++) {
+        const r = await utils.client.shop.list.query({ ...filters, page: p, pageSize: 1000 });
+        all.push(...r.data);
+        if (r.data.length === 0 || all.length >= r.total) break;
+      }
+      const chosen = [
+        search && `«${search}»`, city, district,
+        territoryFilter != null && realTerritories?.find(x => x.id === territoryFilter)?.name,
+        agentFilter && agents.find(a => a.id === Number(agentFilter))?.name,
+        onlyDebtors && "только с долгом",
+        archived === "only" ? "архив" : archived === "all" && "вместе с архивом",
+      ].filter(Boolean).join(", ");
+      await exportToExcel(formatShopsForExport(all), chosen ? "shops-filtered" : "shops-all", "Магазины",
+        `${chosen ? `Магазины: ${chosen}` : "Все магазины"} (${all.length})`);
+    } catch (e) {
+      notify.error(errorText(e, t("Файл не собрался. Повторите", "Fayl yig'ilmadi. Qayta urinib ko'ring")));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div className="page-stack">
       <div key="confirm-dialog">{dialog}</div>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h1 style={{ fontFamily: "'Manrope', -apple-system, sans-serif", fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", margin: 0 }}>
-            {t("Магазины", "Do'konlar")}
-          </h1>
-          <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-            {t("Управление точками продаж", "Savdo nuqtalarini boshqarish")}
-          </p>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <button onClick={async () => {
-            // Fetch all shops via pagination
-            // Магазин берётся тем типом, каким его отдаёт сервер. Приведение к
-            // Record<string, unknown> появилось, когда вывод типов tRPC был
-            // сломан; оно же прятало опечатку в имени поля — колонка в файле
-            // молча выходила пустой.
-            const allShops: ShopListRow[] = [];
-            let page = 1;
-            while (true) {
-              const result = await utils.shop.list.fetch({ page, pageSize: 500, archived });
-              if (!result?.data?.length) break;
-              allShops.push(...result.data);
-              if (allShops.length >= (result?.total ?? 0)) break;
-              page++;
-            }
-            if (!allShops.length) {
-              notify.error(t("Нет магазинов для экспорта", "Eksport uchun do'konlar yo'q"));
-              return;
-            }
-            // Group by territory
-            const grouped = new Map<string, typeof allShops>();
-            for (const s of allShops) {
-              const territory = s.district || s.city || t("Другие", "Boshqalar");
-              if (!grouped.has(territory)) grouped.set(territory, []);
-              grouped.get(territory)!.push(s);
-            }
-            // Build rows with consistent columns
-            const rows: Record<string, string | number>[] = [];
-            for (const [territory, shops] of Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b, "ru"))) {
-              rows.push({ Территория: territory, Название: "", Владелец: "", Телефон: "", Город: "", Район: "", Адрес: "", Агент: "", Долг: "", Статус: "", "ИНН/ПИНФЛ": "", "Плательщик НДС": "" });
-              for (const shop of shops) {
-                rows.push({
-                  Территория: "",
-                  Название: shop.name ?? "",
-                  Владелец: shop.ownerName ?? "",
-                  Телефон: shop.phone ?? "",
-                  Город: shop.city ?? "",
-                  Район: shop.district ?? "",
-                  Адрес: shop.address ?? "",
-                  Агент: shop.agentName ?? "",
-                  Долг: Number(shop.debt ?? 0).toFixed(0),
-                  Статус: labelled(ACTIVE_STATUS_LABEL, shop.status),
-                  // Реквизиты — теми же названиями, что понимает импорт.
-                  "ИНН/ПИНФЛ": shop.taxId ?? "",
-                  "Плательщик НДС": shop.vatPayer ? "да" : "нет",
-                });
-              }
-              rows.push({ Территория: "", Название: "", Владелец: "", Телефон: "", Город: "", Район: "", Адрес: "", Агент: "", Долг: "", Статус: "", "ИНН/ПИНФЛ": "", "Плательщик НДС": "" });
-            }
-            await exportToExcel(rows, `shops-all`, "Магазины", `Магазины по территориям`);
-          }}
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-              fontSize: "13px", fontWeight: 500, borderRadius: "10px",
-              border: `1px solid ${COLORS.border}`, cursor: "pointer",
-              background: COLORS.surface, color: COLORS.textSecondary,
-            }}>
-            <FileDown size={14} /> Excel
-          </button>
-          {canEdit && (<>
-          {can("import.run") && <button onClick={() => setShowImport(v => !v)} style={{
-            display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-            fontSize: "13px", fontWeight: 500, borderRadius: "10px",
-            border: `1px solid ${COLORS.border}`, cursor: "pointer",
-            background: COLORS.surface, color: COLORS.textSecondary,
-          }}>
-            <Upload size={14} /><span className="hidden sm:inline">{t("Импорт", "Import")}</span>
-          </button>}
-          <button onClick={() => setShowForm(!showForm)} className="neo-btn-primary flex items-center gap-2">
-            <Plus size={16} /><span className="hidden sm:inline">{t("Добавить", "Qo'shish")}</span>
-          </button>
-          </>)}
-          {/* Территории супервайзеру открыты: territory.create и соседи —
-              supervisorQuery, это его работа. */}
-          <button onClick={() => setShowTerritoryManager(true)} style={{
-            display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px", fontSize: "13px", fontWeight: 500, borderRadius: "10px",
-            border: `1px solid ${COLORS.border}`, cursor: "pointer", background: COLORS.surface, color: COLORS.textSecondary,
-          }}>
-            {t("Территории", "Territoriyalar")}
-          </button>
-        </div>
-      </div>
+      <PageHead title={t("Магазины", "Do'konlar")} subtitle={t("Управление точками продаж", "Savdo nuqtalarini boshqarish")}
+        actions={<ActionBar actions={[
+          { icon: FileDown, label: "Excel", onClick: () => void exportShown(), busy: exporting },
+          canEdit && can("import.run") && { icon: Upload, label: t("Импорт", "Import"), onClick: () => setShowImport(v => !v), pressed: showImport },
+          // Территории супервайзеру открыты: territory.create и соседи — supervisorQuery, это его работа.
+          { icon: MapIcon, label: t("Территории", "Territoriyalar"), onClick: () => setShowTerritoryManager(true) },
+          canEdit && { icon: Plus, label: t("Добавить", "Qo'shish"), onClick: () => setShowForm(!showForm), primary: true },
+        ]} />} />
 
       <div key="shop-form">
         {canEdit && showForm && <ShopForm isPending={createMutation.isPending} lang={lang} agents={agents} territories={realTerritories ?? []} onSave={d => createMutation.mutate(d)} onCancel={() => setShowForm(false)} />}
       </div>
 
       <div key="shop-import">
-        {canEdit && showImport && can("import.run") && <ExcelImport type="shops" onDone={() => { setShowImport(false); utils.shop.list.invalidate(); }} onCancel={() => setShowImport(false)} />}
+        {canEdit && showImport && can("import.run") && <ExcelImport type="shops" onDone={() => { setShowImport(false); void utils.shop.invalidate(); }} onCancel={() => setShowImport(false)} />}
       </div>
 
-      <ShopStats stats={kpiStats} lang={lang} fmt={fmt} />
+      <ShopStats stats={kpiStats} lang={lang} />
 
       {/*
         Список должников со страницы магазинов убран по решению владельца.
@@ -385,7 +325,6 @@ function DesktopShops() {
       <ShopFilters
         lang={lang} search={search} setSearch={setSearch}
         viewMode={viewMode} setViewMode={setViewMode}
-        archived={archived} setArchived={setArchived} archivedCount={archivedCount}
         agentFilter={agentFilter} setAgentFilter={setAgentFilter}
         city={city} agents={agents}
         onlyDebtors={onlyDebtors} setOnlyDebtors={setOnlyDebtors}
@@ -408,7 +347,7 @@ function DesktopShops() {
         )}
       </div>
 
-      <div key="shop-list-view">
+      <div key="shop-list-view" className="page-stack">
         {(viewMode === "list" || city || district || territoryFilter || onlyDebtors) && (
           <>
             {(city || district) && (
@@ -434,13 +373,14 @@ function DesktopShops() {
               onNavigate={id => navigate(`/shops/${id}`)}
               page={page} setPage={setPage}
               total={data?.total ?? 0} city={city} district={district} t={t}
+              aside={<ArchiveSwitch lang={lang} archived={archived} archivedCount={archivedCount} onChange={v => { setArchived(v); setPage(1); }} />}
             />
           </>
         )}
       </div>
 
       <div key="territory-manager">
-        {showTerritoryManager && <TerritoryManager lang={lang} onClose={() => setShowTerritoryManager(false)} />}
+        {showTerritoryManager && <TerritoryManager onClose={() => setShowTerritoryManager(false)} />}
       </div>
     </div>
   );

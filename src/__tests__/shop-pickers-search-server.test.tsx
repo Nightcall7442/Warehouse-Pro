@@ -143,7 +143,8 @@ describe("отчёты: фильтр магазина", () => {
     const select = screen.getByLabelText("Все магазины") as HTMLSelectElement;
     await within(select).findByRole("option", { name: "Старый Барака" });
     type(select, "1");
-    expect(onChange).toHaveBeenCalledWith({ shopId: 1 });
+    // Вместе с условием — имя: им подписан файл.
+    expect(onChange).toHaveBeenCalledWith({ shopId: 1 }, "Старый Барака");
 
     rerender(<LangProvider><ReportFilter kind="shop" value={{ shopId: 1 }} onChange={onChange} t={ru => ru} style={{}} /></LangProvider>);
     type(screen.getByLabelText("Поиск магазина"), "Магазин 1");

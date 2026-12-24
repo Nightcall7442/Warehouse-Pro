@@ -76,11 +76,14 @@ describe("недостача в расчёте", () => {
   it("удержанное названо в строке сотрудника, вместе с тем, на что не хватило", () => {
     Object.assign(ROW, { cashShortageLeft: 70, breakdown: { fraudDeduction: 0, cashShortage: -400 } });
     open();
-    expect(screen.getByTestId("shortage-10").textContent).toBe("недостача, удержано · ещё 70 не удержано−400");
+    expect(screen.getByTestId("shortage-10").textContent).toBe("за недостачу удержано −400 · ещё 70 не удержано");
+    // И в разбивке фонда: без этой строки части не складывались в итог.
+    expect(screen.getByText("УДЕРЖАНО").parentElement?.textContent).toBe("УДЕРЖАНО−400");
   });
 
   it("недостачи нет — строки нет", () => {
     open();
     expect(screen.queryByTestId("shortage-10")).toBeNull();
+    expect(screen.queryByText("УДЕРЖАНО")).toBeNull();
   });
 });

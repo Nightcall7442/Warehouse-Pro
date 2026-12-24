@@ -34,7 +34,7 @@ export function ListRow({ first, onClick, children, dim, testId }: {
 }) {
   const style: CSSProperties = {
     display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", width: "100%", textAlign: "left",
-    borderTop: first ? "none" : "1px solid var(--color-border-subtle)", opacity: dim ? 0.6 : 1,
+    borderTop: first ? "none" : "1px solid var(--color-border-subtle)", opacity: dim ? 0.75 : 1,
   };
   return onClick
     ? <button type="button" onClick={onClick} style={style} className="active:opacity-70" data-testid={testId}>{children}</button>
@@ -51,7 +51,7 @@ export function SectionHead({ icon: Icon, title, badge, onMore, moreLabel, aside
         <Icon size={16} color="var(--color-primary-text)" className="flex-shrink-0" />
         <h2 className="truncate" style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{title}</h2>
         {badge && (
-          <span className="rounded-full px-2 py-0.5 flex-shrink-0" style={{ fontSize: 11, fontWeight: 700, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)" }}>
+          <span className="rounded-full px-2 py-0.5 flex-shrink-0" style={{ fontSize: 12, fontWeight: 700, background: "var(--color-primary-subtle)", color: "var(--color-primary-text)" }}>
             {badge}
           </span>
         )}
@@ -162,7 +162,7 @@ export function HomeGreeting({ title }: { title: string }) {
         <h1 className="hidden md:block font-display" style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--color-text-primary)", margin: "4px 0 0" }}>
           {title}
         </h1>
-        <p className="capitalize" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
+        <p className="first-upper" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
           {format(new Date(), "EEEE, d MMMM", { locale: dateLocale(lang) })}
         </p>
       </div>
@@ -198,7 +198,7 @@ export function Segmented<T extends string>({ value, options, onChange }: {
             aria-selected={on}
             onClick={() => onChange(o.key)}
             className="rounded-full"
-            style={{ padding: "6px 12px", fontSize: 11, fontWeight: 600, background: on ? "var(--color-primary)" : "transparent", color: on ? "var(--color-on-primary)" : "var(--color-text-tertiary)" }}
+            style={{ minHeight: 40, padding: "0 13px", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", background: on ? "var(--color-primary)" : "transparent", color: on ? "var(--color-on-primary)" : "var(--color-text-tertiary)" }}
           >
             {o.label}
           </button>
@@ -258,7 +258,7 @@ export function Donut({ segments, size = 120, stroke = 18, center, sub }: {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         {center && <span className="font-data" style={{ fontSize: size * 0.18, fontWeight: 700, color: "var(--color-text-primary)", lineHeight: 1.1 }}>{center}</span>}
-        {sub && <span style={{ fontSize: Math.max(10, size * 0.08), fontWeight: 500, color: "var(--color-text-tertiary)" }}>{sub}</span>}
+        {sub && <span style={{ fontSize: Math.max(12, size * 0.08), fontWeight: 500, color: "var(--color-text-tertiary)" }}>{sub}</span>}
       </div>
     </div>
   );
@@ -291,7 +291,7 @@ export function StatusPill({ dot, text, label }: { dot: string; text: string; la
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 flex-shrink-0" style={{ background: `color-mix(in srgb, ${dot} 12%, transparent)` }}>
       <span className="rounded-full" style={{ width: 6, height: 6, background: dot }} />
-      <span style={{ fontSize: 11, fontWeight: 600, color: text }}>{label}</span>
+      <span style={{ fontSize: 12, fontWeight: 600, color: text }}>{label}</span>
     </span>
   );
 }

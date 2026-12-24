@@ -77,7 +77,7 @@ afterEach(cleanup);
 describe("окно «Печать накладных»", () => {
   it("всё на месте — кнопка работает", async () => {
     openWindow();
-    await screen.findAllByText("ORD-7");
+    await screen.findAllByText(/ORD-7/);
     expect(printButton().disabled).toBe(false);
     fireEvent.click(printButton());
     expect(s.printBatch).toHaveBeenCalledTimes(1);
@@ -92,7 +92,7 @@ describe("окно «Печать накладных»", () => {
     expect(printButton().disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: /Повторить/ }));
-    await screen.findAllByText("ORD-7");
+    await screen.findAllByText(/ORD-7/);
     expect(s.prepare).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(printButton().disabled).toBe(false);
@@ -101,7 +101,7 @@ describe("окно «Печать накладных»", () => {
   it("реквизиты не прочитались — сказано почему кнопка серая, и их можно спросить ещё раз", async () => {
     s.settings = failed;
     openWindow();
-    await screen.findAllByText("ORD-7");
+    await screen.findAllByText(/ORD-7/);
     expect(printButton().disabled).toBe(true);
     expect(screen.getByRole("alert").textContent).toContain("Не прочитались реквизиты вашей компании");
     fireEvent.click(screen.getByRole("button", { name: /Повторить/ }));
@@ -111,14 +111,14 @@ describe("окно «Печать накладных»", () => {
   it("название компании пустое — сказано, где его заполнить", async () => {
     s.settings = { ...read, data: null };
     openWindow();
-    await screen.findAllByText("ORD-7");
+    await screen.findAllByText(/ORD-7/);
     expect(screen.getByRole("alert").textContent).toContain("«Настройки» → «Компания»");
   });
 
   it("реквизиты ещё грузятся — не пугаем: просто ждём", async () => {
     s.settings = { data: undefined, isError: false, isSuccess: false, isLoading: true } satisfies Settings;
     openWindow();
-    await screen.findAllByText("ORD-7");
+    await screen.findAllByText(/ORD-7/);
     expect(printButton().disabled).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
   });

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  AlertCircle, Bell, Building2, Camera, ChevronRight, DollarSign, Globe, KeyRound, Loader2,
+  AlertCircle, Banknote, Bell, Building2, Camera, ChevronRight, Globe, KeyRound, Loader2,
   LogOut, MonitorSmartphone, Moon, ShieldCheck, Sun, User,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -41,7 +41,7 @@ function Group({ children }: { children: ReactNode }) {
   return <div style={{ background: "var(--color-surface)", boxShadow: "var(--shadow-sm)", borderRadius: 20, overflow: "hidden" }}>{children}</div>;
 }
 function Label({ children }: { children: ReactNode }) {
-  return <p style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", margin: "0 0 8px 4px" }}>{children}</p>;
+  return <h2 style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 8px 4px" }}>{children}</h2>;
 }
 function Line() {
   return <div style={{ height: 1, background: "var(--color-border-subtle)", marginLeft: 64 }} />;
@@ -70,16 +70,8 @@ function Row({ icon: Icon, tone, title, subtitle, value, right, onClick, danger,
 }
 function Segment<T extends string>({ value, options, onChange }: { value: T; options: Array<{ key: T; label: string }>; onChange: (v: T) => void }) {
   return (
-    <div className="flex rounded-xl p-[3px] flex-shrink-0" style={{ background: "var(--color-field)", boxShadow: "var(--shadow-pressed)" }}>
-      {options.map(o => {
-        const on = o.key === value;
-        return (
-          <button key={o.key} type="button" aria-pressed={on} onClick={() => onChange(o.key)} className="rounded-[9px]"
-            style={{ padding: "7px 12px", fontSize: 13, fontWeight: on ? 600 : 500, background: on ? "var(--color-surface)" : "transparent", color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)", boxShadow: on ? "var(--shadow-xs)" : "none" }}>
-            {o.label}
-          </button>
-        );
-      })}
+    <div className="seg profile-seg">
+      {options.map(o => <button key={o.key} type="button" aria-pressed={o.key === value} onClick={() => onChange(o.key)}>{o.label}</button>)}
     </div>
   );
 }
@@ -152,7 +144,7 @@ export function PhoneProfile() {
         <div>
           <Label>{t("Деньги", "Pul")}</Label>
           <Group>
-            <Row icon={DollarSign} tone="var(--color-primary-text)" title={t("Моя зарплата", "Mening oyligim")} subtitle={t("Начислено, выдано и подтверждение получения", "Hisoblangan, berilgan va olganini tasdiqlash")} onClick={() => navigate("/agent/kpi")} />
+            <Row icon={Banknote} tone="var(--color-primary-text)" title={t("Моя зарплата", "Mening oyligim")} subtitle={t("Начислено, выдано и подтверждение получения", "Hisoblangan, berilgan va olganini tasdiqlash")} onClick={() => navigate("/agent/kpi")} />
             {role !== "courier" && (
               <>
                 <Line />
@@ -216,7 +208,7 @@ export function PhoneProfile() {
         <Row icon={LogOut} danger title={t("Выйти из аккаунта", "Hisobdan chiqish")} onClick={() => void askLogout()} testId="profile-logout" />
       </Group>
 
-      <p className="text-center" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: 0 }}>{appName} v{APP_VERSION}</p>
+      <p className="text-center" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{appName} v{APP_VERSION}</p>
     </div>
   );
 }

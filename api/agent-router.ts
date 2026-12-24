@@ -5,7 +5,9 @@ import { createRouter, fieldSalesQuery, merchVisitQuery, pointsQuery, supervisor
 import { getDb } from "./queries/connection";
 import { dailyPlans, shops, users, agentTerritories, territories } from "@db/schema";
 import { eq, and, sql, inArray, type SQL } from "drizzle-orm";
-import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
+import { sanitizeString } from "./lib/sanitize";
+import { shopMatches } from "./lib/order-search";
+import { likeTerm, PHONE_TAIL } from "./lib/search-text";
 import { cache, withTenantDataCache, CacheTTL } from "./lib/cache";
 import { verifyVisit } from "./services/anti-fraud";
 import { agentDebts } from "./services/agent-debts";
@@ -133,10 +135,10 @@ async function listActiveShops(tenantId: number, input: ShopDirectoryInput) {
   return withTenantDataCache(tenantId, cacheKey, CacheTTL.shops, async () => {
     const conditions = [eq(shops.tenantId, tenantId), eq(shops.status, "active")];
     if (search) {
-      const pattern = `%${sanitizeSearch(search)}%`;
+      const pattern = likeTerm(search);
       // Район и город — потому что по ним искали пикеры веба, пока фильтровали
       // загруженный список у себя («Поиск магазина по названию, владельцу, району…»).
-      conditions.push(sql`(${shops.name} LIKE ${pattern} OR ${shops.ownerName} LIKE ${pattern} OR ${shops.phone} LIKE ${pattern} OR ${shops.district} LIKE ${pattern} OR ${shops.city} LIKE ${pattern})`);
+      conditions.push(sql`(${shopMatches(search, shops, PHONE_TAIL)} OR ${shops.district} LIKE ${pattern} OR ${shops.city} LIKE ${pattern})`);
     }
 
     const query = getDb().select({

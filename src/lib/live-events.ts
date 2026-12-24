@@ -87,9 +87,12 @@ export function connectLiveEvents(catchUp: (since: number) => Promise<LiveEvent[
   на окно в секунду: иначе каждое событие отменяло бы предыдущий запрос и
   начинало свой, и сервер получал бы сотню одинаковых запросов с каждой вкладки.
 */
+const STOCK = [["warehouse"], ["warehouseMulti"], ["warehouseReports"], ["product"]] as const;
 const REFRESH: Record<string, readonly (readonly string[])[]> = {
   "order.changed": ORDER_AFFECTED_ROUTERS.map(r => [r]),
-  "arrival.completed": [["warehouse"], ["warehouseMulti"], ["warehouseReports"], ["product"]],
+  "stock.changed": STOCK,
+  // Приход — ещё и сам список приходов, и долг поставщику.
+  "arrival.completed": [...STOCK, ["arrival"], ["supplier"]],
   // Ответ поддержки адресован одному человеку — сервер шлёт его только ему.
   "support.message": [["support", "thread"], ["support", "unread"]],
 };

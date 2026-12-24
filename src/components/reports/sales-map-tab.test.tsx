@@ -31,10 +31,15 @@ const state = vi.hoisted(() => ({
   inputs: [] as Array<Record<string, unknown>>,
   plans: [] as Array<Record<string, unknown>>,
   data: undefined as unknown,
+  invalidated: [] as string[],
 }));
 
 vi.mock("@/providers/trpc", () => ({
   trpc: {
+    useUtils: () => {
+      const note = (name: string) => ({ invalidate: async () => { state.invalidated.push(name); } });
+      return { agent: { getPlans: note("agent.getPlans") }, schedule: { monthOverview: note("schedule.monthOverview") } };
+    },
     reports: { salesMap: { useQuery: (input: Record<string, unknown>) => { state.inputs.push(input); return { data: state.data, isError: false, refetch: () => {} }; } } },
     agent: {
       listAgents: { useQuery: () => ({ data: [{ id: 10, name: "Азиз" }, { id: 12, name: "Сардор" }] }) },
@@ -120,6 +125,8 @@ describe("«Карта»: адрес, действия, права", () => {
     fireEvent.click(within(rows[0]).getByRole("button", { name: /Визиты/ }));
     fireEvent.click(screen.getByTestId("sales-map-plan-save"));
     expect(state.plans).toEqual([{ agentId: 12, shopIds: [2], planDate: shiftDay(bizToday(), 1), notes: "Карта продаж: вернуть магазин" }]);
+    // День и месяц в «Планах визитов» открывались без только что поставленных визитов.
+    expect(state.invalidated).toEqual(["agent.getPlans", "schedule.monthOverview"]);
   });
 
   it("визиты у района без замолчавших — по галочке «и те, кто не заказывает»", () => {

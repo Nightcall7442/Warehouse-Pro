@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { kpiScreen } from "./helpers/kpi-screen";
 
 /**
  * Разбор по ролям, второй круг: экраны руководителя и супервайзера.
@@ -40,7 +41,7 @@ function sources(dir: string): string[] {
 }
 
 describe("KPI: нет GPS — не фрод", () => {
-  const PAGE = read("src/pages/AgentKpi.tsx");
+  const PAGE = kpiScreen();
   const KPI = read("api/services/kpi.ts");
 
   it("список отдаёт число точек, а экран пишет «нет GPS» серым", () => {
@@ -127,13 +128,13 @@ describe("журнал аудита", () => {
 
 describe("пользователи", () => {
   it("в приглашении нет superadmin и второго ceo", () => {
-    expect(read("src/pages/Users.tsx")).toContain('k !== "ceo" && k !== "superadmin"');
+    expect(read("src/components/users/InviteForm.tsx")).toContain('k !== "ceo" && k !== "superadmin"');
   });
 
   it("активные считаются сервером по всему отбору, а не по странице", () => {
     expect(read("api/user-router.ts")).toContain("count(CASE WHEN ${users.status} = 'active' THEN 1 END)");
     const page = read("src/pages/Users.tsx");
-    expect(page).toContain("active: data?.active ?? 0");
+    expect(page).toContain("active: data.active");
     expect(page).not.toContain('list.filter((u) => u.status === "active")');
   });
 });

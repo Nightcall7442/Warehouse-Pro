@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 import { trpc } from "@/providers/trpc";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
@@ -6,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useNavigate, useSearchParams, useLocation, Outlet, useOutletContext } from "react-router";
 import { useLang } from "@/i18n";
-import { Loader2, WifiOff, ShoppingCart, ChevronUp } from "lucide-react";
+import { ArrowRight, Check, ChevronUp, Loader2, ShoppingCart, WifiOff } from "lucide-react";
 import { savePendingOrder } from "./OfflineOrders.helpers";
 import { saveDraft, loadDraft, clearDraft, draftHasWork } from "./NewOrder.draft";
 import { loadCart, clearCart, cartToItems } from "@/lib/catalog-cart";
@@ -19,6 +20,11 @@ import { holdReasonText } from "@contracts/hold-reason";
 import { OverdueNotice } from "@/components/orders/OverdueNotice";
 import { useShopPrices } from "@/hooks/useOfflineCopy";
 import { errorText } from "@/lib/error-text";
+import { calcDiscount } from "@/lib/order-calculations";
+import { loadOfflineCopy } from "@/lib/offline-copy";
+import { plural } from "@/lib/plural";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { PageHead } from "@/components/PageHead";
 import { fromBizInput } from "@/lib/business-time";
 
 const LABELS_RU = ["Магазин", "Товары", "Итог"];
@@ -62,6 +68,8 @@ interface OrderWizard {
   setPaymentMethod: (v: PaymentMethod) => void;
   cartOpen: boolean;
   setCartOpen: (v: boolean) => void;
+  /** «Продолжить» под итогом корзины — на большом экране, где корзина стоит колонкой. */
+  cartFoot?: ReactNode;
   /** Сколько магазин брал в последние разы — подсказка на шаге «Товары». */
   lastTime?: LastTimeHint[];
   /*
@@ -90,6 +98,7 @@ export function NewOrderItemsStep() {
       onChange={w.setItems}
       cartOpen={w.cartOpen}
       onCartOpenChange={w.setCartOpen}
+      cartFoot={w.cartFoot}
       shopId={w.shopId || undefined}
       lastTime={w.lastTime}
     />
@@ -131,7 +140,20 @@ export default function NewOrder() {
 
   const initialShopId = Number(searchParams.get("shopId") ?? 0);
   const [shopId,   setShopId]   = useState(initialShopId);
-  const [shopName, setShopName] = useState("");
+  const [pickedName, setShopName] = useState("");
+  /*
+    Имя магазина, если пришли с готовым ?shopId=5: из карточки магазина, плана
+    дня, общего поиска. В адресе его нет, и «Итог» показывал пустую строку
+    вместо магазина, а заказ, сохранённый без связи, ложился безымянным.
+    Без связи имя берётся из копии списка магазинов.
+  */
+  const { data: shopRow } = trpc.agent.getShopById.useQuery({ id: shopId }, { enabled: shopId > 0 && !pickedName });
+  const copiedName = useMemo(() => {
+    if (!user || shopId <= 0 || pickedName) return "";
+    const copy = loadOfflineCopy<{ id: number; name: string }[]>("shops", user.id);
+    return copy?.data.find(s => s.id === shopId)?.name ?? "";
+  }, [user, shopId, pickedName]);
+  const shopName = pickedName || shopRow?.name || copiedName;
   const [items,    setItems]    = useState<OrderItem[]>([{ ...EMPTY_ITEM }]);
   const [notes,    setNotes]    = useState("");
   const [discount, setDiscount] = useState("0");
@@ -440,10 +462,30 @@ export default function NewOrder() {
 
   const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
-  // Для панели снизу на шаге «Товары»: сколько позиций и на какую сумму,
-  // чтобы корзину было видно, не прокручивая список до конца.
+  // Для панели снизу: сколько позиций и на какую сумму, чтобы корзину было
+  // видно, не прокручивая список до конца.
   const validItems = pricedItems.filter(i => i.productId > 0 && Number(i.quantity) > 0);
   const cartSubtotal = validItems.reduce((s, i) => s + Number(i.unitPrice) * Number(i.quantity), 0);
+  const toPay = cartSubtotal - calcDiscount(discount, cartSubtotal);
+  const inOrder = t(`${validItems.length} ${plural(validItems.length, "товар", "товара", "товаров")}`, `${validItems.length} ta tovar`);
+
+  /*
+    Одна главная кнопка на экран. На телефоне она в панели над вкладками, на
+    большом экране: у товаров — под итогом корзины, у магазина и итога — в
+    полосе, прилипшей к низу. Раньше она стояла под всем каталогом.
+  */
+  const isPhone = useIsMobile();
+  const nextInCart = step === 2 && !isPhone;
+  const next = (
+    <button type="button" data-testid="order-next" className="neo-btn-primary order-next" onClick={handleNext} disabled={!canNext() || createOrder.isPending}>
+      {createOrder.isPending
+        ? <><Loader2 size={17} className="animate-spin" />{t("Отправка…", "Yuborilmoqda…")}</>
+        : step === 3
+        ? <><Check size={18} />{t(isOffline ? "Сохранить офлайн" : "Подтвердить заказ",
+              isOffline ? "Oflayn saqlash" : "Buyurtmani tasdiqlash")}</>
+        : <>{t("Продолжить", "Davom etish")}<ArrowRight size={18} /></>}
+    </button>
+  );
 
   const wizard: OrderWizard = {
     shopId, shopName,
@@ -469,127 +511,61 @@ export default function NewOrder() {
     discount, setDiscount,
     paymentMethod, setPaymentMethod,
     cartOpen, setCartOpen,
+    cartFoot: nextInCart ? next : undefined,
     lastTime: repeatDraft?.lastTime,
-    assignableAgents, agentId, setAgentId,
+    // Не выбирали — заказ за создающим (см. payload); список обязан это и показывать, а не «Выберите…».
+    assignableAgents, agentId: agentId || (user?.id ?? 0), setAgentId,
   };
 
   return (
-    <div className="max-w-lg mx-auto">
-      {/* Header.
-          Заголовок скрыт на мобильном (hidden md:block), кнопка назад и
-          остальное — нет.
+    <div className="page-stack order-page" data-step={step}>
+      {/* Имя страницы на телефоне пишет шапка приложения, и стрелка назад —
+          там же. «Назад» отдаёт шаг по истории, как системная кнопка: раньше
+          она вычитала единицу из состояния, и две стрелки вели по-разному. */}
+      <PageHead
+        quiet title={t("Новый заказ", "Yangi buyurtma")}
+        subtitle={step > 1 && shopName ? shopName : t("Магазин, товары и подтверждение", "Do'kon, tovarlar va tasdiqlash")}
+        back={{ label: t("Назад", "Orqaga"), onClick: () => navigate(-1) }}
+        badge={isOffline && <span className="state-pill" data-tone="warning" data-plain><WifiOff size={13} />{t("Офлайн", "Oflayn")}</span>}
+      />
 
-          У Layout.tsx своя шапка, но только на мобильном (MobileHeader,
-          md:hidden) — на десктопе заголовка страницы вообще нет ни у кого,
-          кроме самой страницы. Здесь стоял один и тот же текст «Новый заказ»
-          дважды подряд: сверху из глобальной шапки, сразу под ней — этот же
-          заголовок ещё раз. На маленьком экране, где каждый пиксель уходит
-          под список товаров, это была просто повторяющаяся строка без
-          смысла.
-
-          Кнопка «назад» осталась, но теперь делает то же, что системная:
-          отдаёт шаг назад по истории. Раньше она вычитала единицу из
-          состояния, а системная «назад» уводила со страницы целиком — две
-          кнопки с одной стрелкой вели себя по-разному. */}
-      <div className="flex items-center gap-3 mb-6">
-        {/* На телефоне шаг назад делает стрелка шапки приложения (Layout,
-            MobileHeader) — вторая рядом не нужна. */}
-        <button
-          onClick={() => navigate(-1)}
-          className="tap hidden md:flex items-center justify-center rounded-lg border btn-ghost flex-shrink-0"
-          style={{ borderColor: "var(--color-border, #d8d5cd)" }}
-          aria-label={t("Назад", "Orqaga")}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M10 3L5 8l5 5"/>
-          </svg>
-        </button>
-        <div>
-          <h1 className="hidden md:block font-display text-xl font-bold text-primary tracking-tight">
-            {t("Новый заказ", "Yangi buyurtma")}
-          </h1>
-          {shopName && step > 1 && (
-            <p className="text-xs text-secondary mt-0.5">{shopName}</p>
-          )}
-        </div>
-        {isOffline && (
-          <div className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium"
-            style={{ background: "var(--color-warning-subtle, rgba(251,191,36,.10))", color: "var(--color-warning-text)" }}>
-            <WifiOff size={12}/>
-            {t("Офлайн", "Oflayn")}
-          </div>
-        )}
-      </div>
-
-      <Steps current={step} labels={LABELS}/>
+      <Steps current={step} labels={LABELS} note={step > 1 ? shopName : undefined} />
 
       {/* Просрочка магазина — заранее, с шага выбора: заказ встанет на решение офиса. */}
       {shopId > 0 && !isOffline && <OverdueNotice shopId={shopId} />}
 
-      {/* Content.
-          order-page-content резервирует место под панель снизу только на
-          мобильном — там она fixed и вываливается из потока. На десктопе
-          класс ничего не делает (см. index.css): кнопка там в обычном
-          потоке, как и раньше. */}
-      <div className="min-h-[320px] order-page-content">
+      <div className="order-page-content">
         <Outlet context={wizard} />
       </div>
 
-      {/* Панель снизу: итог корзины + кнопка.
-          Раньше кнопка стояла обычным блоком в конце страницы — чтобы её
-          нажать на шаге «Товары», нужно было долистать весь каталог до
-          конца. При двухстах товарах в списке это и значило «очень
-          неудобно»: ни сумму заказа не видно по пути, ни до кнопки не
-          дотянуться, не прокрутив всё целиком.
-
-          order-action-bar (index.css) на мобильном — fixed-панель прямо
-          над нижней навигацией, видна всегда, независимо от прокрутки
-          каталога. На десктопе превращается обратно в обычный блок в
-          потоке: там уже есть отдельная колонка корзины сбоку (sticky
-          .order-cart-panel), плавающая панель внизу была бы лишней. */}
-      <div className="order-action-bar">
-        {/* Итог — кнопка, а не подпись.
-            Показать сумму было полдела: корзина всё равно оставалась внизу
-            страницы, под всем каталогом, и чтобы поправить в ней количество
-            или убрать позицию, приходилось листать двести строк туда и
-            столько же обратно. Теперь это открывает корзину панелью снизу,
-            не сдвигая каталог. На десктопе кнопка скрыта (правило
-            order-action-bar-summary в index.css): там корзина и так стоит
-            отдельной колонкой справа и никуда не девается. */}
-        {step === 2 && validItems.length > 0 && (
-          <button
-            type="button"
-            data-testid="open-cart"
-            aria-expanded={cartOpen}
-            aria-label={t("Открыть корзину", "Savatni ochish")}
-            onClick={() => setCartOpen(true)}
-            className="order-action-bar-summary"
-          >
-            <ShoppingCart size={15} style={{ flexShrink: 0, color: "var(--color-text-tertiary, #6b6760)" }} />
-            <span style={{ fontSize: "13px", color: "var(--color-text-secondary, #5e5b54)" }}>
-              {validItems.length} {t("тов.", "dona")}
-            </span>
-            <span style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)" }}>
-              {fmt(cartSubtotal.toFixed(2))}
-            </span>
-            <ChevronUp size={14} style={{ flexShrink: 0, color: "var(--color-text-tertiary, #6b6760)" }} />
-          </button>
-        )}
-        <button
-          data-testid="order-next"
-          onClick={handleNext}
-          disabled={!canNext() || createOrder.isPending}
-          className="neo-btn-primary order-action-bar-button py-3.5 text-[15px] disabled:opacity-40"
-        >
-          {createOrder.isPending
-            ? <><Loader2 size={16} className="animate-spin inline mr-2"/>
-                {t("Отправка…", "Yuborilmoqda…")}</>
-            : step === 3
-            ? t(isOffline ? "Сохранить офлайн" : "Подтвердить заказ",
-                isOffline ? "Oflayn saqlash" : "Buyurtmani tasdiqlash")
-            : t("Продолжить →", "Davom etish →")}
-        </button>
-      </div>
+      {/* Панель с главной кнопкой: на телефоне закреплена над вкладками, на
+          большом экране прилипает к низу страницы (order-action-bar). Итог на
+          шаге «Товары» — кнопка: открывает корзину шторкой, не сдвигая каталог. */}
+      {!nextInCart && (
+        <div className="order-action-bar">
+          {step === 2 && validItems.length > 0 && (
+            <button
+              type="button"
+              data-testid="open-cart"
+              aria-expanded={cartOpen}
+              aria-label={t("Открыть корзину", "Savatni ochish")}
+              onClick={() => setCartOpen(true)}
+              className="order-action-bar-summary"
+            >
+              <i><ShoppingCart size={18} /></i>
+              <span><small>{inOrder}<ChevronUp size={13} /></small><b>{fmt(cartSubtotal.toFixed(2))}</b></span>
+            </button>
+          )}
+          {/* Большой экран: что выбрано — рядом с кнопкой. Телефону хватает кнопки во всю ширину. */}
+          {step !== 2 && (
+            <p>
+              <small>{step === 1 ? t("Магазин", "Do'kon") : t(`К оплате · ${inOrder}`, `To'lovga · ${inOrder}`)}</small>
+              <b>{step === 3 ? fmt(toPay.toFixed(2)) : shopName || t("Выберите из списка", "Ro'yxatdan tanlang")}</b>
+            </p>
+          )}
+          {next}
+        </div>
+      )}
     </div>
   );
 }

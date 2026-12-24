@@ -66,15 +66,15 @@ const { default: Arrivals } = await import("@/pages/Arrivals");
 
 beforeEach(() => { cleanup(); h.queries.length = 0; h.fetched.length = 0; h.exported.length = 0; });
 
-const tile = (label: string) => screen.getByText(label).closest(".kpi-hero")!.textContent ?? "";
+const tile = (label: string) => (screen.getByText(label, { selector: ".stat-label" }).closest(".stat")!.textContent ?? "").replace(/\u00a0/g, " ");
 
 describe("«Приходы»: плитки и выгрузка", () => {
   it("плитки из сводки сервера, а не из строк страницы", () => {
     render(<LangProvider><Arrivals /></LangProvider>);
-    expect(tile("ВСЕГО ПРИХОДОВ")).toContain("30");
-    expect(tile("РАСХОДЫ")).toContain("4650 сум");
-    expect(tile("ЗАВЕРШЕНЫ")).toContain("10");
-    const debt = tile("ДОЛГ ПОСТАВЩИКАМ");
+    expect(tile("Всего приходов")).toContain("30");
+    expect(tile("Расходы")).toContain("4650 сум");
+    expect(tile("Завершены")).toContain("10");
+    const debt = tile("Долг поставщикам");
     expect(debt, "долг сложен из строк страницы").toContain("123456 сум");
     expect(debt).not.toContain("2000 сум");
     // Доллары — своей строкой, а не прибавлены к сумам.

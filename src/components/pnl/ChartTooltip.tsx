@@ -29,13 +29,11 @@ export function ChartTooltip({ active, payload, label, fmt }: ChartTooltipProps)
     >
       <p
         style={{
-          fontSize: "11px",
+          fontSize: "12px",
           fontWeight: 600,
           color: COLORS.textTertiary,
           marginBottom: "8px",
           fontFamily: F.body,
-          letterSpacing: "0.05em",
-          textTransform: "uppercase",
         }}
       >
         {label}

@@ -36,6 +36,11 @@ describe("о чём сообщать человеку", () => {
     expect(shouldTellUser("Failed to fetch dynamically imported module: /assets/x.js")).toBe(false);
   });
 
+  it("про размеры, доложенные кадром позже, молчим — «Настройки → Накладные» открывались с «Что-то пошло не так»", () => {
+    expect(shouldTellUser("ResizeObserver loop completed with undelivered notifications.")).toBe(false);
+    expect(shouldTellUser("ResizeObserver loop limit exceeded")).toBe(false);
+  });
+
   it("поломку сервера показываем, обрыв к нему — нет", () => {
     // Разница существенная: 500 значит, что заказ мог не сохраниться.
     expect(shouldTellUser("TRPCClientError: INTERNAL_SERVER_ERROR")).toBe(true);

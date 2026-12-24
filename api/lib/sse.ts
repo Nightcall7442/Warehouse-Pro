@@ -11,6 +11,8 @@ export type SSEEventType =
   | "order.changed"
   /* Приход проведён — остаток вырос; раньше ехал внутри notification.new и щёлкал колокольчик. */
   | "arrival.completed"
+  /* Остаток двинули не заказом: правка, пересчёт, перемещение, загрузка машины, возврат поставщику. */
+  | "stock.changed"
   /* Точки GPS сюда больше не идут (services/agent-points): ленту их никто не читал. */
   | "agent.location_updated"
   | "stock.low"

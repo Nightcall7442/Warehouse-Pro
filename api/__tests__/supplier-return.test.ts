@@ -20,7 +20,7 @@ describe("возврат поставщику", () => {
     const pay = router.slice(router.indexOf("  pay: operatorQuery"), router.indexOf("  returnGoods:"));
     expect(pay).toContain('paymentMethod:  z.enum(["cash", "card", "transfer"])');
     expect(readFileSync("src/components/counterparties/CounterpartyDetail.tsx", "utf-8")).toContain("data-testid={`cp-return-${r.id}`}");
-    expect(readFileSync("src/components/counterparties/SupplierReturnForm.tsx", "utf-8")).toContain('data-testid="supplier-return-submit"');
+    expect(readFileSync("src/components/counterparties/SupplierReturnForm.tsx", "utf-8")).toContain('testId="supplier-return-submit"');
     expect(readFileSync("src/components/counterparties/constants.ts", "utf-8")).toContain('return: { ru: "Возврат товара"');
     expect(readFileSync("db/migrations/0035_supplier_payment_return.sql", "utf-8")).toContain("enum('cash','card','transfer','return')");
   });

@@ -1,10 +1,13 @@
-import { COLORS, thStyle, tdStyle, numeric, marginTone } from "./styles";
+import type { ReactNode } from "react";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
-import { CardTable } from "@/components/CardTable";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
-import type { ReactNode } from "react";
+import { MarginPill } from "./MarginPill";
 import { SectionHeader } from "./SectionHeader";
+import { profitInk } from "./styles";
 
 // SUM()/COALESCE() come back from MySQL as decimal strings, and the product
 // name is null-able through the LEFT JOIN — see analytics.cogsByProduct.
@@ -35,37 +38,11 @@ interface PnLExpenseBreakdownProps {
  * в списке есть убыточные товары: иначе половина ширины ушла бы под пустоту.
  */
 function ContributionBar({ value, max, diverging }: { value: number; max: number; diverging: boolean }) {
-  const share = max > 0 ? Math.min(1, Math.abs(value) / max) : 0;
-  const ink = value >= 0 ? "var(--color-success)" : "var(--color-danger)";
-  const width = `${share * (diverging ? 50 : 100)}%`;
-
+  const share = max > 0 ? Math.min(1, Math.abs(value) / max) * (diverging ? 50 : 100) : 0;
   return (
-    <div style={{ position: "relative", height: "8px", width: "100%", minWidth: "72px" }}>
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: diverging ? (value >= 0 ? "50%" : undefined) : 0,
-          right: diverging && value < 0 ? "50%" : undefined,
-          width,
-          borderRadius: "4px",
-          background: ink,
-        }}
-      />
-      {diverging && (
-        <div
-          style={{
-            position: "absolute",
-            top: "-2px",
-            bottom: "-2px",
-            left: "50%",
-            width: "1px",
-            background: COLORS.border,
-          }}
-        />
-      )}
-    </div>
+    <span className="pnl-bar" data-both={diverging || undefined} aria-hidden>
+      <i style={{ width: `${share}%`, [diverging && value < 0 ? "right" : "left"]: diverging ? "50%" : 0, background: value < 0 ? "var(--color-danger)" : "var(--color-success)" }} />
+    </span>
   );
 }
 
@@ -105,11 +82,20 @@ export function PnLExpenseBreakdown({
   const diverging = rows.some((r) => r.profit < 0);
   const totalProfit = rows.reduce((s, r) => s + r.profit, 0);
 
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
+  type Item = (typeof rows)[number];
+  // С дробью и единицей: «.toFixed(0)» превращал 25,5 кг в «26».
+  const qty = (p: Item) => `${formatQty(p.qty)}${p.unit ? ` ${unitShort(p.unit, lang)}` : ""}`;
+  // В карточке телефона ноль слева: полоса от середины читалась как половина, а убыток виден по цвету.
+  const bar = (p: Item) => <ContributionBar value={p.profit} max={maxProfit} diverging={diverging && !phone} />;
+  // «Итого» здесь было бы неправдой: это сумма по двадцати товарам, а не по
+  // всем, и без скидок заказа — с выручкой наверху страницы она не сойдётся.
+  const totalLabel = t(`Прибыль по ${rows.length} показанным товарам`, `Ko'rsatilgan ${rows.length} mahsulot foydasi`);
+
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "24px" }}>
-      {/* Сервер отдаёт не все товары, а двадцать лучших по выручке (LIMIT 20).
-          Раздел выглядел полным списком, и итог по нему не сходился с выручкой
-          вверху страницы — теперь об этом сказано прямо. */}
+    <section className="report-panel">
+      {/* Сервер отдаёт не все товары, а двадцать лучших по выручке (LIMIT 20). */}
       <SectionHeader
         title={t("На чём заработали", "Nimadan foyda")}
         hint={t(
@@ -131,103 +117,56 @@ export function PnLExpenseBreakdown({
           kind="empty"
           message={t("За выбранный период товары не продавались.", "Tanlangan davrda mahsulot sotilmagan.")}
         />
+      ) : phone ? (
+        <>
+          <div className="list-flat">
+            {rows.map((p, i) => (
+              <RowCard key={`${p.name}-${i}`} title={p.name} value={fmt(p.profit)} tone={p.profit < 0 ? "danger" : "success"}
+                note={<>
+                  <span className="block">{t("продано", "sotildi")} {qty(p)} · {t("маржа", "marja")} <MarginPill pct={p.margin} /></span>
+                  <span className="block">{t("выручка", "tushum")} {fmt(p.revenue)}</span>
+                  <span className="block">{t("себестоимость", "tannarx")} {fmt(p.cost)}</span>
+                  {bar(p)}
+                </>} />
+            ))}
+          </div>
+          <p className="report-sum"><span>{totalLabel}</span><b style={{ color: profitInk(totalProfit) }}>{fmt(totalProfit)}</b></p>
+        </>
       ) : (
-        <CardTable style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
-            <thead>
-              <tr>
-                <th style={thStyle}>{t("Товар", "Mahsulot")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Объём", "Hajm")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Выручка", "Daromad")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Себестоимость", "Tannarx")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Прибыль", "Foyda")}</th>
-                <th style={{ ...thStyle, width: "140px" }}>{t("Вклад", "Ulush")}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{t("Маржа", "Marja")}</th>
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>{t("Товар", "Mahsulot")}</th>
+              {!tablet && <th className="num">{t("Объём", "Hajm")}</th>}
+              <th className="num">{t("Выручка", "Daromad")}</th>
+              {!tablet && <th className="num">{t("Себестоимость", "Tannarx")}</th>}
+              <th className="num">{t("Прибыль", "Foyda")}</th>
+              <th data-gap style={{ width: tablet ? 110 : 160 }}>{t("Вклад", "Ulush")}</th>
+              <th className="num">{t("Маржа", "Marja")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p, i) => (
+              <tr key={`${p.name}-${i}`}>
+                <td><b>{p.name}</b>{tablet && <small>{qty(p)}</small>}</td>
+                {!tablet && <td className="num" data-quiet>{qty(p)}</td>}
+                <td className="num" style={{ fontWeight: 600 }}>{fmt(p.revenue)}{tablet && <small>{t("себест.", "tannarx")} {fmt(p.cost)}</small>}</td>
+                {!tablet && <td className="num" data-quiet>{fmt(p.cost)}</td>}
+                <td className="num" style={{ fontWeight: 700, color: profitInk(p.profit) }}>{fmt(p.profit)}</td>
+                <td data-gap>{bar(p)}</td>
+                <td className="num"><MarginPill pct={p.margin} /></td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((p, i) => {
-                const tone = marginTone(p.margin);
-                return (
-                  <tr
-                    key={`${p.name}-${i}`}
-                    style={{ transition: "background 0.15s" }}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.background =
-                        "color-mix(in srgb, var(--color-primary) 4%, transparent)")
-                    }
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  >
-                    <td style={{ ...tdStyle, fontSize: "13px", fontWeight: 500 }}>{p.name}</td>
-                    <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                      {/* С дробью и единицей: «.toFixed(0)» превращал 25,5 кг в «26». */}
-                      {formatQty(p.qty)}{p.unit ? ` ${unitShort(p.unit, lang)}` : ""}
-                    </td>
-                    <td style={{ ...tdStyle, ...numeric, fontWeight: 600 }}>{fmt(p.revenue)}</td>
-                    <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                      {fmt(p.cost)}
-                    </td>
-                    <td
-                      style={{
-                        ...tdStyle,
-                        ...numeric,
-                        fontWeight: 700,
-                        color:
-                          p.profit >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)",
-                      }}
-                    >
-                      {fmt(p.profit)}
-                    </td>
-                    <td style={tdStyle}>
-                      <ContributionBar value={p.profit} max={maxProfit} diverging={diverging} />
-                    </td>
-                    <td style={{ ...tdStyle, ...numeric }}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          padding: "2px 8px",
-                          borderRadius: "6px",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          fontVariantNumeric: "tabular-nums",
-                          ...tone,
-                        }}
-                      >
-                        {p.margin.toFixed(0)}%
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr style={{ background: COLORS.surfaceLight }}>
-                <td
-                  colSpan={4}
-                  style={{ ...tdStyle, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}
-                >
-                  {/* «ИТОГО» здесь было бы неправдой: это сумма по двадцати
-                      товарам, а не по всем, и считается она от количества,
-                      отгруженного по цене прайса, — со скидками в выручке
-                      наверху страницы она не сойдётся. */}
-                  {t(`Прибыль по ${rows.length} показанным товарам`, `Ko'rsatilgan ${rows.length} mahsulot foydasi`)}
-                </td>
-                <td
-                  style={{
-                    ...tdStyle,
-                    ...numeric,
-                    fontWeight: 700,
-                    borderTop: `2px solid ${COLORS.border}`,
-                    color:
-                      totalProfit >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)",
-                  }}
-                >
-                  {fmt(totalProfit)}
-                </td>
-                <td colSpan={2} style={{ ...tdStyle, borderTop: `2px solid ${COLORS.border}` }} />
-              </tr>
-            </tbody>
-          </table>
-        </CardTable>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={tablet ? 2 : 4}>{totalLabel}</td>
+              <td className="num" style={{ color: profitInk(totalProfit) }}>{fmt(totalProfit)}</td>
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
+        </table>
       )}
-    </div>
+    </section>
   );
 }

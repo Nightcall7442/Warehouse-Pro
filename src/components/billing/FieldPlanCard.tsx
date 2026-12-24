@@ -1,9 +1,13 @@
-import { Check, Loader2, RefreshCw, Zap, Users, Truck, ClipboardCheck } from "lucide-react";
-import { FEATURES, PRODUCT_FEATURES, SERVICE_FEATURES } from "@contracts/constants";
+import {
+  ArrowLeftRight, BadgeCheck, BarChart3, Building2, Check, ClipboardCheck, Code2, FileSpreadsheet, Headphones, Loader2, Mail,
+  MapPin, MessageCircle, Palette, PieChart, Server, Smartphone, Truck, UserPlus, Users, Wallet, Warehouse, type LucideIcon,
+} from "lucide-react";
+import { FEATURES, PRODUCT_FEATURES, SERVICE_FEATURES, type FeatureKey } from "@contracts/constants";
 import {
   ANNUAL_DISCOUNT, FIELD_PRICE_UZS, MIN_FIELD_USERS,
-  annualPrice, annualSaving, formatSum, monthlyPrice, type FieldRole,
+  annualPrice, annualSaving, billedFieldUsers, formatSum, monthlyPrice, type FieldRole,
 } from "@contracts/pricing";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
 import { plural } from "@/lib/plural";
 
 export type PlanPeriod = "month" | "year";
@@ -25,132 +29,130 @@ interface FieldPlanCardProps {
   compact?: boolean;
 }
 
-const ROLE_ICON: Record<FieldRole, typeof Users> = { agent: Users, courier: Truck, merchandiser: ClipboardCheck };
+const ROLES: { role: FieldRole; icon: LucideIcon; color: KpiColor }[] = [
+  { role: "agent", icon: Users, color: "blue" },
+  { role: "courier", icon: Truck, color: "orange" },
+  { role: "merchandiser", icon: ClipboardCheck, color: "purple" },
+];
+
+const FEATURE_ICON: Record<FeatureKey, LucideIcon> = {
+  warehouse: Warehouse, mobile: Smartphone, reportsBasic: BarChart3, supportEmail: Mail, gps: MapPin, onec: ArrowLeftRight,
+  analytics: PieChart, supportChat: MessageCircle, api: Code2, whiteLabel: Palette,
+  supportPriority: Headphones, dataMigration: FileSpreadsheet, dedicatedServer: Server,
+};
 
 /**
  * «Стандарт» — цена за полевого сотрудника (contracts/pricing.ts).
  *
- * Одна карточка вместо трёх тарифов: выбирать нечего, надо знать, сколько
- * выйдет у этой организации. Поэтому крупно — цена за человека, ниже —
- * сколько людей в поле сейчас (по ролям) и что это даёт за месяц и за год.
- * Все числа из модуля цены; сумму в заявке сервер считает заново сам.
+ * Выбирать из тарифов нечего, надо знать, сколько выйдет у этой организации:
+ * слева — как складывается сумма (люди по ролям, офис бесплатно), справа —
+ * два способа платить: месяц или год. Все числа из модуля цены; сумму в
+ * заявке сервер считает заново сам.
+ *
+ * Карточки стоят в сетке страницы (.bill-grid), а не друг в друге.
  */
 export function FieldPlanCard({ fieldUsers, byRole, mode, isPending, onRequest, t, compact = false }: FieldPlanCardProps) {
-  const month = monthlyPrice(fieldUsers);
-  const year = annualPrice(fieldUsers);
-  const saving = annualSaving(fieldUsers);
-  const discount = `−${Math.round(ANNUAL_DISCOUNT * 100)}%`;
-  const roleLabel: Record<FieldRole, string> = {
+  const month = monthlyPrice(fieldUsers), year = annualPrice(fieldUsers), saving = annualSaving(fieldUsers);
+  const billed = billedFieldUsers(fieldUsers), missing = billed - fieldUsers;
+  const people = (n: number) => t(plural(n, "человек", "человека", "человек"), "kishi");
+  const label: Record<FieldRole, string> = {
     agent: t(plural(byRole.agent, "агент", "агента", "агентов"), "agent"),
     courier: t(plural(byRole.courier, "курьер", "курьера", "курьеров"), "kuryer"),
     merchandiser: t(plural(byRole.merchandiser, "мерчендайзер", "мерчендайзера", "мерчендайзеров"), "merchandayzer"),
   };
-  const action = mode === "renew" ? t("Продлить", "Uzaytirish") : mode === "switch" ? t("Перейти сейчас ·", "Hozir o'tish ·") : t("Подключить", "Ulash");
-  const Icon = mode === "renew" ? RefreshCw : Zap;
+  const verb = mode === "renew" ? ["Продлить", "uzaytirish"] : mode === "switch" ? ["Перейти", "o'tish"] : ["Подключить", "ulash"];
+  const sum = t("сум", "so'm");
+  const busy = isPending && <Loader2 size={16} className="animate-spin" />;
 
   return (
-    <div className="neo-card neo-card-static" data-testid="field-plan-card"
-      style={{ padding: compact ? "22px" : "26px", display: "flex", flexDirection: "column", gap: "20px", textAlign: "left" }}>
-
-      {/* Имя и цена за человека */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-        <div style={{ minWidth: 0 }}>
-          <p style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-text-tertiary)" }}>
-            {t("Тариф «Стандарт»", "«Standart» tarifi")}
-          </p>
-          <p style={{ marginTop: "8px", display: "flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap" }}>
-            <span data-testid="field-plan-price" style={{ fontSize: "34px", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)" }}>
-              {formatSum(FIELD_PRICE_UZS)}
-            </span>
-            <span style={{ fontSize: "13px", color: "var(--color-text-secondary)" }}>{t("сум в месяц", "so'm oyiga")}</span>
-          </p>
-          <p style={{ marginTop: "6px", fontSize: "13.5px", lineHeight: 1.45, color: "var(--color-text-secondary)" }}>
-            {t("за каждого агента, курьера или мерчендайзера", "har bir agent, kuryer yoki merchandayzer uchun")}
-          </p>
+    <div className="bill-plan" data-testid="field-plan-card">
+      <section className="section-card">
+        <div className="section-card-head">
+          <div className="card-title">
+            <KpiIcon icon={Wallet} color="amber" size={42} iconSize={20} />
+            <div>
+              <h2>{t("Тариф «Стандарт»", "«Standart» tarifi")}</h2>
+              <p><b data-testid="field-plan-price">{formatSum(FIELD_PRICE_UZS)}</b> {t("сум в месяц за каждого, кто работает в поле", "so'm oyiga — dalada ishlaydigan har bir kishi uchun")}</p>
+            </div>
+          </div>
         </div>
-        <span style={{
-          display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 12px", borderRadius: "999px",
-          fontSize: "11.5px", fontWeight: 700, whiteSpace: "nowrap",
-          color: "var(--color-success-text)", background: "var(--color-success-subtle)",
-        }}>
-          <Check size={13} /> {t("Все функции включены", "Barcha funksiyalar kiritilgan")}
-        </span>
-      </div>
-
-      {/* Команда в поле — вдавленная полка, роли приподняты */}
-      <div className="neo-card-pressed" style={{ padding: "14px", borderRadius: "18px" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
-          {(Object.keys(ROLE_ICON) as FieldRole[]).map(r => {
-            const RIcon = ROLE_ICON[r];
-            return (
-              <div key={r} className="neo-card-sm" data-testid={`field-plan-role-${r}`}
-                style={{ padding: "12px 14px", borderRadius: "14px", minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
-                <RIcon size={16} style={{ color: "var(--color-primary-text)", flexShrink: 0 }} />
-                <span style={{ flex: 1, minWidth: 0, fontSize: "13px", color: "var(--color-text-secondary)" }}>{roleLabel[r]}</span>
-                <span style={{ fontSize: "20px", fontWeight: 700, lineHeight: 1, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)" }}>{byRole[r]}</span>
-              </div>
-            );
-          })}
+        <div className="bill-who">
+          {ROLES.map(({ role, icon, color }) => (
+            <p key={role} data-testid={`field-plan-role-${role}`} data-none={byRole[role] === 0 || undefined}>
+              <KpiIcon icon={icon} color={color} size={36} iconSize={17} />
+              <span>{byRole[role]} {label[role]}</span>
+              <strong>{formatSum(byRole[role] * FIELD_PRICE_UZS)}</strong>
+            </p>
+          ))}
+          {missing > 0 && (
+            <p>
+              <KpiIcon icon={UserPlus} color="gray" size={36} iconSize={17} />
+              <span>
+                {t(`Минимум — ${MIN_FIELD_USERS} ${people(MIN_FIELD_USERS)}`, `Eng kami — ${MIN_FIELD_USERS} kishi`)}
+                <small>{t(`до минимума — ещё ${missing}`, `eng kamigacha yana ${missing}`)}</small>
+              </span>
+              <strong>{formatSum(missing * FIELD_PRICE_UZS)}</strong>
+            </p>
+          )}
+          <p>
+            <KpiIcon icon={Building2} color="gray" size={36} iconSize={17} />
+            <span>{t("Офис, склад, супервайзеры и директор", "Ofis, ombor, supervayzerlar va direktor")}</span>
+            <strong data-free="">{t("бесплатно", "bepul")}</strong>
+          </p>
+          <p data-total=""><span>{t("Итого в месяц", "Jami oyiga")}</span><strong>{formatSum(month)} {sum}</strong></p>
         </div>
-        <p style={{ marginTop: "12px", fontSize: "12.5px", lineHeight: 1.5, color: "var(--color-text-secondary)" }}>
-          {t(`Сейчас в поле: ${fieldUsers}. `, `Hozir dalada: ${fieldUsers}. `)}
-          {fieldUsers < MIN_FIELD_USERS
-            ? t(`Минимум — ${MIN_FIELD_USERS}, к оплате ${MIN_FIELD_USERS}. `, `Eng kami — ${MIN_FIELD_USERS}, to'lovga ${MIN_FIELD_USERS}. `)
-            : ""}
-          {t("Офис, склад, супервайзеры и директор — бесплатно.", "Ofis, ombor, supervayzerlar va direktor — bepul.")}
-        </p>
-      </div>
+      </section>
 
-      {/* Месяц и год — две кнопки с суммой на них */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-        <button type="button" className="neo-btn" disabled={isPending} onClick={() => onRequest("month")} data-testid="plan-request-standard"
-          style={{ minHeight: "72px", borderRadius: "16px", padding: "12px 16px", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: "4px", textAlign: "left" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 600, color: "var(--color-text-secondary)" }}>
-            {isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Icon size={13} />}
-            {action} {mode === "switch" ? t("месяц", "bir oy") : t("на месяц", "bir oyga")}
-          </span>
-          <span data-testid="field-plan-month" style={{ fontSize: "19px", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)" }}>
-            {formatSum(month)} <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-text-secondary)" }}>{t("сум/мес", "so'm/oy")}</span>
-          </span>
+      <section className="section-card bill-offer">
+        <h3>{t("На месяц", "Bir oyga")}</h3>
+        <p data-testid="field-plan-month"><b>{formatSum(month)}</b> {sum}</p>
+        <small>{t(`за ${billed} ${people(billed)}`, `${billed} kishi uchun`)}</small>
+        <ul>
+          <li><Check size={15} />{t(`По ${formatSum(FIELD_PRICE_UZS)} сум за человека`, `Har kishiga ${formatSum(FIELD_PRICE_UZS)} so'mdan`)}</li>
+          <li><Check size={15} />{t("Все функции включены", "Barcha funksiyalar kiritilgan")}</li>
+        </ul>
+        <button type="button" className="neo-btn" disabled={isPending} onClick={() => onRequest("month")} data-testid="plan-request-standard">
+          {busy}{t(`${verb[0]} на месяц`, `Bir oyga ${verb[1]}`)}
         </button>
-        <button type="button" className="neo-btn-primary" disabled={isPending} onClick={() => onRequest("year")} data-testid="plan-request-standard-year"
-          style={{ minHeight: "72px", borderRadius: "16px", padding: "12px 16px", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: "4px", textAlign: "left" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 600, opacity: 0.9 }}>
-            {isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Icon size={13} />}
-            {action} {mode === "switch" ? t(`год · ${discount}`, `bir yil · ${discount}`) : t(`на год · ${discount}`, `bir yilga · ${discount}`)}
-          </span>
-          <span data-testid="field-plan-year" style={{ fontSize: "19px", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
-            {formatSum(year)} <span style={{ fontSize: "12px", fontWeight: 500, opacity: 0.85 }}>{t(`сум · экономия ${formatSum(saving)}`, `so'm · tejash ${formatSum(saving)}`)}</span>
-          </span>
+      </section>
+
+      <section className="section-card bill-offer" data-lead="">
+        <h3>{t("На год", "Bir yilga")}<span className="state-pill" data-plain="">−{Math.round(ANNUAL_DISCOUNT * 100)} %</span></h3>
+        <p data-testid="field-plan-year"><b>{formatSum(year)}</b> {sum}</p>
+        <small>{t("вместо", "o'rniga")} <s>{formatSum(year + saving)}</s></small>
+        <ul>
+          <li><Check size={15} />{t(`Экономия ${formatSum(saving)} сум`, `Tejash ${formatSum(saving)} so'm`)}</li>
+          <li><Check size={15} />{t(`Выходит ${formatSum(year / 12)} сум в месяц`, `Oyiga ${formatSum(year / 12)} so'mdan`)}</li>
+        </ul>
+        <button type="button" className="neo-btn-primary" disabled={isPending} onClick={() => onRequest("year")} data-testid="plan-request-standard-year">
+          {busy}{t(`${verb[0]} на год`, `Bir yilga ${verb[1]}`)}
         </button>
-      </div>
+      </section>
 
       {!compact && (
-        <>
-          <div style={{ height: "1px", background: "var(--color-border-subtle)" }} />
-          <div>
-            <p style={{ fontSize: "13px", fontWeight: 700, color: "var(--color-text-primary)", marginBottom: "10px" }}>
-              {t("Без ограничений по заказам, товарам и сотрудникам", "Buyurtmalar, mahsulotlar va xodimlar bo'yicha cheklovsiz")}
-            </p>
-            <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "8px 18px" }}>
-              {PRODUCT_FEATURES.map(f => (
-                <li key={f} style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "13px", lineHeight: 1.45, color: "var(--color-text-secondary)" }}>
-                  <span style={{
-                    width: "18px", height: "18px", borderRadius: "50%", flexShrink: 0, marginTop: "1px",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    background: "var(--color-primary-subtle)", color: "var(--color-primary-text)",
-                  }}><Check size={10} /></span>
-                  {t(FEATURES[f].ru, FEATURES[f].uz)}
-                </li>
-              ))}
-            </ul>
-            <p style={{ marginTop: "14px", fontSize: "12.5px", lineHeight: 1.5, color: "var(--color-text-tertiary)" }}>
-              {t("По запросу, отдельно: ", "So'rov bo'yicha, alohida: ")}
-              {SERVICE_FEATURES.map(f => t(FEATURES[f].ru, FEATURES[f].uz)).join(" · ")}
-            </p>
+        <section className="section-card bill-half">
+          <div className="section-card-head">
+            <div className="card-title">
+              <KpiIcon icon={BadgeCheck} color="green" size={42} iconSize={20} />
+              <div>
+                <h2>{t("Все функции включены", "Barcha funksiyalar kiritilgan")}</h2>
+                <p>{t("Без ограничений по заказам, товарам и сотрудникам", "Buyurtmalar, mahsulotlar va xodimlar bo'yicha cheklovsiz")}</p>
+              </div>
+            </div>
           </div>
-        </>
+          <FeatureList keys={PRODUCT_FEATURES} t={t} />
+          <h3 className="bill-more">{t("По запросу, отдельно", "So'rov bo'yicha, alohida")}</h3>
+          <FeatureList keys={SERVICE_FEATURES} t={t} />
+        </section>
       )}
     </div>
+  );
+}
+
+function FeatureList({ keys, t }: { keys: readonly FeatureKey[]; t: (ru: string, uz: string) => string }) {
+  return (
+    <ul className="bill-list">
+      {keys.map(f => { const Icon = FEATURE_ICON[f]; return <li key={f}><Icon size={17} />{t(FEATURES[f].ru, FEATURES[f].uz)}</li>; })}
+    </ul>
   );
 }

@@ -1,24 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { keepPreviousData } from "@tanstack/react-query";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
-import { bizDayStart, bizToday, format } from "@/lib/business-time";
-import { shiftDay } from "@/lib/date-range";
+import { bizDay, bizDayStart, bizToday, format } from "@/lib/business-time";
+import { rangeText, shiftDay } from "@/lib/date-range";
 import { dateLocale } from "@/lib/date-locale";
 import {
-  Shield, Filter, ChevronLeft, ChevronRight, Search, BookOpen,
+  Shield, Filter, Search, BookOpen,
   User, Package, Settings, AlertTriangle, Key,
   RefreshCw, Download,
   ShoppingCart, CreditCard, Store, Building2, Truck, ClipboardList,
-  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck,
+  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck, Users, FileUp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { notify } from "@/lib/toast";
+import { ActionBar } from "@/components/ActionBar";
+import { DateRangePicker } from "@/components/DateRangePicker";
+import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
+import { PageHead } from "@/components/PageHead";
+import { Pager } from "@/components/Pager";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { type Label, type Lang } from "@/lib/entity-labels";
 import { describeMeta, AUDIT_ACTION_LABEL } from "@/lib/audit-text";
 import { errorText } from "@/lib/error-text";
-import { DateRangePicker } from "@/components/DateRangePicker";
 
 /*
   Журнал действий директора.
@@ -38,44 +45,13 @@ import { DateRangePicker } from "@/components/DateRangePicker";
   30 дней / всё / свой), ниже — вид действия. Техническое — по клику.
 */
 
-// ── Premium design tokens ─────────────────────────────────────────────────────
-const F = { display: "'Manrope', -apple-system, sans-serif", body: "'Manrope', -apple-system, sans-serif" };
-const COLORS = {
-  primary: "var(--color-primary)",
-  // Accent-coloured *text* (a price, a code, a link). The fill colour above
-  // is a hair under 4.5:1 as text on a light card, so semantic text uses
-  // this darker sibling instead. See --color-primary-text in index.css.
-  primaryText: "var(--color-primary-text)", success: "var(--color-success)",
-  warning: "var(--color-warning)", danger: "var(--color-danger)",
-  surface: "var(--color-surface, #efedea)", surfaceLight: "var(--color-surface-light, #f6f4f0)",
-  textPrimary: "var(--color-text-primary, #2b2a28)", textSecondary: "var(--color-text-secondary, #5e5b54)",
-  textTertiary: "var(--color-text-tertiary, #6b6760)", border: "var(--color-border, #d8d5cd)",
-  info: "#60a5fa",
-};
-const SHADOW = "var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04))";
-
-// ── Keyframes ─────────────────────────────────────────────────────────────────
-const slideUpKeyframe = `
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-`;
-if (typeof document !== "undefined" && !document.getElementById("auditlog-keyframes")) {
-  const style = document.createElement("style");
-  style.id = "auditlog-keyframes";
-  style.textContent = slideUpKeyframe;
-  document.head.appendChild(style);
-}
-
-// ── Action config ─────────────────────────────────────────────────────────────
 /*
   Словарь знал шесть действий из сорока с лишним, которые пишет сервер:
   директор видел в журнале «order.payment_recorded» и «stock_count.apply» —
   кодом из базы. Здесь каждое действие, которое пишет api; страж
   audit-actions-are-named проверяет, что новое действие сюда попало.
 
-  Заливка — токенами: числа темы не знают.
+  Цвет — токенами: числа темы не знают.
 */
 const PRIMARY = "var(--color-primary)";
 const DANGER  = "var(--color-danger)";
@@ -105,6 +81,7 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "order.invoices_printed":          { icon: Printer, gradient: PRIMARY },
   "order.payment_recorded":          { icon: CreditCard, gradient: SUCCESS },
   "order.reopened":                  { icon: Undo2, gradient: WARNING },
+  "order.agent_changed":             { icon: Users, gradient: WARNING },
   // Четыре действия писались в журнал (traceOrderChange), но подписи не имели
   // и показывались кодом — «order.update_items».
   "order.update":                    { icon: ShoppingCart, gradient: PRIMARY },
@@ -134,6 +111,10 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "shop.payment_grace_changed":      { icon: Store, gradient: WARNING },
   "product.updated":                 { icon: Tag, gradient: PRIMARY },
   "product.deleted":                 { icon: Trash2, gradient: DANGER },
+  "product.imported":                { icon: FileUp, gradient: PRIMARY },
+  "shop.imported":                   { icon: FileUp, gradient: PRIMARY },
+  "product.category_renamed":        { icon: Tag, gradient: PRIMARY },
+  "product.category_deleted":        { icon: Trash2, gradient: WARNING },
   "price_list.item_set":             { icon: Tag, gradient: PRIMARY },
   "price.markdown_set":              { icon: Tag, gradient: PRIMARY },
   "price.markdown_cleared":          { icon: Tag, gradient: PRIMARY },
@@ -195,33 +176,40 @@ const ACTION_FILTERS = [
   { key: "tenant",   label: { ru: "Организация",   uz: "Tashkilot" } },
 ];
 
-function formatTime(date: Date | string, lang: string): string {
-  return format(new Date(date), "dd MMM yyyy, HH:mm", { locale: dateLocale(lang) });
-}
+type Period = "all" | "today" | "week" | "month" | "custom";
+const PERIODS: Array<{ key: Exclude<Period, "custom">; label: Label }> = [
+  { key: "today", label: { ru: "Сегодня", uz: "Bugun" } },
+  { key: "week", label: { ru: "7 дней", uz: "7 kun" } },
+  { key: "month", label: { ru: "30 дней", uz: "30 kun" } },
+  { key: "all", label: { ru: "Всё время", uz: "Hamma vaqt" } },
+];
 
 /** Начало периода по кнопке: сегодня / 7 дней / 30 дней — от полуночи по Ташкенту. */
-function periodFrom(preset: string): string | undefined {
+function periodFrom(preset: Period): string | undefined {
   const back = preset === "today" ? 0 : preset === "week" ? 6 : preset === "month" ? 29 : null;
   return back === null ? undefined : bizDayStart(shiftDay(bizToday(), -back)).toISOString();
 }
 
-const btn = (active: boolean): React.CSSProperties => ({
-  display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-  fontSize: "12px", fontWeight: 600, fontFamily: F.body, borderRadius: "10px",
-  border: "none", cursor: "pointer", transition: "all 0.2s", whiteSpace: "nowrap",
-  background: active ? COLORS.primary : COLORS.surfaceLight,
-  color: active ? "#fff" : COLORS.textSecondary,
-  boxShadow: active ? "0 2px 8px color-mix(in srgb, var(--color-primary) 25%, transparent)" : "none",
-});
+/** Число с разрядами и его единица не рвутся на переносе строки: «5 000 / 000» читалось как два числа. */
+const unbroken = (s: string) => s.replace(/(\d) (?=\d{3}(?!\d)|сум|кг|kg|%)/g, "$1\u00a0");
 
-// ── Main component ────────────────────────────────────────────────────────────
+/** «Сегодня, 23 декабря» — заголовок дня: дата в каждой строке не читалась, а разбирают журнал по дням. */
+function dayTitle(day: string, lang: Lang): string {
+  const at = bizDayStart(day);
+  const name = format(at, day.slice(0, 4) === bizToday().slice(0, 4) ? "d MMMM" : "d MMMM yyyy", { locale: dateLocale(lang) });
+  if (day === bizToday()) return `${lang === "uz" ? "Bugun" : "Сегодня"}, ${name}`;
+  if (day === shiftDay(bizToday(), -1)) return `${lang === "uz" ? "Kecha" : "Вчера"}, ${name}`;
+  return name;
+}
+
 export default function AuditLog() {
   const { lang } = useLang();
   const L: Lang = lang === "uz" ? "uz" : "ru";
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const phone = useIsMobile();
   const [actionFilter, setActionFilter] = useState("");
   const [actorId, setActorId] = useState("");
-  const [period, setPeriod] = useState<"all" | "today" | "week" | "month" | "custom">("month");
+  const [period, setPeriod] = useState<Period>("month");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [search, setSearch] = useState("");
@@ -247,9 +235,12 @@ export default function AuditLog() {
     // Конец дня — последняя миллисекунда перед полуночью следующего, по Ташкенту.
     dateTo: period === "custom" && dateTo ? new Date(bizDayStart(shiftDay(dateTo, 1)).getTime() - 1).toISOString() : undefined,
   };
-  const { data, isLoading, refetch, isRefetching } = trpc.audit.list.useQuery({ ...filters, limit, offset: page * limit });
+  // Прежние строки остаются, пока идёт новый отбор: иначе каждая кнопка мигала пустыми полосами.
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch, isRefetching } = trpc.audit.list.useQuery(
+    { ...filters, limit, offset: page * limit },
+    { placeholderData: keepPreviousData },
+  );
   const { data: actors } = trpc.audit.actors.useQuery();
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / limit)) : 1;
   const reset = () => setPage(0);
 
   /*
@@ -265,7 +256,7 @@ export default function AuditLog() {
       const res = await utils.audit.exportCsv.fetch(filters);
       if (!res.rows) { notify.info(t("Нечего выгружать", "Yuklab olish uchun hech narsa yo'q")); return; }
       // BOM — иначе Excel читает кириллицу в UTF-8 как знаки вопроса.
-      const blob = new Blob(["﻿" + res.csv], { type: "text/csv;charset=utf-8" });
+      const blob = new Blob(["\uFEFF" + res.csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url; a.download = `audit-${bizToday()}.csv`; a.click();
@@ -278,175 +269,133 @@ export default function AuditLog() {
     }
   };
 
-  const PERIODS: Array<{ key: typeof period; label: Label }> = [
-    { key: "today", label: { ru: "Сегодня", uz: "Bugun" } },
-    { key: "week", label: { ru: "7 дней", uz: "7 kun" } },
-    { key: "month", label: { ru: "30 дней", uz: "30 kun" } },
-    { key: "all", label: { ru: "Всё время", uz: "Hamma vaqt" } },
-  ];
-  const inputStyle: React.CSSProperties = {
-    padding: "8px 12px", fontSize: "13px", fontFamily: F.body, borderRadius: "10px",
-    border: `1px solid ${COLORS.border}`, background: COLORS.surface, color: COLORS.textPrimary,
-  };
+  const choosePeriod = (next: Period) => { setPeriod(next); reset(); };
+  const entries = data?.data ?? [];
+  const days = entries.reduce<Array<{ day: string; items: typeof entries }>>((acc, entry) => {
+    const day = entry.createdAt ? bizDay(entry.createdAt) : "";
+    const last = acc[acc.length - 1];
+    if (last?.day === day) last.items.push(entry); else acc.push({ day, items: [entry] });
+    return acc;
+  }, []);
+
+  const find = (
+    <div className="tool-find">
+      <Search size={17} />
+      <input className="tool-search" value={search} onChange={e => setSearch(e.target.value)}
+        placeholder={phone ? t("Магазин, заказ, сотрудник", "Do'kon, buyurtma, xodim") : t("Магазин, номер заказа, товар, сотрудник…", "Do'kon, buyurtma raqami, tovar, xodim…")}
+        aria-label={t("Поиск по журналу", "Jurnal bo'yicha qidiruv")} />
+    </div>
+  );
+  const who = (
+    <PremiumSelect aria-label={t("Сотрудник", "Xodim")} value={actorId} onChange={v => { setActorId(v); reset(); }} width={phone ? "100%" : "200px"}
+      options={[{ value: "", label: t("Все сотрудники", "Barcha xodimlar") }, ...(actors ?? []).map(a => ({ value: String(a.id), label: a.name }))]} />
+  );
+  const range = (
+    <DateRangePicker from={period === "custom" ? dateFrom : ""} to={period === "custom" ? dateTo : ""} max={bizToday()}
+      onChange={(f, tt) => { setDateFrom(f); setDateTo(tt); choosePeriod("custom"); }}
+      placeholder={t("Период…", "Davr…")} active={period === "custom"} align="start" aria-label={t("Период", "Davr")} testId="audit-range" />
+  );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-        <div>
-          <h1 style={{ fontFamily: F.display, fontSize: "24px", fontWeight: 700, color: COLORS.textPrimary, letterSpacing: "-0.025em", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
-            <Shield size={24} style={{ color: COLORS.primaryText }} />
-            {t("Журнал действий", "Harakatlar jurnali")}
-          </h1>
-          <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0" }}>
-            {t("Кто, что и когда сделал в вашей организации", "Tashkilotingizda kim, nima va qachon qildi")}
-            {data ? ` · ${t("записей", "yozuvlar")}: ${data.total}` : ""}
-          </p>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <button onClick={() => refetch()} disabled={isRefetching} style={{ ...inputStyle, display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", color: COLORS.textSecondary, opacity: isRefetching ? 0.6 : 1 }}>
-            <RefreshCw size={14} style={{ animation: isRefetching ? "spin 1s linear infinite" : undefined }} />
-            {t("Обновить", "Yangilash")}
-          </button>
-          <button onClick={handleExport} disabled={exporting} style={{ ...inputStyle, display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", color: COLORS.textSecondary, opacity: exporting ? 0.6 : 1 }}>
-            <Download size={14} />
-            {t("Выгрузить CSV", "CSV yuklab olish")}
-          </button>
-        </div>
-      </div>
+    <div className="page-stack">
+      <PageHead quiet title={t("Журнал действий", "Harakatlar jurnali")}
+        subtitle={<>{t("Кто, что и когда сделал в вашей организации", "Tashkilotingizda kim, nima va qachon qildi")}{data ? ` · ${t("записей", "yozuvlar")}: ${data.total}` : ""}</>}
+        actions={<ActionBar actions={[
+          { icon: RefreshCw, label: t("Обновить", "Yangilash"), onClick: () => refetch(), busy: isRefetching && !isPlaceholderData },
+          { icon: Download, label: t("Выгрузить CSV", "CSV yuklab olish"), onClick: handleExport, busy: exporting },
+        ]} />} />
 
       {/* Отбор: слово, человек, период */}
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <div style={{ position: "relative", flex: "1 1 260px", minWidth: "200px" }}>
-          <Search size={15} style={{ position: "absolute", left: "11px", top: "10px", color: COLORS.textTertiary, pointerEvents: "none" }} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder={t("Магазин, номер заказа, товар, сотрудник…", "Do'kon, buyurtma raqami, tovar, xodim…")}
-            aria-label={t("Поиск по журналу", "Jurnal bo'yicha qidiruv")}
-            style={{ ...inputStyle, width: "100%", paddingLeft: "34px" }}
-          />
+      {phone ? (
+        <div className="tool-line">
+          {find}
+          <FiltersPanel phone count={(actorId ? 1 : 0) + (period !== "month" ? 1 : 0)} label={t("Фильтры", "Filtrlar")} title={t("Что показать", "Nimani ko'rsatish")} done={t("Показать", "Ko'rsatish")}
+            onReset={() => { setActorId(""); choosePeriod("month"); }} resetLabel={t("Сбросить", "Tozalash")} testId="audit-filters">
+            <FilterGroup label={t("Период", "Davr")}>
+              {PERIODS.map(p => <button type="button" key={p.key} className="pick-chip" aria-pressed={period === p.key} onClick={() => choosePeriod(p.key)}>{p.label[L]}</button>)}
+              {range}
+            </FilterGroup>
+            <FilterGroup label={t("Сотрудник", "Xodim")}>{who}</FilterGroup>
+          </FiltersPanel>
         </div>
-        <PremiumSelect
-          aria-label={t("Сотрудник", "Xodim")}
-          value={actorId}
-          onChange={v => { setActorId(v); reset(); }}
-          width="220px"
-          options={[{ value: "", label: t("Все сотрудники", "Barcha xodimlar") }, ...(actors ?? []).map(a => ({ value: String(a.id), label: a.name }))]}
-        />
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {PERIODS.map(p => (
-            <button key={p.key} onClick={() => { setPeriod(p.key); reset(); }} style={btn(period === p.key)}>{p.label[L]}</button>
-          ))}
+      ) : (
+        <div className="tool-row">
+          {find}
+          {who}
+          <div role="group" aria-label={t("Период", "Davr")} className="range-pills">
+            {PERIODS.map(p => <button type="button" key={p.key} onClick={() => choosePeriod(p.key)} aria-pressed={period === p.key} className={"range-pill tap" + (period === p.key ? " active" : "")}>{p.label[L]}</button>)}
+          </div>
+          {range}
         </div>
-        <DateRangePicker
-          from={period === "custom" ? dateFrom : ""}
-          to={period === "custom" ? dateTo : ""}
-          max={bizToday()}
-          onChange={(f, tt) => { setDateFrom(f); setDateTo(tt); setPeriod("custom"); reset(); }}
-          placeholder={t("Период…", "Davr…")}
-          active={period === "custom"}
-          align="start"
-          aria-label={t("Период", "Davr")}
-          testId="audit-range"
-        />
-      </div>
+      )}
 
       {/* Отбор по виду действия */}
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", overflowX: "auto", paddingBottom: "4px" }}>
-        {ACTION_FILTERS.map((f) => {
-          const active = (f.key === "all" && !actionFilter) || actionFilter === f.key;
-          return (
-            <button key={f.key} onClick={() => { setActionFilter(f.key === "all" ? "" : f.key); reset(); }} style={btn(active)}>
-              {f.key === "all" && <Filter size={12} />}
-              {f.label[L]}
-            </button>
-          );
-        })}
+      <div className="tabs-strip">
+        <div role="group" aria-label={t("Вид действия", "Harakat turi")} className="range-pills log-kinds">
+          {ACTION_FILTERS.map(f => {
+            const active = (f.key === "all" && !actionFilter) || actionFilter === f.key;
+            return (
+              <button type="button" key={f.key} aria-pressed={active} onClick={() => { setActionFilter(f.key === "all" ? "" : f.key); reset(); }} className={"range-pill tap" + (active ? " active" : "")}>
+                {f.key === "all" && <Filter size={14} />}{f.label[L]}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Записи */}
-      {isLoading ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} style={{ height: "72px", borderRadius: "24px", background: COLORS.surfaceLight, animation: `slideUp ${0.4 + i * 0.05}s ease` }} />
-          ))}
-        </div>
-      ) : !data?.data || data.data.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "80px 0", background: COLORS.surface, borderRadius: "24px", boxShadow: SHADOW }}>
-          <Shield size={40} style={{ margin: "0 auto 14px", opacity: 0.15, color: COLORS.textTertiary }} />
-          <p style={{ fontSize: "14px", color: COLORS.textSecondary, fontFamily: F.body, margin: 0 }}>
+      {phone && data && <div className="list-line"><span>{t("Записей", "Yozuvlar")}: {data.total}</span><span>{period === "custom" ? rangeText(dateFrom, dateTo) : PERIODS.find(p => p.key === period)?.label[L]}</span></div>}
+
+      {isLoadingError ? (
+        <QueryErrorFallback onRetry={refetch} />
+      ) : isLoading ? (
+        <div className="list-stack">{Array.from({ length: 8 }, (_, i) => <div key={i} className="animate-pulse" style={{ height: 68, borderRadius: 18, background: "var(--color-surface-light)" }} />)}</div>
+      ) : entries.length === 0 ? (
+        <div className="report-panel report-empty">
+          <Shield size={30} />
+          <p>
             {debounced || actorId || actionFilter || period !== "all"
               ? t("По этому отбору записей нет — расширьте период или уберите слово", "Bu tanlov bo'yicha yozuvlar yo'q — davrni kengaytiring yoki so'zni olib tashlang")
               : t("Записей пока нет", "Yozuvlar hali yo'q")}
           </p>
         </div>
       ) : (
-        <div style={{ background: COLORS.surface, borderRadius: "24px", boxShadow: SHADOW, overflow: "hidden" }}>
-          {data.data.map((entry, i) => {
-            const config = ACTION_CONFIG[entry.action] ?? { icon: Shield, gradient: "var(--color-text-tertiary)" };
-            const actionLabel = AUDIT_ACTION_LABEL[entry.action]?.[L] ?? entry.action;
-            const Icon = config.icon;
-            const isLast = i === data.data.length - 1;
-            const isExpanded = expandedId === entry.id;
-            const details = describeMeta(entry.meta as Record<string, unknown> | null, L, entry.targetLabel);
-
-            return (
-              <div key={entry.id} style={{ borderBottom: isLast ? "none" : `1px solid ${COLORS.border}`, animation: `slideUp ${0.4 + i * 0.03}s ease` }}>
-                <div
-                  role="button" tabIndex={0}
-                  style={{ display: "flex", alignItems: "flex-start", gap: "14px", padding: "14px 20px", cursor: "pointer", transition: "background 0.15s" }}
-                  onClick={() => setExpandedId(isExpanded ? null : entry.id)}
-                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpandedId(isExpanded ? null : entry.id); } }}
-                  onMouseEnter={e => (e.currentTarget.style.background = "color-mix(in srgb, var(--color-primary) 2%, transparent)")}
-                  onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
-                >
-                  <div style={{ width: "40px", height: "40px", borderRadius: "12px", background: config.gradient, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <Icon size={16} color="#fff" />
-                  </div>
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-                      <p style={{ fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary, fontFamily: F.display, margin: 0 }}>
-                        {actionLabel}
-                        {entry.targetLabel && <span style={{ fontWeight: 500, color: COLORS.textSecondary }}> — {entry.targetLabel}</span>}
-                      </p>
-                      <p style={{ fontSize: "12px", color: COLORS.textTertiary, margin: 0, whiteSpace: "nowrap" }}>
-                        {entry.createdAt ? formatTime(entry.createdAt, lang) : ""}
-                      </p>
+        <div className="table-card log-list" data-busy={isPlaceholderData || undefined}>
+          {days.map(({ day, items }) => (
+            <section key={day}>
+              <h2 className="log-day">{day ? dayTitle(day, L) : "—"}</h2>
+              {items.map(entry => {
+                const config = ACTION_CONFIG[entry.action] ?? { icon: Shield, gradient: "var(--color-text-tertiary)" };
+                const Icon = config.icon;
+                const open = expandedId === entry.id;
+                const toggle = () => setExpandedId(open ? null : entry.id);
+                const details = unbroken(describeMeta(entry.meta as Record<string, unknown> | null, L, entry.targetLabel));
+                return (
+                  <div key={entry.id} className="log-item">
+                    <div role="button" tabIndex={0} aria-expanded={open} className="log-row" onClick={toggle}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
+                      <span className="icon-tile" style={{ "--tile": config.gradient } as CSSProperties} aria-hidden><Icon size={18} /></span>
+                      <div className="log-text">
+                        <p><b>{AUDIT_ACTION_LABEL[entry.action]?.[L] ?? entry.action}</b>{entry.targetLabel && <span> — {entry.targetLabel}</span>}</p>
+                        {/* Кто и что именно: без ключей из кода */}
+                        <p><b>{entry.actorName ?? t("Система", "Tizim")}</b>{details ? ` · ${details}` : ""}</p>
+                      </div>
+                      {entry.createdAt && <time dateTime={new Date(entry.createdAt).toISOString()}>{format(new Date(entry.createdAt), "HH:mm")}</time>}
                     </div>
-                    {/* Кто и что именно: без ключей из кода */}
-                    <p style={{ fontSize: "12.5px", color: COLORS.textSecondary, margin: "4px 0 0", fontFamily: F.body, overflowWrap: "anywhere" }}>
-                      <span style={{ fontWeight: 600 }}>{entry.actorName ?? t("Система", "Tizim")}</span>
-                      {details ? ` · ${details}` : ""}
-                    </p>
-
-                    {isExpanded && (
-                      <div style={{ marginTop: "10px", padding: "10px 14px", borderRadius: "12px", background: COLORS.surfaceLight, border: `1px solid ${COLORS.border}`, fontSize: "11.5px", color: COLORS.textTertiary, fontFamily: "monospace", overflowWrap: "anywhere" }}>
-                        <div>{t("Запись", "Yozuv")} #{entry.id} · {entry.action}{entry.targetType ? ` · ${entry.targetType} #${entry.targetId}` : ""}{entry.ip ? ` · IP ${entry.ip}` : ""}</div>
-                        {entry.meta !== null && Object.keys(entry.meta as object).length > 0 ? <div style={{ marginTop: "4px" }}>{JSON.stringify(entry.meta)}</div> : null}
+                    {open && (
+                      <div className="log-tech">
+                        <div>{t("Запись", "Yozuv")} #{entry.id} · {entry.action}{entry.targetType ? ` · ${entry.targetType}${entry.targetId ? ` #${entry.targetId}` : ""}` : ""}{entry.ip ? ` · IP ${entry.ip}` : ""}</div>
+                        {entry.meta !== null && Object.keys(entry.meta as object).length > 0 ? <div>{JSON.stringify(entry.meta)}</div> : null}
                       </div>
                     )}
                   </div>
-                </div>
-              </div>
-            );
-          })}
+                );
+              })}
+            </section>
+          ))}
         </div>
       )}
 
-      {/* Страницы */}
-      {data && data.total > limit && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", background: COLORS.surface, borderRadius: "16px", padding: "12px", boxShadow: SHADOW }}>
-          <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={{ ...inputStyle, display: "flex", alignItems: "center", gap: "4px", cursor: "pointer", color: COLORS.textSecondary, opacity: page === 0 ? 0.4 : 1 }}>
-            <ChevronLeft size={14} /> {t("Назад", "Orqaga")}
-          </button>
-          <span style={{ fontSize: "12px", fontWeight: 600, color: COLORS.textSecondary, fontFamily: F.display }}>{page + 1} / {totalPages}</span>
-          <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} style={{ ...inputStyle, display: "flex", alignItems: "center", gap: "4px", cursor: "pointer", color: COLORS.textSecondary, opacity: page >= totalPages - 1 ? 0.4 : 1 }}>
-            {t("Далее", "Keyingi")} <ChevronRight size={14} />
-          </button>
-        </div>
-      )}
+      <Pager page={page + 1} pageSize={limit} total={data?.total ?? 0} onPage={p => setPage(p - 1)} testId="audit-pager" />
     </div>
   );
 }

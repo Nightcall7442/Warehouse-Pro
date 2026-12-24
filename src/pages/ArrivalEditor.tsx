@@ -1,7 +1,7 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { UNSAFE_NavigationContext, useBeforeUnload, useNavigate, useParams } from "react-router";
 import { bizToday, format } from "@/lib/business-time";
-import { ArrowLeft, Plus, Printer, ScanLine, Trash2, Loader2, CheckCircle2, Truck, ListChecks } from "lucide-react";
+import { Barcode, CheckCircle2, GitCompareArrows, ListChecks, Loader2, Package, PackageCheck, Plus, Printer, Save, ScanLine, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Undo2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
@@ -9,7 +9,7 @@ import { useCan } from "@/hooks/useCan";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { notify } from "@/lib/toast";
-import { formatQty } from "@/lib/format";
+import { formatPct, formatQty } from "@/lib/format";
 import { labelled, ARRIVAL_STATUS_LABEL } from "@/lib/entity-labels";
 import { printArrivalReceipt, printLabels } from "@/lib/documents";
 import { focusCell } from "@/lib/grid-nav";
@@ -17,15 +17,21 @@ import {
   type SheetRow, addProducts, applyScan, fillFromExpected, markupPct, problems, rowsFromDetail, toPayload, totals,
 } from "@/lib/arrival-sheet";
 import { saveArrivalDraft, loadArrivalDraft, clearArrivalDraft, arrivalDraftHasWork, type ArrivalDraft } from "./Arrivals.draft";
-import { DecimalInput } from "@/components/ui/DecimalInput";
-import { PremiumSelect } from "@/components/PremiumSelect";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { ArrivalHead } from "@/components/arrivals/ArrivalHead";
 import { ArrivalSheet } from "@/components/arrivals/ArrivalSheet";
 import { ProductMultiPicker, type PickerProduct } from "@/components/arrivals/ProductMultiPicker";
 import { SupplierDebtSection } from "@/components/arrivals/SupplierDebtSection";
 import { errorText } from "@/lib/error-text";
+import { usePageTitle } from "@/lib/page-title";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { ActionBar } from "@/components/ActionBar";
+import { Amount } from "@/components/Amount";
+import { PageHead } from "@/components/PageHead";
+import { StatTile } from "@/components/StatTile";
 
 type Head = ArrivalDraft["form"];
 
@@ -35,28 +41,6 @@ const emptyDraft = (): ArrivalDraft => ({
   supplierMode: "none", supplierId: 0, newSupplierName: "", supplyAmount: "", supplyCurrency: "UZS", supplyRate: "", supplyDueDate: "",
   rows: [],
 });
-
-function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 6, gridColumn: wide ? "1 / -1" : undefined, minWidth: 0 }}>
-      <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--color-text-tertiary)" }}>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Stat({ label, value, sub, tone, testId }: { label: string; value: string; sub?: string; tone?: "danger" | "warning"; testId?: string }) {
-  return (
-    <div className="neo-card neo-card-static" style={{ borderRadius: 16, padding: "12px 16px", minWidth: 0 }} data-testid={testId}>
-      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--color-text-tertiary)" }}>{label}</div>
-      <div style={{
-        fontSize: 20, fontWeight: 700, marginTop: 4, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        color: tone === "danger" ? "var(--color-danger-text)" : tone === "warning" ? "var(--color-warning-text)" : "var(--color-text-primary)",
-      }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 2 }}>{sub}</div>}
-    </div>
-  );
-}
 
 /**
  * Приход — рабочее место, а не окно поверх списка.
@@ -85,6 +69,9 @@ export default function ArrivalEditor() {
   const detailQ = trpc.arrival.getById.useQuery({ id: arrivalId ?? 0 }, { enabled: !isNew });
   const supplyQ = trpc.supplier.getSupplyByArrival.useQuery({ arrivalId: arrivalId ?? 0 }, { enabled: !isNew });
   const detail = detailQ.data ?? null;
+  const phone = useIsMobile();
+  const touch = [useIsTablet(), phone].some(Boolean);
+  usePageTitle(isNew ? t("Новый приход", "Yangi kelish") : detail?.arrivalNumber);
 
   /* Новый — черновик у браузера; сохранённый — правки поверх документа, пока их не сохранили. */
   const [draft, setDraft] = useState<ArrivalDraft>(() => (isNew && user ? loadArrivalDraft(user.id) : null) ?? emptyDraft());
@@ -355,152 +342,71 @@ export default function ArrivalEditor() {
   }
   if (!isNew && !detail) return <p style={{ padding: 32, color: "var(--color-text-secondary)" }}>{t("Приход не найден", "Kelish topilmadi")}</p>;
 
-  const statusColor = completed ? "var(--color-success-text)" : status === "unloading" ? "var(--color-info)" : "var(--color-warning-text)";
+  const statusColor = completed ? "var(--color-success-text)" : status === "unloading" ? "var(--color-info-text)" : "var(--color-warning-text)";
+  const editable = !readOnly && !isNew;
+  const unsaved = editable && dirty;
+  const staleHint = stale ? t("Документ изменили — отмените правки, чтобы увидеть новую версию", "Hujjat o'zgargan — yangi versiyani ko'rish uchun o'zgarishlarni bekor qiling") : undefined;
+  const save = () => void saveDoc().then(ok => ok && notify.success(t("Сохранено", "Saqlandi")));
+  const day = head.arrivalDate.split("-").reverse().join(".");
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1480 }}>
-      {/* ── Заголовок и действия ───────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <button className="neo-btn" onClick={() => navigate("/arrivals")} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-back">
-          <ArrowLeft size={15} />{t("Приходы", "Kelishlar")}
-        </button>
-        <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-text-primary)", margin: 0, letterSpacing: "-0.02em" }}>
-            {isNew ? t("Новый приход", "Yangi kelish") : detail!.arrivalNumber}
-          </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2, flexWrap: "wrap" }}>
-            {!isNew && <span style={{ fontWeight: 700, color: statusColor }} data-testid="arrival-status">● {labelled(ARRIVAL_STATUS_LABEL, status, lang)}</span>}
-            {supplyQ.data?.supplierName && <span>{supplyQ.data.supplierName}</span>}
-            {dirty && !isNew && <span style={{ color: "var(--color-warning-text)", fontWeight: 600 }}>{t("есть несохранённые правки", "saqlanmagan o'zgarishlar bor")}</span>}
-          </div>
-        </div>
-        <span style={{ flex: 1 }} />
-        {!isNew && (
-          <>
-            <button className="neo-btn" onClick={printInvoice} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-print-invoice">
-              <Printer size={14} />{t("Накладная", "Hujjat")}
-            </button>
-            {/* Сколько пришло — столько и наклеек: этикетки по приходу, а не по одной со страницы «Штрих-коды». */}
-            <button className="neo-btn" onClick={printTags} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-print-labels">
-              <Printer size={14} />{t("Этикетки", "Yorliqlar")}
-            </button>
-          </>
-        )}
-        {!readOnly && !isNew && status === "pending" && (
-          <button className="neo-btn" onClick={startUnloading} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-start-unloading">
-            <Truck size={14} />{t("Начать разгрузку", "Tushirishni boshlash")}
-          </button>
-        )}
-        {!readOnly && !isNew && (
-          <>
-            <button className="neo-btn text-danger" onClick={remove} disabled={busy} aria-label={t("Удалить", "O'chirish")} data-testid="arrival-delete"><Trash2 size={14} /></button>
-            {dirty && <button className="neo-btn" onClick={discard} disabled={busy}>{t("Отменить правки", "Bekor qilish")}</button>}
-            {dirty && <button className="neo-btn" onClick={() => void saveDoc().then(ok => ok && notify.success(t("Сохранено", "Saqlandi")))} disabled={busy || stale} title={stale ? t("Документ изменили — отмените правки, чтобы увидеть новую версию", "Hujjat o'zgargan — yangi versiyani ko'rish uchun o'zgarishlarni bekor qiling") : undefined} data-testid="arrival-save">{t("Сохранить", "Saqlash")}</button>}
-            <button className="neo-btn-primary" onClick={complete} disabled={busy} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-complete">
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}{t("Завершить приход", "Kelishni yakunlash")}
-            </button>
-          </>
-        )}
-      </div>
+    <div className="page-stack" style={{ maxWidth: 1480 }}>
+      <PageHead quiet={isNew} title={isNew ? t("Новый приход", "Yangi kelish") : detail!.arrivalNumber}
+        back={{ label: t("Приходы", "Kelishlar"), onClick: () => navigate("/arrivals"), testId: "arrival-back" }}
+        badge={!isNew && <span className="state-pill" style={{ "--pill": statusColor } as CSSProperties} data-testid="arrival-status">{labelled(ARRIVAL_STATUS_LABEL, status, lang)}</span>}
+        subtitle={!isNew && <>
+          {[day, supplyQ.data?.supplierName].filter(Boolean).join(" · ")}
+          {unsaved && !phone && <span style={{ color: "var(--color-warning-text)", fontWeight: 600 }}> · {t("есть несохранённые правки", "saqlanmagan o'zgarishlar bor")}</span>}
+        </>}
+        actions={!isNew && <ActionBar actions={[
+          { icon: Printer, label: t("Накладная", "Hujjat"), onClick: printInvoice, testId: "arrival-print-invoice" },
+          // Сколько пришло — столько и наклеек: этикетки по приходу, а не по одной со страницы «Штрих-коды».
+          { icon: Tags, label: t("Этикетки", "Yorliqlar"), onClick: printTags, testId: "arrival-print-labels" },
+          editable && status === "pending" && { icon: Truck, label: t("Начать разгрузку", "Tushirishni boshlash"), short: t("Разгрузка", "Tushirish"), onClick: startUnloading, disabled: busy, testId: "arrival-start-unloading" },
+          editable && { icon: Trash2, label: t("Удалить", "O'chirish"), onClick: remove, disabled: busy, danger: true, iconOnly: true, testId: "arrival-delete" },
+          // На телефоне сохранение и завершение — внизу экрана, под пальцем: до верха сорока строк листать долго.
+          !phone && unsaved && { icon: Undo2, label: t("Отменить правки", "Bekor qilish"), onClick: discard, disabled: busy },
+          !phone && unsaved && { icon: Save, label: t("Сохранить", "Saqlash"), onClick: save, disabled: busy || stale, hint: staleHint, testId: "arrival-save" },
+          !phone && editable && { icon: CheckCircle2, label: t("Завершить приход", "Kelishni yakunlash"), onClick: complete, busy, primary: true, testId: "arrival-complete" },
+        ]} />} />
 
       {/* ── Сводка: то, ради чего открывают документ ───────────────────── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
-        <Stat label={t("Позиций", "Pozitsiyalar")} value={String(sum.positions)} sub={sum.notCounted > 0 ? t(`не посчитано: ${sum.notCounted}`, `sanalmagan: ${sum.notCounted}`) : undefined} tone={sum.notCounted > 0 ? "warning" : undefined} testId="arrival-stat-positions" />
-        <Stat label={t("Пришло, ед.", "Keldi, birlik")} value={formatQty(sum.units)} sub={sum.expectedUnits > 0 ? t(`по накладной ${formatQty(sum.expectedUnits)}`, `hujjatda ${formatQty(sum.expectedUnits)}`) : undefined} />
-        <Stat label={t("Расхождений", "Farqlar")} value={String(sum.mismatches)} tone={sum.mismatches > 0 ? "danger" : undefined} testId="arrival-stat-mismatches" />
-        <Stat label={t("Закупка", "Xarid")} value={fmt(sum.costSum)} sub={expense > 0 ? t(`+ доставка ${fmt(expense)}`, `+ yetkazish ${fmt(expense)}`) : undefined} testId="arrival-stat-cost" />
-        <Stat label={t("В ценах продажи", "Sotuv narxida")} value={fmt(sum.saleSum)} sub={markup != null ? t(`наценка ${markup}%`, `ustama ${markup}%`) : undefined} />
-        {sum.weightKg > 0 && <Stat label={t("Вес", "Og'irlik")} value={`${formatQty(sum.weightKg)} ${t("кг", "kg")}`} />}
-      </div>
+      {rows.length > 0 && <div className="kpi-strip doc-figures">
+        <StatTile icon={Package} color="amber" label={t("Позиций", "Pozitsiyalar")} value={sum.positions} testId="arrival-stat-positions"
+          note={sum.notCounted > 0 ? t(`не посчитано: ${sum.notCounted}`, `sanalmagan: ${sum.notCounted}`) : undefined} noteTone="warning" />
+        <StatTile icon={PackageCheck} color="blue" label={t("Пришло, ед.", "Keldi, birlik")} value={formatQty(sum.units)}
+          note={[sum.expectedUnits > 0 && t(`из ${formatQty(sum.expectedUnits)}`, `${formatQty(sum.expectedUnits)} dan`), sum.weightKg > 0 && `${formatQty(sum.weightKg)} ${t("кг", "kg")}`].filter(Boolean).join(" · ") || undefined} />
+        <StatTile icon={GitCompareArrows} color={sum.mismatches > 0 ? "red" : "green"} label={t("Расхождений", "Farqlar")} testId="arrival-stat-mismatches"
+          value={<span style={sum.mismatches > 0 ? { color: "var(--color-danger-text)" } : undefined}>{sum.mismatches}</span>} />
+        <StatTile icon={ShoppingCart} color="orange" label={t("Закупка", "Xarid")} value={<Amount value={sum.costSum} />} testId="arrival-stat-cost"
+          note={expense > 0 ? t(`+ доставка ${fmt(expense)}`, `+ yetkazish ${fmt(expense)}`) : undefined} />
+        <StatTile icon={TrendingUp} color="green" label={t("В ценах продажи", "Sotuv narxida")} value={<Amount value={sum.saleSum} />}
+          note={markup != null ? t(`наценка ${formatPct(markup)}`, `ustama ${formatPct(markup)}`) : undefined} />
+      </div>}
 
-      {/* ── Шапка документа ────────────────────────────────────────────── */}
-      <div className="neo-card neo-card-static" style={{ borderRadius: 20, padding: 20 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14 }}>
-          <Field label={t("Дата прихода", "Kelish sanasi")}>
-            <input type="date" className="neo-input" value={head.arrivalDate} disabled={!isNew} onChange={e => setHead({ arrivalDate: e.target.value })} data-testid="arrival-date" />
-          </Field>
-          {isNew && (
-            <Field label={t("Поставщик", "Yetkazib beruvchi")}>
-              <PremiumSelect
-                value={d.supplierMode === "none" ? "0" : d.supplierMode === "new" ? "new" : String(d.supplierId)}
-                onChange={v => setDraft(x => v === "0" ? { ...x, supplierMode: "none", supplierId: 0 } : v === "new" ? { ...x, supplierMode: "new", supplierId: 0 } : { ...x, supplierMode: "existing", supplierId: Number(v) })}
-                options={[
-                  { value: "0", label: t("Без поставщика", "Yetkazib beruvchisiz") },
-                  ...(suppliersQ.data ?? []).map(sp => ({ value: String(sp.id), label: sp.name })),
-                  { value: "new", label: t("+ Новый поставщик…", "+ Yangi yetkazib beruvchi…") },
-                ]}
-                width="100%"
-              />
-            </Field>
-          )}
-          <Field label={t("Машина", "Mashina")}><input className="neo-input" disabled={readOnly} value={head.truckId} onChange={e => setHead({ truckId: e.target.value })} placeholder="01 A 123 BC" /></Field>
-          <Field label={t("Водитель", "Haydovchi")}><input className="neo-input" disabled={readOnly} value={head.driverName} onChange={e => setHead({ driverName: e.target.value })} /></Field>
-          <Field label={t("Телефон водителя", "Haydovchi telefoni")}><input className="neo-input" disabled={readOnly} value={head.driverPhone} onChange={e => setHead({ driverPhone: e.target.value })} /></Field>
-          <Field label={t("Топливо", "Yoqilg'i")}><DecimalInput className="neo-input" disabled={readOnly} style={{ textAlign: "right" }} value={head.fuelCost} onValueChange={v => setHead({ fuelCost: v })} data-testid="arrival-fuel" /></Field>
-          <Field label={t("Дорога", "Yo'l")}><DecimalInput className="neo-input" disabled={readOnly} style={{ textAlign: "right" }} value={head.tollCost} onValueChange={v => setHead({ tollCost: v })} /></Field>
-          <Field label={t("Прочие расходы", "Boshqa xarajatlar")}><DecimalInput className="neo-input" disabled={readOnly} style={{ textAlign: "right" }} value={head.otherCost} onValueChange={v => setHead({ otherCost: v })} /></Field>
-        </div>
-
-        {/* Поставщик и долг — там, где рождается обязательство перед заводом. */}
-        {isNew && d.supplierMode !== "none" && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--color-border)" }}>
-            {d.supplierMode === "new" && (
-              <Field label={t("Название поставщика", "Yetkazib beruvchi nomi")}>
-                <input className="neo-input" value={d.newSupplierName} onChange={e => setDraft(x => ({ ...x, newSupplierName: e.target.value }))} />
-              </Field>
-            )}
-            <Field label={t("Долг поставщику", "Yetkazib beruvchiga qarz")}>
-              <div style={{ display: "flex", gap: 6 }}>
-                <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={d.supplyAmount} placeholder={sum.costSum > 0 ? String(sum.costSum) : "0"}
-                  onValueChange={v => setDraft(x => ({ ...x, supplyAmount: v }))} data-testid="arrival-supply-amount" />
-                {sum.costSum > 0 && d.supplyCurrency === "UZS" && (
-                  <button className="neo-btn" type="button" title={t("Взять сумму закупки из листа", "Xarid summasini olish")}
-                    onClick={() => setDraft(x => ({ ...x, supplyAmount: String(sum.costSum) }))} data-testid="arrival-supply-from-sheet">=</button>
-                )}
-              </div>
-            </Field>
-            <Field label={t("Валюта", "Valyuta")}>
-              <PremiumSelect value={d.supplyCurrency} onChange={v => setDraft(x => ({ ...x, supplyCurrency: v as "UZS" | "USD" }))} options={[{ value: "UZS", label: "UZS" }, { value: "USD", label: "USD" }]} width="100%" />
-            </Field>
-            {d.supplyCurrency === "USD" && (
-              <Field label={t("Курс, сум за $1", "Kurs, 1$ uchun so'm")}>
-                <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={d.supplyRate} onValueChange={v => setDraft(x => ({ ...x, supplyRate: v }))} />
-              </Field>
-            )}
-            <Field label={t("Срок оплаты", "To'lov muddati")}>
-              <input type="date" className="neo-input" value={d.supplyDueDate} onChange={e => setDraft(x => ({ ...x, supplyDueDate: e.target.value }))} />
-            </Field>
-          </div>
-        )}
-
-        <div style={{ marginTop: 14 }}>
-          <Field label={t("Примечание", "Izoh")} wide>
-            <input className="neo-input" disabled={readOnly} value={head.notes} onChange={e => setHead({ notes: e.target.value })} placeholder={t("Номер накладной поставщика, замечания", "Yetkazib beruvchi hujjati raqami, izohlar")} />
-          </Field>
-        </div>
-      </div>
+      <ArrivalHead head={head} setHead={setHead} readOnly={readOnly} draft={isNew ? draft : undefined} setDraft={setDraft} suppliers={suppliersQ.data ?? []} costSum={sum.costSum} />
 
       {/* ── Товары ─────────────────────────────────────────────────────── */}
       {!readOnly && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button className="neo-btn-primary" onClick={() => setPicking(true)} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-add-products">
-            <Plus size={15} />{t("Добавить товары", "Mahsulot qo'shish")}
+        <div className={phone ? "doc-tools" : "tool-row"}>
+          <button type="button" className="tool-btn tool-btn-wide" data-tone="primary" onClick={() => setPicking(true)} data-testid="arrival-add-products">
+            <Plus size={17} />{t("Добавить товары", "Mahsulot qo'shish")}
           </button>
-          <input className="neo-input" style={{ width: 200, padding: "8px 14px" }} placeholder={t("Штрих-код + Enter", "Shtrix-kod + Enter")}
-            value={wedge} onChange={e => setWedge(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && wedge.trim()) { e.preventDefault(); onScanned(wedge); setWedge(""); } }}
-            data-testid="arrival-wedge" />
-          <button className="neo-btn" onClick={() => { setLastScanned(null); setScanning(true); }} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-scan">
-            <ScanLine size={14} />{t("Сканер", "Skaner")}
+          <button type="button" className="tool-btn tool-btn-wide" onClick={() => { setLastScanned(null); setScanning(true); }} data-testid="arrival-scan">
+            <ScanLine size={16} />{t("Сканер", "Skaner")}
           </button>
+          <div className="doc-wedge">
+            <Barcode size={17} aria-hidden />
+            <input className="tool-search" placeholder={touch ? t("Штрих-код", "Shtrix-kod") : t("Штрих-код + Enter", "Shtrix-kod + Enter")}
+              value={wedge} onChange={e => setWedge(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter" && wedge.trim()) { e.preventDefault(); onScanned(wedge); setWedge(""); } }}
+              data-testid="arrival-wedge" />
+          </div>
           {rows.some(r => r.expected !== "" && r.quantity === "") && (
-            <button className="neo-btn" onClick={fillAll} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-fill-expected">
-              <ListChecks size={14} />{t("Пришло = по накладной", "Keldi = hujjat bo'yicha")}
+            <button type="button" className="tool-btn tool-btn-wide" onClick={fillAll} data-testid="arrival-fill-expected">
+              <ListChecks size={16} />{t("Пришло = по накладной", "Keldi = hujjat bo'yicha")}
             </button>
           )}
-          <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>
-            {t("Enter — вниз по столбцу; столбец из Excel вставляется целиком", "Enter — ustun bo'yicha pastga; Excel ustuni to'liq qo'yiladi")}
-          </span>
         </div>
       )}
 
@@ -508,20 +414,33 @@ export default function ArrivalEditor() {
 
       {!isNew && arrivalId && <SupplierDebtSection arrivalId={arrivalId} />}
 
-      {/* ── Сохранение нового ──────────────────────────────────────────── */}
-      {isNew && (
-        <div className="neo-card neo-card-static" style={{ borderRadius: 20, padding: 16, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", position: "sticky", bottom: 12, zIndex: 5 }}>
+      {!phone && !readOnly && rows.length > 1 && (
+        <p style={{ margin: "-8px 4px 0", fontSize: 12.5, color: "var(--color-text-tertiary)" }}>
+          {t("Enter — вниз по столбцу; столбец из Excel вставляется целиком", "Enter — ustun bo'yicha pastga; Excel ustuni to'liq qo'yiladi")}
+        </p>
+      )}
+
+      {/* ── Сохранение ─────────────────────────────────────────────────── */}
+      {isNew ? (
+        <div className="doc-bar">
           {/* «Сохранить» заводит приход ожидающим: остаток не трогается, пока его не завершат.
               Строки без «пришло» можно сохранить по накладной и досчитать при разгрузке. */}
-          <p className="text-xs" style={{ color: "var(--color-text-tertiary)", margin: 0, flex: "1 1 260px" }}>
-            {t("Остаток на складе изменится после завершения прихода.", "Ombordagi qoldiq kelish yakunlangandan keyin o'zgaradi.")}
-          </p>
-          <button className="neo-btn" onClick={discard} disabled={busy || !dirty}>{t("Отмена", "Bekor qilish")}</button>
-          <button className="neo-btn" onClick={() => void saveNew(false)} disabled={busy || !supplierValid} data-testid="arrival-save-new">
-            {t("Сохранить", "Saqlash")}
+          <p>{phone ? t("Остаток изменится после завершения", "Qoldiq yakunlangach o'zgaradi") : t("Остаток на складе изменится после завершения прихода.", "Ombordagi qoldiq kelish yakunlangandan keyin o'zgaradi.")}</p>
+          <button type="button" className="neo-btn" onClick={discard} disabled={busy || !dirty} aria-label={t("Отмена", "Bekor qilish")}>{phone ? <Undo2 size={18} /> : t("Отмена", "Bekor qilish")}</button>
+          <button type="button" className="neo-btn" onClick={() => void saveNew(false)} disabled={busy || !supplierValid} data-testid="arrival-save-new">{t("Сохранить", "Saqlash")}</button>
+          <button type="button" className="neo-btn-primary" onClick={() => void saveNew(true)} disabled={busy || !supplierValid || sum.units === 0} aria-label={t("Сохранить и завершить", "Saqlash va yakunlash")} data-testid="arrival-save-complete">
+            {busy && <Loader2 size={15} className="animate-spin" />}{phone ? t("Завершить", "Yakunlash") : t("Сохранить и завершить", "Saqlash va yakunlash")}
           </button>
-          <button className="neo-btn-primary" onClick={() => void saveNew(true)} disabled={busy || !supplierValid || sum.units === 0} style={{ display: "flex", alignItems: "center", gap: 6 }} data-testid="arrival-save-complete">
-            {busy && <Loader2 size={14} className="animate-spin" />}{t("Сохранить и завершить", "Saqlash va yakunlash")}
+        </div>
+      ) : phone && editable && (
+        <div className="doc-bar" data-clean={!unsaved || undefined}>
+          {unsaved && <>
+            <p data-tone="warning">{staleHint ?? t("Есть несохранённые правки", "Saqlanmagan o'zgarishlar bor")}</p>
+            <button type="button" className="neo-btn" onClick={discard} disabled={busy} aria-label={t("Отменить правки", "Bekor qilish")}><Undo2 size={18} /></button>
+            <button type="button" className="neo-btn" onClick={save} disabled={busy || stale} data-testid="arrival-save">{t("Сохранить", "Saqlash")}</button>
+          </>}
+          <button type="button" className="neo-btn-primary" onClick={complete} disabled={busy} data-testid="arrival-complete">
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}{unsaved ? t("Завершить", "Yakunlash") : t("Завершить приход", "Kelishni yakunlash")}
           </button>
         </div>
       )}

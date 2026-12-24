@@ -32,7 +32,10 @@ const trpcStub = vi.hoisted(() => ({
   product: {
     listAll: {
       useQuery: () => ({
-        data: [{ id: 1, code: "A-1", name: "Печенье", unitPrice: "12000.00", unit: "pcs", available: "50", unitWeight: 1, photoUrl: null }],
+        data: [
+          { id: 1, code: "A-1", name: "Печенье", unitPrice: "12000.00", unit: "pcs", available: "50", unitWeight: 1, photoUrl: null },
+          { id: 2, code: "B-2", name: "Сок", unitPrice: "3000.00", unit: "pcs", available: "40", unitWeight: 1, photoUrl: null, packSize: "6", packLabel: "блок" },
+        ],
         isLoading: false,
       }),
     },
@@ -67,6 +70,23 @@ function renderSelector(items: Item[]) {
 }
 
 describe("количество в заказе", () => {
+  it("упаковка одним нажатием — ровно упаковка, а не упаковка и штука", () => {
+    /*
+      Кнопка «+ блок (6)» появлялась только после первой штуки в корзине:
+      магазин просил коробку, а в заказ ложилось 7.
+    */
+    let onChange = renderSelector([]);
+    fireEvent.click(screen.getByTestId("product-add-pack-2"));
+    const first = onChange.mock.calls.at(-1)![0] as Item[];
+    expect(first.find(i => i.productId === 2)!.quantity).toBe("6");
+    cleanup();
+
+    onChange = renderSelector([{ productId: 2, productName: "Сок", unitPrice: "3000.00", quantity: "6", available: "40", unit: "pcs", unitWeight: 1 }]);
+    fireEvent.click(screen.getByTestId("product-add-pack-2"));
+    const second = onChange.mock.calls.at(-1)![0] as Item[];
+    expect(second.find(i => i.productId === 2)!.quantity).toBe("12");
+  });
+
   it("поле можно стереть — обработчик получает пустое значение", () => {
     const onChange = renderSelector(inCart("3"));
     const field = screen.getAllByDisplayValue("3")[0] as HTMLInputElement;
@@ -82,13 +102,13 @@ describe("количество в заказе", () => {
   it("после стирания можно набрать другое число", () => {
     const onChange = renderSelector(inCart(""));
     /*
-      По роли, а не по значению или идентификатору. Пустых полей на экране
+      По подписи, а не по значению или идентификатору. Пустых полей на экране
       два — поиск стоит раньше в разметке; а product-qty-N носит поле
       БЫСТРОГО добавления, оно рисуется только пока товара нет в корзине.
       Числовых полей несколько: одно в строке каталога, другое в боковой
       корзине — берём первое, это строка каталога.
     */
-    const field = screen.getAllByRole("spinbutton")[0] as HTMLInputElement;
+    const field = screen.getAllByLabelText("Количество")[0] as HTMLInputElement;
 
     fireEvent.change(field, { target: { value: "12" } });
 

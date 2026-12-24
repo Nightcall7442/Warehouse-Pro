@@ -223,6 +223,9 @@ describe.skipIf(!hasRealDb)("ван-селлинг: загрузка, прода
     await load(2);
     const api = warehouseRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo"));
     expect(await api.reorderSuggestions()).toEqual([]);
+    // Заведён только что: «без продаж больше 30 дней» про него сказать нельзя.
+    expect((await api.deadStock({ days: 30 })).filter(r => r.productId === s.productId)).toEqual([]);
+    await (db as any).update(schema.products).set({ createdAt: new Date(Date.now() - 60 * 86400000) }).where(eq(schema.products.id, s.productId));
     expect((await api.deadStock({ days: 30 })).filter(r => r.productId === s.productId).map(r => Number(r.currentStock))).toEqual([8]);
     // 8 на складе и 10 второго товара стенда; 2 в кузове не в счёт.
     expect(Number((await api.valuation()).totalUnits)).toBe(18);

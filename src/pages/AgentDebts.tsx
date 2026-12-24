@@ -1,19 +1,24 @@
 import { useMemo, useState } from "react";
 import { bizTime, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { Wallet, Phone, MapPin, Loader2, CheckCircle2 } from "lucide-react";
+import { Banknote, CheckCircle2, MapPin, Phone, Wallet } from "lucide-react";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { notify } from "@/lib/toast";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { AppModal } from "@/components/ui/AppModal";
+import { PageHead } from "@/components/PageHead";
 import { SearchField } from "@/components/phone/kit";
-import { CARD } from "@/components/phone/tones";
-import { errorText } from "@/lib/error-text";
 import { plural } from "@/lib/plural";
+import { errorText } from "@/lib/error-text";
+import { SumInput } from "@/components/ui/SumInput";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { PayWays } from "@/components/ui/PayWays";
+import { finder } from "@contracts/search-text";
 
 /**
  * «Мои долги» — то, что магазины должны по заказам этого агента.
@@ -57,7 +62,7 @@ export default function AgentDebts() {
   const { lang } = useLang();
   const { fmt } = useCurrency();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
-  const invalidateOrderCaches = useInvalidateOrderCaches();
+  const phone = useIsMobile();
 
   const { data, isLoading, isLoadingError, refetch } = trpc.agent.myDebts.useQuery({ withCash: true });
   const debts = useMemo(() => (data ?? []) as Debt[], [data]);
@@ -71,8 +76,8 @@ export default function AgentDebts() {
   // Магазинов, а не строк: «шесть точек» — это шесть остановок за день.
   const shops = useMemo(() => new Set(debts.filter(d => Number(d.remaining) > 0).map(d => d.shopId)).size, [debts]);
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const found = q ? debts.filter(d => d.shopName.toLowerCase().includes(q) || d.orderNumber.toLowerCase().includes(q)) : debts;
+    const hit = finder(search);
+    const found = debts.filter(d => hit(d.shopName, d.orderNumber));
     // Где деньги уже взяты, ехать не за чем — в конец списка.
     return [...found.filter(d => Number(d.remaining) > 0), ...found.filter(d => Number(d.remaining) <= 0)];
   }, [debts, search]);
@@ -86,113 +91,92 @@ export default function AgentDebts() {
     и число точек, поиск, карточка долга с возрастом в днях и строкой звонка;
     нажатие открывает заказ. «Принять оплату» — своё у веба, остаётся.
   */
+  const summary = isLoading
+    ? t("Считаем…", "Hisoblanmoqda…")
+    : t(`${fmt(total)} · ${shops} ${plural(shops, "магазин", "магазина", "магазинов")}`, `${fmt(total)} · ${shops} ta do'kon`);
   return (
-    <div className="space-y-3 max-w-lg mx-auto" data-testid="agent-debts">
-      <div>
-        <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">
-          {t("Мои долги", "Mening qarzlarim")}
-        </h1>
-        <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
-          {isLoading
-            ? t("Считаем…", "Hisoblanmoqda…")
-            : t(`${fmt(total)} · ${shops} ${plural(shops, "магазин", "магазина", "магазинов")}`, `${fmt(total)} · ${shops} ta do'kon`)}
+    <div className="page-stack" style={{ gap: 14 }} data-testid="agent-debts">
+      <PageHead quiet title={t("Мои долги", "Mening qarzlarim")} subtitle={phone ? undefined : summary} />
+      {phone && <p style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-secondary)", margin: 0 }}>{summary}</p>}
+      {inHand > 0 && (
+        <p className="quiet-line" data-testid="debts-in-hand">
+          {t(`Ещё ${fmt(inHand)} взято наличными, касса пока не приняла`, `Yana ${fmt(inHand)} naqd olingan, kassa hali qabul qilmagan`)}
         </p>
-        {inHand > 0 && (
-          <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "2px 0 0" }} data-testid="debts-in-hand">
-            {t(`Ещё ${fmt(inHand)} взято наличными, касса пока не приняла`, `Yana ${fmt(inHand)} naqd olingan, kassa hali qabul qilmagan`)}
-          </p>
-        )}
-      </div>
+      )}
 
       {debts.length > 0 && (
-        <SearchField value={search} onChange={setSearch} placeholder={t("Магазин или номер заказа", "Do'kon yoki buyurtma raqami")} />
+        <div className="flex" style={{ maxWidth: 520 }}>
+          <SearchField value={search} onChange={setSearch} placeholder={t("Магазин или номер заказа", "Do'kon yoki buyurtma raqami")} />
+        </div>
       )}
 
       {isLoading && (
-        <div className="space-y-3">
-          {[0, 1, 2].map(i => (
-            <div key={i} className="rounded-2xl h-[104px] animate-pulse" style={{ background: "var(--color-surface-light)" }} />
-          ))}
+        <div className="place-grid">
+          {[0, 1, 2].map(i => <div key={i} className="rounded-3xl h-[124px] animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}
         </div>
       )}
 
       {!isLoading && shown.length === 0 && (
-        <div style={{ ...CARD, borderRadius: 24, padding: 32, textAlign: "center" }}>
-          <CheckCircle2 size={40} style={{ color: search ? "var(--color-text-tertiary)" : "var(--color-success-text)", margin: "0 auto 10px", display: "block" }} />
-          <p style={{ margin: 0, fontWeight: 600, color: "var(--color-text-primary)" }}>
-            {search ? t("Ничего не нашлось", "Hech narsa topilmadi") : t("Долгов нет", "Qarz yo'q")}
-          </p>
-          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--color-text-tertiary)" }}>
-            {search ? t("Попробуйте другое название", "Boshqa nom bilan urinib ko'ring") : t("По вашим заказам всё оплачено", "Buyurtmalaringiz bo'yicha hammasi to'langan")}
-          </p>
+        <div className="empty-card">
+          <CheckCircle2 size={38} color={search ? undefined : "var(--color-success-text)"} />
+          <p>{search ? t("Ничего не нашлось", "Hech narsa topilmadi") : t("Долгов нет", "Qarz yo'q")}</p>
+          <small>{search ? t("Попробуйте другое название", "Boshqa nom bilan urinib ko'ring") : t("По вашим заказам всё оплачено", "Buyurtmalaringiz bo'yicha hammasi to'langan")}</small>
         </div>
       )}
 
-      {shown.map(d => {
-        const remaining = Number(d.remaining);
-        const cash = Number(d.inHand);
-        const returned = Number(d.returned);
-        const created = bizTime(d.createdAt);
-        // Сколько дней висит: «вчера отгрузили» и «забыли полгода назад» по сумме одинаковы.
-        const days = Math.max(0, Math.floor((now - created.getTime()) / 86_400_000));
-        return (
-          <div key={d.orderId} style={{ ...CARD, borderRadius: 24, padding: 16 }} data-testid="agent-debt-card">
-            <button type="button" onClick={() => navigate(`/orders/${d.orderId}`)} className="w-full text-left flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <span className="block" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>{d.shopName}</span>
-                <span className="block font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                  {d.orderNumber} · {format(created, "d MMMM", { locale: dateLocale(lang) })}{days > 0 ? t(` · ${days} дн.`, ` · ${days} kun`) : ""}
+      <div className="place-grid">
+        {shown.map(d => {
+          const remaining = Number(d.remaining);
+          const cash = Number(d.inHand);
+          const returned = Number(d.returned);
+          const created = bizTime(d.createdAt);
+          // Сколько дней висит: «вчера отгрузили» и «забыли полгода назад» по сумме одинаковы.
+          const days = Math.max(0, Math.floor((now - created.getTime()) / 86_400_000));
+          return (
+            <article key={d.orderId} className="place-card" data-testid="agent-debt-card">
+              <button type="button" onClick={() => navigate(`/orders/${d.orderId}`)} className="place-top">
+                <span className="place-main">
+                  <span className="place-name">{d.shopName}</span>
+                  <small>{d.orderNumber} · {format(created, "d MMMM", { locale: dateLocale(lang) })}{days > 0 ? t(` · ${days}\u00a0дн.`, ` · ${days}\u00a0kun`) : ""}</small>
                 </span>
-                {d.shopAddress && (
-                  <span className="flex items-center gap-1 truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                    <MapPin size={12} className="flex-shrink-0" /> {d.shopAddress}
-                  </span>
-                )}
-              </span>
-              <span className="text-right flex-shrink-0">
-                <span className="block font-data" style={{ fontSize: 17, fontWeight: 800, color: remaining > 0 ? "var(--color-danger-text)" : "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{fmt(remaining > 0 ? remaining : cash)}</span>
-                {/* Частично оплаченное отличается от неоплаченного: «внесли половину» — другой разговор в точке. */}
-                {remaining > 0 && remaining < Number(d.total) && (
-                  <span className="block font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>
-                    {t(`из ${fmt(Number(d.total))}`, `${fmt(Number(d.total))} dan`)}
-                  </span>
-                )}
-              </span>
-            </button>
-            {(cash > 0 || returned > 0) && (
-              <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--color-text-secondary)" }} data-testid={`debt-note-${d.orderId}`}>
-                {[
-                  cash > 0 && (remaining > 0
-                    ? t(`Ещё ${fmt(cash)} взято наличными, ждёт кассы`, `Yana ${fmt(cash)} naqd olingan, kassani kutmoqda`)
-                    : t("Деньги уже взяты наличными, ждут кассы", "Pul naqd olingan, kassani kutmoqda")),
-                  returned > 0 && t(`Вернули товара на ${fmt(returned)}`, `${fmt(returned)}lik tovar qaytarilgan`),
-                ].filter(Boolean).join(". ")}
-              </p>
-            )}
-            <div className="flex gap-2 mt-3">
-              {remaining > 0 && (
-                <button
-                  onClick={() => setCollecting(d)}
-                  className="neo-btn-primary tap flex-1 text-sm"
-                  data-testid={`collect-${d.orderId}`}
-                >
-                  {t("Принять оплату", "To'lovni qabul qilish")}
-                </button>
+                <span className="place-sum" data-tone={remaining > 0 ? "danger" : undefined}>
+                  {fmt(remaining > 0 ? remaining : cash)}
+                  {/* Частично оплаченное отличается от неоплаченного: «внесли половину» — другой разговор в точке. */}
+                  {remaining > 0 && remaining < Number(d.total) && <small>{t(`из ${fmt(Number(d.total))}`, `${fmt(Number(d.total))} dan`)}</small>}
+                </span>
+              </button>
+              {(d.shopAddress || d.shopPhone) && (
+                <div className="place-facts">
+                  {d.shopAddress && <p><MapPin size={15} />{d.shopAddress}</p>}
+                  {d.shopPhone && <p><Phone size={15} />{d.shopPhone}</p>}
+                </div>
               )}
-              {d.shopPhone && (
-                <a
-                  href={`tel:${d.shopPhone}`}
-                  aria-label={t(`Позвонить в ${d.shopName}`, `${d.shopName} ga qo'ng'iroq`)}
-                  className="tap flex items-center justify-center gap-1.5 rounded-xl px-3"
-                  style={{ minHeight: 44, background: "var(--color-surface-light)", color: "var(--color-text-secondary)", fontSize: 13, fontWeight: 600, textDecoration: "none" }}
-                >
-                  <Phone size={14} /> {d.shopPhone}
-                </a>
+              {(cash > 0 || returned > 0) && (
+                <p className="quiet-line" data-testid={`debt-note-${d.orderId}`}>
+                  {[
+                    cash > 0 && (remaining > 0
+                      ? t(`Ещё ${fmt(cash)} взято наличными, ждёт кассы`, `Yana ${fmt(cash)} naqd olingan, kassani kutmoqda`)
+                      : t("Деньги уже взяты наличными, ждут кассы", "Pul naqd olingan, kassani kutmoqda")),
+                    returned > 0 && t(`Вернули товара на ${fmt(returned)}`, `${fmt(returned)}lik tovar qaytarilgan`),
+                  ].filter(Boolean).join(". ")}
+                </p>
               )}
-            </div>
-          </div>
-        );
-      })}
+              <div className="place-actions">
+                {remaining > 0 && (
+                  <button type="button" onClick={() => setCollecting(d)} className="row-btn row-btn-main row-btn-tall" data-testid={`collect-${d.orderId}`}>
+                    <Banknote size={17} />{t("Принять оплату", "To'lovni qabul qilish")}
+                  </button>
+                )}
+                {d.shopPhone && (
+                  <a href={`tel:${d.shopPhone}`} aria-label={t(`Позвонить в ${d.shopName}`, `${d.shopName} ga qo'ng'iroq`)} className="row-btn row-btn-tall" data-icon="">
+                    <Phone size={17} />
+                  </a>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
       {collecting && (
         <CollectModal
@@ -200,7 +184,6 @@ export default function AgentDebts() {
           onClose={() => setCollecting(null)}
           onDone={() => {
             setCollecting(null);
-            invalidateOrderCaches();
             refetch();
           }}
         />
@@ -213,6 +196,7 @@ export default function AgentDebts() {
 function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => void; onDone: () => void }) {
   const { lang } = useLang();
   const { fmt } = useCurrency();
+  const invalidateOrderCaches = useInvalidateOrderCaches();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
 
   const remaining = Number(debt.remaining);
@@ -224,10 +208,12 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
 
   const record = trpc.order.recordPartialPayment.useMutation({
     onSuccess: () => {
+      invalidateOrderCaches();
       notify.success(t("Оплата принята", "To'lov qabul qilindi"));
       onDone();
     },
-    onError: e => notify.error(errorText(e)),
+    // Ответ мог потеряться после записи: список обязан показать, что на самом деле.
+    onError: e => { notify.error(errorText(e)); invalidateOrderCaches(); },
   });
 
   const value = Number(amount);
@@ -247,68 +233,40 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
       title={t("Принять оплату", "To'lovni qabul qilish")}
       subtitle={`${debt.shopName} · ${debt.orderNumber}`}
       maxWidth={420}
+      footer={
+        <ModalFoot onCancel={onClose} label={t("Принять", "Qabul qilish")} busy={record.isPending} disabled={!valid} testId="collect-submit"
+          onSubmit={() => record.mutate({ orderId: debt.orderId, paidAmount: String(value), method, idempotencyKey })} />
+      }
     >
-      <div className="space-y-4" style={{ padding: "20px" }}>
-        <div>
-          <label className="font-label text-secondary text-xs block mb-1">
-            {t("СУММА", "SUMMA")}
-          </label>
-          <input
-            className="neo-input"
-            type="number"
-            inputMode="decimal"
+      <div className="form-stack">
+        <label className="field">
+          <span>{t("Сумма", "Summa")}</span>
+          <SumInput
+            className="neo-input done-paid"
             value={amount}
-            onChange={e => setAmount(e.target.value)}
+            onValueChange={setAmount}
             data-testid="collect-amount"
           />
-          <p style={{ margin: "6px 0 0", fontSize: "12px", color: tooMuch ? "var(--color-danger-text)" : "var(--color-text-tertiary)" }}>
+          <small data-tone={tooMuch ? "danger" : undefined}>
             {tooMuch
               ? t(`Больше остатка: ${fmt(remaining)}`, `Qoldiqdan ko'p: ${fmt(remaining)}`)
               : `${t("Остаток", "Qoldiq")}: ${fmt(remaining)}`}
-          </p>
-        </div>
+          </small>
+        </label>
 
-        <div>
-          <label className="font-label text-secondary text-xs block mb-1">
-            {t("СПОСОБ", "USUL")}
-          </label>
-          <div className="flex gap-2">
-            {(["cash", "card", "transfer"] as const).map(m => (
-              <button
-                key={m}
-                onClick={() => setMethod(m)}
-                className="tap flex-1 rounded-xl text-sm font-medium"
-                style={
-                  method === m
-                    ? { background: "var(--color-primary)", color: "var(--color-on-primary, #fff)" }
-                    : { border: "1px solid var(--color-border)", color: "var(--color-text-secondary)" }
-                }
-              >
-                {m === "cash" ? t("Наличные", "Naqd") : m === "card" ? t("Карта", "Karta") : t("Перевод", "O'tkazma")}
-              </button>
-            ))}
-          </div>
+        <div className="field">
+          <span>{t("Способ", "Usul")}</span>
+          <PayWays value={method} onPick={setMethod} />
         </div>
 
         {/* Говорим прямо, что оплата уйдёт в офис. Не угроза, а честность:
             человек должен знать, что действие видно, — и тогда у него нет
             повода думать, будто оно незаметно. */}
-        <p style={{ margin: 0, fontSize: "12px", color: "var(--color-text-tertiary)", display: "flex", gap: "6px", alignItems: "flex-start" }}>
-          <Wallet size={14} style={{ flexShrink: 0, marginTop: "1px" }} />
+        <p className="quiet-line flex gap-2">
+          <Wallet size={16} className="flex-shrink-0" style={{ marginTop: 2 }} />
           {t("Оплата записывается на ваше имя, офис получает уведомление.",
              "To'lov sizning nomingizga yoziladi, ofis xabar oladi.")}
         </p>
-
-        <button
-          onClick={() => record.mutate({ orderId: debt.orderId, paidAmount: String(value), method, idempotencyKey })}
-          disabled={!valid || record.isPending}
-          className="neo-btn-primary tap w-full disabled:opacity-40"
-          data-testid="collect-submit"
-        >
-          {record.isPending
-            ? <Loader2 size={16} className="animate-spin" />
-            : t("Принять", "Qabul qilish")}
-        </button>
       </div>
     </AppModal>
   );

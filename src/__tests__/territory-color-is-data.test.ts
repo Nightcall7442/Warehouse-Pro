@@ -20,7 +20,7 @@ import { join } from "node:path";
  * (образец красится правильно) и вылезает только отказом сервера.
  */
 const SRC = join(process.cwd(), "src");
-const PAGE = readFileSync(join(SRC, "components", "shops", "TerritoryManager.tsx"), "utf8");
+const PAGE = readFileSync(join(SRC, "components", "shops", "TerritoryForm.tsx"), "utf8");
 
 /** Всё, что перечислено в PRESET_COLORS. */
 function presets(): string[] {
@@ -43,8 +43,7 @@ describe("цвет территории влезает в базу", () => {
   it("цвет по умолчанию тоже", () => {
     // Именно он уходит на сервер, если человек ничего не выбирал, — а не
     // выбирают почти никогда.
-    const m = PAGE.match(/useState\("(#[0-9a-fA-F]{6})"\);\s*\n\s*const \[newLat/);
-    expect(m, "цвет по умолчанию перестал быть хексом").not.toBeNull();
+    expect(PAGE, "цвет по умолчанию — первый образец, а не ссылка на тему").toMatch(/useState\([^\n]*HEX\.test\(territory\.color\) \? territory\.color : PRESET_COLORS\[0\]\)/);
   });
 
   it("образцов больше одного и они различаются", () => {
@@ -60,6 +59,6 @@ describe("цвет территории влезает в базу", () => {
       из которого не понять, при чём тут цвет.
     */
     expect(PAGE).toMatch(/HEX\s*=\s*\/\^#/);
-    expect(PAGE).toContain("HEX.test(newColor)");
+    expect(PAGE).toContain("HEX.test(color)");
   });
 });

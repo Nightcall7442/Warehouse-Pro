@@ -1,20 +1,24 @@
 import { useState, useMemo, useEffect } from "react";
-import { AppModal, modalSectionLabel, modalFieldLabel } from "@/components/ui/AppModal";
+import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { Plus, Minus, Trash2, Search, Loader2, Store, Check } from "lucide-react";
+import { Loader2, RefreshCcw } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
 import { useTranslate } from "@/i18n";
-import { useShopSearch, SHOP_PICK_LIMIT, type PickedShop } from "@/hooks/useShopSearch";
+import { useShopSearch, type PickedShop } from "@/hooks/useShopSearch";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { colorMix } from "@/lib/color-mix";
 import { priceAt } from "@contracts/price-tiers";
 import { holdReasonText } from "@contracts/hold-reason";
 import type { QuickOrderLine, QuickOrderStart } from "@/lib/quick-order";
 import { errorText } from "@/lib/error-text";
+import { PickSearch, QuickProductPick, QuickShopPick } from "./QuickOrderPick";
+import { QuickOrderCart } from "./QuickOrderCart";
+import { QuickOrderReview, type QuickPayment } from "./QuickOrderReview";
+import { plural } from "@/lib/plural";
+import { formatPct } from "@/lib/format";
 
 type CartItem = QuickOrderLine;
 
@@ -42,80 +46,6 @@ interface Props {
   onCreated?: () => void;
 }
 
-/** Small icon-only round button used for cart quantity steppers. */
-function IconButton({ onClick, danger, label, children, size = 26 }: {
-  onClick: () => void; danger?: boolean; label: string; children: React.ReactNode; size?: number;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      style={{
-        display: "flex", alignItems: "center", justifyContent: "center",
-        width: `${size}px`, height: `${size}px`, borderRadius: "8px", border: "none",
-        background: "transparent",
-        color: danger ? "var(--color-danger-text)" : "var(--color-text-secondary)",
-        cursor: "pointer",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
- * The quantity, typed rather than clicked.
- *
- * The steppers stay — they are the right tool for "one more" — but a
- * distributor ordering fifty units was pressing plus fifty times. The number
- * between them is now the input.
- *
- * It keeps its own draft while focused, because committing on every keystroke
- * makes the field impossible to edit: clearing it to type a new number would
- * pass 0 upward, and 0 removes the line from the cart. So an empty box is a
- * legal intermediate state, and only a real number is passed on. Leaving the
- * box empty falls back to 1 on blur — removing a line is what the trash button
- * is for, and it should not happen because someone tabbed away mid-edit.
- */
-function QtyInput({ value, onChange, label }: {
-  value: number; onChange: (qty: number) => void; label: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      aria-label={label}
-      value={draft ?? String(value)}
-      onFocus={e => e.currentTarget.select()}
-      onChange={e => {
-        // Digits only: a stray letter or minus would otherwise sit in the box
-        // looking accepted while the cart quietly kept the old number.
-        const digits = e.target.value.replace(/\D/g, "").slice(0, 5);
-        setDraft(digits);
-        if (digits !== "") onChange(Number(digits));
-      }}
-      onBlur={() => {
-        if (draft === "" || draft === "0") onChange(1);
-        setDraft(null);
-      }}
-      onKeyDown={e => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-      className="text-xs font-semibold text-center tabular-nums"
-      style={{
-        width: "44px", height: "24px", padding: "0 2px",
-        borderRadius: "6px",
-        border: "1px solid var(--color-border, #d8d5cd)",
-        background: "var(--color-surface, transparent)",
-        color: "var(--color-text-primary)",
-      }}
-    />
-  );
-}
-
 export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initialItem, start, onCreated }: Props) {
   const t = useTranslate();
   // Валюта — из настроек организации, а не слово «сум» в разметке.
@@ -127,7 +57,7 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
   const [cart, setCart] = useState<CartItem[]>(start?.lines ?? (initialItem ? [initialItem] : []));
   const [notes, setNotes] = useState("");
   const [discount, setDiscount] = useState("0");
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "transfer" | "debt">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<QuickPayment>("cash");
   /*
     Прайс-лист заказа. undefined — не трогали: берётся список магазина;
     null — «по карточке товара»; число — выбранный список. Цены в каталоге и
@@ -225,7 +155,7 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
       const ok = await confirm({
         title: t("Закрыть без сохранения?", "Saqlamasdan yopilsinmi?"),
         message: t(
-          `В заказе ${cart.length} позиций. Закроете — они пропадут.`,
+          `В заказе ${cart.length} ${plural(cart.length, "позиция", "позиции", "позиций")}. Закроете — всё пропадёт.`,
           `Buyurtmada ${cart.length} ta pozitsiya. Yopsangiz, ular yo'qoladi.`,
         ),
         confirmText: t("Закрыть", "Yopish"),
@@ -297,31 +227,31 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
 
   const footer = step === 1 ? (
     <>
+      <button type="button" onClick={close} className="neo-btn">
+        {t("Отмена", "Bekor qilish")}
+      </button>
       <button
         type="button"
         onClick={() => setStep(2)}
         disabled={!shopId || cart.length === 0}
-        className="neo-btn-primary flex-1 h-12 text-sm"
+        className="neo-btn-primary"
       >
         {t("Далее", "Keyingi")}
-      </button>
-      <button type="button" onClick={close} className="neo-btn flex-1 h-12 text-sm">
-        {t("Отмена", "Bekor qilish")}
       </button>
     </>
   ) : (
     <>
+      <button type="button" onClick={() => setStep(1)} className="neo-btn">
+        {t("Назад", "Orqaga")}
+      </button>
       <button
         type="button"
         onClick={handleSubmit}
         disabled={createOrder.isPending}
-        className="neo-btn-primary flex-1 h-12 text-sm"
+        className="neo-btn-primary"
       >
         {createOrder.isPending && <Loader2 size={15} className="animate-spin" />}
         {t("Создать заказ", "Buyurtma yaratish")}
-      </button>
-      <button type="button" onClick={() => setStep(1)} className="neo-btn flex-1 h-12 text-sm">
-        {t("Назад", "Orqaga")}
       </button>
     </>
   );
@@ -341,7 +271,7 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
       dirty={cart.length > 0}
     >
       {dialog}
-      {step === 1 && (
+      {step === 1 ? (
         <>
           {/*
             Повтор — откуда строки и чего в них нет. Цены в корзине сегодняшние
@@ -351,317 +281,67 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
             не довезли и не сказали почему.
           */}
           {start?.repeatOf && (
-            <div className="neo-card neo-card-static" data-testid="quick-order-repeat-note"
-              style={{ borderRadius: "16px", padding: "10px 14px", fontSize: "13px", color: "var(--color-text-secondary)" }}>
-              {t(`Повтор заказа ${start.repeatOf} · цены и остаток — на сегодня`, `${start.repeatOf} buyurtmasi takrori · narx va qoldiq — bugungi`)}
-              {!!start.skipped?.length && (
-                <div data-testid="quick-order-skipped" style={{ color: "var(--color-warning-text)", marginTop: "4px" }}>
-                  {t("Не вошли — сняты с продажи: ", "Kirmadi — sotuvdan olingan: ")}
-                  {start.skipped.map(s => `${s.name} (${Number(s.quantity).toLocaleString("ru")})`).join(", ")}
-                </div>
-              )}
-            </div>
-          )}
-          <div>
-            <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
-            <div style={{ position: "relative", marginBottom: "8px" }}>
-              <Search size={15} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)" }} />
-              <input
-                className="neo-input"
-                style={{ paddingLeft: "38px" }}
-                placeholder={t("Поиск магазина по названию, владельцу, району…", "Do'kon, egasi, tuman bo'yicha qidirish…")}
-                value={shopSearch}
-                onChange={e => setShopSearch(e.target.value)}
-              />
-            </div>
-            <div
-              className="overflow-y-auto"
-              style={{
-                maxHeight: 220, borderRadius: "16px",
-                border: "1px solid var(--color-border, #d8d5cd)", padding: "8px",
-              }}
-            >
-              {filteredShops.map((s) => (
-                <button
-                  type="button"
-                  key={s.id}
-                  onClick={() => { setShopId(s.id); setPickedShop(s); }}
-                  /*
-                    Наведение — правилом .row-hover, а не парой обработчиков на
-                    каждую строку списка. Руками оно не гаснет, если палец ушёл
-                    с сенсорного экрана мимо «выхода», и правит style прямо на
-                    узле в обход стилей.
-
-                    Выбранная строка своей заливки не теряет: правило подсвечивает
-                    прозрачным по фону, а у неё фон уже есть.
-                  */
-                  className="w-full flex items-center justify-between gap-3 text-left row-hover"
-                  style={{
-                    padding: "10px 12px", borderRadius: "12px", cursor: "pointer", border: "none",
-                    background: shopId === s.id ? "var(--color-primary-subtle)" : "transparent",
-                  }}
-                >
-                  <span className="min-w-0 flex items-center gap-2">
-                    <Store size={14} style={{ color: "var(--color-text-tertiary)", flexShrink: 0 }} />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium truncate" style={{ color: "var(--color-text-primary)" }}>{s.name}</span>
-                      <span className="block text-xs truncate" style={{ color: "var(--color-text-tertiary)" }}>
-                        {[s.ownerName, s.district, s.city].filter(Boolean).join(" · ") || "—"}
-                      </span>
-                    </span>
-                  </span>
-                  {/* Долг виден до выбора: с должником разговор другой, и
-                      узнавать это после оформления — поздно. */}
-                  {Number(s.debt) > 0 && (
-                    <span className="text-xs font-semibold shrink-0 font-data" style={{ color: "var(--color-danger-text)" }}>
-                      {t("долг", "qarz")} {Number(s.debt).toLocaleString("ru")}
-                    </span>
-                  )}
-                  {shopId === s.id && <Check size={16} style={{ color: "var(--color-primary)", flexShrink: 0 }} />}
-                </button>
-              ))}
-              {filteredShops.length === 0 && (
-                <p className="text-center text-xs py-8" style={{ color: "var(--color-text-tertiary)" }}>
-                  {t("Ничего не найдено", "Hech narsa topilmadi")}
-                </p>
-              )}
-              {moreShops && (
-                <p className="text-center text-xs pt-2" style={{ color: "var(--color-text-tertiary)" }}>
-                  {t(`Показаны первые ${SHOP_PICK_LIMIT} — уточните поиск`, `Dastlabki ${SHOP_PICK_LIMIT} tasi ko'rsatildi — qidiruvni aniqlashtiring`)}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-[1fr_280px] gap-5 max-md:grid-cols-1">
-            {/* Product picker */}
-            <div>
-              <p className={modalSectionLabel}>{t("Товары", "Tovarlar")}</p>
-              <div style={{ position: "relative", marginBottom: "12px" }}>
-                <Search size={15} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)" }} />
-                <input
-                  className="neo-input"
-                  style={{ paddingLeft: "38px" }}
-                  placeholder={t("Поиск товаров…", "Tovar qidirish…")}
-                  value={productSearch}
-                  onChange={e => setProductSearch(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter" && productSearch.trim()) { e.preventDefault(); setPendingScan(productSearch); } }}
-                  data-testid="quick-order-product-search"
-                />
-              </div>
-              <div
-                className="overflow-y-auto"
-                style={{
-                  maxHeight: 300, borderRadius: "16px",
-                  border: "1px solid var(--color-border, #d8d5cd)", padding: "8px",
-                }}
-              >
-                {/*
-                  Свободный остаток в строке, и «+» глухой при нуле.
-
-                  listAll давно отдаёт available, а окно его не показывало:
-                  оператор клал в корзину то, чего нет, и узнавал об этом
-                  отказом сервера уже после разговора с магазином.
-                */}
-                {(productsData ?? []).map((p) => {
-                  const free = Number(p.available ?? 0);
-                  return (
-                  <button
-                    type="button"
-                    key={p.id}
-                    onClick={() => addToCart(p)}
-                    disabled={free <= 0}
-                    className="w-full flex items-center justify-between gap-3 text-left row-hover"
-                    style={{ padding: "10px 12px", borderRadius: "12px", background: "transparent", border: "none", cursor: free <= 0 ? "not-allowed" : "pointer", opacity: free <= 0 ? 0.5 : 1 }}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium truncate" style={{ color: "var(--color-text-primary)" }}>{p.name}</span>
-                      <span className="block text-xs" style={{ color: "var(--color-text-tertiary)" }}>
-                        {/* В корзине — цена строки (по ступени), как справа; иначе — цена одной штуки. */}
-                        {p.code} · {(pricedCart.find(c => c.productId === p.id)?.unitPrice ?? Number(p.unitPrice)).toLocaleString("ru")} {currency}
-                        {" · "}
-                        <span style={{ color: free <= 0 ? "var(--color-danger-text)" : undefined }}>
-                          {t("свободно", "bo'sh")} {free}
-                        </span>
-                      </span>
-                    </span>
-                    <Plus size={16} style={{ color: "var(--color-primary)", flexShrink: 0 }} />
-                  </button>
-                  );
-                })}
-                {(productsData ?? []).length === 0 && (
-                  <p className="text-center text-xs py-8" style={{ color: "var(--color-text-tertiary)" }}>
-                    {t("Ничего не найдено", "Hech narsa topilmadi")}
+            <div className="notice" data-tone={start.skipped?.length ? "warning" : undefined} data-testid="quick-order-repeat-note">
+              <RefreshCcw size={17} aria-hidden />
+              <div>
+                <p>{t(`Повтор заказа ${start.repeatOf} · цены и остаток — на сегодня`, `${start.repeatOf} buyurtmasi takrori · narx va qoldiq — bugungi`)}</p>
+                {!!start.skipped?.length && (
+                  <p data-testid="quick-order-skipped">
+                    {t("Не вошли — сняты с продажи: ", "Kirmadi — sotuvdan olingan: ")}
+                    {start.skipped.map(s => `${s.name} (${Number(s.quantity).toLocaleString("ru")})`).join(", ")}
                   </p>
                 )}
               </div>
             </div>
+          )}
+          <div>
+            <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
+            <PickSearch value={shopSearch} onChange={setShopSearch} placeholder={t("Поиск магазина по названию, владельцу, району…", "Do'kon, egasi, tuman bo'yicha qidirish…")} />
+            <QuickShopPick shops={filteredShops} more={moreShops} picked={shopId} onPick={s => { setShopId(s.id); setPickedShop(s); }} />
+          </div>
 
-            {/* Cart */}
+          <div className="quick-columns">
+            <div>
+              <p className={modalSectionLabel}>{t("Товары", "Tovarlar")}</p>
+              <PickSearch
+                value={productSearch} onChange={setProductSearch} placeholder={t("Поиск товаров…", "Tovar qidirish…")}
+                onEnter={() => setPendingScan(productSearch)} testId="quick-order-product-search"
+              />
+              <QuickProductPick
+                products={productsData ?? []} currency={currency} onAdd={addToCart} inCart={id => cart.find(c => c.productId === id)?.quantity ?? 0}
+                priceOf={p => pricedCart.find(c => c.productId === p.id)?.unitPrice ?? Number(p.unitPrice)}
+              />
+            </div>
+
             <div>
               {/* Прайс-лист заказа — над корзиной: видно, по каким ценам она посчитана. */}
-              <p className={modalSectionLabel}>{t("Прайс-лист", "Narxlar ro'yxati")}</p>
-              <div style={{ marginBottom: "12px" }} data-testid="quick-order-price-list">
+              <div className="field quick-prices" data-testid="quick-order-price-list">
+                <span>{t("Прайс-лист", "Narxlar ro'yxati")}</span>
                 <PremiumSelect
                   value={effectivePriceListId == null ? "" : String(effectivePriceListId)}
                   onChange={v => setPriceListId(v ? Number(v) : null)}
                   options={[
                     { value: "", label: t("По карточке товара", "Tovar kartasi bo'yicha") },
-                    ...(priceLists.data?.lists ?? []).map(l => ({ value: String(l.id), label: l.markupPct != null ? `${l.name} (${Number(l.markupPct) > 0 ? "+" : ""}${Number(l.markupPct)}%)` : l.name })),
+                    ...(priceLists.data?.lists ?? []).map(l => ({ value: String(l.id), label: l.markupPct != null ? `${l.name} (${formatPct(l.markupPct, { digits: 2, signed: true })})` : l.name })),
                   ]}
                   width="100%"
                 />
-                {priceLists.data?.current && effectivePriceListId === priceLists.data.current.id && (
-                  <div className="text-[10px] mt-1" style={{ color: "var(--color-text-tertiary)" }}>{t("Список магазина", "Do'kon ro'yxati")}</div>
-                )}
+                {priceLists.data?.current && effectivePriceListId === priceLists.data.current.id && <small>{t("Список магазина", "Do'kon ro'yxati")}</small>}
               </div>
               <p className={modalSectionLabel}>{t("Корзина", "Savat")} ({cart.length})</p>
-              <div
-                className="flex flex-col"
-                style={{ borderRadius: "16px", border: "1px solid var(--color-border, #d8d5cd)", minHeight: 200 }}
-              >
-                <div className="overflow-y-auto grow" style={{ maxHeight: 240, padding: "8px" }}>
-                  {pricedCart.map(item => {
-                    /*
-                      Строка повтора может просить больше, чем лежит: руками
-                      такую не набрать («+» глохнет на нуле), а повтор кладёт
-                      прошлое количество как есть. Сервер откажет всему заказу —
-                      пометка говорит об этом до «Создать».
-                    */
-                    const free = Number(catalogOf.get(item.productId)?.available ?? item.available ?? NaN);
-                    return (
-                    <div key={item.productId} className="flex items-center gap-2" style={{ padding: "8px 6px" }}>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-medium truncate" style={{ color: "var(--color-text-primary)" }}>{item.name}</div>
-                        <div className="text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>
-                          {item.unitPrice.toLocaleString("ru")} × {item.quantity}
-                        </div>
-                        {Number.isFinite(free) && item.quantity > free && (
-                          <div className="text-[10px] font-semibold" data-testid={`quick-order-short-${item.productId}`} style={{ color: "var(--color-danger-text)" }}>
-                            {t(`на складе ${free}`, `omborda ${free}`)}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-0.5">
-                        <IconButton size={24} label={t("Меньше", "Kamaytirish")} onClick={() => updateQty(item.productId, item.quantity - 1)}><Minus size={12} /></IconButton>
-                        <QtyInput
-                          value={item.quantity}
-                          onChange={qty => updateQty(item.productId, qty)}
-                          label={t("Количество", "Miqdori")}
-                        />
-                        <IconButton size={24} label={t("Больше", "Ko'paytirish")} onClick={() => updateQty(item.productId, item.quantity + 1)}><Plus size={12} /></IconButton>
-                      </div>
-                      <IconButton size={24} danger label={t("Убрать", "Olib tashlash")} onClick={() => updateQty(item.productId, 0)}><Trash2 size={12} /></IconButton>
-                    </div>
-                    );
-                  })}
-                  {cart.length === 0 && (
-                    <p className="text-center text-xs py-10" style={{ color: "var(--color-text-tertiary)" }}>
-                      {t("Пусто", "Bo'sh")}
-                    </p>
-                  )}
-                </div>
-                <div
-                  className="flex items-center justify-between px-4 py-3"
-                  style={{ borderTop: "1px solid var(--color-border, #d8d5cd)" }}
-                >
-                  <span className="text-xs text-secondary font-medium">{t("Итого", "Jami")}</span>
-                  <span className="text-base font-bold text-primary font-data">{total.toLocaleString("ru")} {currency}</span>
-                </div>
-              </div>
+              <QuickOrderCart
+                lines={pricedCart} total={total} currency={currency} onQty={updateQty}
+                freeOf={line => Number(catalogOf.get(line.productId)?.available ?? line.available ?? NaN)}
+              />
             </div>
           </div>
         </>
-      )}
-
-      {step === 2 && (
-        <>
-          <div>
-            <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
-            <div
-              className="flex items-center justify-between px-4 py-3 rounded-xl"
-              style={{ background: "var(--color-primary-subtle)" }}
-            >
-              <span className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>{shopName}</span>
-              <span className="text-xs text-secondary">{cart.length} {t("позиций", "pozitsiya")}</span>
-            </div>
-          </div>
-
-          <div>
-            <p className={modalSectionLabel}>{t("Товары", "Tovarlar")}</p>
-            <div style={{ borderRadius: "16px", overflow: "hidden", border: "1px solid var(--color-border, #d8d5cd)" }}>
-              <table className="w-full text-xs" style={{ borderCollapse: "collapse" }}>
-                <thead>
-                  <tr style={{ background: "var(--color-surface-light)" }}>
-                    <th className="text-left font-semibold px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{t("Товар", "Tovar")}</th>
-                    <th className="text-right font-semibold px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{t("Кол-во", "Miqdor")}</th>
-                    <th className="text-right font-semibold px-3 py-2.5" style={{ color: "var(--color-text-tertiary)" }}>{t("Сумма", "Summa")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pricedCart.map(i => (
-                    <tr key={i.productId} style={{ borderTop: "1px solid var(--color-border, #d8d5cd)" }}>
-                      <td className="px-3 py-2.5" style={{ color: "var(--color-text-primary)" }}>{i.name}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: "var(--color-text-secondary)" }}>{i.quantity}</td>
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums font-data" style={{ color: "var(--color-text-primary)" }}>
-                        {(i.unitPrice * i.quantity).toLocaleString("ru")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div>
-            <p className={modalSectionLabel}>{t("Оплата", "To'lov")}</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={modalFieldLabel}>{t("Скидка (%)", "Chegirma (%)")}</label>
-                <input
-                  type="number" min="0" max="100"
-                  className="neo-input" style={{ textAlign: "right" }}
-                  value={discount}
-                  onChange={e => setDiscount(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className={modalFieldLabel}>{t("Способ оплаты", "To'lov usuli")}</label>
-                <PremiumSelect
-                  value={paymentMethod}
-                  onChange={v => setPaymentMethod(v as typeof paymentMethod)}
-                  options={[
-                    { value: "cash", label: t("Наличные", "Naqd") },
-                    { value: "card", label: t("Карта", "Karta") },
-                    { value: "transfer", label: t("Перевод", "O'tkazma") },
-                    { value: "debt", label: t("В долг", "Qarzga") },
-                  ]}
-                  width="100%"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className={modalSectionLabel}>{t("Примечание", "Izoh")}</label>
-            <textarea
-              className="neo-input"
-              style={{ resize: "none", minHeight: 60 }}
-              rows={2}
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder={t("Дополнительная информация…", "Qo'shimcha ma'lumot…")}
-            />
-          </div>
-
-          <div
-            className="flex items-center justify-between px-4 py-3.5 rounded-xl"
-            style={{ background: colorMix("var(--color-primary)", 10) }}
-          >
-            <span className="text-sm text-secondary font-medium">{t("Итого к оплате", "Jami to'lovga")}</span>
-            <span className="text-xl font-bold text-primary font-data">{total.toLocaleString("ru")} {currency}</span>
-          </div>
-        </>
+      ) : (
+        <QuickOrderReview
+          shopName={shopName} lines={pricedCart} currency={currency} subtotal={subtotal} total={total}
+          discount={discount} onDiscount={setDiscount} payment={paymentMethod} onPayment={setPaymentMethod}
+          notes={notes} onNotes={setNotes}
+        />
       )}
     </AppModal>
   );

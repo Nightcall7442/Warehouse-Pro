@@ -10,8 +10,9 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { F, COLORS, SHADOW } from "@/components/reports/report-constants";
 import type { ColumnId, OrderColumnDef } from "./order-columns";
+
+const WIDTH = 312;
 
 /**
  * Which columns the orders table shows, and in what order.
@@ -48,7 +49,7 @@ export function ColumnSettings({ all, hidden, onToggle, onMove, onReset, isCusto
     if (!r) return;
     // Right-aligned to the trigger and clamped, so it can't hang off-screen on
     // a narrow window.
-    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - 300, window.innerWidth - 308)) });
+    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - WIDTH, window.innerWidth - WIDTH - 8)) });
   };
 
   useEffect(() => {
@@ -87,24 +88,11 @@ export function ColumnSettings({ all, hidden, onToggle, onMove, onReset, isCusto
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-label={t("Настроить столбцы", "Ustunlarni sozlash")}
-        style={{
-          display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px",
-          fontSize: "13px", fontWeight: 500, fontFamily: F.body, borderRadius: "10px",
-          border: `1px solid ${COLORS.border}`, cursor: "pointer",
-          background: isCustomised ? COLORS.surfaceLight : COLORS.surface,
-          color: COLORS.textSecondary,
-        }}
+        title={t("Столбцы таблицы", "Jadval ustunlari")}
+        className="tool-btn"
       >
-        <Columns3 size={14} />
-        {t("Столбцы", "Ustunlar")}
-        {isCustomised && (
-          <span style={{
-            fontSize: "11px", fontWeight: 600, color: COLORS.primaryText,
-            padding: "1px 6px", borderRadius: "999px", background: COLORS.surface,
-          }}>
-            {visibleCount}/{all.length}
-          </span>
-        )}
+        <Columns3 size={17} />
+        {isCustomised && <span className="filter-badge">{visibleCount}</span>}
       </button>
 
       {open && createPortal(
@@ -112,41 +100,17 @@ export function ColumnSettings({ all, hidden, onToggle, onMove, onReset, isCusto
           ref={panelRef}
           role="dialog"
           aria-label={t("Настройка столбцов", "Ustunlarni sozlash")}
-          style={{
-            position: "fixed", top: pos.top, left: pos.left, width: "300px", zIndex: 60,
-            background: COLORS.surface, borderRadius: "14px", boxShadow: SHADOW,
-            border: `1px solid ${COLORS.border}`, overflow: "hidden",
-          }}
+          className="cols-pop"
+          style={{ top: pos.top, left: pos.left, width: WIDTH }}
         >
-          <div style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "12px 14px", borderBottom: `1px solid ${COLORS.border}`,
-          }}>
-            <span style={{
-              fontFamily: F.display, fontSize: "10px", fontWeight: 600,
-              textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary,
-            }}>
-              {t("Столбцы таблицы", "Jadval ustunlari")}
-            </span>
-            <button
-              type="button"
-              onClick={onReset}
-              disabled={!isCustomised}
-              style={{
-                display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px",
-                fontSize: "11px", fontFamily: F.body, borderRadius: "7px",
-                border: "none", background: "transparent",
-                cursor: isCustomised ? "pointer" : "default",
-                color: isCustomised ? COLORS.primaryText : COLORS.textTertiary,
-                opacity: isCustomised ? 1 : 0.5,
-              }}
-            >
-              <RotateCcw size={11} />
-              {t("Сбросить", "Tiklash")}
+          <header>
+            <b>{t("Столбцы таблицы", "Jadval ustunlari")}</b>
+            <button type="button" className="row-btn" onClick={onReset} disabled={!isCustomised}>
+              <RotateCcw size={14} />{t("Сбросить", "Tiklash")}
             </button>
-          </div>
+          </header>
 
-          <div style={{ maxHeight: "340px", overflowY: "auto", padding: "6px" }}>
+          <div className="cols-list">
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={all.map(c => c.id)} strategy={verticalListSortingStrategy}>
                 {all.map(col => (
@@ -180,63 +144,37 @@ function SortableRow({ col, hidden, onToggle, t, lang }: {
   // dropped onto it either.
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: col.id, disabled: col.locked });
+  // «ПОЗИЦИЙ» — шапка таблицы; в перечне столбцов имя обычными буквами.
+  const label = lang === "uz" ? col.label.uz : col.label.ru;
+  const name = label.charAt(0) + label.slice(1).toLowerCase();
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        display: "flex", alignItems: "center", gap: "8px",
-        padding: "7px 8px", borderRadius: "8px",
-        background: isDragging ? COLORS.surfaceLight : "transparent",
-        opacity: isDragging ? 0.9 : 1,
-      }}
-    >
+    <div ref={setNodeRef} className="cols-row" data-off={hidden || undefined} data-dragging={isDragging || undefined} style={{ transform: CSS.Transform.toString(transform), transition }}>
       {col.locked ? (
-        <span
-          title={t("Столбец нельзя скрыть или переместить", "Ustunni yashirib yoki ko'chirib bo'lmaydi")}
-          style={{ display: "flex", width: "16px", justifyContent: "center", color: COLORS.textTertiary }}
-        >
-          <Lock size={12} />
-        </span>
+        <span className="cols-grip" title={t("Столбец нельзя скрыть или переместить", "Ustunni yashirib yoki ko'chirib bo'lmaydi")}><Lock size={14} /></span>
       ) : (
         <button
           type="button"
           {...attributes}
           {...listeners}
-          aria-label={t("Переместить столбец", "Ustunni ko'chirish")}
-          style={{
-            display: "flex", width: "16px", justifyContent: "center", padding: 0,
-            border: "none", background: "transparent", cursor: "grab", color: COLORS.textTertiary,
-          }}
+          className="cols-grip"
+          aria-label={`${t("Переместить столбец", "Ustunni ko'chirish")}: ${name}`}
         >
-          <GripVertical size={14} />
+          <GripVertical size={16} />
         </button>
       )}
 
-      <span style={{
-        flex: 1, minWidth: 0, fontFamily: F.body, fontSize: "13px",
-        color: hidden ? COLORS.textTertiary : COLORS.textPrimary,
-        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-      }}>
-        {lang === "uz" ? col.label.uz : col.label.ru}
-      </span>
+      <b>{name}</b>
 
       <button
         type="button"
+        className="cols-eye"
         onClick={() => onToggle(col.id)}
         disabled={col.locked}
         aria-pressed={!hidden}
-        aria-label={hidden ? t("Показать столбец", "Ustunni ko'rsatish") : t("Скрыть столбец", "Ustunni yashirish")}
-        style={{
-          display: "flex", padding: "4px", borderRadius: "6px", border: "none",
-          background: "transparent", cursor: col.locked ? "default" : "pointer",
-          color: col.locked ? COLORS.textTertiary : hidden ? COLORS.textTertiary : COLORS.primaryText,
-          opacity: col.locked ? 0.4 : 1,
-        }}
+        aria-label={`${hidden ? t("Показать столбец", "Ustunni ko'rsatish") : t("Скрыть столбец", "Ustunni yashirish")}: ${name}`}
       >
-        {hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+        {hidden ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
     </div>
   );

@@ -35,18 +35,19 @@ describe("прибыль", () => {
 });
 
 describe("импорт товаров", () => {
-  it("пачками по сто строк в транзакции; фото в S3 — до транзакции; дубль одной строки не роняет пачку", () => {
-    const src = read("api/import-router.ts");
-    const at = src.indexOf("const CHUNK = 100;");
-    expect(at).toBeGreaterThan(0);
-    const body = src.slice(at, src.indexOf("if (blockedByPlan > 0)", at));
-    expect(body).toContain("await db.transaction(async (tx) => {");
-    expect(body).toContain("await tx.insert(products).values({");
-    expect(body).toContain("await setStock(tx, {");
-    // фото — снаружи транзакции
-    expect(body.indexOf("uploadBase64ToS3(")).toBeLessThan(body.indexOf("await db.transaction("));
-    // ошибка строки ловится внутри пачки
-    expect(body).toMatch(/for \(const row of chunk\) \{\s*if \(room <= 0\)[\s\S]*?try \{[\s\S]*?\} catch \(err: unknown\) \{\s*noteRowError\(row, err\);/);
+  it("пачками в одной транзакции, фото — до неё; по одной — только пачка, которая не прошла", () => {
+    const src = read("api/services/import-write.ts");
+    const body = src.slice(src.indexOf("async function writeRows<"), src.indexOf("async function defaultWarehouse("));
+    expect(body).toContain("await db.transaction(async (tx) => { for (const row of chunk) await write(tx, row); });");
+    // Картинки уходят в хранилище раньше, чем открыта транзакция.
+    expect(body.indexOf("await prepare(chunk);")).toBeGreaterThan(0);
+    expect(body.indexOf("await prepare(chunk);")).toBeLessThan(body.indexOf("db.transaction("));
+    // Построчный проход стоит после continue удачной пачки.
+    expect(body.indexOf("continue;")).toBeLessThan(body.indexOf("await db.transaction((tx) => write(tx, row));"));
+    const goods = src.slice(src.indexOf("export async function writeProducts("), src.indexOf("async function territoryIds("));
+    expect(goods).toContain("writeRows(db, fitting, 100, run, async (tx, row) => {");
+    expect(goods).toContain("await tx.insert(products).values({");
+    expect(goods).toContain("await setStock(tx, {");
   });
 });
 

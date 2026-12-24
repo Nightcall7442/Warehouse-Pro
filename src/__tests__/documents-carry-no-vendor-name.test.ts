@@ -35,7 +35,10 @@ const DOCUMENT_MAKERS = [
   "src/lib/documents.ts",
   "src/lib/export.ts",
   "src/lib/excel.ts",
+  "src/lib/excel-book.ts",
   "src/lib/print.ts",
+  "src/lib/pnl-export.ts",
+  "src/components/reports/report-snapshot.ts",
 ];
 
 /*
@@ -51,8 +54,10 @@ const DOCUMENT_CALLERS = [
   "src/components/orders/InvoicePrintModal.tsx",
   "src/components/orders/LoadingListModal.tsx",
   "src/pages/OrderDetail.tsx",
+  "src/lib/order-doc.ts",
   "src/pages/PnL.tsx",
   "src/pages/Salaries.tsx",
+  "src/components/salaries/PayoutDetail.tsx",
 ];
 
 /** Комментарий вправе рассказывать о прошлом — падать на объяснении глупо. */
@@ -89,8 +94,9 @@ describe("документы не подписаны именем системы
       поправить один — и остальные остались бы с прежней подстановкой.
     */
     for (const file of ["src/pages/OrderDetail.tsx", "src/components/orders/InvoicePrintModal.tsx"]) {
-      const src = read(file);
-      expect(src, `${file} должен брать продавца из useSellerCompany`).toContain("useSellerCompany");
+      // Заказ собирает документ в lib/order-doc.ts: продавца туда приносит страница.
+      const src = read(file) + (file.endsWith("OrderDetail.tsx") ? read("src/lib/order-doc.ts") : "");
+      expect(read(file), `${file} должен брать продавца из useSellerCompany`).toContain("useSellerCompany");
       expect(
         stripComments(src),
         `${file} снова собирает реквизиты сам`,

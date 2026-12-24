@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useTranslate } from "@/i18n";
-import { AlertCircle, Loader2 } from "lucide-react";
-import { AuthShell, AuthError, AuthDone } from "@/components/auth/AuthShell";
+import { AuthShell, AuthError, AuthDone, AuthWait } from "@/components/auth/AuthShell";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -42,19 +41,13 @@ export default function VerifyEmail() {
   if (!token || state.kind === "error") {
     return (
       <AuthShell title={tr("Ссылка не сработала", "Havola ishlamadi")} subtitle={tr("Подтверждение адреса", "Manzilni tasdiqlash")}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <AuthError>
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: "1px" }} />
-            <span>{state.kind === "error" ? state.message : tr("В ссылке нет кода подтверждения.", "Havolada tasdiqlash kodi yo'q.")}</span>
-          </AuthError>
-          <p style={{ fontSize: "13.5px", color: "var(--color-text-secondary)", margin: 0 }}>
+        <div className="auth-form">
+          <AuthError>{state.kind === "error" ? state.message : tr("В ссылке нет кода подтверждения.", "Havolada tasdiqlash kodi yo'q.")}</AuthError>
+          <p className="auth-note" style={{ margin: 0 }}>
             {tr("Новое письмо можно запросить на странице входа — введите почту и пароль, там будет кнопка.",
                 "Yangi xatni kirish sahifasida so'rash mumkin — pochta va parolni kiriting, u yerda tugma bo'ladi.")}
           </p>
-          <Link to="/login" className="neo-btn-primary" data-testid="verify-email-login"
-            style={{ width: "100%", height: "46px", borderRadius: "14px", fontSize: "14px", textDecoration: "none" }}>
-            {tr("Войти", "Kirish")}
-          </Link>
+          <Link to="/login" className="neo-btn-primary auth-submit" data-testid="verify-email-login">{tr("Войти", "Kirish")}</Link>
         </div>
       </AuthShell>
     );
@@ -70,9 +63,7 @@ export default function VerifyEmail() {
 
   return (
     <AuthShell title={tr("Подтверждаем адрес…", "Manzil tasdiqlanmoqda…")} subtitle={tr("Одну секунду", "Bir soniya")}>
-      <div style={{ display: "flex", justifyContent: "center", padding: "12px 0" }}>
-        <Loader2 size={22} style={{ animation: "spin 1s linear infinite", color: "var(--color-text-tertiary)" }} />
-      </div>
+      <AuthWait />
     </AuthShell>
   );
 }

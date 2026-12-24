@@ -54,8 +54,11 @@ describe("сквозные проверки цепляются за сущест
       // Точное совпадение для обычных, начало строки — для составных.
       const exact = SRC_TEXT.includes(`data-testid="${id}"`);
       const templated = SRC_TEXT.includes("data-testid={`" + id);
+      // Общие кирпичики ставят метку сами: ActionButton testId="…", ActionBar testId: "…",
+      // поля товара — вторым аргументом.
+      const handed = [`testId="${id}"`, `testId: "${id}"`, `, "${id}")`].some(way => SRC_TEXT.includes(way));
       expect(
-        exact || templated,
+        exact || templated || handed,
         `сквозная проверка ищет data-testid="${id}", а в src такой метки нет — ` +
           "тест упадёт в CI, а не здесь",
       ).toBe(true);

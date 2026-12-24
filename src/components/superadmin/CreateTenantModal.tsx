@@ -2,7 +2,7 @@ import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { F, COLORS } from "./types";
+import { FieldLabel } from "@/components/superadmin/console/ui";
 import { Modal, Input, BtnPrimary, BtnSecondary } from "./ui";
 import { errorText } from "@/lib/error-text";
 
@@ -25,7 +25,7 @@ export function CreateTenantModal({ onClose, onCreated }: CreateTenantModalProps
     <Modal
       onClose={onClose}
       title="Новая организация"
-      subtitle="Тенант и его владелец создаются одним шагом"
+      subtitle="Организация и её владелец создаются одним шагом"
       footer={
         <>
           <BtnSecondary onClick={onClose} style={{ flex: 1 }}>Отмена</BtnSecondary>
@@ -39,15 +39,15 @@ export function CreateTenantModal({ onClose, onCreated }: CreateTenantModalProps
         <Input label="Название компании" placeholder="ООО Ромашка" value={form.orgName} onChange={f("orgName")} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
           <Input label="Имя владельца" placeholder="Иван Петров" value={form.ownerName} onChange={f("ownerName")} />
-          <Input label="Email" type="email" placeholder="owner@..." value={form.ownerEmail} onChange={f("ownerEmail")} />
+          <Input label="Почта для входа" type="email" placeholder="owner@..." value={form.ownerEmail} onChange={f("ownerEmail")} />
         </div>
         <Input label="Пароль" type="password" placeholder="мин. 8 символов" value={form.ownerPassword} onChange={f("ownerPassword")} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
           <div>
-            <label style={{ fontFamily: F.body, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary, display: "block", marginBottom: "6px" }}>Тариф</label>
-            <PremiumSelect value={form.plan} onChange={v => setForm(p => ({ ...p, plan: v as Plan }))} options={[{ value: "trial", label: "Пробный" }, { value: "standard", label: "Стандарт" }]} width="100%" />
+            <FieldLabel>Тариф</FieldLabel>
+            <PremiumSelect aria-label="Тариф" value={form.plan} onChange={v => setForm(p => ({ ...p, plan: v as Plan }))} options={[{ value: "trial", label: "Пробный" }, { value: "standard", label: "Стандарт" }]} width="100%" />
           </div>
-          <Input label="Trial дней" type="number" min="0" max="365" value={String(form.trialDays)} onChange={e => setForm(p => ({ ...p, trialDays: Number(e.target.value) }))} />
+          <Input label="Дней пробного" type="number" min="0" max="365" value={String(form.trialDays)} onChange={e => setForm(p => ({ ...p, trialDays: Number(e.target.value) }))} />
         </div>
       </div>
     </Modal>

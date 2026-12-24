@@ -75,6 +75,46 @@ describe("надписи на цветной заливке читаются", (
   }
 });
 
+/**
+ * Метка состояния лежит на подложке своего же оттенка, и это съедает контраст:
+ * «Доставлен» в светлой теме давал 3,98:1, «Отгружен» — 4,05:1, хотя сам цвет
+ * слова на карточке проходил. Доли смешения берутся из правила, а не отсюда.
+ */
+describe("метка состояния читается на своей подложке", () => {
+  const rule = CSS.slice(CSS.indexOf("  .state-pill {"), CSS.indexOf("  .state-pill::before"));
+  const share = (what: string, re: RegExp) => {
+    const m = re.exec(rule);
+    if (!m) throw new Error(`в правиле .state-pill не найдена доля: ${what}`);
+    return Number(m[1]) / 100;
+  };
+  const inkShare = share("цвет слова", /[^-]color: color-mix\(in srgb, var\(--pill, var\(--color-text-secondary\)\) (\d+)%, var\(--color-text-primary\)\)/);
+  const baseShare = share("подложка", /background: color-mix\(in srgb, var\(--pill, var\(--color-text-secondary\)\) (\d+)%, transparent\)/);
+
+  const parts = (hex: string) => [0, 2, 4].map(i => parseInt(hex.replace("#", "").slice(i, i + 2), 16));
+  const mix = (a: string, b: string, k: number) =>
+    "#" + parts(a).map((v, i) => Math.round(v * k + parts(b)[i] * (1 - k)).toString(16).padStart(2, "0")).join("");
+
+  for (const [themeName, tokens] of THEMES) {
+    /** Токен может ссылаться на другой: в тёмной теме «цвет надписи» и есть сам цвет. */
+    const hex = (name: string): string => {
+      const v = (tokens[name] ?? "").split("/*")[0].trim();
+      const ref = /^var\((--[\w-]+)/.exec(v);
+      if (ref) return hex(ref[1]);
+      if (!/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`${themeName}: ${name} = «${v}» — не цвет`);
+      return v;
+    };
+    for (const tone of ["success", "warning", "danger", "info", "primary"]) {
+      for (const under of ["--color-surface", "--color-canvas"]) {
+        it(`${themeName} тема: ${tone} на ${under}`, () => {
+          const pill = hex(`--color-${tone}-text`);
+          const ratio = contrast(mix(pill, hex("--color-text-primary"), inkShare), mix(pill, hex(under), baseShare));
+          expect(Number(ratio.toFixed(2)), `метка «${tone}» даёт ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+        });
+      }
+    }
+  }
+});
+
 describe("окно подтверждения берёт цвета из палитры", () => {
   const SRC = readFileSync(join(process.cwd(), "src", "components", "ConfirmDialog.tsx"), "utf8");
 

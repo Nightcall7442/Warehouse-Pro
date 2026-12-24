@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { CalendarClock, AlertTriangle, Check, X } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { useTranslate } from "@/i18n";
+import { useLang } from "@/i18n";
 import { OPEN_ORDER_STATUSES } from "@contracts/constants";
 import { promiseState } from "@/lib/promised-delivery";
 import { errorText } from "@/lib/error-text";
-import { bizDateTimeText, fromBizInput, toBizInput } from "@/lib/business-time";
+import { format, fromBizInput, toBizInput } from "@/lib/business-time";
+import { dateLocale } from "@/lib/date-locale";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Обещанный срок доставки.
@@ -44,7 +45,8 @@ interface Props {
 }
 
 export function PromisedDelivery({ orderId, promisedDeliveryAt, status, deliveredAt, canEdit }: Props) {
-  const t = useTranslate();
+  const { lang } = useLang();
+  const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
   const utils = trpc.useUtils();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(() => toBizInput(promisedDeliveryAt));
@@ -70,70 +72,31 @@ export function PromisedDelivery({ orderId, promisedDeliveryAt, status, delivere
     });
   };
 
+  const label = t("Обещанный срок", "Va'da qilingan muddat");
+  if (editing) return (
+    <div className="line-row" data-testid="order-promise">
+      <CalendarClock size={18} />
+      <span><b>{label}</b></span>
+      <div className="line-form">
+        <input type="datetime-local" className="neo-input" value={value} onChange={e => setValue(e.target.value)} aria-label={label} />
+        <button type="button" className="neo-btn-primary" disabled={save.isPending} onClick={() => submit(value)}>{t("Сохранить", "Saqlash")}</button>
+        <button type="button" className="neo-btn" disabled={save.isPending} onClick={() => { setValue(toBizInput(promisedDeliveryAt)); setEditing(false); }}>{t("Отмена", "Bekor")}</button>
+      </div>
+    </div>
+  );
   return (
-    <div className="neo-card-sm" style={{ padding: "12px 14px" }}>
-      <p className="font-label text-secondary text-[10px] tracking-wider mb-1.5 flex items-center gap-1">
-        <CalendarClock size={12} /> {t("ОБЕЩАННЫЙ СРОК", "VA'DA QILINGAN MUDDAT")}
-      </p>
-
-      {editing ? (
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          <input
-            type="datetime-local"
-            className="neo-input"
-            value={value}
-            onChange={e => setValue(e.target.value)}
-            style={{ flex: "1 1 200px" }}
-          />
-          <button
-            type="button"
-            className="neo-btn-primary"
-            disabled={save.isPending}
-            onClick={() => submit(value)}
-            style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "6px 12px" }}
-          >
-            <Check size={13} /> {t("Сохранить", "Saqlash")}
-          </button>
-          <button
-            type="button"
-            className="neo-btn"
-            disabled={save.isPending}
-            onClick={() => { setValue(toBizInput(promisedDeliveryAt)); setEditing(false); }}
-            style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "6px 12px" }}
-          >
-            <X size={13} /> {t("Отмена", "Bekor")}
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "baseline" }}>
-          <span className="text-sm text-primary">
-            {state.kind === "none"
-              ? t("Срок не называли", "Muddat aytilmagan")
-              : bizDateTimeText(promisedDeliveryAt as string | Date, "ru")}
-          </span>
-
-          {state.kind === "late" && (
-            <span className="text-xs text-danger font-medium" style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
-              <AlertTriangle size={11} /> {t("Просрочен", "Muddati o'tgan")}
-            </span>
-          )}
-          {state.kind === "late_delivered" && (
-            <span className="text-xs text-secondary">
-              {t("Доставлен позже обещанного", "Va'dadan kech yetkazilgan")}
-            </span>
-          )}
-
-          {canEdit && open && (
-            <button
-              type="button"
-              className="neo-btn"
-              onClick={() => setEditing(true)}
-              style={{ padding: "4px 10px", fontSize: "12px" }}
-            >
-              {state.kind === "none" ? t("Поставить", "Belgilash") : t("Перенести", "Ko'chirish")}
-            </button>
-          )}
-        </div>
+    <div className="line-row" data-testid="order-promise">
+      <CalendarClock size={18} />
+      <span>
+        <small>{label}</small>
+        <b>{state.kind === "none" ? t("Срок не называли", "Muddat aytilmagan") : format(new Date(promisedDeliveryAt as string | Date), "d MMMM yyyy, HH:mm", { locale: dateLocale(lang) })}</b>
+        {state.kind === "late_delivered" && <small>{t("Доставлен позже обещанного", "Va'dadan kech yetkazilgan")}</small>}
+        {state.kind === "late" && <small data-tone="danger">{t("Просрочен", "Muddati o'tgan")}</small>}
+      </span>
+      {canEdit && open && (
+        <button type="button" className="row-btn" onClick={() => setEditing(true)}>
+          {state.kind === "none" ? t("Поставить", "Belgilash") : t("Перенести", "Ko'chirish")}
+        </button>
       )}
     </div>
   );

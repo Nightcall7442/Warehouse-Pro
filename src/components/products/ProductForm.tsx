@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
-import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Package, Camera, X, Loader2 } from "lucide-react";
-import { PremiumSelect } from "@/components/PremiumSelect";
-import { CategoryAutocomplete } from "./CategoryAutocomplete";
 import { notify } from "@/lib/toast";
-import { COLORS, SHADOW, F, UNITS, type Unit } from "./constants";
-import { ProductTaxFields } from "./ProductTaxFields";
+import { compressImage } from "@/lib/compress-image";
+import { useLang, useTranslate } from "@/i18n";
+import { UNITS, type Unit } from "./constants";
+import { ProductFields, type ProductFieldKey } from "./ProductFields";
 import { VAT_RATES, isBadIkpu, type VatRate } from "@contracts/tax-requisites";
 
 /**
@@ -39,7 +38,6 @@ export interface ProductFormProps {
   onSave: (d: ProductDraft) => void;
   onCancel: () => void;
   isPending: boolean;
-  lang: string;
   categories?: string[];
 }
 
@@ -47,82 +45,78 @@ function isUnit(v: string): v is Unit {
   return UNITS.some(u => u.value === v);
 }
 
-export function ProductForm({ onSave, onCancel, isPending, lang, categories = [] }: ProductFormProps) {
-  const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const [d, setD] = useState<Omit<ProductDraft, "photoUrl">>({ code: "", barcode: "", name: "", category: "", costPrice: "", unitPrice: "", unit: "pcs", unitWeight: "", packSize: "", packLabel: "", reorderPoint: "10.00", description: "" });
+export function ProductForm({ onSave, onCancel, isPending, categories = [] }: ProductFormProps) {
+  const { lang } = useLang();
+  const t = useTranslate();
+  const [d, setD] = useState<Omit<ProductDraft, "photoUrl">>({ code: "", barcode: "", name: "", category: "", costPrice: "", unitPrice: "", unit: "pcs", unitWeight: "", packSize: "", packLabel: "", reorderPoint: "10", description: "" });
   const [tax, setTax] = useState({ ikpu: "", packageCode: "", vatRate: "" });
   const taxBad = isBadIkpu(tax.ikpu);
   const [photo, setPhoto] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { notify.error(t("Макс. 2 МБ", "Maks. 2 MB")); return; }
-    const r = new FileReader(); r.onload = () => setPhoto(r.result as string); r.readAsDataURL(file);
+  /*
+    Снимок ужимается здесь же, как в карточке товара. Стояло «Макс. 2 МБ» без
+    сжатия: фотография с телефона весит четыре-шесть, и у нового товара фото
+    добавить было нельзя — только потом, из карточки.
+  */
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target, file = input.files?.[0]; if (!file) return;
+    try {
+      if (file.size > 20 * 1024 * 1024) notify.error(t("Фото больше 20 МБ — выберите другое", "Rasm 20 MB dan katta — boshqasini tanlang"));
+      else setPhoto(await compressImage(file));
+    } catch { notify.error(t("Это фото не открылось — выберите другое", "Bu rasm ochilmadi — boshqasini tanlang")); }
+    input.value = "";
   };
+  /*
+    Забытое обязательное поле. «Сохранить» с пустым кодом или ценой не делало
+    ничего: ни отказа, ни подсказки — кнопка выглядела сломанной.
+  */
+  const [tried, setTried] = useState(false);
+  const missing = new Set<ProductFieldKey>(([["code", d.code], ["name", d.name], ["unitPrice", d.unitPrice]] as const).filter(([, v]) => !v.trim()).map(([key]) => key));
+  const save = () => {
+    setTried(true);
+    if (missing.size > 0) {
+      const names: Partial<Record<ProductFieldKey, string>> = { code: t("код", "kod"), name: t("название", "nomi"), unitPrice: t("цена продажи", "sotish narxi") };
+      notify.error(t(`Не заполнено: ${[...missing].map(k => names[k]).join(", ")}`, `To'ldirilmagan: ${[...missing].map(k => names[k]).join(", ")}`));
+      return;
+    }
+    if (taxBad) return;
+    onSave({
+      ...d, code: d.code.trim(), name: d.name.trim(), photoUrl: photo ?? undefined,
+      ikpu: tax.ikpu.trim() || undefined, packageCode: tax.packageCode.trim() || undefined,
+      vatRate: VAT_RATES.find(r => r === tax.vatRate),
+    });
+  };
+  const patch = (p: Partial<Record<ProductFieldKey, string>>) => {
+    const { unit, ikpu, packageCode, vatRate, ...rest } = p;
+    setD(prev => ({ ...prev, ...rest, unit: unit && isUnit(unit) ? unit : prev.unit }));
+    if (ikpu !== undefined || packageCode !== undefined || vatRate !== undefined) {
+      setTax(x => ({ ikpu: ikpu ?? x.ikpu, packageCode: packageCode ?? x.packageCode, vatRate: vatRate ?? x.vatRate }));
+    }
+  };
+  const photoLabel = t("Фото товара", "Mahsulot rasmi");
+
   return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "24px", padding: "24px",
-      boxShadow: SHADOW, animation: "slideUp 0.5s ease",
-    }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-        <h2 style={{ fontFamily: F.display, fontSize: "16px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-          {t("Новый товар", "Yangi mahsulot")}
-        </h2>
-        <button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer", padding: "4px" }}>
-          <X size={18} style={{ color: COLORS.textSecondary }} />
-        </button>
+    <section className="section-card">
+      <div className="section-card-head">
+        <div className="card-title"><h2>{t("Новый товар", "Yangi mahsulot")}</h2></div>
+        <button type="button" onClick={onCancel} className="sheet-remove" aria-label={t("Закрыть", "Yopish")}><X size={18} /></button>
       </div>
-      <div style={{ display: "flex", gap: "16px" }}>
-        <div style={{ flexShrink: 0 }}>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handlePhoto} />
-          <div style={{
-            width: "80px", height: "80px", borderRadius: "16px", overflow: "hidden",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", position: "relative",
-            background: "color-mix(in srgb, var(--color-primary) 8%, transparent)",
-            border: "1px solid var(--color-border, #d8d5cd)",
-          }} onClick={() => fileRef.current?.click()}>
-            {photo ? <img src={photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Package size={28} style={{ color: COLORS.primaryText }} />}
-            <div style={{
-              position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)",
-              opacity: 0, display: "flex", flexDirection: "column",
-              alignItems: "center", justifyContent: "center", gap: "4px",
-              transition: "opacity 0.2s", borderRadius: "16px",
-            }}>
-              <Camera size={16} color="#fff" />
-              <span style={{ color: "#fff", fontSize: "9px" }}>{t("Фото", "Rasm")}</span>
-            </div>
+      <div className="section-card-body photo-form">
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
+        <button type="button" className="shop-hero-photo" data-edit="" aria-label={photoLabel} title={photoLabel} onClick={() => fileRef.current?.click()}>
+          <span>{photo ? <img src={photo} alt="" className="w-full h-full object-cover" /> : <Package size={34} style={{ color: "var(--color-primary-text)" }} />}</span>
+          <i><Camera size={14} /></i>
+        </button>
+        <div className="doc-fields">
+          <ProductFields lang={lang} categories={categories} isNew missing={tried ? missing : undefined} value={key => ({ ...d, ...tax })[key]} onChange={patch} />
+          <div className="form-actions">
+            <button type="button" data-testid="product-save" className="neo-btn-primary" disabled={isPending || taxBad} onClick={save}>
+              {isPending && <Loader2 size={14} className="animate-spin" />}{t("Сохранить", "Saqlash")}
+            </button>
+            <button type="button" onClick={onCancel} className="neo-btn">{t("Отмена", "Bekor qilish")}</button>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", flex: 1 }}>
-          <input data-testid="product-code" className="neo-input" placeholder={t("Код *", "Kod *")} value={d.code} onChange={e => setD({ ...d, code: e.target.value })} />
-          <input className="neo-input" placeholder={t("Штрих-код (необязательно)", "Shtrix-kod (ixtiyoriy)")} value={d.barcode} onChange={e => setD({ ...d, barcode: e.target.value })} />
-          <input data-testid="product-name" className="neo-input" placeholder={t("Название *", "Nomi *")} value={d.name} onChange={e => setD({ ...d, name: e.target.value })} />
-          <CategoryAutocomplete value={d.category} onChange={v => setD({ ...d, category: v })} categories={categories} placeholder={t("Категория", "Kategoriya")} />
-          <PremiumSelect value={d.unit} onChange={v => setD({ ...d, unit: isUnit(v) ? v : d.unit })}
-            options={UNITS.map(u => ({ value: u.value, label: lang === "uz" ? u.uz : u.ru }))}
-            width="100%" />
-          <DecimalInput className="neo-input font-data" placeholder={t("Себестоимость", "Tannarx")} value={d.costPrice} onValueChange={v => setD({ ...d, costPrice: v })} />
-          <DecimalInput data-testid="product-price" className="neo-input font-data" placeholder={t("Цена продажи *", "Sotish narxi *")} value={d.unitPrice} onValueChange={v => setD({ ...d, unitPrice: v })} />
-          <DecimalInput className="neo-input font-data" placeholder={t("Масса 1 ед. в кг (ящик=8)", "1 dona vazni, kg")} value={d.unitWeight} onValueChange={v => setD({ ...d, unitWeight: v })} />
-          <DecimalInput className="neo-input font-data" placeholder={t("Порог дозаказа", "Qayta buyurtma chegarasi")} value={d.reorderPoint} onValueChange={v => setD({ ...d, reorderPoint: v })} />
-          <DecimalInput className="neo-input font-data" placeholder={t("В упаковке, ед. (12)", "Qadoqda, dona (12)")} value={d.packSize} onValueChange={v => setD({ ...d, packSize: v })} data-testid="product-pack-size" />
-          <input className="neo-input" placeholder={t("Название упаковки (коробка)", "Qadoq nomi (quti)")} value={d.packLabel} onChange={e => setD({ ...d, packLabel: e.target.value })} />
-          <ProductTaxFields lang={lang} value={tax} onChange={patch => setTax(x => ({ ...x, ...patch }))} />
-          <input className="neo-input sm:col-span-2" placeholder={t("Описание", "Tavsif")} value={d.description} onChange={e => setD({ ...d, description: e.target.value })} />
-        </div>
       </div>
-      <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-        <button data-testid="product-save" onClick={() => d.code && d.name && d.unitPrice && !taxBad && onSave({
-            ...d, photoUrl: photo ?? undefined,
-            ikpu: tax.ikpu.trim() || undefined, packageCode: tax.packageCode.trim() || undefined,
-            vatRate: VAT_RATES.find(r => r === tax.vatRate),
-          })} disabled={isPending || taxBad}
-          className="neo-btn-primary flex-1 sm:flex-none flex items-center justify-center gap-2">
-          {isPending && <Loader2 size={14} className="animate-spin" />}{t("Сохранить", "Saqlash")}
-        </button>
-        <button onClick={onCancel} className="neo-btn flex-1 sm:flex-none">{t("Отмена", "Bekor qilish")}</button>
-      </div>
-    </div>
+    </section>
   );
 }

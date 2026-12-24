@@ -19,13 +19,13 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { forecastLine, workDaysOf, FORECAST_TONE_COLOR } from "@contracts/plan-forecast";
 
-const state = vi.hoisted(() => ({ data: undefined as unknown }));
+const state = vi.hoisted(() => ({ data: undefined as unknown, phone: false }));
 vi.mock("@/providers/trpc", () => ({
   trpc: { salesTarget: { forecast: { useQuery: () => ({ data: state.data, isError: false, refetch: () => {} }) } } },
 }));
 vi.mock("@/i18n", () => ({ useLang: () => ({ lang: "ru" }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: number) => `${v} сум` }) }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => state.phone }));
 vi.mock("react-router", () => ({ useNavigate: () => () => {} }));
 
 const { ForecastCell, PlanForecastCompact, PlanForecastCard } = await import("./PlanForecast");
@@ -49,7 +49,7 @@ function forecast(days = MID) {
   };
 }
 
-beforeEach(() => { state.data = forecast(); });
+beforeEach(() => { state.data = forecast(); state.phone = false; });
 afterEach(cleanup);
 
 describe("прогноз плана на экране", () => {
@@ -90,6 +90,18 @@ describe("прогноз плана на экране", () => {
     expect(screen.getByTestId("forecast-company").textContent).toContain("Рано судить");
     expect(screen.queryByTestId("forecast-lagging")).toBeNull();
     expect(screen.getByTestId("forecast-early-note").textContent).toContain("с 4-го рабочего дня");
+  });
+
+  it("на телефоне: «нет плана», а не «план нет плана»; число стоит под своей подписью", () => {
+    state.phone = true;
+    render(<PlanForecastCard />);
+    const cards = screen.getAllByTestId("forecast-row").map(c => c.textContent ?? "");
+    expect(cards.find(c => c.includes("Дилшод"))).toContain("Факт 0 сум · нет плана");
+    expect(cards.find(c => c.includes("Бобур"))).toContain("Факт 480000 сум · план 1000000 сум");
+    const company = within(screen.getByTestId("forecast-company"));
+    expect(company.getByText("Факт").nextElementSibling?.textContent).toBe("2580000 сум");
+    expect(company.getByText("Нужно в день").nextElementSibling?.textContent, "«в день» уже сказано в подписи").toMatch(/^\d+ сум$/);
+    expect(company.getByText(/^Рабочий день \d+ из \d+, осталось \d+/)).toBeTruthy();
   });
 
   it("без единого плана карточки на главной нет", () => {

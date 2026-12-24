@@ -1,8 +1,9 @@
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { Bell } from "lucide-react";
 import { errorText } from "@/lib/error-text";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { FieldGroup } from "./ui";
 
 /**
  * Кому какие уведомления уходят в Telegram — решает директор.
@@ -74,6 +75,7 @@ const ROLES = ["ceo", "operator", "supervisor", "agent", "merchandiser", "courie
 export function TelegramRules() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const phone = useIsMobile();
   const utils = trpc.useUtils();
 
   const { data: rules, isLoading } = trpc.telegram.rules.useQuery();
@@ -84,65 +86,47 @@ export function TelegramRules() {
 
   if (isLoading || !rules) return null;
 
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Bell size={16} style={{ color: "var(--color-primary-text)" }} />
-        <h3 className="text-sm font-semibold text-primary">
-          {t("Кому что приходит", "Kimga nima keladi")}
-        </h3>
-      </div>
-      <p className="text-xs text-secondary">
-        {t(
-          "Сообщения уходят только тем, кто привязал Telegram. Ночью с 22:00 до 08:00 они копятся и приходят утром.",
-          "Xabarlar faqat Telegramni ulaganlarga boradi. Kechasi 22:00 dan 08:00 gacha ular to'planib, ertalab keladi.",
-        )}
-      </p>
+  const L = lang === "uz" ? "uz" as const : "ru" as const;
+  const change = (event: (typeof rules)[number]["event"], role: (typeof ROLES)[number], enabled: boolean) => setRule.mutate({ event, role, enabled });
 
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "540px" }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left", padding: "8px 10px", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--color-text-tertiary)" }}>
-                {t("Событие", "Hodisa")}
-              </th>
-              {ROLES.map(r => (
-                <th key={r} style={{ padding: "8px 6px", fontSize: "11px", color: "var(--color-text-tertiary)", whiteSpace: "nowrap" }}>
-                  {ROLE_LABEL[r][lang === "uz" ? "uz" : "ru"]}
-                </th>
-              ))}
-            </tr>
-          </thead>
+  return (
+    <FieldGroup title={t("Кому что приходит", "Kimga nima keladi")}
+      note={t(
+        "Сообщения уходят только тем, кто привязал Telegram. Ночью с 22:00 до 08:00 они копятся и приходят утром.",
+        "Xabarlar faqat Telegramni ulaganlarga boradi. Kechasi 22:00 dan 08:00 gacha ular to'planib, ertalab keladi.",
+      )}>
+      {phone ? rules.map(row => (
+        // Шесть столбцов галочек на телефон не встают — роли стоят под событием.
+        <div key={row.event} className="set-chips" data-line="" role="group" aria-label={EVENT_LABEL[row.event][L]}>
+          <p><b>{EVENT_LABEL[row.event][L]}</b><small>{EVENT_LABEL[row.event].hint[L]}</small></p>
+          {ROLES.map(role => (
+            <button key={role} type="button" className="pick-chip" aria-pressed={row.roles.includes(role)} disabled={setRule.isPending}
+              onClick={() => change(row.event, role, !row.roles.includes(role))}>{ROLE_LABEL[role][L]}</button>
+          ))}
+        </div>
+      )) : (
+        <table className="report-table set-rules">
+          <thead><tr><th>{t("Событие", "Hodisa")}</th>{ROLES.map(r => <th key={r}>{ROLE_LABEL[r][L]}</th>)}</tr></thead>
           <tbody>
             {rules.map(row => {
               const label = EVENT_LABEL[row.event];
               return (
-                <tr key={row.event} style={{ borderTop: "1px solid var(--color-border)" }}>
-                  <td style={{ padding: "10px" }}>
-                    <p className="text-sm text-primary" style={{ fontWeight: 500 }}>{label[lang === "uz" ? "uz" : "ru"]}</p>
-                    <p className="text-xs text-tertiary">{label.hint[lang === "uz" ? "uz" : "ru"]}</p>
-                  </td>
-                  {ROLES.map(role => {
-                    const on = row.roles.includes(role);
-                    return (
-                      <td key={role} style={{ textAlign: "center", padding: "10px 6px" }}>
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          disabled={setRule.isPending}
-                          aria-label={`${label.ru} — ${ROLE_LABEL[role].ru}`}
-                          onChange={e => setRule.mutate({ event: row.event, role, enabled: e.target.checked })}
-                          style={{ width: "18px", height: "18px", accentColor: "var(--color-primary)", cursor: "pointer" }}
-                        />
-                      </td>
-                    );
-                  })}
+                <tr key={row.event}>
+                  <td><b>{label[L]}</b><small>{label.hint[L]}</small></td>
+                  {ROLES.map(role => (
+                    <td key={role}>
+                      <label>
+                        <input type="checkbox" checked={row.roles.includes(role)} disabled={setRule.isPending}
+                          aria-label={`${label.ru} — ${ROLE_LABEL[role].ru}`} onChange={e => change(row.event, role, e.target.checked)} />
+                      </label>
+                    </td>
+                  ))}
                 </tr>
               );
             })}
           </tbody>
         </table>
-      </div>
-    </div>
+      )}
+    </FieldGroup>
   );
 }

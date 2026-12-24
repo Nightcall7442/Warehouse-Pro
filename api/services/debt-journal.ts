@@ -1,10 +1,12 @@
-import { and, eq, gte, lte, like, desc, sql } from "drizzle-orm";
+import { and, eq, gte, lte, desc, sql } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { shops, orders, payments, returns, users } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { paymentCountsForDebt } from "./shop-debt";
 import { returnDoneAt } from "./revenue-returns";
 import { momentUtc } from "../lib/date-range";
+import { shopMatches } from "../lib/order-search";
+import { PHONE_TAIL } from "../lib/search-text";
 import { orderIsOwed, obligationDate, type StatementKind } from "./shop-statement";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -157,7 +159,7 @@ export async function collectDebtJournal(
   if (q.agentId)     shopScope.push(eq(shops.agentId, q.agentId));
   if (q.territoryId) shopScope.push(eq(shops.territoryId, q.territoryId));
   if (q.shopId)      shopScope.push(eq(shops.id, q.shopId));
-  if (q.search?.trim()) shopScope.push(like(shops.name, `%${q.search.trim()}%`));
+  if (q.search?.trim()) shopScope.push(shopMatches(q.search, shops, PHONE_TAIL));
 
   const shopCols = {
     shopId: shops.id, shopName: shops.name, city: shops.city, agentName: users.name,

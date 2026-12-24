@@ -27,10 +27,18 @@ const ORDER_WRITE_PROCEDURES = [
   "order.recordDeliveryAndPayment",
   "order.bulkUpdateStatus",
   "order.bulkCompleteWithPayment",
+  "order.bulkCompleteDetailed",
   "order.bulkAssignAgent",
   "order.bulkAssignCourier",
   // Вечерняя сдача пачкой: закрывает расчёт — платежи, долг магазина, очередь «Ждут расчёта».
   "order.acceptClaimed",
+  // Деньги по одному заказу в его карточке: долг магазина и очередь «Ждут расчёта» меняются так же.
+  "order.recordPartialPayment",
+  "order.close",
+  "order.confirmBank",
+  "order.acceptExcess",
+  // Сторно платежа возвращает долг магазину и заказу.
+  "shop.reversePayment",
   "courier.assignCourier",
   "courier.markOutForDelivery",
   "courier.markDelivered",
@@ -128,6 +136,15 @@ describe("order cache invalidation", () => {
     // built on them. Dropping one of these silently reintroduces stale reads.
     for (const router of ["order", "shop", "warehouse", "warehouseMulti", "courier", "analytics", "dashboard"]) {
       expect(helper, `useOrderCacheSync must invalidate the "${router}" router`).toContain(`"${router}"`);
+    }
+  });
+
+  it("правка магазина обновляет весь раздел: список, к которому возвращаются, прошлого не показывает", () => {
+    const refreshes = /utils\.shop\.invalidate\(|refreshShops\(\)|leaveStale\(\)/;
+    for (const proc of ["shop.update", "shop.archive", "shop.restore", "shop.deleteForever"]) {
+      const bodies = FILES.flatMap(f => mutationHandlers(f.text, proc).map(body => ({ path: f.path, body })));
+      expect(bodies.length, proc).toBeGreaterThan(0);
+      for (const { path, body } of bodies) expect(body, `${path}: trpc.${proc} оставляет список магазинов прежним`).toMatch(refreshes);
     }
   });
 

@@ -94,12 +94,12 @@ describe("«Сводка» отвечает, а не показывает", () =
     // Средний чек просел со 125 до 120 — при растущей выручке это и есть то,
     // ради чего сравнение вводилось.
     поднять();
-    expect(screen.getByText("-4.0%")).toBeDefined();
+    expect(screen.getByText("−4%")).toBeDefined();
   });
 
   it("без прошлого периода не рисует ноль процентов", () => {
     поднять({ previous: { revenue: 0, orders: 0, avgOrder: null } });
-    expect(screen.queryByText("0.0%"), "нарисован ложный ноль").toBeNull();
+    expect(screen.queryByText("0%"), "нарисован ложный ноль").toBeNull();
     expect(screen.getAllByText(/сравнить не с чем/).length).toBeGreaterThan(0);
   });
 
@@ -182,7 +182,7 @@ describe("«Агенты» отвечают, кто просел", () => {
     // Первое место по деньгам и −50 % к прошлому периоду одновременно. На
     // пьедестале с медалью этого было не видно вовсе.
     expect(within(азиз).getByText("1")).toBeDefined();
-    expect(within(азиз).getByText("-50%")).toBeDefined();
+    expect(within(азиз).getByText("−50%")).toBeDefined();
   });
 
   it("новому агенту ставит прочерк, а не «минус сто процентов»", () => {

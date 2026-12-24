@@ -47,7 +47,8 @@ export const StockService = {
     actor?: { id: number; name: string; ip?: string },
     warehouseId?: number,
   ) {
-    if (!Number.isFinite(quantity) || quantity <= 0) {
+    // Ноль — только у пересчёта: он называет итог, и пустая полка — тоже итог.
+    if (!Number.isFinite(quantity) || quantity < 0 || (quantity === 0 && type !== "adjustment")) {
       throw new Error("Количество должно быть положительным числом");
     }
 

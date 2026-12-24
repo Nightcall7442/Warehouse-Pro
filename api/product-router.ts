@@ -6,22 +6,33 @@ import { isSafePhotoValue, PHOTO_VALUE_ERROR } from "./lib/photo-value";
 import { createRouter, operatorQuery, fieldSalesQuery, can } from "./middleware";
 import { getDb } from "./queries/connection";
 import { products, warehouseStock, stockMovements, warehouses } from "@db/schema";
-import { eq, like, and, or, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { movementReferenceNumber } from "./lib/movement-reference";
-import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
+import { sanitizeString } from "./lib/sanitize";
+import { productMatches } from "./lib/search-text";
 import { decimalOrDefault } from "./lib/zod-decimal";
 import { ikpuInput, packageCodeInput, vatRateInput } from "./lib/tax-requisites-input";
 import { cache, withTenantDataCache, CacheKeys, CacheTTL } from "./lib/cache";
 import { photoRef } from "./lib/photo-url";
 import { ProductService } from "./services/ProductService";
 import { isDuplicateOf } from "./lib/db-errors";
-import { existingSpelling } from "./lib/category";
+import { existingSpelling, normalizeCategory, sameCategory } from "./lib/category";
+import { affectedRows } from "./lib/db-rows";
+import { removeProduct } from "./services/product-removal";
+import { PRODUCT_TEXT_MAX } from "@contracts/product-text";
 import { TRPCError } from "@trpc/server";
 import { recordAudit, auditActor, changedFields } from "./services/audit-log";
-import { defaultReorderPoint } from "./services/reorder";
+import { defaultReorderPoint, lowStockCondition } from "./services/reorder";
 import { resolveCatalog } from "./services/price-resolver";
 import { activeMarkdowns, capAtMarkdown, type ActiveMarkdown } from "./services/markdown";
 import { invalidateReports } from "./lib/report-cache";
+
+/** Имя категории стоит в списке категорий, в строке товара и в отчётах — после правки устарело всё. */
+async function forgetCategories(tenantId: number) {
+  cache.invalidatePrefix(`product_cats:${tenantId}`);
+  cache.invalidatePrefix(`products:${tenantId}`);
+  await invalidateReports(tenantId, "product");
+}
 
 /** Уценка для экрана: цена и последний день — партия и служебное не нужны. */
 const markdownView = (m: ActiveMarkdown | null): { price: string; endsOn: string } | null =>
@@ -77,19 +88,6 @@ async function getDefaultWarehouseId(db: ReturnType<typeof getDb>, tenantId: num
     .where(and(eq(warehouses.tenantId, tenantId), eq(warehouses.isDefault, true)))
     .limit(1);
   return wh?.id ?? null;
-}
-
-/**
- * Поиск товара — по названию, коду и штрих-коду.
- *
- * Искалось только по названию: страница «Штрих-коды» после скана искала
- * «4870001234567» в названии и отвечала «Товар не найден», хотя штрих-код в
- * карточке стоял. Код и штрих-код сравниваются целиком: скан — точное
- * совпадение, а «12» в середине чужого штрих-кода — не находка.
- */
-function productMatches(raw: string) {
-  const q = sanitizeSearch(raw);
-  return or(like(products.name, `%${q}%`), eq(products.code, q), eq(products.barcode, q))!;
 }
 
 export const productRouter = createRouter({
@@ -241,7 +239,7 @@ export const productRouter = createRouter({
         eq(warehouseStock.warehouseId, warehouseId ?? 0),
       );
 
-      const [data, countResult] = await Promise.all([
+      const [data, countResult, lowResult] = await Promise.all([
         db.select({
           id:           products.id,
           code:         products.code,
@@ -273,6 +271,8 @@ export const productRouter = createRouter({
           .offset(offset)
           .orderBy(products.name),
         db.select({ count: sql<number>`count(*)` }).from(products).where(where),
+        // «Низкий остаток» — по всему каталогу под фильтром, а не по странице, и тем же правилом, что у склада.
+        db.select({ count: sql<number>`count(*)` }).from(products).innerJoin(warehouseStock, stockJoinCond).where(and(where, lowStockCondition())),
       ]);
 
       // Blanked rather than zeroed: a cost of "0.00" is a claim the item was
@@ -296,7 +296,7 @@ export const productRouter = createRouter({
           markdown: markdownView(r?.markdown ?? null),
         };
       });
-      return { data: visible, total: Number(countResult[0]?.count ?? 0), page, pageSize };
+      return { data: visible, total: Number(countResult[0]?.count ?? 0), lowStock: Number(lowResult[0]?.count ?? 0), page, pageSize };
       });
     }),
 
@@ -365,22 +365,22 @@ export const productRouter = createRouter({
 
   create: operatorQuery.use(can("products.manage"))
     .input(z.object({
-      code:         z.string().min(1),
-      barcode:      z.string().optional(),
-      name:         z.string().min(1),
-      category:     z.string().optional(),
+      code:         z.string().min(1).max(PRODUCT_TEXT_MAX.code),
+      barcode:      z.string().max(PRODUCT_TEXT_MAX.barcode).optional(),
+      name:         z.string().min(1).max(PRODUCT_TEXT_MAX.name),
+      category:     z.string().max(PRODUCT_TEXT_MAX.category).optional(),
       costPrice:    decimalOrDefault("0.00").refine(v => Number(v) >= 0, "Цена не может быть отрицательной").default("0.00"),
       unitPrice:    z.string().refine(v => Number(v) > 0, "Цена должна быть положительной"),
       unit:         z.enum(["kg", "l", "pcs", "box", "pack", "m", "block"]).default("pcs"),
       unitWeight:   decimalOrDefault("0.000").default("0.000"),
       // Упаковка: «12» и «коробка». Пусто — тары нет.
       packSize:     z.preprocess(v => (v === "" ? null : v), z.string().regex(/^\d+(\.\d{1,2})?$/, "Упаковка — число").refine(v => Number(v) > 0, "Упаковка — больше нуля").nullable().optional()),
-      packLabel:    z.string().max(30).nullable().optional(),
+      packLabel:    z.string().max(PRODUCT_TEXT_MAX.packLabel).nullable().optional(),
       // Для ЭСФ и фискализации: ИКПУ (17 цифр), код упаковки, ставка НДС. Пусто — не задано.
       ikpu:         ikpuInput,
       packageCode:  packageCodeInput,
       vatRate:      vatRateInput,
-      description:  z.string().optional(),
+      description:  z.string().max(PRODUCT_TEXT_MAX.description).optional(),
       photoUrl:     z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)")
         .refine(isSafePhotoValue, PHOTO_VALUE_ERROR).optional(),
       reorderPoint: decimalOrDefault("10.00").optional(),
@@ -477,20 +477,20 @@ export const productRouter = createRouter({
   update: operatorQuery.use(can("products.manage"))
     .input(z.object({
       id:           z.number(),
-      code:         z.string().min(1).optional(),
-      name:         z.string().min(1).optional(),
-      category:     z.string().optional(),
+      code:         z.string().min(1).max(PRODUCT_TEXT_MAX.code).optional(),
+      name:         z.string().min(1).max(PRODUCT_TEXT_MAX.name).optional(),
+      category:     z.string().max(PRODUCT_TEXT_MAX.category).optional(),
       costPrice:    decimalOrDefault("0.00").refine(v => v === undefined || Number(v) >= 0, "Цена не может быть отрицательной").optional(),
       unitPrice:    z.string().refine(v => v === undefined || Number(v) > 0, "Цена должна быть положительной").optional(),
       unit:         z.enum(["kg", "l", "pcs", "box", "pack", "m", "block"]).optional(),
       unitWeight:   decimalOrDefault("0.000").optional(),
       packSize:     z.preprocess(v => (v === "" ? null : v), z.string().regex(/^\d+(\.\d{1,2})?$/, "Упаковка — число").refine(v => Number(v) > 0, "Упаковка — больше нуля").nullable().optional()),
-      packLabel:    z.string().max(30).nullable().optional(),
+      packLabel:    z.string().max(PRODUCT_TEXT_MAX.packLabel).nullable().optional(),
       // Для ЭСФ и фискализации: ИКПУ (17 цифр), код упаковки, ставка НДС. Пусто — не задано.
       ikpu:         ikpuInput,
       packageCode:  packageCodeInput,
       vatRate:      vatRateInput,
-      description:  z.string().optional(),
+      description:  z.string().max(PRODUCT_TEXT_MAX.description).optional(),
       photoUrl:     z.string().max(2_800_000, "Файл слишком большой (макс. 2 МБ)")
         .refine(isSafePhotoValue, PHOTO_VALUE_ERROR).nullable().optional(),
       reorderPoint: decimalOrDefault("10.00").optional(),
@@ -552,48 +552,7 @@ export const productRouter = createRouter({
         .where(and(eq(products.id, input.id), eq(products.tenantId, tenantId))).limit(1);
       if (!existingProduct) throw new Error("Товар не найден");
 
-      /*
-        Удаление — единственное место, где обход ВСЕХ складов уместен, и
-        поэтому запасная ветка здесь остаётся. Строки склада держат товар
-        внешним ключом: не убрав их отовсюду, товар не удалить вовсе.
-        Показ остатков устроен иначе — там только склад по умолчанию.
-      */
-      const deleteStockWhere = warehouseId
-        ? and(eq(warehouseStock.productId, input.id), eq(warehouseStock.tenantId, tenantId), eq(warehouseStock.warehouseId, warehouseId))
-        : and(eq(warehouseStock.productId, input.id), eq(warehouseStock.tenantId, tenantId));
-
-      // Stock rows carry a "restrict" FK on productId too, so they must be
-      // cleared before a hard delete can even be attempted — but if the
-      // product turns out to be referenced elsewhere (order/arrival/return
-      // history) and we fall back to soft-delete, that stock data must not
-      // be lost. Everything happens in one transaction so a soft-delete
-      // fallback restores the stock rows instead of leaving the product
-      // stockless.
-      await db.transaction(async (tx) => {
-        const removedStock = await tx.select().from(warehouseStock).where(deleteStockWhere);
-        await tx.delete(warehouseStock).where(deleteStockWhere);
-
-        try {
-          await tx.delete(products).where(and(eq(products.id, input.id), eq(products.tenantId, tenantId)));
-        } catch (err: unknown) {
-          const code = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code ?? "";
-          const msg = (err as { cause?: { message?: string }; message?: string })?.cause?.message ?? (err as { message?: string })?.message ?? "";
-          // Only soft-delete if it's an FK constraint error, re-throw otherwise
-          if (code === "ER_NO_REFERENCED_ROW_2" || code === "ER_ROW_IS_REFERENCED" || msg.includes("foreign key") || msg.includes("a child row")) {
-            if (removedStock.length > 0) {
-              await tx.insert(warehouseStock).values(removedStock.map(s => ({
-                tenantId: s.tenantId, warehouseId: s.warehouseId, productId: s.productId,
-                currentStock: s.currentStock, reserved: s.reserved, available: s.available,
-              })));
-            }
-            await tx.update(products)
-              .set({ status: "inactive", updatedAt: new Date() })
-              .where(and(eq(products.id, input.id), eq(products.tenantId, tenantId)));
-          } else {
-            throw err;
-          }
-        }
-      });
+      const outcome = await db.transaction(tx => removeProduct(tx, tenantId, input.id, warehouseId));
 
       cache.invalidatePrefix(`products:${tenantId}`);
       cache.invalidatePrefix(`product_cats:${tenantId}`);
@@ -604,7 +563,7 @@ export const productRouter = createRouter({
         ...auditActor(ctx), action: "product.deleted", targetType: "product", targetId: input.id,
         meta: { code: existingProduct.code, name: existingProduct.name },
       });
-      return { success: true };
+      return { success: true, hidden: outcome === "hidden" };
     }),
 
   bulkDelete: operatorQuery.use(can("products.manage"))
@@ -618,35 +577,18 @@ export const productRouter = createRouter({
       let softDeleted = 0;
 
       await db.transaction(async (tx) => {
-        for (const id of input.ids) {
-          try {
-            // Delete warehouse_stock
-            const stockWhere = warehouseId
-              ? and(eq(warehouseStock.productId, id), eq(warehouseStock.tenantId, tenantId), eq(warehouseStock.warehouseId, warehouseId))
-              : and(eq(warehouseStock.productId, id), eq(warehouseStock.tenantId, tenantId));
-            await tx.delete(warehouseStock).where(stockWhere);
-
-            // Try hard delete
-            const [result] = await tx.delete(products)
-              .where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
-            if (((result as { affectedRows?: number }).affectedRows ?? 0) > 0) {
-              deleted++;
-            } else {
-              softDeleted++;
-            }
-          } catch (err: unknown) {
-            const code = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code ?? "";
-            const msg = (err as { cause?: { message?: string }; message?: string })?.cause?.message ?? (err as { message?: string })?.message ?? "";
-            if (code === "ER_NO_REFERENCED_ROW_2" || code === "ER_ROW_IS_REFERENCED" || msg.includes("foreign key") || msg.includes("a child row")) {
-              await tx.update(products)
-                .set({ status: "inactive", updatedAt: new Date() })
-                .where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
-              softDeleted++;
-            } else {
-              throw err;
-            }
-          }
+        const going = await tx.select({ id: products.id, code: products.code, name: products.name })
+          .from(products).where(and(inArray(products.id, input.ids), eq(products.tenantId, tenantId)));
+        for (const { id } of going) {
+          if (await removeProduct(tx, tenantId, id, warehouseId) === "hidden") softDeleted++;
+          else deleted++;
         }
+        // Удаление одного товара след оставляло, а двухсот разом — нет.
+        if (going.length > 0) await recordAudit(tx as unknown as ReturnType<typeof getDb>, {
+          ...auditActor(ctx), action: "product.deleted", targetType: "product",
+          targetLabel: going.length === 1 ? going[0].name : undefined,
+          meta: { products: going.map(p => `${p.name} (${p.code})`) },
+        }, { strict: true });
       });
 
       cache.invalidatePrefix(`products:${tenantId}`);
@@ -755,43 +697,57 @@ export const productRouter = createRouter({
   }),
 
   renameCategory: operatorQuery.use(can("products.manage"))
-    .input(z.object({ from: z.string().min(1), to: z.string().min(1) }))
+    .input(z.object({ from: z.string().min(1), to: z.string().min(1).max(PRODUCT_TEXT_MAX.category, `Название категории — не длиннее ${PRODUCT_TEXT_MAX.category} символов`) }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const tenantId = ctx.tenant.id;
+      const typed = normalizeCategory(sanitizeString(input.to));
+      if (!typed) throw new TRPCError({ code: "BAD_REQUEST", message: "Название категории не может быть пустым" });
       /*
         Переименование в уже существующее имя — это объединение.
 
-        Оно и нужно: именно так разводят «Напитки» и «напитки», накопленные
-        разными путями записи. Никакой отдельной операции для этого не
-        требуется, но имя приводится к принятому виду — иначе объединение
-        само создало бы третье написание.
-      */
-      const known = (await db.select({ category: products.category })
-        .from(products).where(eq(products.tenantId, tenantId)).groupBy(products.category)).map(r => r.category);
-      const target = existingSpelling(sanitizeString(input.to), known);
-      if (!target) throw new TRPCError({ code: "BAD_REQUEST", message: "Название категории не может быть пустым" });
+        Оно и нужно: именно так разводят «Напитки» и «Безалкогольные»,
+        накопленные разными путями записи. Имя при этом берётся то, что уже
+        принято, — иначе объединение само создало бы третье написание.
 
-      await db.update(products)
-        .set({ category: target })
-        .where(and(eq(products.tenantId, tenantId), eq(products.category, input.from)));
-      cache.invalidatePrefix(`product_cats:${tenantId}`);
-      cache.invalidatePrefix(`products:${tenantId}`);
-      return { success: true, category: target };
+        Кроме одного случая: поменять регистр самой категории, «напитки» →
+        «Напитки». Принятым написанием здесь находилось старое имя, и ответ
+        «Категория переименована» не менял ничего.
+      */
+      let target = typed;
+      if (!sameCategory(typed, input.from)) {
+        const known = (await db.select({ category: products.category })
+          .from(products).where(eq(products.tenantId, tenantId)).groupBy(products.category)).map(r => r.category);
+        target = existingSpelling(typed, known) ?? typed;
+      }
+      const moved = await db.transaction(async (tx) => {
+        const n = affectedRows(await tx.update(products).set({ category: target })
+          .where(and(eq(products.tenantId, tenantId), eq(products.category, input.from)))) ?? 0;
+        await recordAudit(tx as unknown as ReturnType<typeof getDb>, {
+          ...auditActor(ctx), action: "product.category_renamed", targetType: "category", targetLabel: target,
+          meta: { from: input.from, to: target, products: n },
+        }, { strict: true });
+        return n;
+      });
+      await forgetCategories(tenantId);
+      return { success: true, category: target, products: moved };
     }),
 
   deleteCategory: operatorQuery.use(can("products.manage"))
     .input(z.object({ category: z.string().min(1) }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
       const tenantId = ctx.tenant.id;
-      await db.update(products)
-        .set({ category: null })
-        .where(and(eq(products.tenantId, tenantId), eq(products.category, input.category)));
-      cache.invalidatePrefix(`product_cats:${tenantId}`);
-      // Список товаров показывает категорию в строке — он тоже устарел.
-      cache.invalidatePrefix(`products:${tenantId}`);
-      return { success: true };
+      const freed = await getDb().transaction(async (tx) => {
+        const n = affectedRows(await tx.update(products).set({ category: null })
+          .where(and(eq(products.tenantId, tenantId), eq(products.category, input.category)))) ?? 0;
+        await recordAudit(tx as unknown as ReturnType<typeof getDb>, {
+          ...auditActor(ctx), action: "product.category_deleted", targetType: "category", targetLabel: input.category,
+          meta: { products: n },
+        }, { strict: true });
+        return n;
+      });
+      await forgetCategories(tenantId);
+      return { success: true, products: freed };
     }),
 
   /** Delete ALL products for this tenant — clears stock, movements, and product records */

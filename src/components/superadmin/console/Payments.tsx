@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Wallet, Receipt } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
+import { KpiIcon } from "@/components/KpiIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
 import {
@@ -90,16 +91,14 @@ export function PaymentForm({ d, onChanged }: { d: Detail; onChanged: () => void
   const valid = amount > 0 && months >= 1 && months <= 36 && /^\d{4}-\d{2}-\d{2}$/.test(paidAt);
 
   return (
-    <section className="neo-card neo-card-static console-form lg:col-span-2" style={{ padding: 18, borderRadius: 20 }} data-testid="sub-payment">
-      <div className="flex items-center gap-2.5" style={{ marginBottom: 4 }}>
-        <span className="flex items-center justify-center flex-shrink-0" style={{ width: 32, height: 32, borderRadius: 10, background: "var(--color-success-subtle)" }}>
-          <Wallet size={16} color="var(--color-success-text)" />
-        </span>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>Записать оплату</h3>
+    <section className="section-card console-form lg:col-span-2" data-testid="sub-payment">
+      <div className="section-card-head">
+        <div className="card-title org-card-title">
+          <KpiIcon icon={Wallet} color="green" size={38} iconSize={18} />
+          <div><h3>Записать оплату</h3><p>Оплата записывается и сразу продлевает подписку на свой период — от конца оплаченного срока.</p></div>
+        </div>
       </div>
-      <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "0 0 14px 42px", lineHeight: 1.5 }}>
-        Оплата записывается и сразу продлевает подписку на свой период — от конца оплаченного срока.
-      </p>
+      <div className="section-card-body">
 
       {/* Телефон — по два поля в ряд (тариф во всю ширину): иначе форма в два экрана. */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_110px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-end">
@@ -149,6 +148,7 @@ export function PaymentForm({ d, onChanged }: { d: Detail; onChanged: () => void
           {record.isPending ? "Записываю…" : `Записать ${money(amount)} сум и продлить`}
         </button>
       </div>
+      </div>
     </section>
   );
 }
@@ -162,11 +162,11 @@ export function PaymentsList({ tenantId }: { tenantId: number }) {
       {isLoading ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>Загрузка…</p>
         : !data || data.length === 0 ? <Empty icon={Receipt} title="Оплат пока нет" hint="Записанная оплата появится здесь и сразу продлит подписку." />
           : data.map((p, i) => (
-            <div key={p.id} className="flex items-start gap-3 flex-wrap" style={{ padding: "12px 20px", borderTop: i > 0 ? "1px solid var(--color-border-subtle)" : undefined }} data-testid="payment-row">
+            <div key={p.id} className="grid items-start gap-x-3 gap-y-1 grid-cols-[38px_minmax(0,1fr)] sm:grid-cols-[38px_minmax(0,1fr)_auto]" style={{ padding: "12px 20px", borderTop: i > 0 ? "1px solid var(--color-border-subtle)" : undefined }} data-testid="payment-row">
               <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: "var(--color-success-subtle)" }}>
                 <Receipt size={17} color="var(--color-success-text)" />
               </span>
-              <div className="min-w-0" style={{ flex: "1 1 220px" }}>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{money(Number(p.amount))} сум</span>
                   <Pill>{PAYMENT_METHOD_LABEL[p.method as PaymentMethod] ?? p.method}</Pill>
@@ -177,7 +177,7 @@ export function PaymentsList({ tenantId }: { tenantId: number }) {
                 </div>
                 {p.note && <div style={{ fontSize: 12.5, color: "var(--color-text-primary)", marginTop: 3, overflowWrap: "anywhere" }}>{p.note}</div>}
               </div>
-              <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", whiteSpace: "nowrap" }}>{p.recordedByName ?? "—"}</span>
+              <span className="col-start-2 sm:col-start-auto" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{p.recordedByName ?? "—"}</span>
             </div>
           ))}
     </Panel>

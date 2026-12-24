@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { NAV_ITEMS } from "@/const";
+import { placesFor } from "@/lib/palette";
 
 /**
  * Кому какой маршрут открыт.
@@ -21,7 +23,6 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace
 const APP = read("src/App.tsx");
 const CONST = read("src/const.ts");
 const LAYOUT = read("src/components/Layout.tsx");
-const PALETTE = read("src/components/CommandPalette.tsx");
 // У суперадмина своё меню — разделы консоли платформы (с 01.10.2026).
 const CONSOLE_NAV = read("src/components/superadmin/console/nav.ts");
 
@@ -134,48 +135,22 @@ describe("отказ объясняется", () => {
   });
 });
 
-describe("палитра команд", () => {
-  it("не предлагает то, что закрыто", () => {
-    /*
-      Палитра — второй вход в те же разделы, и список в ней был один на все
-      роли: курьеру предлагались «Пользователи», «Склад» и «Главная».
-    */
-    const at = PALETTE.indexOf("const navItems");
-    expect(at, "список пунктов палитры не найден").toBeGreaterThan(0);
-    const end = PALETTE.indexOf(", [role]);", at);
-    expect(end, "конец списка пунктов не найден").toBeGreaterThan(at);
-    const block = PALETTE.slice(at, end);
-    expect(block, "пункты палитры больше не знают о ролях").toContain("roles:");
-    expect(block, "палитра не фильтруется").toContain("item.roles.includes(role)");
-
-    /*
-      Каждый пункт с адресом сверяется с маршрутом: у закрытого маршрута пункт
-      обязан объявить роли, и они не шире тех, что пускает RoleGuard. Без
-      первой половины достаточно стереть `roles:` у пункта — и он снова
-      предлагается всем.
-    */
-    const items = [...block.matchAll(/\{ id: "([^"]+)"[\s\S]*?\},$/gm)];
-    expect(items.length, "пункты палитры не разобрались").toBeGreaterThan(5);
-
-    for (const item of items) {
-      const src = item[0];
-      const pathM = src.match(/path: "([^"]+)"/);
-      if (!pathM) continue;
-      const path = pathM[1];
-      const rolesM = src.match(/roles: (\[[^\]]*\]|\w+)/);
-      const guarded = ROLES.some(r => !canOpen(path, r));
-
-      if (guarded) {
-        expect(rolesM, `пункт «${item[1]}» ведёт на закрытый ${path}, но роли не объявлены`).not.toBeNull();
-      }
-      if (!rolesM) continue;
-
-      const roles = rolesM[1].startsWith("[")
-        ? rolesM[1].replace(/[[\]"]/g, "").split(",").map(x => x.trim()).filter(Boolean)
-        : ["ceo", "operator", "supervisor", "agent", "merchandiser"]; // FIELD_ROLES
-      for (const role of roles) {
-        expect(canOpen(path, role), `палитра зовёт ${role} на ${path}, а маршрут закрыт`).toBe(true);
-      }
-    }
+describe("поиск по программе (Ctrl+K)", () => {
+  /*
+    Поиск — второй вход в те же разделы, и список в нём был один на все роли:
+    курьеру предлагались «Пользователи», «Склад» и «Главная». Теперь разделы
+    берутся из меню роли плюс немногое, что открыто, но пунктом не стоит.
+  */
+  for (const role of ROLES.filter(r => r !== "superadmin")) {
+    it(`${role}: каждый предложенный раздел открывается, и меню предложено целиком`, () => {
+      const offered = placesFor(role, "", "ru").map(p => p.path);
+      expect(offered.length, "поиск ничего не предлагает").toBeGreaterThan(3);
+      expect(offered.filter(p => !canOpen(p, role)), "поиск зовёт туда, где ответят «нет доступа»").toEqual([]);
+      expect(NAV_ITEMS[role].map(i => i.path).filter(p => !offered.includes(p)), "раздел есть в меню, а поиск его не знает").toEqual([]);
+      expect(new Set(offered).size, "раздел предложен дважды").toBe(offered.length);
+    });
+  }
+  it("суперадмину палитра склада не ставится: у него свой поиск организаций", () => {
+    expect(placesFor("superadmin", "", "ru")).toEqual([]);
   });
 });

@@ -18,11 +18,11 @@
  * простым числом без onClick — упадёт «плитка ведёт в раздел».
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, within, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, within, fireEvent, cleanup } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import { LangProvider } from "@/i18n";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 
@@ -37,26 +37,39 @@ const stub = vi.hoisted(() => {
     expiry: { riskCount: 0, expiredCount: 0 },
     exportToExcel: vi.fn(),
     backfill: vi.fn(),
+    /** Имена запросов, которые ещё идут или не пришли. */
+    waiting: [] as string[],
+    failed: [] as string[],
+    retry: vi.fn(),
+    phone: false,
+    stale: false,
+    search: vi.fn(),
+    remove: vi.fn(),
+    ask: vi.fn(),
   };
-  const q = (get: () => unknown) => (_input?: unknown, _opts?: unknown) => ({ data: get(), isLoading: false, isLoadingError: false, isError: false, refetch: vi.fn() });
+  const q = (get: () => unknown, name = "") => (input?: unknown, _opts?: unknown) => {
+    if (name === "stock") state.search((input as { search?: string }).search);
+    const waiting = state.waiting.includes(name), failed = state.failed.includes(name);
+    return { data: waiting || failed ? undefined : get(), isLoading: waiting, isLoadingError: failed, isError: failed, isPlaceholderData: state.stale, refetch: state.retry };
+  };
   const m = (fn: (input: unknown) => void) => () => ({ mutate: (input?: unknown) => fn(input), isPending: false });
   return {
     state,
     trpc: {
       warehouseMulti: {
-        getStock: { useQuery: q(() => ({ data: state.rows, total: state.rows.length, page: 1, pageSize: 10000, summary: state.summary })) },
+        getStock: { useQuery: q(() => ({ data: state.rows, total: state.rows.length, page: 1, pageSize: 10000, summary: state.summary }), "stock") },
         listTransfers: { useQuery: q(() => []) },
       },
       warehouse: {
-        valuation: { useQuery: q(() => ({ totalCostValue: "60279800" })) },
-        reorderSuggestions: { useQuery: q(() => state.reorder) },
-        deadStock: { useQuery: q(() => state.dead) },
+        valuation: { useQuery: q(() => ({ totalCostValue: "60279800" }), "valuation") },
+        reorderSuggestions: { useQuery: q(() => state.reorder, "reorder") },
+        deadStock: { useQuery: q(() => state.dead, "dead") },
         adjustStock: { useMutation: m(() => {}) },
         backfillStock: { useMutation: m(state.backfill) },
       },
       // Счётчик раздела «Сроки» на ленте разделов.
       warehouseReports: { expiringSummary: { useQuery: q(() => ({ riskCost: 0, riskSale: 0, expiredCost: 0, expiredSale: 0, sellsCount: 0, markedDown: 0, ...state.expiry })) } },
-      product: { delete: { useMutation: m(() => {}) } },
+      product: { delete: { useMutation: m(state.remove) } },
       // Вкладка «Машины» — только при включённом ван-селлинге; здесь он выключен.
       van: { status: { useQuery: q(() => ({ enabled: false, planAllows: true })) } },
       useUtils: () => ({ warehouseMulti: { getStock: { invalidate: vi.fn() } } }),
@@ -68,9 +81,9 @@ vi.mock("@/providers/WarehouseContext", () => ({
   useWarehouse: () => ({ selectedId: 1, setSelectedId: vi.fn(), warehouses: stub.state.multi ? [{ id: 1, name: "Основной", isDefault: true }, { id: 2, name: "Второй", isDefault: false }] : [{ id: 1, name: "Основной", isDefault: true }], multi: stub.state.multi }),
 }));
 vi.mock("@/hooks/useCan", () => ({ useCan: () => (cap: string) => cap === "warehouse.adjust" ? stub.state.canAdjust : true }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => stub.state.phone }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: unknown, compact?: boolean) => (compact ? `${(Number(v) / 1e6).toFixed(1)}M` : String(v)) + " сум", symbol: "сум" }) }));
-vi.mock("@/components/ConfirmDialog", () => ({ useConfirm: () => ({ confirm: async () => true, dialog: null }) }));
+vi.mock("@/components/ConfirmDialog", () => ({ useConfirm: () => ({ confirm: stub.state.ask, dialog: null }) }));
 vi.mock("@/lib/excel", () => ({
   exportToExcel: (...a: unknown[]) => stub.state.exportToExcel(...a),
   formatWarehouseForExport: (rows: unknown[]) => ({ kind: "stock", n: rows.length }),
@@ -96,7 +109,13 @@ const row = (id: number, name: string, available: string, reorderPoint: string, 
 beforeEach(() => {
   stub.state.rows = [row(1, "Арбуз", "146", "15"), row(2, "Баранина", "8", "10", "Мясо"), row(3, "Вода", "69", "100", "Напитки")];
   stub.state.summary = { totalSKUs: 3, totalWeight: "223", lowStockCount: 2 };
-  stub.state.reorder = [{ productId: 2, productName: "Баранина", productCode: "P-2", currentStock: "8", reorderPoint: "10", unit: "kg", avgDailySales: "0.5", daysUntilStockout: 16, suggestedQty: 12, suggestedCost: 960 }];
+  stub.state.waiting = [];
+  stub.state.failed = [];
+  stub.state.phone = false;
+  stub.state.stale = false;
+  stub.state.retry.mockReset();
+  stub.state.search.mockReset();
+  stub.state.reorder = [{ productId: 2, productName: "Баранина", productCode: "P-2", currentStock: "8", available: "8", reorderPoint: "10", unit: "kg", avgDailySales: "0.5", daysUntilStockout: 16, suggestedQty: 12, suggestedCost: 960 }];
   stub.state.dead = [{ productId: 9, productName: "Кефир", productCode: "P-9", category: "Молочные", currentStock: "40", value: "120000", lastOrderDate: null, daysSinceOrder: null }];
   stub.state.canAdjust = true;
   stub.state.multi = false;
@@ -114,10 +133,10 @@ describe("каркас страницы", () => {
     expect(src).not.toContain("LowStockModal");
     expect(src).not.toContain("отмечены красным");
     expect(fs.existsSync(path.resolve(process.cwd(), "src/components/warehouse/LowStockModal.tsx"))).toBe(false);
-    // Плитки — общая, с отчётов; лента — .range-pills; таблица — .data-table.
+    // Плитки — общая, с отчётов; лента — .range-pills; таблица — та же, что у заказов.
     expect(src).toContain('import { KpiCard } from "@/components/reports/ReportKpiCards";');
     expect(src).toContain('className="range-pills"');
-    expect(src).toContain('<table className="data-table">');
+    expect(read("src/components/warehouse/StockTab.tsx")).toContain('<table className="orders-table stock-table"');
   });
 
   it("четыре плитки одной формы: позиций, стоимость, ниже порога, без продаж", () => {
@@ -198,9 +217,8 @@ describe("раздел «Остатки»", () => {
   it("таблица в карточке; в подвале — счётчик и тихая ссылка «Завести строки остатков»", () => {
     mount();
     const table = screen.getByRole("table");
-    expect(table.className).toBe("data-table");
     expect(within(table).getAllByRole("row")).toHaveLength(4);
-    expect(screen.getByText("3 позиций")).toBeTruthy();
+    expect(screen.getByText("3 позиции")).toBeTruthy();
     const backfill = screen.getByTestId("stock-backfill");
     expect(backfill.className).not.toContain("neo-btn"); // ссылка, не кнопка среди главных
     fireEvent.click(backfill);
@@ -253,6 +271,181 @@ describe("раздел «Остатки»", () => {
     mount();
     expect(screen.getByText("Нет товаров на складе")).toBeTruthy();
     expect(screen.getByTestId("stock-backfill").className).toContain("neo-btn");
+  });
+});
+
+describe("раздел живёт в адресе", () => {
+  const Where = () => <output data-testid="where">{useLocation().search}</output>;
+  const at = (url: string) => render(<MemoryRouter initialEntries={[url]}><LangProvider><Warehouse /><Where /></LangProvider></MemoryRouter>);
+  const where = () => screen.getByTestId("where").textContent;
+
+  it("переключение пишет раздел в адрес, «Остатки» — чистый адрес: после обновления страницы человек там же", () => {
+    at("/warehouse");
+    fireEvent.click(screen.getByRole("tab", { name: /^Инвентаризация/ }));
+    expect(where()).toBe("?tab=counts");
+    expect(screen.getByTestId("tab-counts")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /^Остатки/ }));
+    expect(where()).toBe("");
+  });
+
+  it("ссылка на лист пересчёта открывает «Инвентаризацию», а уход в другой раздел номер листа не тащит", () => {
+    at("/warehouse?tab=counts&count=14");
+    expect(screen.getByTestId("tab-counts")).toBeTruthy();
+    expect(where()).toBe("?tab=counts&count=14");
+    fireEvent.click(screen.getByRole("tab", { name: /^Прогноз/ }));
+    expect(where()).toBe("?tab=forecast");
+  });
+
+  it("раздел, которого у человека нет, — «Остатки», а не пустая страница", () => {
+    stub.state.canAdjust = false;
+    for (const url of ["/warehouse?tab=counts", "/warehouse?tab=compare", "/warehouse?tab=vans"]) {
+      at(url);
+      expect(screen.getByRole("tab", { name: /^Остатки/ }).getAttribute("aria-selected"), url).toBe("true");
+      expect(screen.getByRole("table"), url).toBeTruthy();
+      cleanup();
+    }
+  });
+});
+
+describe("пока данных нет, страница так и говорит", () => {
+  it("идёт загрузка — «считаем…», а не «всё продаётся» и «0 сум»", () => {
+    stub.state.waiting = ["stock", "valuation", "reorder", "dead"];
+    mount();
+    expect(screen.getAllByText("считаем…")).toHaveLength(4);
+    expect(screen.queryByText("всё продаётся")).toBeNull();
+    expect(screen.queryByText("все товары выше порога")).toBeNull();
+    expect(screen.queryByText(/^0/)).toBeNull();
+  });
+
+  it("запрос упал — плитка это говорит, а «Дозаказ» предлагает повторить, а не «заказывать нечего»", () => {
+    stub.state.failed = ["valuation", "reorder", "dead"];
+    mount("/warehouse?tab=reorder");
+    expect(screen.getAllByText("не загрузилось")).toHaveLength(2);
+    expect(screen.getByText("Не удалось посчитать дозаказ")).toBeTruthy();
+    expect(screen.queryByText(/заказывать нечего/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Повторить/ }));
+    expect(stub.state.retry).toHaveBeenCalled();
+  });
+});
+
+describe("«Дозаказ» и «Мёртвый сток»: служебные числа сервера — словами", () => {
+  it("продаж не было — «не продаётся», а не «999 дн»; всё обещано — «свободного нет»", () => {
+    stub.state.reorder = [
+      { ...stub.state.reorder[0], productId: 3, productName: "Соль", avgDailySales: "0.0", daysUntilStockout: 999 },
+      { ...stub.state.reorder[0], productId: 4, productName: "Мука", available: "0", daysUntilStockout: 0 },
+      { ...stub.state.reorder[0], productId: 5, productName: "Рис", daysUntilStockout: 3 },
+    ];
+    mount("/warehouse?tab=reorder");
+    expect(screen.getByText("не продаётся")).toBeTruthy();
+    expect(screen.getByText("свободного нет")).toBeTruthy();
+    expect(screen.getByText("3 дня")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("999");
+  });
+
+  it("не продавался никогда — «ни разу не продан», а не «99999 дней»", () => {
+    stub.state.dead = [{ ...stub.state.dead[0], daysSinceOrder: 99999 }, { ...stub.state.dead[0], productId: 10, productName: "Сыр", daysSinceOrder: 41, lastOrderDate: new Date("2026-11-13T21:00:00Z") }];
+    mount("/warehouse?tab=deadstock");
+    expect(screen.getByText("ни разу не продан")).toBeTruthy();
+    expect(screen.getByText("41 день")).toBeTruthy();
+    // Полночь по Ташкенту — это уже следующий день.
+    expect(screen.getByText("14.11.2026")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("99999");
+  });
+});
+
+describe("поиск по складу", () => {
+  const type = (text: string) => {
+    fireEvent.change(screen.getByPlaceholderText("Название, код или штрих-код"), { target: { value: text } });
+    act(() => { vi.advanceTimersByTime(400); });
+  };
+  const names = () => within(screen.getByRole("table")).getAllByRole("row").slice(1).map(r => (r as HTMLTableRowElement).cells[0].textContent);
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("находит по названию, коду и штрих-коду — и не ходит за этим на сервер", () => {
+    stub.state.rows = stub.state.rows.map((r, i) => ({ ...r, barcode: `487000000000${i}` }));
+    mount();
+    type("ара");
+    expect(names()).toEqual(["Баранина"]);
+    type("p-3");
+    expect(names()).toEqual(["Вода"]);
+    type("4870000000000");
+    expect(names()).toEqual(["Арбуз"]);
+    // Сканер-пистолет приписал нуль впереди — товар тот же.
+    type("04870000000001");
+    expect(names()).toEqual(["Баранина"]);
+    type("нет такого");
+    expect(screen.getByText("Ничего не найдено")).toBeTruthy();
+    expect(new Set(stub.state.search.mock.calls.flat())).toEqual(new Set([undefined]));
+  });
+
+  it("каталог длиннее десяти тысяч ищет сервер: у страницы его целиком нет", () => {
+    stub.state.summary = { totalSKUs: 12000, totalWeight: "0", lowStockCount: 0 };
+    mount();
+    type("вода");
+    expect(stub.state.search).toHaveBeenLastCalledWith("вода");
+    // Что сервер прислал, то и показано: своим поиском страница это не режет.
+    expect(names()).toHaveLength(3);
+  });
+
+  it("ушли в «Прогноз» и вернулись — в поле то же слово, по которому отобран список", () => {
+    mount();
+    type("вода");
+    fireEvent.click(screen.getByRole("tab", { name: /^Прогноз/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Остатки/ }));
+    expect((screen.getByPlaceholderText("Название, код или штрих-код") as HTMLInputElement).value).toBe("вода");
+    expect(names()).toEqual(["Вода"]);
+  });
+});
+
+describe("второй склад и телефон", () => {
+  it("товара на этом складе не держали — это не «ниже порога»", () => {
+    stub.state.rows = [row(1, "Арбуз", "146", "15"), { ...row(2, "Баранина", "0", "10"), id: 0 }];
+    mount();
+    fireEvent.click(screen.getByTestId("stock-low-only"));
+    expect(screen.getByText("Ничего не найдено")).toBeTruthy();
+  });
+
+  it("переключили склад, а на экране ещё прошлый — его числа не правятся как числа нового", () => {
+    stub.state.stale = true;
+    mount();
+    expect(screen.getByRole("table", { hidden: true }).closest("[inert]")).toBeTruthy();
+    cleanup();
+    stub.state.stale = false;
+    mount();
+    expect(screen.getByRole("table").closest("[inert]")).toBeNull();
+  });
+
+  it("удаление называет товар — и в таблице, и в карточке телефона; «нет» ничего не удаляет", async () => {
+    for (const phone of [false, true]) {
+      stub.state.phone = phone;
+      stub.state.ask.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      stub.state.remove.mockReset();
+      mount();
+      const bin = screen.getAllByRole("button", { name: /^Удалить/ })[1];
+      await act(async () => { fireEvent.click(bin); });
+      expect(stub.state.ask.mock.calls[0][0].message).toContain("«Баранина» исчезнет");
+      expect(stub.state.remove).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.click(bin); });
+      expect(stub.state.remove).toHaveBeenCalledWith({ id: 2 });
+      cleanup();
+    }
+  });
+
+  it("телефон: пустой склад объясняет, что делать, а не показывает пустое место", () => {
+    stub.state.phone = true;
+    stub.state.rows = [];
+    mount();
+    expect(screen.getByText("Нет товаров на складе")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("stock-backfill"));
+    expect(stub.state.backfill).toHaveBeenCalledTimes(1);
+  });
+
+  it("вес известен — он и показан; двенадцать штук без веса — не двенадцать килограммов", () => {
+    stub.state.rows = [{ ...row(1, "Вода", "12", "0"), unit: "pcs", unitWeight: "0" }, { ...row(2, "Ящик", "3", "0"), unit: "box", unitWeight: "9.5" }, { ...row(3, "Арбуз", "146", "0"), unitWeight: "0" }];
+    mount();
+    const weights = within(screen.getByRole("table")).getAllByRole("row").slice(1).map(r => (r as HTMLTableRowElement).cells[4].textContent);
+    expect(weights).toEqual(["—", "28,5 кг", "146 кг"]);
   });
 });
 

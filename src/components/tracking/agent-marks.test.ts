@@ -40,7 +40,7 @@ describe("метки людей", () => {
 
   it("пропал со связи — меняются цвет и слова; ушёл из списка — снимается один он", () => {
     sync(agent(1), agent(2));
-    expect(sync(agent(1), agent(2, { state: "stale" }))).toEqual(["вид iconImageHref", "слова Был здесь — 24.12 11:00 Заряд телефона: 80%"]);
+    expect(sync(agent(1), agent(2, { state: "stale" }))).toEqual(["вид iconImageHref", "слова Сигнал был — 24.12 11:00 Заряд телефона: 80%"]);
     expect(sync(agent(1))).toEqual(["снята"]);
     expect([...marks.keys()]).toEqual([1]);
   });

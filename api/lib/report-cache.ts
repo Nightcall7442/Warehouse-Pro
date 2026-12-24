@@ -209,11 +209,17 @@ export function tenantDataVersion(tenantId: number): Promise<number> {
   перечитывание (src/lib/live-events.ts).
 */
 const ORDER_WORK = new Set(["order", "delivery", "payment", "return"]);
+/*
+  Остаток меняют и без заказа. Кладовщик провёл пересчёт — а у директора
+  с открытым «Складом» и у агента в новом заказе стояло прежнее, пока не
+  уйдут со страницы и не вернутся.
+*/
+const STOCK_WORK = new Set(["stock", "stock_count", "supplier"]);
 
 /** Сбросить report:{tenantId}:* на всех экземплярах. Звать ПОСЛЕ коммита, один раз на событие, из сервиса записи. */
 export async function invalidateReports(tenantId: number, reason?: string): Promise<void> {
   await reportCache.invalidate(tenantId, reason);
-  if (reason && ORDER_WORK.has(reason.split(".")[0])) {
-    sseBus.emit({ type: "order.changed", tenantId, data: {} });
-  }
+  const work = reason?.split(".")[0] ?? "";
+  if (ORDER_WORK.has(work)) sseBus.emit({ type: "order.changed", tenantId, data: {} });
+  else if (STOCK_WORK.has(work) || reason === "onec.stock") sseBus.emit({ type: "stock.changed", tenantId, data: {} });
 }

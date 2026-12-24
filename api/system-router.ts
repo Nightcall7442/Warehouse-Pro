@@ -234,29 +234,30 @@ export const systemRouter = createRouter({
   /** Check and send alerts if thresholds exceeded */
   checkAlerts: superAdminQuery.query(async () => {
     const reqStats = getReqStats();
-    const alerts: string[] = [];
+    const alerts: Array<{ mark: string; text: string }> = [];
 
     // Error rate alert (> 5%). errorRate is already formatted ("3.2%"), so it
     // needs parseFloat — Number() reads the trailing sign as NaN.
     if (parseFloat(reqStats.errorRate) > 5) {
-      alerts.push(`🔴 Error rate: ${reqStats.errorRate} (${reqStats.errors} errors in window)`);
+      alerts.push({ mark: "🔴", text: `доля ошибок ${reqStats.errorRate} — ${reqStats.errors} за минуту` });
     }
 
     // P95 latency alert (> 500ms)
     if (reqStats.p95 > 500) {
-      alerts.push(`🟡 P95 latency: ${reqStats.p95}ms (threshold: 500ms)`);
+      alerts.push({ mark: "🟡", text: `медленный ответ ${reqStats.p95} мс при пороге 500 мс` });
     }
 
     // Send Telegram alert if any
     if (alerts.length > 0) {
       try {
         const { notifyAdmin } = await import("./telegram-router");
-        const msg = `⚠️ <b>System Alert</b>\n\n${alerts.join("\n")}`;
+        const msg = `⚠️ <b>System Alert</b>\n\n${alerts.map(a => `${a.mark} ${a.text}`).join("\n")}`;
         await notifyAdmin(msg);
       } catch { /* Telegram not configured */ }
     }
 
-    return { alerts, checked: new Date().toISOString() };
+    // Цветной кружок нужен ленте Telegram, а на экране состояние показывает сам экран.
+    return { alerts: alerts.map(a => a.text), checked: new Date().toISOString() };
   }),
 
   /** Grouped errors — deduplicated by message+path with count and severity */

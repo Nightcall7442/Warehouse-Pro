@@ -23,6 +23,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ShopForm } from "@/components/shops/ShopForm";
 import { ProductForm } from "@/components/products/ProductForm";
+import { LangProvider } from "@/i18n";
 
 afterEach(cleanup);
 // jsdom не умеет прокручивать: список ставок прокручивает выбранную строку в поле зрения.
@@ -32,7 +33,7 @@ describe("форма магазина", () => {
   const mount = (lang = "ru") => {
     const onSave = vi.fn();
     render(<ShopForm onSave={onSave} onCancel={() => {}} isPending={false} lang={lang} agents={[]} />);
-    fireEvent.change(screen.getByPlaceholderText(lang === "uz" ? "Nomi *" : "Название *"), { target: { value: "ООО Ромашка" } });
+    fireEvent.change(screen.getByLabelText(lang === "uz" ? "Nomi *" : "Название *"), { target: { value: "ООО Ромашка" } });
     return onSave;
   };
 
@@ -70,7 +71,7 @@ describe("форма магазина", () => {
 describe("форма товара", () => {
   const mount = () => {
     const onSave = vi.fn();
-    render(<ProductForm onSave={onSave} onCancel={() => {}} isPending={false} lang="ru" />);
+    render(<LangProvider><ProductForm onSave={onSave} onCancel={() => {}} isPending={false} /></LangProvider>);
     fireEvent.change(screen.getByTestId("product-code"), { target: { value: "W-1" } });
     fireEvent.change(screen.getByTestId("product-name"), { target: { value: "Вода" } });
     fireEvent.change(screen.getByTestId("product-price"), { target: { value: "4500" } });

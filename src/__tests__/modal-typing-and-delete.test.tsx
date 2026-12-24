@@ -5,6 +5,7 @@ import { render, cleanup, screen, fireEvent } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AppModal } from "../components/ui/AppModal";
+import { deleteProductQuestion } from "@/lib/delete-product";
 
 /**
  * Три поломки, мешавшие работе каждый день.
@@ -106,8 +107,13 @@ describe("товар со склада не удаляется молча", () =
   });
 
   it("в вопросе видно, какой именно товар", () => {
-    // Единственное, по чему видно, что рука попала не в ту строку.
-    const calls = SRC.match(/handleDelete\(item\.productId, item\.productName/g) ?? [];
-    expect(calls.length, "не все кнопки удаления передают название товара").toBe(2);
+    // Единственное, по чему видно, что рука попала не в ту строку. Таблица и
+    // карточка телефона отдают строку целиком; сам вопрос с названием проверяет
+    // warehouse-page-structure.test.tsx.
+    expect(SRC).toContain("confirm(deleteProductQuestion(t, productName))");
+    expect(deleteProductQuestion((ru: string) => ru, "Морс").message).toBe("«Морс» исчезнет из каталога и остатков. Это нельзя отменить. Прошлые заказы и приходы с ним останутся.");
+    const tab = readFileSync(join(process.cwd(), "src", "components", "warehouse", "StockTab.tsx"), "utf8");
+    const calls = tab.match(/onDelete\(item\)/g) ?? [];
+    expect(calls.length, "не все кнопки удаления передают строку товара").toBe(2);
   });
 });

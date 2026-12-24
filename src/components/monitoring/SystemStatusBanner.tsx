@@ -1,41 +1,25 @@
 import { CheckCircle2, AlertTriangle } from "lucide-react";
-import { COLORS, F, SHADOW } from "./theme";
-import { Badge } from "./Badge";
+import { KpiIcon } from "@/components/KpiIcon";
 import { bizTimeText } from "@/lib/business-time";
+import { Badge } from "./Badge";
 
-interface ServerData {
-  status?: string;
-}
-
-interface DatabaseData {
-  connected?: boolean;
-}
-
-interface SystemStatusBannerProps {
-  server: ServerData;
-  database: DatabaseData;
-  timestamp?: string | number;
-}
-
-export function SystemStatusBanner({ server, database, timestamp }: SystemStatusBannerProps) {
+/** Первый ответ страницы — всё ли в порядке, и если нет, то кто молчит: сервер или база. */
+export function SystemStatusBanner({ server, database, timestamp }: {
+  server: { status?: string }; database: { connected?: boolean }; timestamp?: string | number;
+}) {
   const serverOk = server.status === "ok";
   const dbOk = database.connected;
-
+  const ok = serverOk && dbOk;
   return (
-    <div style={{
-      padding: "16px", borderRadius: "16px", display: "flex", alignItems: "center", gap: "12px",
-      background: serverOk && dbOk ? "rgba(74,222,128,.08)" : "rgba(251,191,36,.08)",
-      boxShadow: SHADOW, animation: "slideUp 0.5s ease",
-    }}>
-      {serverOk && dbOk ? <CheckCircle2 size={20} style={{ color: COLORS.success }} /> : <AlertTriangle size={20} style={{ color: COLORS.warning }} />}
-      <div style={{ flex: 1 }}>
-        <span style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 700, color: COLORS.textPrimary }}>{serverOk && dbOk ? "Все системы в норме" : "Обнаружены проблемы"}</span>
-        <div style={{ display: "flex", gap: "12px", marginTop: "8px" }}>
-          <Badge status={server.status ?? "ok"} label={`API: ${server.status}`} />
-          <Badge status={dbOk ? "connected" : "disconnected"} label={`БД: ${dbOk ? "OK" : "FAIL"}`} />
-        </div>
+    <section className="section-card mon-state">
+      <KpiIcon icon={ok ? CheckCircle2 : AlertTriangle} color={ok ? "green" : "orange"} size={44} iconSize={22} />
+      <div>
+        <p><b>{ok ? "Все системы в норме" : "Обнаружены проблемы"}</b>{timestamp && <time>{bizTimeText(timestamp, "ru")}</time>}</p>
+        <p>
+          <Badge status={server.status ?? "error"} label={serverOk ? "Сервер работает" : `Сервер: ${server.status ?? "нет ответа"}`} />
+          <Badge status={dbOk ? "connected" : "disconnected"} label={dbOk ? "База отвечает" : "База не отвечает"} />
+        </p>
       </div>
-      <div style={{ fontSize: "12px", color: COLORS.textTertiary, fontFamily: F.body }}>{timestamp && bizTimeText(timestamp, "ru")}</div>
-    </div>
+    </section>
   );
 }

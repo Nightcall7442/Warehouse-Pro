@@ -22,7 +22,7 @@ describe("документ инвентаризации", () => {
     expect(router).toMatch(/create: operatorQuery\.use\(can\("warehouse\.adjust"\)\)/);
     expect(router).toMatch(/applyCount: operatorQuery.use\(can\("warehouse\.adjust"\)\)/);
     expect(readFileSync("api/router.ts", "utf-8")).toContain("stockCount:   stockCountRouter,");
-    const ui = readFileSync("src/components/warehouse/StockCounts.tsx", "utf-8");
+    const ui = ["StockCounts", "StockCountSheet"].map(f => readFileSync(`src/components/warehouse/${f}.tsx`, "utf-8")).join("");
     for (const id of ["stock-count-new", "stock-count-wedge", "stock-count-scan", "stock-count-apply"]) expect(ui).toContain(`"${id}"`);
     expect(readFileSync("src/pages/Warehouse.tsx", "utf-8")).toContain('{activeTab === "counts" && canAdjust && (');
   });

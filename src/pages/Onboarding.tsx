@@ -1,51 +1,57 @@
-import { useState } from "react";
-import { AppBrand } from "@/components/brand/AppBrand";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { CheckCircle2, ChevronRight, Loader2, Monitor, Package, Sparkles, UserPlus, UserRound, Warehouse, type LucideIcon } from "lucide-react";
+import { AppBrand } from "@/components/brand/AppBrand";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
+import { PremiumSelect } from "@/components/PremiumSelect";
+import { SumInput } from "@/components/ui/SumInput";
+import { Steps } from "@/components/orders/Steps";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { CheckCircle2, Warehouse, Package, Users, ChevronRight, Loader2, Sparkles } from "lucide-react";
 import { useTranslate } from "@/i18n";
 import { errorText } from "@/lib/error-text";
+import { parseSum } from "@/lib/decimal-input";
+import { UNITS } from "@/lib/units";
 
-const STEPS = [
-  { key: "warehouse", num: 1, iconRu: "Склад",         iconUz: "Ombor",            Icon: Warehouse },
-  { key: "product",   num: 2, iconRu: "Первый товар",  iconUz: "Birinchi mahsulot", Icon: Package   },
-  { key: "invite",    num: 3, iconRu: "Пригласить",    iconUz: "Taklif",            Icon: Users     },
-];
+type Unit = (typeof UNITS)[number]["value"];
 
-function ProgressBar({ current }: { current: number }) {
+/** Один шаг: о чём он, поля и две кнопки — сделать и пропустить. */
+function StepForm({ icon, color, title, note, action, pending, ready, onSubmit, onSkip, children }: {
+  icon: LucideIcon;
+  color: KpiColor;
+  title: string;
+  note: string;
+  action: string;
+  pending: boolean;
+  ready: boolean;
+  onSubmit: () => void;
+  onSkip: () => void;
+  children: ReactNode;
+}) {
   const t = useTranslate();
+  const submit = (e: FormEvent) => { e.preventDefault(); if (ready && !pending) onSubmit(); };
   return (
-    <div className="flex items-center gap-0 mb-10">
-      {STEPS.map((s, i) => {
-        const done   = s.num < current;
-        const active = s.num === current;
-        const Icon   = s.Icon;
-        return (
-          <div key={s.key} className="flex items-center flex-1">
-            <div className="flex flex-col items-center gap-1.5 flex-shrink-0">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center border-2 transition-all ${
-                done   ? "border-primary bg-primary text-white" :
-                active ? "border-primary bg-primary/10 text-primary" :
-                         "border-border-subtle bg-surface-light text-secondary"
-              }`}>
-                {done ? <CheckCircle2 size={18} /> : <Icon size={18} />}
-              </div>
-              <span className={`text-[10px] font-label tracking-wider ${active ? "text-primary" : "text-secondary"}`}>
-                {t("ШАГ", "QADAM")} {s.num}
-              </span>
-            </div>
-            {i < STEPS.length - 1 && (
-              <div className={`flex-1 h-[2px] mx-3 mb-5 rounded transition-all ${s.num < current ? "bg-primary" : "bg-border-subtle"}`} />
-            )}
-          </div>
-        );
-      })}
-    </div>
+    <form onSubmit={submit} className="section-card first-step animate-fade-up">
+      <header>
+        <KpiIcon icon={icon} color={color} size={46} iconSize={22} />
+        <div><h1>{title}</h1><p>{note}</p></div>
+      </header>
+      <div className="first-step-fields">{children}</div>
+      <footer>
+        <button type="button" className="neo-btn" onClick={onSkip}>{t("Пропустить", "O'tkazib yuborish")}</button>
+        <button type="submit" className="neo-btn-primary" disabled={!ready || pending}>
+          {pending && <Loader2 size={17} className="animate-spin" />}{action}<ChevronRight size={17} />
+        </button>
+      </footer>
+    </form>
   );
 }
 
-// Шаг 1: Склад
+function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return <label className="field" data-wide={wide || undefined}><span>{label}</span>{children}</label>;
+}
+
+// Шаг 1: склад
 function StepWarehouse({ onNext }: { onNext: () => void }) {
   const t = useTranslate();
   const [form, setForm] = useState({ name: "", address: "", city: "" });
@@ -56,219 +62,141 @@ function StepWarehouse({ onNext }: { onNext: () => void }) {
   });
 
   return (
-    <div className="space-y-5 animate-fade-up">
-      <div>
-        <p className="text-[11px] font-semibold tracking-[.12em] uppercase mb-2" style={{ color: "var(--color-primary-text)" }}>
-          {t("ШАГ 1 ИЗ 3", "3 QADAMDAN 1-CHI")}
-        </p>
-        <h2 className="font-display text-2xl text-primary">{t("Настройте склад", "Omborni sozlang")}</h2>
-        <p className="text-sm text-secondary mt-1.5">{t("Укажите основную информацию о вашем складе", "Omboringiz haqidagi asosiy ma'lumotlarni kiriting")}</p>
-      </div>
-      <div className="space-y-3">
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("НАЗВАНИЕ СКЛАДА *", "OMBOR NOMI *")}</label>
-          <input className="neo-input w-full" placeholder={t("Главный склад", "Asosiy ombor")} autoFocus
-            value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-        </div>
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("АДРЕС", "MANZIL")}</label>
-          <input className="neo-input w-full" placeholder={t("ул. Амира Темура, 15", "Amir Temur ko'chasi, 15")}
-            value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
-        </div>
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("ГОРОД", "SHAHAR")}</label>
-          <input className="neo-input w-full" placeholder={t("Ташкент", "Toshkent")}
-            value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
-        </div>
-      </div>
-      <button
-        onClick={() => form.name.trim() && create.mutate(form)}
-        disabled={create.isPending || !form.name.trim()}
-        className="neo-btn-primary w-full py-3 flex items-center justify-center gap-2 disabled:opacity-40"
-      >
-        {create.isPending ? <Loader2 size={15} className="animate-spin" /> : null}
-        {t("Создать склад", "Ombor yaratish")} <ChevronRight size={15} />
-      </button>
-      <button onClick={onNext} className="w-full text-center text-sm text-secondary hover:text-primary transition-colors">
-        {t("Пропустить →", "O'tkazib yuborish →")}
-      </button>
-    </div>
+    <StepForm icon={Warehouse} color="blue" title={t("Настройте склад", "Omborni sozlang")}
+      note={t("Откуда уходит товар. Склады можно добавить и потом", "Tovar qayerdan chiqadi. Omborlarni keyin ham qo'shsa bo'ladi")}
+      action={t("Создать склад", "Ombor yaratish")} pending={create.isPending} ready={!!form.name.trim()}
+      onSubmit={() => create.mutate(form)} onSkip={onNext}>
+      <Field label={`${t("Название склада", "Ombor nomi")} *`} wide>
+        <input className="neo-input" placeholder={t("Главный склад", "Asosiy ombor")} autoFocus
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+      </Field>
+      <Field label={t("Адрес", "Manzil")}>
+        <input className="neo-input" placeholder={t("ул. Амира Темура, 15", "Amir Temur ko'chasi, 15")}
+          value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+      </Field>
+      <Field label={t("Город", "Shahar")}>
+        <input className="neo-input" placeholder={t("Ташкент", "Toshkent")}
+          value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
+      </Field>
+    </StepForm>
   );
 }
 
-// Шаг 2: Первый товар
+// Шаг 2: первый товар
 function StepProduct({ onNext }: { onNext: () => void }) {
   const t = useTranslate();
-  const [form, setForm] = useState({ code: "", name: "", unitPrice: "", category: "" });
+  /*
+    Единица спрашивается: поле называлось «Цена за кг», а сервер без неё заводил
+    товар в штуках — мука по двенадцать тысяч «за штуку».
+  */
+  const [form, setForm] = useState({ code: "", name: "", unitPrice: "", category: "", unit: "pcs" as Unit });
   const utils = trpc.useUtils();
   const create = trpc.product.create.useMutation({
     onSuccess: () => { utils.product.list.invalidate(); onNext(); },
     onError:   (e) => notify.error(errorText(e)),
   });
+  const price = parseSum(form.unitPrice);
+  const priced = price !== null && Number.isFinite(price) && price > 0;
 
   return (
-    <div className="space-y-5 animate-fade-up">
-      <div>
-        <p className="text-[11px] font-semibold tracking-[.12em] uppercase mb-2" style={{ color: "var(--color-primary-text)" }}>
-          {t("ШАГ 2 ИЗ 3", "3 QADAMDAN 2-CHI")}
-        </p>
-        <h2 className="font-display text-2xl text-primary">{t("Добавьте первый товар", "Birinchi mahsulotni qo'shing")}</h2>
-        <p className="text-sm text-secondary mt-1.5">{t("Позже можно импортировать из Excel", "Keyinroq Excel'dan yuklab olish mumkin")}</p>
-      </div>
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("КОД *", "KOD *")}</label>
-            <input className="neo-input w-full font-data" placeholder="MUK-001" autoFocus
-              value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} />
-          </div>
-          <div>
-            <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("КАТЕГОРИЯ", "TOIFA")}</label>
-            <input className="neo-input w-full" placeholder={t("Мука", "Un")}
-              value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} />
-          </div>
-        </div>
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("НАЗВАНИЕ *", "NOMI *")}</label>
-          <input className="neo-input w-full" placeholder={t("Мука пшеничная в/с", "Oliy nav bug'doy uni")}
-            value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-        </div>
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("ЦЕНА ЗА КГ *", "KG NARXI *")}</label>
-          <input type="number" step="0.01" className="neo-input w-full font-data" placeholder="0.00"
-            value={form.unitPrice} onChange={e => setForm({ ...form, unitPrice: e.target.value })} />
-        </div>
-      </div>
-      <button
-        onClick={() => form.code && form.name && form.unitPrice && create.mutate({ ...form, reorderPoint: "10.00" })}
-        disabled={create.isPending || !form.code || !form.name || !form.unitPrice}
-        className="neo-btn-primary w-full py-3 flex items-center justify-center gap-2 disabled:opacity-40"
-      >
-        {create.isPending ? <Loader2 size={15} className="animate-spin" /> : null}
-        {t("Добавить товар", "Mahsulot qo'shish")} <ChevronRight size={15} />
-      </button>
-      <button onClick={onNext} className="w-full text-center text-sm text-secondary hover:text-primary transition-colors">
-        {t("Пропустить →", "O'tkazib yuborish →")}
-      </button>
-    </div>
+    <StepForm icon={Package} color="amber" title={t("Добавьте первый товар", "Birinchi mahsulotni qo'shing")}
+      note={t("Остальные потом загрузите из Excel", "Qolganlarini keyin Excel'dan yuklaysiz")}
+      action={t("Добавить товар", "Mahsulot qo'shish")} pending={create.isPending}
+      ready={!!form.code.trim() && !!form.name.trim() && priced}
+      onSubmit={() => create.mutate({ ...form, unitPrice: String(price), reorderPoint: "10.00" })} onSkip={onNext}>
+      <Field label={`${t("Название", "Nomi")} *`} wide>
+        <input className="neo-input" placeholder={t("Мука пшеничная в/с", "Oliy nav bug'doy uni")} autoFocus
+          value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+      </Field>
+      <Field label={`${t("Код", "Kod")} *`}>
+        <input className="neo-input font-data" placeholder="MUK-001"
+          value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} />
+      </Field>
+      <Field label={t("Категория", "Toifa")}>
+        <input className="neo-input" placeholder={t("Мука", "Un")}
+          value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} />
+      </Field>
+      <Field label={t("Ед. измерения", "O'lchov birligi")}>
+        <PremiumSelect value={form.unit} onChange={v => setForm({ ...form, unit: v as Unit })}
+          options={UNITS.map(u => ({ value: u.value, label: t(u.ru, u.uz) }))} width="100%" />
+      </Field>
+      <Field label={`${t("Цена за единицу", "Bir birlik narxi")} *`}>
+        <SumInput className="neo-input font-data" placeholder="12 500"
+          value={form.unitPrice} onValueChange={v => setForm({ ...form, unitPrice: v })} />
+      </Field>
+    </StepForm>
   );
 }
 
-// Шаг 3: Пригласить агента
+// Шаг 3: первый сотрудник
 function StepInvite({ onFinish }: { onFinish: () => void }) {
   const t = useTranslate();
   const [email, setEmail] = useState("");
   const [role,  setRole]  = useState<"agent" | "operator">("agent");
-  const [sent,  setSent]  = useState(false);
-  const invite = trpc.invite.send.useMutation({
-    onSuccess: () => setSent(true),
-    onError:   (e) => notify.error(errorText(e)),
-  });
+  const invite = trpc.invite.send.useMutation({ onError: (e) => notify.error(errorText(e)) });
 
-  if (sent) return (
-    <div className="text-center py-6 animate-fade-up">
-      <CheckCircle2 size={48} className="text-success mx-auto mb-4" />
-      <h2 className="font-display text-xl text-primary mb-2">{t("Приглашение отправлено!", "Taklif yuborildi!")}</h2>
-      <p className="text-secondary text-sm mb-6">{t(`На ${email} отправлена ссылка для регистрации`, `${email} manziliga ro'yxatdan o'tish havolasi yuborildi`)}</p>
-      <button onClick={onFinish} className="neo-btn-primary px-8 py-3">
-        {t("Перейти в Dashboard →", "Boshqaruv paneliga o'tish →")}
-      </button>
-    </div>
-  );
+  if (invite.isSuccess) {
+    return (
+      <Ending icon={CheckCircle2} color="green" title={t("Приглашение отправлено", "Taklif yuborildi")}
+        note={t(`На ${email} ушла ссылка для регистрации.`, `${email} manziliga ro'yxatdan o'tish havolasi yuborildi.`)}
+        action={t("Дальше", "Keyingi")} onGo={onFinish} />
+    );
+  }
 
   return (
-    <div className="space-y-5 animate-fade-up">
-      <div>
-        <p className="text-[11px] font-semibold tracking-[.12em] uppercase mb-2" style={{ color: "var(--color-primary-text)" }}>
-          {t("ШАГ 3 ИЗ 3", "3 QADAMDAN 3-CHI")}
-        </p>
-        <h2 className="font-display text-2xl text-primary">{t("Пригласите первого агента", "Birinchi agentni taklif qiling")}</h2>
-        <p className="text-sm text-secondary mt-1.5">{t("По ссылке из письма агент задаст пароль и сможет войти в приложение", "Xatdagi havola orqali agent parol o'rnatadi va ilovaga kira oladi")}</p>
+    <StepForm icon={UserPlus} color="green" title={t("Пригласите первого сотрудника", "Birinchi xodimni taklif qiling")}
+      note={t("По ссылке из письма человек задаст пароль и сможет войти в приложение", "Xatdagi havola orqali xodim parol qo'yadi va ilovaga kira oladi")}
+      action={t("Отправить", "Yuborish")} pending={invite.isPending} ready={!!email.trim()}
+      onSubmit={() => invite.mutate({ email: email.trim(), role })} onSkip={onFinish}>
+      <Field label={t("Email сотрудника", "Xodim emaili")} wide>
+        <input type="email" className="neo-input" placeholder="agent@company.com" autoFocus
+          value={email} onChange={e => setEmail(e.target.value)} />
+      </Field>
+      <div className="first-step-roles" role="radiogroup" aria-label={t("Роль", "Rol")}>
+        {([
+          { value: "agent",    icon: UserRound, label: t("Торговый агент", "Savdo agenti"),     note: t("Заказы, визиты, GPS", "Buyurtmalar, tashriflar, GPS") },
+          { value: "operator", icon: Monitor,   label: t("Оператор склада", "Ombor operatori"), note: t("Склад, приходы, заказы", "Ombor, kirimlar, buyurtmalar") },
+        ] as const).map(r => (
+          <button key={r.value} type="button" role="radio" aria-checked={role === r.value} onClick={() => setRole(r.value)}>
+            <KpiIcon icon={r.icon} color={r.value === "agent" ? "amber" : "blue"} size={38} iconSize={19} />
+            <span><b>{r.label}</b><small>{r.note}</small></span>
+          </button>
+        ))}
       </div>
-      <div className="space-y-3">
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">{t("EMAIL СОТРУДНИКА", "XODIM EMAILI")}</label>
-          <input type="email" className="neo-input w-full" placeholder="agent@company.com" autoFocus
-            value={email} onChange={e => setEmail(e.target.value)} />
-        </div>
-        <div>
-          <label className="font-label text-[10px] text-secondary tracking-wider block mb-3">{t("РОЛЬ", "ROL")}</label>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { val: "agent",    label: t("🧑 Торговый агент", "🧑 Savdo agenti"),      desc: t("Заказы, визиты, GPS", "Buyurtmalar, tashriflar, GPS") },
-              { val: "operator", label: t("🖥️ Оператор склада", "🖥️ Ombor operatori"), desc: t("Склад, приходы, заказы", "Ombor, kirimlar, buyurtmalar") },
-            ].map(r => (
-              <button key={r.val} onClick={() => setRole(r.val as "agent" | "operator")}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  role === r.val ? "border-primary bg-primary/10" : "border-border-subtle hover:border-border-strong"
-                }`}>
-                <p className={`text-sm font-medium ${role === r.val ? "text-primary" : "text-primary"}`}>{r.label}</p>
-                <p className="text-xs text-secondary mt-0.5">{r.desc}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-      <button
-        onClick={() => email && invite.mutate({ email, role })}
-        disabled={invite.isPending || !email}
-        className="neo-btn-primary w-full py-3 flex items-center justify-center gap-2 disabled:opacity-40"
-      >
-        {invite.isPending ? <Loader2 size={15} className="animate-spin" /> : null}
-        {t("Отправить приглашение", "Taklif yuborish")}
-      </button>
-      <button onClick={onFinish} className="w-full text-center text-sm text-secondary hover:text-primary transition-colors">
-        {t("Пропустить, перейти в Dashboard →", "O'tkazib yuborib, boshqaruv paneliga →")}
-      </button>
-    </div>
+    </StepForm>
   );
 }
 
-// Финальный экран
-function StepDone({ onFinish }: { onFinish: () => void }) {
-  const t = useTranslate();
+function Ending({ icon, color, title, note, action, onGo }: { icon: LucideIcon; color: KpiColor; title: string; note: string; action: string; onGo: () => void }) {
   return (
-    <div className="text-center py-8 animate-fade-up">
-      <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
-        style={{ background: "color-mix(in srgb, var(--color-primary) 15%, transparent)" }}>
-        <Sparkles size={32} className="text-primary" />
-      </div>
-      <h2 className="font-display text-2xl text-primary mb-2">{t("🎉 Всё готово!", "🎉 Hammasi tayyor!")}</h2>
-      <p className="text-secondary text-sm mb-8 max-w-xs mx-auto">
-        {t("Ваш склад настроен. Теперь вы можете добавлять заказы, управлять агентами и следить за аналитикой.",
-           "Omboringiz sozlandi. Endi buyurtma qo'shishingiz, agentlarni boshqarishingiz va tahlilni kuzatishingiz mumkin.")}
-      </p>
-      <button onClick={onFinish} className="neo-btn-primary px-10 py-3 text-base">
-        {t("Перейти в Dashboard →", "Boshqaruv paneliga o'tish →")}
-      </button>
-    </div>
+    <section className="section-card first-step first-step-end animate-fade-up">
+      <KpiIcon icon={icon} color={color} size={64} iconSize={30} />
+      <h1>{title}</h1>
+      <p>{note}</p>
+      <button type="button" className="neo-btn-primary" onClick={onGo}>{action}<ChevronRight size={17} /></button>
+    </section>
   );
 }
 
-// Главный компонент
+/** Первый запуск: склад, товар, человек — и можно работать. */
 export default function Onboarding() {
+  const t = useTranslate();
   const [step, setStep] = useState(1);
   const navigate = useNavigate();
-  const finish   = () => navigate("/");
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12"
-      style={{ background: "var(--color-canvas, #e8e6e1)" }}>
-      <div className="w-full max-w-lg">
-
-        {/* Лого */}
-        <div className="flex items-center gap-2.5 mb-10">
-          <AppBrand size={32} />
-        </div>
-
-        {step <= 3 && <ProgressBar current={step} />}
-
-        <div className="neo-card p-8">
-          {step === 1 && <StepWarehouse onNext={() => setStep(2)} />}
-          {step === 2 && <StepProduct   onNext={() => setStep(3)} />}
-          {step === 3 && <StepInvite    onFinish={() => setStep(4)} />}
-          {step === 4 && <StepDone      onFinish={finish} />}
-        </div>
+    <div className="first-run">
+      <div>
+        <AppBrand size={34} />
+        {step <= 3 && <Steps current={step} labels={[t("Склад", "Ombor"), t("Первый товар", "Birinchi mahsulot"), t("Сотрудник", "Xodim")]} />}
+        {step === 1 && <StepWarehouse onNext={() => setStep(2)} />}
+        {step === 2 && <StepProduct   onNext={() => setStep(3)} />}
+        {step === 3 && <StepInvite    onFinish={() => setStep(4)} />}
+        {step === 4 && (
+          <Ending icon={Sparkles} color="amber" title={t("Всё готово!", "Hammasi tayyor!")}
+            note={t("Можно принимать заказы, вести склад и смотреть, как идут продажи.", "Buyurtma olish, omborni yuritish va savdoni kuzatish mumkin.")}
+            action={t("Перейти к работе", "Ishga o'tish")} onGo={() => navigate("/")} />
+        )}
       </div>
     </div>
   );

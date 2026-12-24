@@ -1,6 +1,9 @@
-import { CheckCircle2, AlertTriangle, CalendarDays, Wallet } from "lucide-react";
-import { DaysRing } from "./DaysRing";
+import { Fragment } from "react";
+import { DaysRing, type RingTone } from "./DaysRing";
+import { PLANS } from "@contracts/constants";
+import { formatSum } from "@contracts/pricing";
 import { bizDateText } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
 
 interface HeroStatusCardProps {
   daysLeft: number;
@@ -9,88 +12,75 @@ interface HeroStatusCardProps {
   planName: string;
   /** Цена текущего тарифа в сумах. */
   price: number;
-  /** Когда кончается — пробный период или оплаченный срок. */
+  /** Доплата за докупленное сверх прежнего тарифа. */
+  extraMonthly?: number;
+  /** Когда кончается — пробный период или оплаченный срок; null — срока нет. */
   endsAt: Date | string | null;
   lang: string;
   t: (ru: string, uz: string) => string;
 }
 
+/** «25-dekabr» не рвётся по дефису: перенос — только между словами. */
+const whole = (text: string) => text.split(" ").map((w, i) => <Fragment key={i}>{i > 0 && " "}<span className="whitespace-nowrap">{w}</span></Fragment>);
+
+/** За столько дней до конца кольцо становится оранжевым. */
+const SOON = 3;
+
 /**
- * Состояние подписки.
+ * Состояние подписки: сколько дней, до какого числа и сколько платят сейчас.
  *
- * ── Чего не хватало ─────────────────────────────────────────────────────────
- *
- * Было только «осталось 12 дней». Директор по такой строке не может ничего
- * запланировать: чтобы понять, к какому числу платить, он открывал календарь и
- * считал сам. Дата приходила с сервера всё это время и выбрасывалась.
- *
- * Цена текущего тарифа — оттуда же и тоже не показывалась: сколько человек
- * платит сейчас, на экране оплаты было не написано.
+ * Дата и цена приходили с сервера и выбрасывались: по одному «осталось 12 дней»
+ * директор открывал календарь и считал, к какому числу платить.
  */
 export function HeroStatusCard({
-  daysLeft, isExpired, trialActive, planName, price, endsAt, lang, t,
+  daysLeft, isExpired, trialActive, planName, price, extraMonthly = 0, endsAt, lang, t,
 }: HeroStatusCardProps) {
   const date = endsAt ? new Date(endsAt) : null;
   const dateText = date && !Number.isNaN(date.getTime())
     ? bizDateText(date, lang === "uz" ? "uz" : "ru", { day: "numeric", month: "long", year: "numeric" })
     : null;
+  /*
+    Оплаченный тариф без даты конца — бессрочный: калитка его пускает
+    (contracts/subscription-access.ts), а экран писал «Подписка истекла».
+  */
+  const endless = !trialActive && !isExpired && !dateText;
+  const tone: RingTone = isExpired ? "danger" : !endless && daysLeft <= SOON ? "warning" : "success";
+  const unit = t(plural(daysLeft, "день", "дня", "дней"), "kun");
+  const total = trialActive ? PLANS.trial.durationDays : daysLeft > 31 ? 365 : 30;
 
   return (
-    <div
-      className="neo-card neo-card-static"
-      style={{
-        position: "relative", overflow: "hidden", padding: "26px",
-        background: `linear-gradient(135deg, color-mix(in srgb, ${isExpired ? "var(--color-danger)" : "var(--color-primary)"} 7%, var(--color-surface)) 0%, var(--color-surface) 100%)`,
-      }}
-    >
-      {/* Световое пятно в углу — чтобы карточка не выглядела заливкой. */}
-      <div style={{
-        position: "absolute", top: "-40px", right: "-40px", width: "170px", height: "170px",
-        borderRadius: "50%", filter: "blur(40px)", opacity: 0.07, pointerEvents: "none",
-        background: isExpired ? "var(--color-danger)" : "var(--color-primary)",
-      }} />
-
-      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap" }}>
-        <DaysRing daysLeft={daysLeft} danger={isExpired} />
-
-        <div style={{ flex: 1, minWidth: "200px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "5px" }}>
-            {isExpired
-              ? <AlertTriangle size={17} style={{ color: "var(--color-danger-text, var(--color-danger))" }} />
-              : <CheckCircle2 size={17} style={{ color: "var(--color-success-text, var(--color-success))" }} />}
-            <span style={{ fontSize: "18px", fontWeight: 700, color: "var(--color-text-primary)", letterSpacing: "-0.01em" }}>
-              {planName}
-            </span>
-          </div>
-
-          <p style={{ fontSize: "13.5px", lineHeight: 1.5, color: "var(--color-text-secondary)" }}>
+    <section className="section-card bill-hero" data-tone={tone}>
+      <div className="bill-hero-main">
+        <DaysRing days={endless ? null : daysLeft} total={total} tone={tone} unit={unit} />
+        <div>
+          <h2>{trialActive ? t("Пробный период", "Sinov davri") : planName}</h2>
+          <p>
             {isExpired
               ? t("Подписка истекла — продлите доступ", "Obuna tugadi — kirishni uzaytiring")
-              : trialActive
-                ? t(`Пробный период, осталось ${daysLeft} дн.`, `Sinov muddati, ${daysLeft} kun qoldi`)
-                : t(`Активна ещё ${daysLeft} дн.`, `Yana ${daysLeft} kun faol`)}
+              : endless
+                ? t("Активна, срок не ограничен", "Faol, muddati cheklanmagan")
+                : trialActive
+                  ? t(`${plural(daysLeft, "Остался", "Осталось", "Осталось")} ${daysLeft} ${unit}, открыты все функции`, `${daysLeft} kun qoldi, barcha funksiyalar ochiq`)
+                  : t(`Активна ещё ${daysLeft} ${unit}`, `Yana ${daysLeft} kun faol`)}
           </p>
-
-          {/* Дата и цена — то, по чему планируют платёж. */}
-          <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", marginTop: "12px" }}>
-            {dateText && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px", color: "var(--color-text-tertiary)" }}>
-                <CalendarDays size={14} />
-                {isExpired
-                  ? t(`истекла ${dateText}`, `${dateText} tugadi`)
-                  : t(`до ${dateText}`, `${dateText} gacha`)}
-              </span>
-            )}
-            {price > 0 && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px", color: "var(--color-text-tertiary)" }}>
-                <Wallet size={14} />
-                <span style={{ fontVariantNumeric: "tabular-nums" }}>{price.toLocaleString("ru")}</span>
-                {t("сум/мес", "so'm/oy")}
-              </span>
-            )}
-          </div>
         </div>
       </div>
-    </div>
+      {/* Дата и цена — то, по чему планируют платёж. */}
+      <dl className="bill-facts">
+        {dateText && (
+          <div>
+            <dt>{isExpired ? t("Срок вышел", "Muddat tugagan") : t("Действует до", "Amal qiladi")}</dt>
+            <dd>{whole(isExpired ? dateText : t(dateText, `${dateText}gacha`))}</dd>
+          </div>
+        )}
+        <div>
+          <dt>{isExpired ? t("В месяц", "Oyiga") : t("Сейчас в месяц", "Hozir oyiga")}</dt>
+          <dd>
+            {price > 0 ? <>{formatSum(price)} {t("сум", "so'm")}</> : t("Бесплатно", "Bepul")}
+            {extraMonthly > 0 && <small>{t(`и ещё ${formatSum(extraMonthly)} сум за докупленное`, `va qo'shimcha uchun yana ${formatSum(extraMonthly)} so'm`)}</small>}
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }

@@ -5,7 +5,8 @@ import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { useCurrency } from "@/hooks/useCurrency";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { FieldGroup, Field, FieldRow, SaveBar } from "./ui";
+import { KpiIcon } from "@/components/KpiIcon";
+import { FieldGroup, Field, FieldRow, SaveBar, SetRow, SwitchRow } from "./ui";
 import { Truck, Plus, Pencil } from "lucide-react";
 
 /*
@@ -46,37 +47,29 @@ export function VanSettings() {
 
   return (
     <div>
-      <FieldGroup first title={t("Ван-селлинг", "Van-selling")}>
-        <p className="text-sm text-secondary max-w-prose -mt-2 mb-4">
-          {t("Утром курьер загружает машину со склада, днём продаёт с неё магазинам, вечером рассчитывается: остаток — на склад, наличные — офису. Чего из товара не хватило, становится его долгом по цене продажи.",
-             "Ertalab kuryer mashinani ombordan yuklaydi, kunduzi do'konlarga sotadi, kechqurun hisob-kitob qiladi: qoldiq — omborga, naqd pul — ofisga. Yetishmagan tovar sotuv narxida uning qarziga yoziladi.")}
-        </p>
-        <label className="flex items-center gap-3 text-sm text-primary" style={{ cursor: planAllows ? "pointer" : "not-allowed", opacity: planAllows ? 1 : 0.7 }}>
-          <input type="checkbox" checked={enabled} disabled={!planAllows || !status.data || setEnabled.isPending} data-testid="van-enabled"
-            onChange={e => setEnabled.mutate({ enabled: e.target.checked })} style={{ width: "18px", height: "18px", accentColor: "var(--color-primary)" }} />
-          <span>{t("Включить ван-селлинг", "Van-sellingni yoqish")}</span>
-          {!planAllows && <span className="text-xs" style={{ color: "var(--color-warning-text)" }}>{t("Доступно на тарифах Стандарт, Pro и Exclusive", "Standart, Pro va Exclusive tariflarida")}</span>}
-        </label>
-        {enabled && <p className="text-xs text-tertiary mt-2">{t("Загрузка и вечерний расчёт — на складе, вкладка «Машины». Курьер продаёт с телефона.", "Yuklash va kechki hisob-kitob — omborda, «Mashinalar» bo'limida. Kuryer telefondan sotadi.")}</p>}
+      <FieldGroup first note={t("Утром курьер загружает машину со склада, днём продаёт с неё магазинам, вечером рассчитывается: остаток — на склад, наличные — офису. Чего из товара не хватило, становится его долгом по цене продажи.",
+                                "Ertalab kuryer mashinani ombordan yuklaydi, kunduzi do'konlarga sotadi, kechqurun hisob-kitob qiladi: qoldiq — omborga, naqd pul — ofisga. Yetishmagan tovar sotuv narxida uning qarziga yoziladi.")}>
+        <SwitchRow data-testid="van-enabled" label={t("Включить ван-селлинг", "Van-sellingni yoqish")}
+          checked={enabled} disabled={!planAllows || !status.data || setEnabled.isPending} onChange={on => setEnabled.mutate({ enabled: on })}
+          hint={enabled ? t("Загрузка и вечерний расчёт — на складе, вкладка «Машины». Курьер продаёт с телефона.", "Yuklash va kechki hisob-kitob — omborda, «Mashinalar» bo'limida. Kuryer telefondan sotadi.") : undefined}
+          note={planAllows ? undefined : t("Доступно на тарифах Стандарт, Pro и Exclusive", "Standart, Pro va Exclusive tariflarida")} />
       </FieldGroup>
 
       {enabled && (
-        <FieldGroup title={t("Машины", "Mashinalar")}>
-          <div className="space-y-2">
-            {(vans.data ?? []).map(v => (
-              <div key={v.id} className="flex flex-wrap items-center gap-3 p-3 rounded-xl text-sm" style={{ background: "var(--color-surface-light)", opacity: v.status === "active" ? 1 : 0.6 }} data-testid={`van-row-${v.id}`}>
-                <Truck size={16} style={{ color: "var(--color-primary-text)" }} />
-                <span className="font-semibold text-primary" style={{ minWidth: 140 }}>{v.name}{v.plate ? <span className="font-data text-tertiary"> · {v.plate}</span> : null}</span>
-                <span className="text-secondary" style={{ flex: 1, minWidth: 140 }}>{v.driverName ?? t("без водителя", "haydovchisiz")}</span>
-                <span className="font-data text-secondary">{v.units > 0 ? `${v.items} ${t("поз.", "poz.")} · ${fmt(v.value)}` : t("пусто", "bo'sh")}</span>
-                <button type="button" className="neo-btn neo-btn-xs" aria-label={t("Редактировать машину", "Mashinani tahrirlash")}
-                  onClick={() => setForm({ id: v.id, name: v.name, plate: v.plate ?? "", driverId: v.driverId ? String(v.driverId) : "", status: v.status === "inactive" ? "inactive" : "active" })}><Pencil size={12} /></button>
-              </div>
-            ))}
-            {vans.data?.length === 0 && !form && <p className="text-sm text-tertiary">{t("Машин пока нет — заведите первую.", "Hali mashina yo'q — birinchisini qo'shing.")}</p>}
-          </div>
-          {form ? (
-            <div className="mt-4">
+        <FieldGroup title={t("Машины", "Mashinalar")}
+          aside={!form && <button type="button" className="neo-btn" onClick={() => setForm({ name: "", plate: "", driverId: "", status: "active" })} data-testid="van-add"><Plus size={16} />{t("Добавить машину", "Mashina qo'shish")}</button>}>
+          {(vans.data ?? []).map(v => (
+            <SetRow key={v.id} testId={`van-row-${v.id}`} dim={v.status !== "active"} lead={<KpiIcon icon={Truck} color="amber" size={42} iconSize={19} />}
+              title={<>{v.name}{v.plate ? ` · ${v.plate}` : ""}</>}
+              badge={v.status !== "active" && <span className="state-pill">{t("Выключена", "O'chirilgan")}</span>}
+              note={<>{v.driverName ?? t("без водителя", "haydovchisiz")} · {v.units > 0 ? `${v.items} ${t("поз.", "poz.")} · ${fmt(v.value)}` : t("пусто", "bo'sh")}</>}>
+              <button type="button" className="row-btn" aria-label={t("Редактировать машину", "Mashinani tahrirlash")}
+                onClick={() => setForm({ id: v.id, name: v.name, plate: v.plate ?? "", driverId: v.driverId ? String(v.driverId) : "", status: v.status === "inactive" ? "inactive" : "active" })}><Pencil size={17} /></button>
+            </SetRow>
+          ))}
+          {vans.data?.length === 0 && !form && <p className="set-hint">{t("Машин пока нет — заведите первую.", "Hali mashina yo'q — birinchisini qo'shing.")}</p>}
+          {form && (
+            <div className="set-sub">
               <FieldRow>
                 <Field label={t("Название", "Nomi")}><input className="neo-input" maxLength={100} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={t("Газель 1", "Gazel 1")} data-testid="van-name" /></Field>
                 <Field label={t("Госномер", "Davlat raqami")}><input className="neo-input font-data" maxLength={20} value={form.plate} onChange={e => setForm({ ...form, plate: e.target.value })} placeholder="01 A 123 AA" /></Field>
@@ -85,11 +78,9 @@ export function VanSettings() {
               </FieldRow>
               <SaveBar onSave={() => save.mutate({ id: form.id, name: form.name, plate: form.plate || null, driverId: form.driverId ? Number(form.driverId) : null, status: form.id ? form.status : undefined })}
                 isPending={save.isPending} disabled={!form.name.trim()} label={form.id ? t("Сохранить", "Saqlash") : t("Добавить машину", "Mashina qo'shish")}
-                hint={t("Водитель отвечает за товар в машине и видит её в телефоне.", "Haydovchi mashinadagi tovar uchun javobgar va uni telefonida ko'radi.")} />
-              <button type="button" className="neo-btn neo-btn-sm mt-2" onClick={() => setForm(null)}>{t("Отмена", "Bekor")}</button>
+                hint={t("Водитель отвечает за товар в машине и видит её в телефоне.", "Haydovchi mashinadagi tovar uchun javobgar va uni telefonida ko'radi.")}
+                onCancel={() => setForm(null)} cancelLabel={t("Отмена", "Bekor")} />
             </div>
-          ) : (
-            <button type="button" className="neo-btn mt-4" onClick={() => setForm({ name: "", plate: "", driverId: "", status: "active" })} data-testid="van-add"><Plus size={14} />{t("Добавить машину", "Mashina qo'shish")}</button>
           )}
         </FieldGroup>
       )}

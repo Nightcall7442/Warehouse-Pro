@@ -1,21 +1,21 @@
-import { useMemo, useState } from "react";
-import { subDays } from "date-fns";
-import { bizNow, bizToday, format } from "@/lib/business-time";
-import { CircleSlash, FileDown, MapPin, PackageCheck, Swords, HelpCircle, Lightbulb } from "lucide-react";
+import { useMemo, useState, type CSSProperties } from "react";
+import { CircleSlash, MapPin, PackageCheck, Swords, HelpCircle, Lightbulb } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
-import { DateRangePicker } from "@/components/DateRangePicker";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
 import { exportToExcel } from "@/lib/excel";
+import type { PageAction } from "@/components/ActionBar";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { CardTable } from "@/components/CardTable";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
-import { F, COLORS, thStyle, tdStyle } from "@/components/users/types";
-import { useUrlState, urlNumber, type UrlCodec } from "@/hooks/useUrlState";
+import { RowCard } from "@/components/RowCard";
+import { useUrlState, urlNumber } from "@/hooks/useUrlState";
 import {
   isNoOrderReason, noOrderReasonLabel, noOrderReasonText, NO_ORDER_STREAK_HINT,
   type NoOrderReason,
 } from "@contracts/no-order-reason";
+import { ReportBar, ReportTile, ReportTiles } from "./ReportPeriod";
+import { dmy, useReportPeriod } from "./report-period";
 
 /*
   «Визиты без заказа» — раздел «Отчётов» директора, офиса и супервайзера.
@@ -31,33 +31,11 @@ import {
   ссылку на «Юнусабад за сентябрь» можно переслать, и она откроется тем же.
 */
 
-const ymd = (d: Date) => format(d, "yyyy-MM-dd");
-
-/** Дата из адреса: не дата — значение по умолчанию; умолчание в адрес не пишется. */
-function dateCodec(fallback: string): UrlCodec<string> {
-  return {
-    parse: raw => (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : fallback),
-    format: v => (v === fallback ? null : v),
-  };
-}
-
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 /** «3 визита», «5 визитов» — по-русски число меняет слово. */
 const visitsRu = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "визит" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "визита" : "визитов"}`;
-const dmy = (day: string) => day.split("-").reverse().join(".");
-
-function Kpi({ label, value, sub, icon, tone }: { label: string; value: string; sub?: string; icon: React.ReactNode; tone: string }) {
-  return (
-    <div className="kpi-hero" style={{ borderRadius: 24, padding: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-        <span style={{ fontFamily: F.display, fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary }}>{label}</span>
-        <span style={{ width: 40, height: 40, borderRadius: 12, background: `color-mix(in srgb, ${tone} 16%, transparent)`, color: tone, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
-      </div>
-      <div className="font-data" style={{ fontFamily: F.display, fontSize: 30, fontWeight: 700, color: COLORS.textPrimary, lineHeight: 1, letterSpacing: "-0.03em" }}>{value}</div>
-      {sub && <div style={{ fontSize: 12, color: COLORS.textTertiary, marginTop: 8 }}>{sub}</div>}
-    </div>
-  );
-}
+/** Больше половины визитов впустую — красным, от трети — жёлтым. */
+const shareTone = (share: number) => (share >= 0.5 ? "danger" as const : share >= 0.3 ? "warning" as const : undefined);
 
 const REASON_TONE: Record<NoOrderReason | "none", string> = {
   closed: "var(--color-text-tertiary)",
@@ -69,14 +47,11 @@ const REASON_TONE: Record<NoOrderReason | "none", string> = {
   none: "var(--color-border-strong)",
 };
 
-export function NoOrderVisitsTab() {
+export function NoOrderVisitsTab({ hub }: { hub?: PageAction }) {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
-  const today = bizToday();
-  const monthAgo = ymd(subDays(bizNow(), 30));
-
-  const [from, setFrom] = useUrlState("from", monthAgo, dateCodec(monthAgo));
-  const [to, setTo] = useUrlState("to", today, dateCodec(today));
+  const period = useReportPeriod();
+  const { from, to } = period;
   const [agentId, setAgentId] = useUrlState("agent", undefined, urlNumber);
   const [territoryId, setTerritoryId] = useUrlState("territory", undefined, urlNumber);
 
@@ -85,8 +60,6 @@ export function NoOrderVisitsTab() {
   const { data: territories } = trpc.territory.list.useQuery();
 
   const reasonText = (r: string | null, note?: string | null) => noOrderReasonText(isNoOrderReason(r) ? r : null, note, lang);
-  const preset = (days: number) => { setFrom(ymd(subDays(bizNow(), days))); setTo(bizToday()); };
-  const presetOn = (days: number) => to === today && from === ymd(subDays(bizNow(), days));
 
   const agentOptions = useMemo(() => [
     { value: "", label: t("Все агенты", "Barcha agentlar") },
@@ -100,9 +73,10 @@ export function NoOrderVisitsTab() {
   ], [territories, lang]);
 
   const r = q.data;
-  // Магазинов за месяц — десятки: на телефоне это лента карточек на десять экранов.
+  // Магазинов за месяц — десятки: на телефоне это лента на десять экранов.
   // Сначала самые долгие серии, остальное — по кнопке.
   const phone = useIsMobile();
+  const tablet = useIsTablet();
   const [shopRows, setShopRows] = useState(phone ? 8 : 15);
 
   const exportXlsx = () => {
@@ -112,187 +86,175 @@ export function NoOrderVisitsTab() {
       [t("Город", "Shahar")]: s.city ?? "",
       [t("Визитов", "Tashriflar")]: s.visits,
       [t("Без заказа", "Buyurtmasiz")]: s.withoutOrder,
-      [t("Доля", "Ulush")]: pct(s.share),
+      [t("Доля, %", "Ulush, %")]: Math.round(s.share * 100),
       [t("Подряд", "Ketma-ket")]: s.streak ? `${s.streak.count} × ${reasonText(s.streak.reason)}` : "",
       [t("Последняя причина", "Oxirgi sabab")]: s.last ? reasonText(s.last.reason, s.last.note) : "",
       [t("Дата", "Sana")]: s.last ? dmy(s.last.day) : "",
-    })), `no-order-${from}_${to}`, t("Без заказа", "Buyurtmasiz"), t(`Визиты без заказа ${dmy(from)} — ${dmy(to)}`, `Buyurtmasiz tashriflar ${dmy(from)} — ${dmy(to)}`));
+    })), `no-order-${from}_${to}`, t("Без заказа", "Buyurtmasiz"), t(`Визиты без заказа ${dmy(from)} — ${dmy(to)}`, `Buyurtmasiz tashriflar ${dmy(from)} — ${dmy(to)}`),
+    { sum: [t("Визитов", "Tashriflar"), t("Без заказа", "Buyurtmasiz")] });
   };
 
-  return (
-    <div className="space-y-4" data-testid="no-order-report">
-      {/* ── Фильтры ── */}
-      <div className="neo-card report-filters" style={{ padding: 16 }}>
-        <div className="flex flex-wrap items-end gap-3">
-          <div role="group" aria-label={t("Период", "Davr")} className="range-pills">
-            {[7, 30, 90].map(d => (
-              <button key={d} type="button" onClick={() => preset(d)} className={"range-pill tap" + (presetOn(d) ? " active" : "")}>
-                {t(`${d} дн.`, `${d} kun`)}
-              </button>
-            ))}
-          </div>
-          <DateRangePicker
-            from={from}
-            to={to}
-            max={today}
-            onChange={(f, tt) => { setFrom(f); setTo(tt); }}
-            active={![7, 30, 90].some(presetOn)}
-            align="start"
-            aria-label={t("Период", "Davr")}
-            testId="no-order-range"
-          />
-          <div style={{ flex: "1 1 180px", maxWidth: phone ? undefined : 240 }}>
-            <PremiumSelect aria-label={t("Агент", "Agent")} value={agentId ? String(agentId) : ""} onChange={v => setAgentId(v ? Number(v) : undefined)} options={agentOptions} width="100%" />
-          </div>
-          <div style={{ flex: "1 1 180px", maxWidth: phone ? undefined : 240 }}>
-            <PremiumSelect aria-label={t("Территория", "Hudud")} value={territoryId ? String(territoryId) : ""} onChange={v => setTerritoryId(v ? Number(v) : undefined)} options={territoryOptions} width="100%" />
-          </div>
-          <button type="button" onClick={exportXlsx} disabled={!r || r.byShop.length === 0} className="neo-btn tap disabled:opacity-40" style={{ minHeight: 44, padding: "0 16px", gap: 7, marginLeft: "auto" }}>
-            <FileDown size={15} aria-hidden />Excel
-          </button>
-        </div>
-      </div>
+  const ofVisits = (x: { withoutOrder: number; visits: number }) => t(`без заказа ${x.withoutOrder} из ${x.visits}`, `${x.visits} tadan ${x.withoutOrder} buyurtmasiz`);
 
-      {q.isError ? <QueryErrorFallback onRetry={() => void q.refetch()} /> : !r ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[0, 1, 2, 3].map(i => <div key={i} className="rounded-3xl animate-pulse" style={{ height: 120, background: "var(--color-surface-light)" }} />)}
+  return (
+    <div className="page-stack" data-testid="no-order-report">
+      <ReportBar period={period} t={t} testid="no-order" hub={hub} excel={{ onClick: exportXlsx, disabled: !r || r.byShop.length === 0 }}>
+        <div className="report-pick">
+          <PremiumSelect aria-label={t("Агент", "Agent")} value={agentId ? String(agentId) : ""} onChange={v => setAgentId(v ? Number(v) : undefined)} options={agentOptions} width="100%" />
         </div>
-      ) : (
+        <div className="report-pick">
+          <PremiumSelect aria-label={t("Территория", "Hudud")} value={territoryId ? String(territoryId) : ""} onChange={v => setTerritoryId(v ? Number(v) : undefined)} options={territoryOptions} width="100%" />
+        </div>
+      </ReportBar>
+
+      {q.isError ? <QueryErrorFallback onRetry={() => void q.refetch()} /> : !r ? <ReportTiles /> : (
         <>
-          {/* ── Итоги ── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="no-order-totals">
-            <Kpi label={t("Визитов", "Tashriflar")} value={String(r.totals.visits)} sub={t(`с заказом: ${r.totals.withOrder}`, `buyurtma bilan: ${r.totals.withOrder}`)} icon={<MapPin size={18} />} tone="var(--color-primary)" />
-            <Kpi label={t("Без заказа", "Buyurtmasiz")} value={pct(r.totals.share)} sub={t(`${r.totals.withoutOrder} из ${r.totals.visits}`, `${r.totals.visits} tadan ${r.totals.withoutOrder}`)} icon={<CircleSlash size={18} />} tone="var(--color-danger)" />
-            <Kpi label={t("Причина не указана", "Sabab ko'rsatilmagan")} value={String(r.totals.unspecified)} sub={t("закрыли, не назвав причину", "sababi aytilmay yopilgan")} icon={<HelpCircle size={18} />} tone="var(--color-warning)" />
-            <Kpi label={t("Берут у конкурента", "Raqobatchidan oladi")} value={String(r.competitorShops.length)} sub={t("магазинов за период", "davr ichida do'konlar")} icon={<Swords size={18} />} tone="var(--color-info)" />
-          </div>
+          <ReportTiles testid="no-order-totals">
+            <ReportTile label={t("Визитов", "Tashriflar")} value={String(r.totals.visits)} sub={t(`с заказом: ${r.totals.withOrder}`, `buyurtma bilan: ${r.totals.withOrder}`)} icon={<MapPin size={18} />} tone="var(--kpi-blue)" />
+            <ReportTile label={t("Без заказа", "Buyurtmasiz")} value={pct(r.totals.share)} sub={t(`${r.totals.withoutOrder} из ${r.totals.visits}`, `${r.totals.visits} tadan ${r.totals.withoutOrder}`)} icon={<CircleSlash size={18} />} tone="var(--kpi-red)" />
+            <ReportTile label={t("Причина не указана", "Sabab ko'rsatilmagan")} value={String(r.totals.unspecified)} sub={t("закрыли, не назвав причину", "sababi aytilmay yopilgan")} icon={<HelpCircle size={18} />} tone="var(--kpi-amber)" />
+            <ReportTile label={t("Берут у конкурента", "Raqobatchidan oladi")} value={String(r.competitorShops.length)} sub={t("магазинов за период", "davr ichida do'konlar")} icon={<Swords size={18} />} tone="var(--kpi-purple)" />
+          </ReportTiles>
 
           {r.totals.visits === 0 ? (
-            <div className="neo-card text-center" style={{ padding: 40, color: COLORS.textSecondary, fontSize: 14 }}>
-              {t("За этот период визитов нет", "Bu davrda tashrif yo'q")}
-            </div>
+            <div className="report-panel"><p className="report-empty">{t("За этот период визитов нет", "Bu davrda tashrif yo'q")}</p></div>
           ) : (
             <>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:items-start">
+              <div className="report-pair">
                 {/* ── Причины ── */}
-                <section className="neo-card" style={{ padding: 20 }} data-testid="no-order-reasons">
-                  <h3 style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: "0 0 14px" }}>
-                    {t("Почему без заказа", "Nega buyurtmasiz")}
-                  </h3>
+                <section className="report-panel" data-testid="no-order-reasons">
+                  <div className="report-head"><h3>{t("Почему без заказа", "Nega buyurtmasiz")}</h3></div>
                   {r.byReason.length === 0 ? (
-                    <p style={{ fontSize: 13, color: COLORS.textSecondary, margin: 0 }}>{t("Все визиты — с заказом", "Barcha tashriflar buyurtma bilan")}</p>
+                    <p className="report-empty">{t("Все визиты — с заказом", "Barcha tashriflar buyurtma bilan")}</p>
                   ) : r.byReason.map(x => (
-                    <div key={x.reason ?? "none"} style={{ marginTop: 10 }} data-testid="no-order-reason-row">
-                      <div className="flex items-baseline justify-between gap-3" style={{ fontSize: 13 }}>
-                        <span style={{ color: COLORS.textPrimary, fontWeight: 600 }}>{noOrderReasonLabel(x.reason, lang)}</span>
-                        <span className="font-data" style={{ color: COLORS.textSecondary }}>{x.count} · {pct(x.share)}</span>
-                      </div>
-                      <div style={{ height: 8, borderRadius: 999, background: "var(--color-surface-light)", boxShadow: "var(--shadow-pressed)", marginTop: 6, overflow: "hidden" }}>
-                        <div style={{ width: `${Math.max(2, Math.round(x.share * 100))}%`, height: "100%", borderRadius: 999, background: REASON_TONE[x.reason ?? "none"] }} />
-                      </div>
+                    <div key={x.reason ?? "none"} className="report-meter" style={{ "--dot": REASON_TONE[x.reason ?? "none"] } as CSSProperties} data-testid="no-order-reason-row">
+                      <span><b>{noOrderReasonLabel(x.reason, lang)}</b><span>{x.count} · {pct(x.share)}</span></span>
+                      <i aria-hidden><b style={{ width: `${Math.max(2, Math.round(x.share * 100))}%` }} /></i>
                     </div>
                   ))}
                 </section>
 
                 {/* ── Что из этого следует ── */}
-                <section className="neo-card" style={{ padding: 20 }} data-testid="no-order-hints">
-                  <h3 className="flex items-center gap-2" style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: "0 0 14px" }}>
-                    <Lightbulb size={16} color="var(--color-warning-text)" aria-hidden />{t("Что из этого следует", "Bundan nima kelib chiqadi")}
-                  </h3>
+                <section className="report-panel" data-testid="no-order-hints">
+                  <div className="report-head"><h3><Lightbulb size={16} aria-hidden />{t("Что из этого следует", "Bundan nima kelib chiqadi")}</h3></div>
                   {r.stockStreaks.length === 0 && r.competitorShops.length === 0 && (
-                    <p style={{ fontSize: 13, color: COLORS.textSecondary, margin: 0 }}>{t("Повторяющихся причин нет", "Takrorlanadigan sabablar yo'q")}</p>
+                    <p className="report-empty">{t("Повторяющихся причин нет", "Takrorlanadigan sabablar yo'q")}</p>
                   )}
                   {r.stockStreaks.map(s => (
-                    <div key={`s${s.shopId}`} className="flex items-start gap-3" style={{ padding: "12px 14px", borderRadius: 16, marginTop: 8, background: "var(--color-warning-subtle)" }} data-testid="no-order-stock-streak">
-                      <PackageCheck size={18} color="var(--color-warning-text)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden />
-                      <span style={{ fontSize: 13, color: COLORS.textPrimary }}>
+                    <div key={`s${s.shopId}`} className="report-note" data-testid="no-order-stock-streak">
+                      <PackageCheck size={18} aria-hidden />
+                      <span>
                         {t(`«${s.shopName}» — ${visitsRu(s.count)} подряд «есть остаток»: заказ, похоже, великоват для его оборота`,
                            `«${s.shopName}» — ketma-ket ${s.count} marta «qoldiq bor»: buyurtma uning aylanmasi uchun kattaroq ko'rinadi`)}
                       </span>
                     </div>
                   ))}
                   {r.competitorShops.length > 0 && (
-                    <div style={{ marginTop: r.stockStreaks.length ? 14 : 0 }} data-testid="no-order-competitors">
-                      <p className="font-label" style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: COLORS.textTertiary, margin: "0 0 6px" }}>
-                        {t("Берут у конкурента — ехать с ценой", "Raqobatchidan oladi — narx bilan borish kerak")}
-                      </p>
-                      {r.competitorShops.slice(0, phone ? 6 : 12).map(c => (
-                        <div key={`c${c.shopId}`} className="flex items-center justify-between gap-3" style={{ padding: "8px 0", fontSize: 13 }}>
-                          <span className="min-w-0 truncate" style={{ color: COLORS.textPrimary, fontWeight: 600 }}>{c.shopName}{c.city ? <span style={{ color: COLORS.textTertiary, fontWeight: 400 }}> · {c.city}</span> : null}</span>
-                          <span className="font-data flex-shrink-0" style={{ color: COLORS.textSecondary }}>{c.count}× · {dmy(c.lastDay)}</span>
-                        </div>
-                      ))}
+                    <div style={{ marginTop: r.stockStreaks.length ? 18 : 0 }} data-testid="no-order-competitors">
+                      <p className="report-sub">{t("Берут у конкурента — ехать с ценой", "Raqobatchidan oladi — narx bilan borish kerak")}</p>
+                      <div className="report-rows">
+                        {r.competitorShops.slice(0, phone ? 6 : 12).map(c => (
+                          <div key={`c${c.shopId}`}>
+                            <span><b>{c.shopName}</b>{c.city && <small> · {c.city}</small>}</span>
+                            <span>{c.count}× · {dmy(c.lastDay)}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </section>
               </div>
 
               {/* ── По агентам ── */}
-              <section style={{ background: COLORS.surface, borderRadius: 24, boxShadow: "var(--shadow-raised)", overflow: "hidden" }}>
-                <h3 style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: 0, padding: "18px 20px 6px" }}>{t("По агентам", "Agentlar bo'yicha")}</h3>
-                <CardTable style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }} data-testid="no-order-agents">
-                    <thead><tr>{[t("АГЕНТ", "AGENT"), t("ВИЗИТОВ", "TASHRIFLAR"), t("БЕЗ ЗАКАЗА", "BUYURTMASIZ"), t("ДОЛЯ", "ULUSH"), t("ЧАЩЕ ВСЕГО", "KO'PINCHA")].map(h => <th key={h} style={thStyle}>{h}</th>)}</tr></thead>
+              <section className="report-panel">
+                <div className="report-head"><h3>{t("По агентам", "Agentlar bo'yicha")}</h3></div>
+                {phone ? (
+                  <div className="list-flat" data-testid="no-order-agents">
+                    {r.byAgent.map(a => (
+                      <RowCard key={a.agentId} title={a.agentName} value={pct(a.share)} tone={shareTone(a.share)}
+                        note={<>{ofVisits(a)}{a.withoutOrder > 0 && <> · {noOrderReasonLabel(a.topReason, lang)}</>}</>} />
+                    ))}
+                  </div>
+                ) : (
+                  <table className="report-table" data-testid="no-order-agents">
+                    <thead><tr>
+                      <th>{t("Агент", "Agent")}</th>
+                      <th className="num">{t("Визитов", "Tashriflar")}</th>
+                      <th className="num">{t("Без заказа", "Buyurtmasiz")}</th>
+                      <th className="num">{t("Доля", "Ulush")}</th>
+                      <th data-gap>{t("Чаще всего", "Ko'pincha")}</th>
+                    </tr></thead>
                     <tbody>
                       {r.byAgent.map(a => (
                         <tr key={a.agentId}>
-                          <td style={{ ...tdStyle, fontWeight: 600 }}>{a.agentName}</td>
-                          <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums" }}>{a.visits}</td>
-                          <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums" }}>{a.withoutOrder}</td>
-                          <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums", fontWeight: 700, color: a.share >= 0.5 ? "var(--color-danger-text)" : a.share >= 0.3 ? "var(--color-warning-text)" : COLORS.textPrimary }}>{pct(a.share)}</td>
-                          <td style={{ ...tdStyle, color: COLORS.textSecondary }}>{a.withoutOrder > 0 ? noOrderReasonLabel(a.topReason, lang) : "—"}</td>
+                          <td><b>{a.agentName}</b></td>
+                          <td className="num">{a.visits}</td>
+                          <td className="num">{a.withoutOrder}</td>
+                          <td className="num" style={{ fontWeight: 700, color: shareTone(a.share) && `var(--color-${shareTone(a.share)}-text)` }}>{pct(a.share)}</td>
+                          <td data-gap data-quiet>{a.withoutOrder > 0 ? noOrderReasonLabel(a.topReason, lang) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </CardTable>
+                )}
               </section>
 
               {/* ── По магазинам ── */}
-              <section style={{ background: COLORS.surface, borderRadius: 24, boxShadow: "var(--shadow-raised)", overflow: "hidden" }}>
-                <h3 style={{ fontFamily: F.display, fontSize: 15, fontWeight: 700, color: COLORS.textPrimary, margin: 0, padding: "18px 20px 0" }}>
-                  {t("По магазинам", "Do'konlar bo'yicha")}
-                </h3>
-                <p style={{ fontSize: 12, color: COLORS.textTertiary, margin: 0, padding: "2px 20px 6px" }}>
-                  {t("Сверху — кто дольше подряд без заказа", "Tepada — ketma-ket uzoqroq buyurtmasizlar")}
-                </p>
-                <CardTable style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }} data-testid="no-order-shops">
-                    <thead><tr>{[t("МАГАЗИН", "DO'KON"), t("ВИЗИТОВ", "TASHRIFLAR"), t("БЕЗ ЗАКАЗА", "BUYURTMASIZ"), t("ПОДРЯД", "KETMA-KET"), t("ПОСЛЕДНЯЯ ПРИЧИНА", "OXIRGI SABAB")].map(h => <th key={h} style={thStyle}>{h}</th>)}</tr></thead>
+              <section className="report-panel">
+                <div className="report-head">
+                  <h3>{t("По магазинам", "Do'konlar bo'yicha")}</h3>
+                  <p>{t("Сверху — кто дольше подряд без заказа", "Tepada — ketma-ket uzoqroq buyurtmasizlar")}</p>
+                </div>
+                {phone ? (
+                  <div className="list-flat" data-testid="no-order-shops">
+                    {r.byShop.slice(0, shopRows).map(s => (
+                      <RowCard key={s.shopId} title={s.shopName} value={pct(s.share)} tone={shareTone(s.share)}
+                        note={<>
+                          {[s.city, ofVisits(s)].filter(Boolean).join(" · ")}
+                          {/* Серия и последняя причина — почти всегда одно и то же: дважды не пишем. */}
+                          <span className="block" style={{ color: (s.streak?.count ?? 0) >= NO_ORDER_STREAK_HINT ? "var(--color-warning-text)" : undefined }}>
+                            {s.streak ? `${s.streak.count} × ${reasonText(s.streak.reason, s.streak.count === 1 ? s.last?.note : null)}` : s.last && reasonText(s.last.reason, s.last.note)}
+                            {s.last && ` · ${dmy(s.last.day)}`}
+                          </span>
+                        </>} />
+                    ))}
+                  </div>
+                ) : (
+                  <table className="report-table" data-testid="no-order-shops">
+                    <thead><tr>
+                      <th>{t("Магазин", "Do'kon")}</th>
+                      {!tablet && <th className="num">{t("Визитов", "Tashriflar")}</th>}
+                      <th className="num">{t("Без заказа", "Buyurtmasiz")}</th>
+                      <th data-gap>{t("Подряд", "Ketma-ket")}</th>
+                      <th>{t("Последняя причина", "Oxirgi sabab")}</th>
+                    </tr></thead>
                     <tbody>
                       {r.byShop.slice(0, shopRows).map(s => {
-                        const hot = s.streak && s.streak.count >= NO_ORDER_STREAK_HINT;
+                        const hot = (s.streak?.count ?? 0) >= NO_ORDER_STREAK_HINT;
                         return (
                           <tr key={s.shopId}>
-                            <td style={tdStyle}>
-                              {/* Одним узлом: на телефоне ячейка — строка «подпись · значение». */}
-                              <span><span style={{ fontWeight: 600 }}>{s.shopName}</span>{s.city && <span style={{ color: COLORS.textTertiary, fontSize: 12 }}> · {s.city}</span>}</span>
-                            </td>
-                            <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums" }}>{s.visits}</td>
-                            <td style={{ ...tdStyle, fontVariantNumeric: "tabular-nums" }}>{s.withoutOrder} · {pct(s.share)}</td>
-                            <td style={{ ...tdStyle, color: hot ? "var(--color-warning-text)" : COLORS.textSecondary, fontWeight: hot ? 700 : 400 }}>
+                            <td><b>{s.shopName}</b>{s.city && <small>{s.city}</small>}</td>
+                            {!tablet && <td className="num">{s.visits}</td>}
+                            <td className="num">{tablet ? `${s.withoutOrder} ${t("из", "/")} ${s.visits}` : s.withoutOrder} · {pct(s.share)}</td>
+                            <td data-gap data-quiet style={hot ? { fontWeight: 700, color: "var(--color-warning-text)" } : undefined}>
                               {s.streak ? `${s.streak.count} × ${reasonText(s.streak.reason)}` : "—"}
                             </td>
-                            <td style={{ ...tdStyle, color: COLORS.textSecondary }}>
-                              {s.last ? <span>{reasonText(s.last.reason, s.last.note)} <span style={{ color: COLORS.textTertiary, fontSize: 12, whiteSpace: "nowrap" }}>· {dmy(s.last.day)}</span></span> : "—"}
-                            </td>
+                            <td data-quiet>{s.last ? <>{reasonText(s.last.reason, s.last.note)}<small>{dmy(s.last.day)}</small></> : "—"}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
-                </CardTable>
+                )}
                 {r.byShop.length > shopRows && (
-                  <div style={{ padding: 16 }}>
-                    <button type="button" onClick={() => setShopRows(n => n + 30)} className="neo-btn tap w-full" style={{ minHeight: 44 }} data-testid="no-order-shops-more">
-                      {t(`Показать ещё ${Math.min(30, r.byShop.length - shopRows)} (осталось ${r.byShop.length - shopRows})`,
-                         `Yana ${Math.min(30, r.byShop.length - shopRows)} ko'rsatish (qoldi ${r.byShop.length - shopRows})`)}
-                    </button>
-                  </div>
+                  <button type="button" onClick={() => setShopRows(n => n + 30)} className="neo-btn tap report-more" data-testid="no-order-shops-more">
+                    {t(`Показать ещё ${Math.min(30, r.byShop.length - shopRows)} (осталось ${r.byShop.length - shopRows})`,
+                       `Yana ${Math.min(30, r.byShop.length - shopRows)} ko'rsatish (qoldi ${r.byShop.length - shopRows})`)}
+                  </button>
                 )}
               </section>
               {r.truncated && (
-                <p style={{ fontSize: 12, color: "var(--color-warning-text)" }}>
+                <p className="report-hint" style={{ color: "var(--color-warning-text)" }}>
                   {t("Визитов за период слишком много — сузьте период или выберите агента.", "Davr ichida tashriflar juda ko'p — davrni qisqartiring yoki agentni tanlang.")}
                 </p>
               )}

@@ -1,31 +1,16 @@
-import {
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-  BarChart,
-} from "recharts";
-import {
-  F,
-  COLORS,
-  thStyle,
-  tdStyle,
-  numeric,
-  marginTone,
-  monthLabel,
-  paymentLabel,
-  PAYMENT_COLORS,
-  PAYMENT_ORDER,
-} from "./styles";
-import { ChartTooltip } from "./ChartTooltip";
+import type { CSSProperties, ReactNode } from "react";
+import { Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, BarChart } from "recharts";
+import { RowCard } from "@/components/RowCard";
 import { SectionNotice } from "@/components/SectionNotice";
-import { CardTable } from "@/components/CardTable";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-width";
+import { compactNumber } from "@/lib/compact-number";
 import type { Lang } from "@/i18n";
-import type { ReactNode } from "react";
+import { ChartTooltip } from "./ChartTooltip";
+import { MarginPill } from "./MarginPill";
 import { SectionHeader } from "./SectionHeader";
+import { F, COLORS, monthLabel, paymentLabel, PAYMENT_COLORS, PAYMENT_ORDER, profitInk } from "./styles";
+import { formatPct } from "@/lib/format";
 
 interface PaymentBreakdownRow {
   paymentMethod: string;
@@ -58,18 +43,12 @@ interface PnLPaymentBreakdownProps {
 }
 
 export function PnLPaymentBreakdown({
-  paymentBreakdown,
-  paymentTrend,
-  error,
-  trendError,
-  onRetry,
-  fmt,
-  t,
-  lang,
-  period,
+  paymentBreakdown, paymentTrend, error, trendError, onRetry, fmt, t, lang, period,
 }: PnLPaymentBreakdownProps) {
-  // Сервер группирует по способу оплаты без сортировки, и порядок строк
-  // приходил произвольный. Крупнейший источник денег должен стоять первым.
+  const phone = useIsMobile();
+  const tablet = useIsTablet();
+  // Сервер группирует по способу оплаты без сортировки; крупнейший источник
+  // денег должен стоять первым.
   const rows = [...(paymentBreakdown ?? [])].sort((a, b) => b.revenue - a.revenue);
 
   const totalRevenue = rows.reduce((s, r) => s + r.revenue, 0);
@@ -79,9 +58,15 @@ export function PnLPaymentBreakdown({
   const totalMargin = totalRevenue > 0 ? ((totalRevenue - totalCogs) / totalRevenue) * 100 : 0;
 
   const trend = (paymentTrend ?? []).map((r) => ({ ...r, label: monthLabel(r.month, lang) }));
+  const orders = (n: number) => t(`заказов ${n}`, `${n} buyurtma`);
+  const method = (r: PaymentBreakdownRow) => (
+    <span className="pnl-method" style={{ "--dot": PAYMENT_COLORS[r.paymentMethod] ?? COLORS.textTertiary } as CSSProperties}>
+      {paymentLabel(r.paymentMethod, lang)}
+    </span>
+  );
 
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "24px" }}>
+    <section className="report-panel">
       <SectionHeader
         title={t("Чем платят", "Nima bilan to'laydilar")}
         hint={t(
@@ -91,9 +76,7 @@ export function PnLPaymentBreakdown({
         action={period}
       />
 
-      {/* Раньше весь раздел исчезал (return null) и когда данных нет, и когда
-          запрос упал: пропавшая карточка не отличается от карточки, которой
-          не должно быть. */}
+      {/* Отказ запроса и пустой период — разные вещи, и выглядят по-разному. */}
       {error ? (
         <SectionNotice
           kind="error"
@@ -108,127 +91,57 @@ export function PnLPaymentBreakdown({
         />
       ) : (
         <>
-          <CardTable style={{ overflowX: "auto", marginBottom: "24px" }}>
-            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
+          {phone ? (
+            <>
+              <div className="list-flat">
+                {rows.map(r => (
+                  <RowCard key={r.paymentMethod} title={method(r)} value={fmt(r.revenue ?? 0)}
+                    note={<>
+                      <span className="block">
+                        {t("прибыль", "foyda")} <b style={{ color: profitInk(r.grossProfit ?? 0) }}>{fmt(r.grossProfit ?? 0)}</b> · {t("маржа", "marja")} <MarginPill pct={r.grossMarginPct ?? 0} />
+                      </span>
+                      <span className="block">{t("себестоимость", "tannarx")} {fmt(r.cogs ?? 0)} · {orders(r.orderCount)}</span>
+                    </>} />
+                ))}
+              </div>
+              <p className="report-sum"><span>{t("ИТОГО", "JAMI")}<small>{t("прибыль", "foyda")} {fmt(totalProfit)} · {formatPct(totalMargin, { digits: 0 })} · {orders(totalOrders)}</small></span><b>{fmt(totalRevenue)}</b></p>
+            </>
+          ) : (
+            <table className="report-table">
               <thead>
                 <tr>
-                  <th style={thStyle}>{t("Способ оплаты", "To'lov usuli")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Выручка", "Tushum")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Себестоимость", "Tannarx")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Прибыль", "Foyda")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Маржа", "Marja")}</th>
-                  <th style={{ ...thStyle, textAlign: "right" }}>{t("Заказов", "Buyurtma")}</th>
+                  <th>{t("Способ оплаты", "To'lov usuli")}</th>
+                  <th className="num">{t("Выручка", "Tushum")}</th>
+                  {!tablet && <th className="num">{t("Себестоимость", "Tannarx")}</th>}
+                  <th className="num">{t("Прибыль", "Foyda")}</th>
+                  <th className="num">{t("Маржа", "Marja")}</th>
+                  <th className="num">{t("Заказов", "Buyurtma")}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
-                  const tone = marginTone(row.grossMarginPct ?? 0);
-                  return (
-                    <tr
-                      key={row.paymentMethod}
-                      style={{ transition: "background 0.15s" }}
-                      onMouseEnter={(e) =>
-                        (e.currentTarget.style.background =
-                          "color-mix(in srgb, var(--color-primary) 4%, transparent)")
-                      }
-                      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                    >
-                      <td style={tdStyle}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <span
-                            style={{
-                              width: "10px",
-                              height: "10px",
-                              borderRadius: "3px",
-                              flexShrink: 0,
-                              background: PAYMENT_COLORS[row.paymentMethod] ?? COLORS.textTertiary,
-                            }}
-                          />
-                          <span style={{ fontSize: "13px", fontWeight: 500 }}>
-                            {paymentLabel(row.paymentMethod, lang)}
-                          </span>
-                        </div>
-                      </td>
-                      <td style={{ ...tdStyle, ...numeric, fontWeight: 600 }}>
-                        {fmt(row.revenue ?? 0)}
-                      </td>
-                      <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                        {fmt(row.cogs ?? 0)}
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          ...numeric,
-                          fontWeight: 700,
-                          color:
-                            (row.grossProfit ?? 0) >= 0
-                              ? "var(--color-success-text)"
-                              : "var(--color-danger-text)",
-                        }}
-                      >
-                        {fmt(row.grossProfit ?? 0)}
-                      </td>
-                      <td style={{ ...tdStyle, ...numeric }}>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            padding: "2px 8px",
-                            borderRadius: "6px",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            fontVariantNumeric: "tabular-nums",
-                            ...tone,
-                          }}
-                        >
-                          {(row.grossMarginPct ?? 0).toFixed(0)}%
-                        </span>
-                      </td>
-                      <td style={{ ...tdStyle, ...numeric, color: COLORS.textSecondary }}>
-                        {row.orderCount}
-                      </td>
-                    </tr>
-                  );
-                })}
-                <tr style={{ background: COLORS.surfaceLight }}>
-                  <td style={{ ...tdStyle, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}>
-                    {t("ИТОГО", "JAMI")}
-                  </td>
-                  <td style={{ ...tdStyle, ...numeric, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}>
-                    {fmt(totalRevenue)}
-                  </td>
-                  <td
-                    style={{
-                      ...tdStyle,
-                      ...numeric,
-                      fontWeight: 700,
-                      color: COLORS.textSecondary,
-                      borderTop: `2px solid ${COLORS.border}`,
-                    }}
-                  >
-                    {fmt(totalCogs)}
-                  </td>
-                  <td
-                    style={{
-                      ...tdStyle,
-                      ...numeric,
-                      fontWeight: 700,
-                      borderTop: `2px solid ${COLORS.border}`,
-                      color:
-                        totalProfit >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)",
-                    }}
-                  >
-                    {fmt(totalProfit)}
-                  </td>
-                  <td style={{ ...tdStyle, ...numeric, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}>
-                    {totalMargin.toFixed(0)}%
-                  </td>
-                  <td style={{ ...tdStyle, ...numeric, fontWeight: 700, borderTop: `2px solid ${COLORS.border}` }}>
-                    {totalOrders}
-                  </td>
-                </tr>
+                {rows.map(r => (
+                  <tr key={r.paymentMethod}>
+                    <td>{method(r)}</td>
+                    <td className="num" style={{ fontWeight: 600 }}>{fmt(r.revenue ?? 0)}{tablet && <small>{t("себест.", "tannarx")} {fmt(r.cogs ?? 0)}</small>}</td>
+                    {!tablet && <td className="num" data-quiet>{fmt(r.cogs ?? 0)}</td>}
+                    <td className="num" style={{ fontWeight: 700, color: profitInk(r.grossProfit ?? 0) }}>{fmt(r.grossProfit ?? 0)}</td>
+                    <td className="num"><MarginPill pct={r.grossMarginPct ?? 0} /></td>
+                    <td className="num" data-quiet>{r.orderCount}</td>
+                  </tr>
+                ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td>{t("ИТОГО", "JAMI")}</td>
+                  <td className="num">{fmt(totalRevenue)}{tablet && <small>{t("себест.", "tannarx")} {fmt(totalCogs)}</small>}</td>
+                  {!tablet && <td className="num" data-quiet>{fmt(totalCogs)}</td>}
+                  <td className="num" style={{ color: profitInk(totalProfit) }}>{fmt(totalProfit)}</td>
+                  <td className="num">{formatPct(totalMargin, { digits: 0 })}</td>
+                  <td className="num">{totalOrders}</td>
+                </tr>
+              </tfoot>
             </table>
-          </CardTable>
+          )}
 
           {trendError ? (
             <SectionNotice
@@ -238,74 +151,57 @@ export function PnLPaymentBreakdown({
               retryLabel={t("Повторить", "Qayta urinish")}
             />
           ) : trend.length > 0 ? (
-            <div style={{ overflowX: "auto" }}>
-              <div style={{ height: "300px", minWidth: `${Math.max(trend.length * 76, 360)}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={trend} margin={{ top: 8, right: 16, left: 8, bottom: 4 }}>
-                    <CartesianGrid vertical={false} stroke={COLORS.border} strokeWidth={1} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
-                      axisLine={{ stroke: COLORS.border }}
-                      tickLine={false}
-                      interval={0}
-                    />
-                    <YAxis
-                      width={64}
-                      tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(v: number) =>
-                        new Intl.NumberFormat(lang === "uz" ? "uz" : "ru", {
-                          notation: "compact",
-                          maximumFractionDigits: 1,
-                        }).format(v)
-                      }
-                    />
-                    <Tooltip cursor={false} content={<ChartTooltip fmt={fmt} />} />
-                    <Legend
-                      iconType="circle"
-                      iconSize={8}
-                      wrapperStyle={{ fontSize: "12px", fontFamily: F.body, paddingTop: "12px" }}
-                    />
-                    {/* Порядок сегментов взят из PAYMENT_ORDER, а не из данных:
-                        цвет принадлежит способу оплаты, и от того, что в этом
-                        месяце не было карт, «Долг» не должен менять оттенок.
+            <div style={{ height: phone ? 250 : 300, marginTop: 24 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={trend} margin={{ top: 8, right: 4, left: 0, bottom: 4 }}>
+                  <CartesianGrid vertical={false} stroke={COLORS.border} strokeWidth={1} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
+                    axisLine={{ stroke: COLORS.border }}
+                    tickLine={false}
+                    interval="preserveStartEnd"
+                    minTickGap={8}
+                    tickMargin={8}
+                    height={34}
+                  />
+                  <YAxis
+                    width={phone ? 58 : 64}
+                    tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v: number) => compactNumber(Number(v), lang === "uz" ? "uz" : "ru")}
+                  />
+                  <Tooltip cursor={false} content={<ChartTooltip fmt={fmt} />} />
+                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", fontFamily: F.body, paddingTop: "12px" }} />
+                  {/* Порядок сегментов взят из PAYMENT_ORDER, а не из данных:
+                      цвет принадлежит способу оплаты. Обводка цветом карточки —
+                      просвет между сегментами: два соседних цвета вплотную
+                      сливаются в один блок.
 
-                        Обводка цветом карточки — это не рамка вокруг столбца, а
-                        просвет между сегментами: два соседних цвета вплотную
-                        сливаются в один блок, и граница доли не видна. */}
-                    {PAYMENT_ORDER.map((key, i) => (
-                      <Bar
-                        key={key}
-                        dataKey={key}
-                        name={paymentLabel(key, lang)}
-                        stackId="payment"
-                        fill={PAYMENT_COLORS[key]}
-                        stroke={COLORS.surface}
-                        strokeWidth={1}
-                        maxBarSize={28}
-                        radius={i === PAYMENT_ORDER.length - 1 ? [4, 4, 0, 0] : undefined}
-                        /*
-                          Столбцы рисуются сразу, без анимации входа.
-
-                          Перерисовка во время анимации (изменение ширины
-                          карточки — свернули меню, потянули окно) обрывает её
-                          и оставляет пустые группы: оси, сетка и легенда на
-                          месте, а столбцов нет вовсе. При проверке график
-                          выходил пустым каждый раз, когда карточка меняла
-                          ширину на первой секунде.
-                        */
-                        isAnimationActive={false}
-                      />
-                    ))}
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+                      Без анимации входа: перерисовка (свернули меню, потянули
+                      окно) обрывает её и оставляет пустые группы — оси и
+                      легенда на месте, а столбцов нет вовсе. */}
+                  {PAYMENT_ORDER.map((key, i) => (
+                    <Bar
+                      key={key}
+                      dataKey={key}
+                      name={paymentLabel(key, lang)}
+                      stackId="payment"
+                      fill={PAYMENT_COLORS[key]}
+                      stroke={COLORS.surface}
+                      strokeWidth={1}
+                      maxBarSize={28}
+                      radius={i === PAYMENT_ORDER.length - 1 ? [4, 4, 0, 0] : undefined}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           ) : null}
         </>
       )}
-    </div>
+    </section>
   );
 }

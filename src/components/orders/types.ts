@@ -16,7 +16,7 @@ export const PAYMENT_METHODS: Record<PaymentMethod, { ru: string; uz: string; ic
   cash:     { ru: "Наличные",    uz: "Naqd",          icon: Banknote,      color: "var(--color-success-text)" },
   transfer: { ru: "Перечисление", uz: "O'tkazma",      icon: ArrowRightLeft, color: "var(--color-primary-text)" },
   debt:     { ru: "Долг",        uz: "Qarz",          icon: AlertTriangle, color: "var(--color-warning-text)" },
-  card:     { ru: "Карта",       uz: "Plastik karta", icon: CreditCard,    color: "#9b59b6" },
+  card:     { ru: "Карта",       uz: "Plastik karta", icon: CreditCard,    color: "var(--kpi-purple)" },
 };
 
 /*

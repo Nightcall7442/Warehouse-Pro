@@ -1,88 +1,43 @@
-import { Store, AlertCircle, ChevronRight } from "lucide-react";
-import { F, COLORS } from "./constants";
-
-// COLORS carries no hover fill; --color-surface-hover is the themed one (index.css).
-const SURFACE_HOVER = "var(--color-surface-hover, #e5e3de)";
+import { ChevronRight, Store } from "lucide-react";
+import { plural } from "@/lib/plural";
 
 interface Territory { id: number; name: string; color: string | null; shopCount: number; totalDebt: string | null; }
 
+/**
+ * Территории: сколько в каждой магазинов и долга.
+ *
+ * Клетки, а не строки во всю ширину: на большом экране между именем территории
+ * и её числами было около тысячи точек пустоты, и глаз терял строку. Каждая
+ * клетка — кнопка: до неё можно дойти клавишей Tab, раньше это были просто
+ * блоки, нажимаемые только мышью.
+ */
 export function TerritoriesGrid({ territories, totalShops, lang, fmt, onSelectAll, onSelectTerritory }: {
   territories: Territory[]; totalShops: number; lang: string;
   fmt: (v: number | string | null | undefined, opts?: { decimals?: number }) => string;
   onSelectAll: () => void; onSelectTerritory: (territoryId: number) => void;
 }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-
-  const rowStyle = (isHover: boolean) => ({
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    padding: "10px 14px",
-    borderRadius: "10px",
-    cursor: "pointer" as const,
-    background: isHover ? SURFACE_HOVER : "transparent",
-    transition: "background 0.15s",
-  });
+  const shops = (n: number) => t(`${n} ${plural(n, "магазин", "магазина", "магазинов")}`, `${n} do'kon`);
 
   return (
-    <div style={{ background: COLORS.surface, borderRadius: "16px", boxShadow: "0 1px 3px rgba(0,0,0,0.06)", overflow: "hidden" }}>
-      {/* All shops row */}
-      <div
-        style={rowStyle(false)}
-        onClick={onSelectAll}
-        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = SURFACE_HOVER; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
-      >
-        <div style={{ width: "28px", height: "28px", borderRadius: "8px", background: "var(--color-primary)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Store size={14} color="#fff" />
-        </div>
-        <span style={{ flex: 1, fontSize: "13px", fontWeight: 600, color: COLORS.textPrimary, fontFamily: F.body }}>
-          {t("Все магазины", "Barcha do'konlar")}
-        </span>
-        <span style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary, fontFamily: F.body }}>
-          {totalShops}
-        </span>
-        <ChevronRight size={14} style={{ color: COLORS.textTertiary }} />
-      </div>
-
-      {/* Territory rows */}
-      {territories.map((t_: Territory) => {
-        const debt = Number(t_.totalDebt ?? 0);
-        const dotColor = t_.color || "#5b6d8a";
+    <div className="territory-grid">
+      <button type="button" className="territory" onClick={onSelectAll}>
+        <span className="territory-mark" data-all=""><Store size={18} /></span>
+        <span className="territory-name"><b>{t("Все магазины", "Barcha do'konlar")}</b><small>{shops(totalShops)}</small></span>
+        <ChevronRight size={16} className="territory-go" />
+      </button>
+      {territories.map(x => {
+        const debt = Number(x.totalDebt ?? 0);
         return (
-          <div
-            key={t_.id}
-            style={rowStyle(false)}
-            onClick={() => onSelectTerritory(t_.id)}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = SURFACE_HOVER; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
-          >
-            <div style={{ width: "10px", height: "10px", borderRadius: "50%", background: dotColor, flexShrink: 0, marginLeft: "9px" }} />
-            <span style={{ flex: 1, fontSize: "13px", color: COLORS.textPrimary, fontFamily: F.body }}>
-              {t_.name}
-            </span>
-            {debt > 0 && (
-              <span style={{
-                display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "11px", fontWeight: 600,
-                padding: "2px 7px", borderRadius: "9999px", background: "rgba(232,80,80,.12)",
-                color: "var(--color-danger-text)", fontFamily: F.body,
-              }}>
-                <AlertCircle size={9} />{fmt(debt, { decimals: 0 })}
-              </span>
-            )}
-            <span style={{ fontSize: "13px", color: COLORS.textSecondary, fontFamily: F.body }}>
-              {t_.shopCount}
-            </span>
-            <ChevronRight size={14} style={{ color: COLORS.textTertiary }} />
-          </div>
+          <button key={x.id} type="button" className="territory" onClick={() => onSelectTerritory(x.id)}>
+            <span className="territory-mark" style={{ "--dot": x.color || "var(--color-text-tertiary)" } as React.CSSProperties} />
+            <span className="territory-name"><b>{x.name}</b><small>{shops(x.shopCount)}</small></span>
+            {debt > 0 && <span className="territory-debt"><small>{t("долг", "qarz")}</small>{fmt(debt, { decimals: 0 })}</span>}
+            <ChevronRight size={16} className="territory-go" />
+          </button>
         );
       })}
-
-      {territories.length === 0 && (
-        <div style={{ padding: "20px", textAlign: "center", color: COLORS.textTertiary, fontSize: "13px" }}>
-          {t("Нет территорий", "Territoriyalar yo'q")}
-        </div>
-      )}
+      {territories.length === 0 && <p className="territory-empty">{t("Нет территорий", "Territoriyalar yo'q")}</p>}
     </div>
   );
 }

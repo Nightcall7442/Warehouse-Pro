@@ -1,228 +1,132 @@
 /**
- * Import router tests — territory column support.
- * Tests that shops can be imported with territory assignment.
+ * Загрузка магазинов: точки, территории, координаты, повторы.
+ *
+ * ── Что было ────────────────────────────────────────────────────────────────
+ *
+ *   · Новая территория из файла заводилась, а магазин к ней не привязывался:
+ *     номер искали по району. Из района при этом рождалась вторая, лишняя.
+ *   · Территории заводились и ради строк, которые потом пропускались.
+ *   · У сети из пяти точек ИНН общий — и четыре точки терялись как «уже есть».
+ *   · Координаты ложились в базу текстом из ячейки: «41,311» отвергала сама
+ *     база, а широта без долготы проходила.
+ *
+ * Прежний набор повторял логику импорта у себя и проверял этот повтор.
  */
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { makeConditionEvaluator } from "./helpers/fake-conditions";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { shops, territories } from "@db/schema";
+import { everyTable, memoryDb } from "./helpers/memory-db";
+import { csv } from "./helpers/sheets";
 
-// ── Mocks ───────────────────────────────────────────────────────────────────
-vi.mock("../queries/connection", () => ({ getDb: () => mockDb }));
-vi.mock("../lib/cache", () => ({ withCache: async (_k: string, _t: number, produce: () => unknown) => produce(), cache: { invalidate: vi.fn(), invalidatePrefix: vi.fn() } }));
+let base = memoryDb(everyTable());
+vi.mock("../queries/connection", () => ({ getDb: () => base.db }));
+vi.mock("../lib/feature-gating", () => ({ hasSubscriptionAccess: async () => true, checkSubscriptionAccess: async () => true, invalidateSubscriptionAccess: () => {} }));
 vi.mock("../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("drizzle-orm", () => ({
-  eq:  (col: unknown, val: unknown) => ({ __kind: "eq", col, val }),
-  and: (...conds: unknown[]) => ({ __kind: "and", conds }),
-  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ __kind: "sql", strings, values }),
-}));
+vi.mock("../lib/redis", () => ({ getRedis: () => null, isRedisAvailable: () => false, subscribeChannel: () => false, publishChannel: () => {}, INSTANCE_ID: "t" }));
 
-// ── In-memory tables ────────────────────────────────────────────────────────
-type FakeShop = {
-  id: number;
-  tenantId: number;
-  name: string;
-  ownerName?: string;
-  phone?: string;
-  city?: string;
-  district?: string;
-  address?: string;
-  debt: string;
-  gpsLat?: string;
-  gpsLng?: string;
-  territoryId?: number | null;
-  notes?: string;
-  status: string;
-};
+const api = async () => (await import("../import-router")).importRouter.createCaller({
+  req: new Request("http://localhost/"), resHeaders: new Headers(), db: base.db,
+  user: { id: 7, tenantId: 1, role: "operator", status: "active", name: "Рахимова Шахноза", email: "o@t" },
+  tenant: { id: 1, slug: "t", name: "T", plan: "trial", status: "active", settings: {} },
+} as never);
+const load = async (lines: string[]) => (await api()).executeImport({ type: "shops", base64: csv(lines), filename: "магазины.csv" });
+const look = async (lines: string[]) => (await api()).previewImport({ type: "shops", base64: csv(lines), filename: "магазины.csv" });
+const zones = () => base.rows(territories).map(z => z.name);
+const placed = () => base.rows(shops).map(s => [s.name, base.rows(territories).find(z => z.id === s.territory_id)?.name ?? null]);
 
-type FakeTerritory = {
-  id: number;
-  tenantId: number;
-  name: string;
-};
+beforeEach(() => { base = memoryDb(everyTable()); });
 
-let shopsTable: FakeShop[] = [];
-let territoriesTable: FakeTerritory[] = [];
-let nextId = 1;
+describe("территория", () => {
+  it("новая заводится, и магазины сразу в ней; лишней из района не появляется", async () => {
+    const file = ["Название;Район;Территория", "Рахмат;Сергели;Юг", "Барака;Чиланзар;юг ", "Умид;Сергели;", "Файз;;"];
+    expect((await look(file)).notes).toEqual(["Новые территории: Юг, Сергели"]);
+    expect(zones()).toEqual([]);
+    await load(file);
+    expect(zones()).toEqual(["Юг", "Сергели"]);
+    expect(placed()).toEqual([["Рахмат", "Юг"], ["Барака", "Юг"], ["Умид", "Сергели"], ["Файз", null]]);
+  });
 
-function resetTables() {
-  shopsTable = [];
-  territoriesTable = [];
-  nextId = 1;
-}
+  it("уже заведённая узнаётся без оглядки на регистр и вид апострофа", async () => {
+    base.put(territories, { id: 5, tenantId: 1, name: "Bo'ston" });
+    base.put(territories, { id: 6, tenantId: 2, name: "Чужая" });
+    await load(["Название;Территория", "Рахмат;BO‘STON", "Барака;Чужая"]);
+    expect(base.rows(territories).map(z => [z.tenant_id, z.name])).toEqual([[1, "Bo'ston"], [2, "Чужая"], [1, "Чужая"]]);
+    expect(base.rows(shops).map(s => s.territory_id)).toEqual([5, 7]);
+  });
 
-// ── Mock DB ─────────────────────────────────────────────────────────────────
-/**
- * Разбор условий отдан общему строгому разборщику.
- *
- * Местная копия считала выполненным всё, чего не понимала: из операторов она
- * знала не более двух-трёх, а остальные — включая `isNull` и `inArray` —
- * молча проходили. Убери кто-нибудь такой фильтр из продакшена, тест остался
- * бы зелёным.
- *
- * treatMissingColumnAsMatch оставлен намеренно: строки этого стенда описаны
- * частично, и без послабления упали бы проверки, к самому продукту отношения
- * не имеющие. Флаг виден здесь при чтении и снимается отдельно, вместе с
- * доописыванием строк.
- */
-const evalCond = makeConditionEvaluator({
-  fieldOf: col => columnToFieldName.get(col as object) ?? (col as { name?: string } | null)?.name,
-  treatMissingColumnAsMatch: true,
-  // Сырой sql`` этот стенд не воспроизводит; условие считается выполненным.
-  // Решение записано здесь, а не спрятано в умолчании разборщика.
-  rawSql: () => true,
+  it("ради строки, которая не загрузится, территория не заводится", async () => {
+    base.put(shops, { id: 1, tenantId: 1, name: "Рахмат", phone: "+998901111111" });
+    const r = await load(["Название;Телефон;Долг;Территория", "Рахмат;90 111-11-11;;Север", "Кривой;;много;Восток"]);
+    expect(r).toMatchObject({ success: 0, notes: [] });
+    expect(zones()).toEqual([]);
+  });
 });
 
-const columnToFieldName = new Map<object, string>();
-
-function makeMockDb() {
-  return {
-    select: () => ({
-      from: (table: unknown) => ({
-        where: (cond: unknown) => ({
-          limit: () => {
-            const name = tableOf(table);
-            const rows = rowsFor(name).filter(r => evalCond(r, cond));
-            return Promise.resolve(rows.slice(0, 1));
-          },
-          orderBy: () => {
-            const name = tableOf(table);
-            const rows = rowsFor(name).filter(r => evalCond(r, cond));
-            return Promise.resolve(rows);
-          },
-        }),
-      }),
-    }),
-    insert: (table: unknown) => ({
-      values: (vals: Record<string, unknown> | Record<string, unknown>[]) => {
-        const name = tableOf(table);
-        const rows = rowsFor(name);
-        const arr = Array.isArray(vals) ? vals : [vals];
-        for (const v of arr) {
-          const row = { ...v, id: nextId++ };
-          rows.push(row as FakeShop);
-        }
-        return Promise.resolve([{ insertId: nextId - 1 }]);
-      },
-    }),
-    execute: vi.fn(() => Promise.resolve([])),
-    transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(makeMockDb()),
-  };
-}
-
-function tableOf(table: unknown): string {
-  if (typeof table === "object" && table !== null && "name" in table) return (table as { name: string }).name;
-  return "unknown";
-}
-
-function rowsFor(name: string): FakeShop[] | FakeTerritory[] {
-  if (name === "shops") return shopsTable;
-  if (name === "territories") return territoriesTable;
-  return [];
-}
-
-let mockDb: ReturnType<typeof makeMockDb>;
-
-// ── Tests ───────────────────────────────────────────────────────────────────
-describe("Import — territory column", () => {
-  beforeEach(() => {
-    resetTables();
-    mockDb = makeMockDb();
+describe("повторы", () => {
+  it("точки одной сети — с общим ИНН — заводятся все", async () => {
+    const file = [
+      "Название;Телефон;Адрес;ИНН",
+      "Korzinka;+998901111111;Навои 1;301111111",
+      "Korzinka;+998902222222;Чиланзар 5;301111111",
+      "Korzinka;+998902222222;Юнусабад 9;301111111",
+      "Korzinka Go;;Мирабад 3;301111111",
+    ];
+    expect((await load(file)).success).toBe(4);
+    expect(await load(file)).toMatchObject({ success: 0, skippedCount: 4, errorCount: 0 });
   });
 
-  it("SHOP_COLUMNS includes territory mapping", async () => {
-    // Dynamically import to get the SHOP_COLUMNS
-    const mod = await import("../import-router");
-    // The router is exported, we can check its structure
-    expect(mod.importRouter).toBeDefined();
+  it("магазин узнаётся по телефону в любой записи, а с ИНН — и под другим названием", async () => {
+    base.put(shops, { id: 1, tenantId: 1, name: "Рахмат", phone: "+998 90 111-11-11" });
+    base.put(shops, { id: 2, tenantId: 1, name: "ООО Барака", phone: "+998902222222", taxId: "301111111" });
+    base.put(shops, { id: 3, tenantId: 1, name: "Закрытый", phone: "+998903333333", status: "inactive" });
+    const r = await load(["Название;Телефон;ИНН", "рахмат;901111111;", "Барака;998902222222;301111111", "Закрытый;903333333;", "Рахмат;+998904444444;", "Барака 2;+998905555555;301111111"]);
+    expect(r.skipped).toEqual(["Строка 2: «рахмат» — уже есть", "Строка 3: «Барака» — уже есть", "Строка 4: «Закрытый» — уже есть, в архиве"]);
+    // Рахмат с другим телефоном и вторая точка с тем же ИНН — новые.
+    expect(r.success).toBe(2);
   });
 
-  it("territory column is mapped in import", () => {
-    // Test the column mapping logic directly
-    const SHOP_COLUMNS: Record<string, string> = {
-      "название": "name", "name": "name",
-      "территория": "territory", "territory": "territory",
-    };
-
-    expect(SHOP_COLUMNS["территория"]).toBe("territory");
-    expect(SHOP_COLUMNS["territory"]).toBe("territory");
+  it("новая точка сети с телефоном и ИНН головного офиса — не «уже есть»", async () => {
+    base.put(shops, { id: 1, tenantId: 1, name: "Хумо №1", phone: "+998901111111", taxId: "301111111", address: "Навои 1" });
+    const r = await load(["Название;Телефон;Адрес;ИНН", "Хумо №3;901111111;Чиланзар 5;301111111", "ООО Хумо;901111111;;301111111", "Хумо на Навои;901111111;навои  1;301111111"]);
+    expect(base.rows(shops).map(s => s.name)).toEqual(["Хумо №1", "Хумо №3"]);
+    expect(r.skipped).toEqual(["Строка 3: «ООО Хумо» — уже есть", "Строка 4: «Хумо на Навои» — уже есть"]);
   });
 
-  it("territory name is resolved to ID during import", () => {
-    // Pre-populate territories
-    territoriesTable.push(
-      { id: 1, tenantId: 1, name: "Ташкент" },
-      { id: 2, tenantId: 1, name: "Самарканд" },
-    );
-
-    // Simulate territory resolution logic
-    const territoryMap = new Map(territoriesTable.map(t => [t.name.toLowerCase().trim(), t.id]));
-
-    const terrName = "Ташкент";
-    const territoryId = territoryMap.get(terrName.toLowerCase());
-
-    expect(territoryId).toBe(1);
+  it("тёзка с другим телефоном назван до загрузки: справочник без телефонов удваивался", async () => {
+    base.put(shops, { id: 1, tenantId: 1, name: "Рахмат" });
+    base.put(shops, { id: 2, tenantId: 1, name: "Барака", phone: "+998902222222" });
+    const seen = await look(["Название;Телефон", "рахмат;901111111", "Барака;902222222", "Умид;903333333"]);
+    expect(seen).toMatchObject({ ready: 2, skippedCount: 1 });
+    expect(seen.notes).toEqual([expect.stringMatching(/^Магазины с таким названием уже есть, но с другим телефоном или адресом: рахмат\. Загрузятся как новые/)]);
   });
 
-  it("unknown territory is skipped (not created)", () => {
-    territoriesTable.push({ id: 1, tenantId: 1, name: "Ташкент" });
+  it("строка дважды в одном файле — одна точка", async () => {
+    const r = await load(["Название;Телефон;Адрес", "Рахмат;901111111;Навои 1", "Рахмат;901111111;", "Рахмат;901111111;Навои 1"]);
+    expect(r).toMatchObject({ success: 1, skipped: ["Строка 3: «Рахмат» повторяет строку 2", "Строка 4: «Рахмат» повторяет строку 2"] });
+  });
+});
 
-    const territoryMap = new Map(territoriesTable.map(t => [t.name.toLowerCase().trim(), t.id]));
+describe("координаты", () => {
+  const points = () => base.rows(shops).map(s => [Number(s.gps_lat), Number(s.gps_lng)]);
 
-    const terrName = "Неизвестный город";
-    const territoryId = territoryMap.get(terrName.toLowerCase());
-
-    expect(territoryId).toBeUndefined();
+  it("двумя столбцами, парой в одном и ссылкой на карту", async () => {
+    await load(["Название;Широта;Долгота", "Рахмат;41,3111;69.2797"]);
+    await load(["Название;Координаты", "Барака;41.3603, 69.2853", "Умид;https://yandex.uz/maps/?pt=69.2564,41.2934&z=17"]);
+    expect(points()).toEqual([[41.3111, 69.2797], [41.3603, 69.2853], [41.2934, 69.2564]]);
   });
 
-  it("empty territory field results in null territoryId", () => {
-    const terrName = "";
-    const territoryId = terrName.trim() ? undefined : undefined;
-
-    expect(territoryId).toBeUndefined();
+  it("половина, мусор и перепутанные — ошибка строки; ноль и ноль — не точка в океане", async () => {
+    const r = await load(["Название;Широта;Долгота", "Половина;41.3;", "Мусор;тут;69", "Далеко;141;69", "Ноль;0;0"]);
+    expect(r.errors).toEqual([
+      "Строка 2: Координаты: нужны и широта, и долгота",
+      "Строка 3: Широта: «тут» — не координата, нужно число вроде 41.3603",
+      "Строка 4: Широта: «141» — не координата, нужно число вроде 41.3603",
+    ]);
+    expect(base.rows(shops)).toMatchObject([{ name: "Ноль", gps_lat: null, gps_lng: null }]);
   });
 
-  it("falls back to district when territory is empty", () => {
-    territoriesTable.push(
-      { id: 1, tenantId: 1, name: "Ташкент" },
-      { id: 2, tenantId: 1, name: "Юнусабад" },
-    );
-
-    const territoryMap = new Map(territoriesTable.map(t => [t.name.toLowerCase().trim(), t.id]));
-
-    // Simulate the import logic: try territory first, then district
-    let territoryId: number | undefined;
-    const terrName: string = ""; // empty territory column
-    const districtName = "Юнусабад";
-
-    if (terrName) {
-      territoryId = territoryMap.get(terrName.toLowerCase());
-    }
-    // Fallback to district
-    if (!territoryId && districtName) {
-      territoryId = territoryMap.get(districtName.toLowerCase());
-    }
-
-    expect(territoryId).toBe(2);
-  });
-
-  it("territory column takes priority over district", () => {
-    territoriesTable.push(
-      { id: 1, tenantId: 1, name: "Ташкент" },
-      { id: 2, tenantId: 1, name: "Юнусабад" },
-    );
-
-    const territoryMap = new Map(territoriesTable.map(t => [t.name.toLowerCase().trim(), t.id]));
-
-    let territoryId: number | undefined;
-    const terrName = "Ташкент";
-    const districtName = "Юнусабад";
-
-    if (terrName) {
-      territoryId = territoryMap.get(terrName.toLowerCase());
-    }
-    if (!territoryId && districtName) {
-      territoryId = territoryMap.get(districtName.toLowerCase());
-    }
-
-    expect(territoryId).toBe(1); // territory takes priority
+  it("нечитаемые «Координаты» магазин не задерживают, но названы", async () => {
+    const r = await load(["Название;Локация", "Рахмат;напротив рынка"]);
+    expect(r.success).toBe(1);
+    expect(r.notes).toEqual([expect.stringMatching(/^Координаты не разобрать: 1/)]);
   });
 });

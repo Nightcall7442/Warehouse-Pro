@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { useSearchParams } from "react-router";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useChosenInView } from "@/hooks/useChosenInView";
 import { ROLES } from "@contracts/types";
 import {
   User, Bell, Building2, SunMoon, Database, Warehouse, Palette, ShieldCheck, Tags, KeyRound, FileText, Truck,
@@ -21,6 +22,8 @@ import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
 import { OperatorAccess } from "@/components/settings/OperatorAccess";
 import { SectionHeader } from "@/components/settings/ui";
+import { PageHead } from "@/components/PageHead";
+import type { KpiColor } from "@/components/KpiIcon";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PhoneProfile } from "@/components/phone/PhoneProfile";
 
@@ -45,41 +48,50 @@ import { PhoneProfile } from "@/components/phone/PhoneProfile";
  *
  * ── Как сейчас ──────────────────────────────────────────────────────────────
  *
- * Одна карточка, внутри — рельс разделов и содержимое, разделённые линией.
- * Одна поверхность, один радиус, одна тень. Заголовок раздела объясняет, что
- * именно здесь настраивается. Выбранный раздел попадает в адрес, поэтому
- * ссылку на «Настройки → Брендинг» можно передать, а перезагрузка не
- * возвращает на «Профиль».
+ * Разделы стоят своей колонкой и не уезжают при прокрутке; открытый раздел —
+ * карточка рядом. На планшете колонка съедала треть ширины, и поля сжимались
+ * до двухсот точек — там разделы лежат рядами над карточкой. На телефоне это
+ * лента: тринадцать пунктов в столбик заняли бы весь первый экран, а открытый
+ * раздел лента показывает сама — раньше «Склады» и «1С» оставались за краем,
+ * и было не видно, где находишься.
+ *
+ * Выбранный раздел попадает в адрес, поэтому ссылку на «Настройки → Брендинг»
+ * можно передать, а перезагрузка не возвращает на «Профиль».
  */
 
 type Section = {
   key: string;
   Icon: typeof User;
+  /** Цвет значка в заголовке раздела. */
+  color: KpiColor;
   titleRu: string; titleUz: string;
   descRu: string;  descUz: string;
   /** Кому раздел показывается. Без поля — всем. */
   roles?: string[];
+  /** Внутри свои карточки — общая вокруг них была бы лишней рамкой. */
+  flat?: boolean;
   Comp: () => ReactElement;
 };
 
 const SECTIONS: Section[] = [
   {
     key: "profile", Icon: User,
-    titleRu: "Профиль",     titleUz: "Profil",
+    color: "blue", titleRu: "Профиль",     titleUz: "Profil",
     descRu: "Имя и телефон, логин и пароль, вход с кодом из приложения и сеансы.",
     descUz: "Ism va telefon, login va parol, ilova kodi bilan kirish va seanslar.",
+    flat: true,
     Comp: ProfileSettings,
   },
   {
     key: "company", Icon: Building2, roles: ["ceo"],
-    titleRu: "Компания",    titleUz: "Kompaniya",
+    color: "indigo", titleRu: "Компания",    titleUz: "Kompaniya",
     descRu: "Реквизиты организации — они попадают в накладные, счета и печатные формы.",
     descUz: "Tashkilot rekvizitlari — ular hujjatlar va chop etiladigan shakllarga tushadi.",
     Comp: CompanySettings,
   },
   {
     key: "branding", Icon: Palette, roles: ["ceo"],
-    titleRu: "Брендинг",    titleUz: "Brending",
+    color: "purple", titleRu: "Брендинг",    titleUz: "Brending",
     descRu: "Логотип и цвета, которыми приложение показывается вашим сотрудникам и на экране входа.",
     descUz: "Logotip va ranglar — ilova xodimlaringizga va kirish ekranida shunday ko'rinadi.",
     Comp: BrandingSettings,
@@ -87,28 +99,28 @@ const SECTIONS: Section[] = [
   {
     // Накладные — рядом с брендингом: это тоже оформление, а не реквизит.
     key: "invoices", Icon: FileText, roles: ["ceo"],
-    titleRu: "Накладные", titleUz: "Yuk xatlari",
+    color: "orange", titleRu: "Накладные", titleUz: "Yuk xatlari",
     descRu: "Шаблон накладной и что на ней печатать: телефон магазина, агент, долг, штрих-код, экземпляры.",
     descUz: "Yuk xati shabloni va unda nimani chop etish: do'kon telefoni, agent, qarz, shtrix-kod, nusxalar.",
     Comp: InvoiceSettings,
   },
   {
     key: "warehouses", Icon: Warehouse, roles: ["ceo"],
-    titleRu: "Склады",      titleUz: "Omborxonalar",
+    color: "teal", titleRu: "Склады",      titleUz: "Omborxonalar",
     descRu: "Склады организации и тот, который подставляется по умолчанию.",
     descUz: "Tashkilot omborxonalari va sukut bo'yicha tanlanadigani.",
     Comp: WarehouseSettings,
   },
   {
     key: "van", Icon: Truck, roles: ["ceo"],
-    titleRu: "Ван-селлинг", titleUz: "Van-selling",
+    color: "amber", titleRu: "Ван-селлинг", titleUz: "Van-selling",
     descRu: "Продажа с машины: курьер берёт товар со склада, продаёт магазинам и вечером рассчитывается.",
     descUz: "Mashinadan sotuv: kuryer ombordan tovar oladi, do'konlarga sotadi va kechqurun hisob-kitob qiladi.",
     Comp: VanSettings,
   },
   {
     key: "control", Icon: ShieldCheck, roles: ["ceo"],
-    titleRu: "Контроль", titleUz: "Nazorat",
+    color: "green", titleRu: "Контроль", titleUz: "Nazorat",
     descRu: "Слово магазина по чеку и индекс риска по сотруднику: куда смотреть сначала.",
     descUz: "Chek bo'yicha do'kon so'zi va xodim bo'yicha xavf indeksi: avval qayerga qarash.",
     Comp: ControlSettings,
@@ -122,7 +134,7 @@ const SECTIONS: Section[] = [
       вызывались ниоткуда.
     */
     key: "prices", Icon: Tags, roles: ["ceo", "operator"],
-    titleRu: "Прайс-листы", titleUz: "Narx ro'yxatlari",
+    color: "coral", titleRu: "Прайс-листы", titleUz: "Narx ro'yxatlari",
     descRu: "Свои цены для отдельных магазинов. Цену даёт список с бо́льшим приоритетом.",
     descUz: "Alohida do'konlar uchun narxlar. Narxni yuqori ustuvorlikdagi ro'yxat beradi.",
     Comp: PriceListSettings,
@@ -134,7 +146,7 @@ const SECTIONS: Section[] = [
       существовало, а войти в него было нечем.
     */
     key: "apikeys", Icon: KeyRound, roles: ["ceo"],
-    titleRu: "Ключи API", titleUz: "API kalitlari",
+    color: "gray", titleRu: "Ключи API", titleUz: "API kalitlari",
     descRu: "Доступ к вашим данным для чужой программы. Ключ виден один раз — потом только выпустить новый.",
     descUz: "Boshqa dastur uchun ma'lumotlaringizga kirish. Kalit bir marta ko'rinadi.",
     Comp: ApiKeySettings,
@@ -147,7 +159,7 @@ const SECTIONS: Section[] = [
       организации: где-то оператор правая рука, где-то человек на телефоне.
     */
     key: "access", Icon: ShieldCheck, roles: ["ceo"],
-    titleRu: "Права оператора", titleUz: "Operator huquqlari",
+    color: "indigo", titleRu: "Права оператора", titleUz: "Operator huquqlari",
     descRu: "Что оператор может делать в вашей организации. Выключенное закрыто и на сервере, не только в кнопках.",
     descUz: "Operator tashkilotingizda nima qila oladi. O'chirilgani serverda ham yopiladi.",
     // Раздел настроек рисуется без доводов: организация берётся из ключа
@@ -162,21 +174,21 @@ const SECTIONS: Section[] = [
       в чат учётной записи. Раздел, который ничего не меняет, — тупик.
     */
     key: "telegram", Icon: Bell, roles: ROLES.filter(r => r !== "superadmin"),
-    titleRu: "Telegram",    titleUz: "Telegram",
+    color: "blue", titleRu: "Telegram",    titleUz: "Telegram",
     descRu: "Уведомления о заказах, статусах доставки и низких остатках в Telegram.",
     descUz: "Buyurtmalar, yetkazish holati va kam qoldiq haqida Telegram xabarlari.",
     Comp: TelegramSettings,
   },
   {
     key: "onec", Icon: Database, roles: ["ceo"],
-    titleRu: "1С",          titleUz: "1C",
+    color: "orange", titleRu: "1С",          titleUz: "1C",
     descRu: "Обмен номенклатурой и заказами с 1С:Предприятие.",
     descUz: "1C:Korxona bilan nomenklatura va buyurtmalar almashinuvi.",
     Comp: OneCSettings,
   },
   {
     key: "appearance", Icon: SunMoon,
-    titleRu: "Внешний вид", titleUz: "Ko'rinish",
+    color: "purple", titleRu: "Внешний вид", titleUz: "Ko'rinish",
     descRu: "Тема оформления и язык интерфейса. Настройка личная — на других сотрудников не влияет.",
     descUz: "Mavzu va interfeys tili. Sozlama shaxsiy — boshqa xodimlarga ta'sir qilmaydi.",
     Comp: AppearanceSettings,
@@ -223,48 +235,37 @@ function FullSettings() {
     }, { replace: true });
   };
 
-  return (
-    <div className="max-w-5xl mx-auto animate-fade-up">
-      <header className="mb-6">
-        <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">
-          {t("Настройки", "Sozlamalar")}
-        </h1>
-        <p className="text-sm text-secondary mt-1">
-          {/* У суперадмина организации и подключений здесь нет — только свой профиль и вид. */}
-          {user?.role === "superadmin"
-            ? t("Ваш профиль и внешний вид", "Profilingiz va ko'rinish")
-            : t("Организация, оформление и подключения", "Tashkilot, ko'rinish va ulanishlar")}
-        </p>
-      </header>
+  // Телефон: лента разделов длиннее экрана — открытый раздел ставится на виду.
+  const strip = useChosenInView<HTMLElement>(active);
 
-      <div className="neo-card neo-card-static p-0 flex flex-col md:flex-row">
-        {/* ── Рельс разделов ───────────────────────────────────────────────
-            На узком экране — горизонтальная лента с прокруткой: семь пунктов
-            в столбик занимали бы весь первый экран телефона. */}
-        <nav aria-label={t("Разделы настроек", "Sozlamalar bo'limlari")}
-          className="md:w-56 flex-shrink-0 flex md:flex-col gap-1 p-2 overflow-x-auto md:overflow-visible border-b md:border-b-0 md:border-r border-border-subtle">
-          {sections.map(s => {
-            const Icon = s.Icon;
-            const selected = active === s.key;
-            return (
-              <button key={s.key} onClick={() => select(s.key)}
-                aria-current={selected ? "page" : undefined}
-                className={`flex items-center gap-2.5 h-[44px] px-3 rounded-lg text-left text-sm whitespace-nowrap transition-colors flex-shrink-0 md:w-full ${
-                  selected
-                    ? "font-semibold text-primary"
-                    : "font-medium text-secondary hover:text-primary"
-                }`}
-                style={selected ? { background: "var(--color-primary-subtle, color-mix(in srgb, var(--color-primary) 12%, transparent))" } : undefined}>
-                <Icon size={16} className="flex-shrink-0" />
-                {lang === "uz" ? s.titleUz : s.titleRu}
-              </button>
-            );
-          })}
+  return (
+    <div className="page-stack animate-fade-up">
+      <PageHead quiet title={t("Настройки", "Sozlamalar")}
+        /* У суперадмина организации и подключений здесь нет — только свой профиль и вид. */
+        subtitle={user?.role === "superadmin"
+          ? t("Ваш профиль и внешний вид", "Profilingiz va ko'rinish")
+          : t("Организация, оформление и подключения", "Tashkilot, ko'rinish va ulanishlar")} />
+
+      <div className="set-grid">
+        <nav ref={strip} aria-label={t("Разделы настроек", "Sozlamalar bo'limlari")} className="set-nav tabs-strip">
+          <div className="range-pills">
+            {sections.map(s => {
+              const Icon = s.Icon;
+              const selected = active === s.key;
+              return (
+                <button key={s.key} type="button" onClick={() => select(s.key)}
+                  aria-current={selected ? "page" : undefined}
+                  className={`range-pill${selected ? " active" : ""}`}>
+                  <Icon size={17} />{lang === "uz" ? s.titleUz : s.titleRu}
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
-        {/* ── Содержимое раздела ─────────────────────────────────────────── */}
-        <div className="flex-1 min-w-0 p-6 sm:p-8">
+        <div className={current.flat ? "set-body" : "set-body section-card"}>
           <SectionHeader
+            icon={current.Icon} color={current.color}
             title={lang === "uz" ? current.titleUz : current.titleRu}
             description={
               // Консоль платформы только русская — языка в «Внешнем виде» у суперадмина нет.

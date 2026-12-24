@@ -7,6 +7,9 @@ import { Check, Inbox, PhoneCall } from "lucide-react";
 import { formatUzPhone } from "@contracts/signup";
 import { errorText } from "@/lib/error-text";
 
+/** Какая форма сайта прислала заявку (LeadForm, source). Незнакомое имя показываем как есть. */
+const FROM: Record<string, string> = { hero: "форма вверху сайта", cta: "форма внизу сайта" };
+
 /**
  * Заявки с лендинга.
  *
@@ -69,7 +72,7 @@ export function LeadInbox() {
                   </div>
                   <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", marginTop: 3 }}>
                     {l.createdAt ? format(new Date(l.createdAt), "dd.MM.yyyy HH:mm") : ""}
-                    {l.source ? ` · ${l.source}` : ""}
+                    {l.source ? ` · ${FROM[l.source] ?? l.source}` : ""}
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1 flex-shrink-0">

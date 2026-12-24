@@ -42,13 +42,12 @@ const ORDERS: BulkOrder[] = [
   },
 ];
 
-function open(onSave: (e: BulkEntry[]) => void) {
-  return render(
-    <LangProvider>
-      <BulkCompletionModal open onClose={() => {}} orders={ORDERS} currency="сум" saving={false} onSave={onSave} />
-    </LangProvider>,
-  );
-}
+const window_ = (onSave: (e: BulkEntry[]) => void, orders = ORDERS, missing = 0) => (
+  <LangProvider>
+    <BulkCompletionModal open onClose={() => {}} orders={orders} missing={missing} currency="сум" saving={false} onSave={onSave} />
+  </LangProvider>
+);
+const open = (onSave: (e: BulkEntry[]) => void, orders = ORDERS, missing = 0) => render(window_(onSave, orders, missing));
 
 const payField = (orderNumber: string) => screen.getByLabelText(new RegExp(`Оплачено ${orderNumber}`));
 const save = () => fireEvent.click(screen.getByRole("button", { name: /Записать/ }));
@@ -60,9 +59,9 @@ describe("массовое завершение заказов", () => {
     const onSave = vi.fn();
     open(onSave);
     // Первый заказ ничего не платил — остаток равен сумме.
-    expect((payField("№101") as HTMLInputElement).value).toBe("300000");
+    expect((payField("№101") as HTMLInputElement).value.replace(/\D/g, "")).toBe("300000");
     // По второму уже принято 50 000 из 200 000 — предлагается 150 000.
-    expect((payField("№102") as HTMLInputElement).value).toBe("150000");
+    expect((payField("№102") as HTMLInputElement).value.replace(/\D/g, "")).toBe("150000");
   });
 
   it("отправляет все строки каждого заказа", () => {
@@ -121,6 +120,58 @@ describe("массовое завершение заказов", () => {
     // Поле оплаты осталось на 300 000, но заказ теперь стоит 200 000 —
     // больше суммы заказа принять нельзя, иначе сервер откажет.
     expect(Number(first.paidAmount)).toBeLessThanOrEqual(200000);
+  });
+
+  it("нетронутое поле идёт за остатком: вернули товар — предлагается меньше", () => {
+    open(vi.fn());
+    fireEvent.click(screen.getByRole("button", { expanded: false, name: /Первый/ }));
+    fireEvent.change(screen.getByLabelText(/Вернули Товар А/), { target: { value: "1" } });
+    expect((payField("№101") as HTMLInputElement).value.replace(/\D/g, "")).toBe("200000");
+    // Сколько вернули — деньгами: «возврат 3» складывал штуки с килограммами.
+    expect(screen.getByRole("button", { name: /Первый/ }).textContent!.replace(/\s/g, " ")).toContain("возврат на 100 000 сум");
+  });
+
+  it("заказ «в долг»: оплата не предложена, но вписать её можно", () => {
+    const onSave = vi.fn();
+    open(onSave, [{ ...ORDERS[0], paymentMethod: "debt" }, ORDERS[1]]);
+    expect((payField("№101") as HTMLInputElement).value).toBe("0");
+    expect(screen.getByText(/Заказ в долг/)).toBeTruthy();
+    save();
+    expect((onSave.mock.calls[0][0] as BulkEntry[]).map(e => e.paidAmount)).toEqual(["0.00", "150000.00"]);
+    fireEvent.change(payField("№101"), { target: { value: "70000" } });
+    expect(screen.queryByText(/Заказ в долг/)).toBeNull();
+    save();
+    expect((onSave.mock.calls[1][0] as BulkEntry[])[0].paidAmount).toBe("70000.00");
+  });
+
+  it("вписали больше остатка — запишется остаток, и строка об этом говорит", () => {
+    const onSave = vi.fn();
+    open(onSave);
+    expect(screen.queryByText(/Больше остатка/)).toBeNull();
+    fireEvent.change(payField("№102"), { target: { value: "200000" } });
+    expect(screen.getByText(/Больше остатка/).textContent!.replace(/\s/g, " ")).toBe("Больше остатка — запишется 150 000 сум");
+    save();
+    expect((onSave.mock.calls[0][0] as BulkEntry[])[1].paidAmount).toBe("150000.00");
+  });
+
+  it("единица — словом экрана, а не кодом базы; удалённые из отмеченных названы числом", () => {
+    open(vi.fn(), [{ ...ORDERS[0], items: [{ ...ORDERS[0].items[0], quantity: "85.5", unit: "kg" }, { ...ORDERS[0].items[1], unit: "pcs" }] }], 2);
+    fireEvent.click(screen.getByRole("button", { expanded: false, name: /Первый/ }));
+    const lines = document.querySelector(".batch-lines")!.textContent!.replace(/\s/g, " ");
+    expect(lines).toContain("85,5 кг × 100 000");
+    expect(lines).toContain("1 шт × 100 000");
+    expect(lines).not.toMatch(/pcs|kg/);
+    expect(screen.getByText(/Ещё 2 из отмеченных уже удалены/)).toBeTruthy();
+  });
+
+  it("набор обновился под рукой — вписанное не стёрто", () => {
+    const onSave = vi.fn();
+    const { rerender } = open(onSave);
+    fireEvent.change(payField("№101"), { target: { value: "120000" } });
+    // Второй заказ удалили на другом компьютере: список пришёл без него.
+    rerender(window_(onSave, [ORDERS[0]], 1));
+    save();
+    expect((onSave.mock.calls[0][0] as BulkEntry[]).map(e => [e.orderId, e.paidAmount])).toEqual([[1, "120000.00"]]);
   });
 
   it("нулевая оплата допустима — весь заказ уходит в долг", () => {

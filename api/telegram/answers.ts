@@ -4,6 +4,7 @@ import { orders, orderItems, products, shops, warehouseStock, users, dailyPlans,
 import { ONLINE_MINUTES } from "@contracts/online";
 import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "../lib/order-status";
 import { failuresSince } from "../services/delivery-failures";
+import { likeTerm } from "../lib/search-text";
 import { tgEscape, fmtMoney, fmtQty, inlineKeyboard, appLink, ORDER_STATE, PAY_LABEL } from "../lib/telegram";
 import { T, type Lang, type Period } from "./texts";
 import { lowStockRows, lowStockCondition, onDefaultWarehouse } from "../services/reorder";
@@ -473,7 +474,7 @@ export async function answerSearch(scope: Scope, query: string): Promise<Reply> 
     })
       .from(products)
       .leftJoin(warehouseStock, and(eq(warehouseStock.productId, products.id), onDefaultWarehouse(tenantId)))
-      .where(and(eq(products.tenantId, tenantId), eq(products.status, "active"), like(products.name, `%${needle}%`)))
+      .where(and(eq(products.tenantId, tenantId), eq(products.status, "active"), like(products.name, likeTerm(needle))))
       .groupBy(products.id, products.name, products.unit, products.unitPrice)
       .limit(5),
     db.select({
@@ -481,7 +482,7 @@ export async function answerSearch(scope: Scope, query: string): Promise<Reply> 
       lastOrder: sql<Date | null>`(select max(o.created_at) from orders o where o.shop_id = ${shops.id} and o.deleted_at is null)`,
     })
       .from(shops).leftJoin(users, eq(users.id, shops.agentId))
-      .where(and(eq(shops.tenantId, tenantId), like(shops.name, `%${needle}%`), ...(agentId ? [eq(shops.agentId, agentId)] : [])))
+      .where(and(eq(shops.tenantId, tenantId), like(shops.name, likeTerm(needle)), ...(agentId ? [eq(shops.agentId, agentId)] : [])))
       .limit(5),
   ]);
 

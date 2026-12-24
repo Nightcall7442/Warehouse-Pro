@@ -55,20 +55,17 @@ describe("предел по товарам спрашивают на каждо�
   });
 
   it("загрузка из файла", () => {
-    const src = read("api/import-router.ts");
+    const src = read("api/services/import-write.ts");
     expect(src).toContain('checkPlanLimits(db, tenantId, "products")');
     /*
-      Место читается ОДИН раз до цикла и уменьшается по ходу: запрос на каждую
-      строку — это тысяча запросов на тысячной выгрузке, и импорт вставал бы
-      по времени раньше, чем упирался в предел.
+      Место читается ОДИН раз, и пишется только то, что в него поместилось:
+      запрос на каждую строку — это тысяча запросов на тысячной выгрузке. Что
+      лишнее названо вслух, проверяет import-router.test.ts.
     */
-    const at = src.indexOf('checkPlanLimits(db, tenantId, "products")');
-    const loop = src.indexOf("for (const row of chunk)", at);
-    expect(loop, "проверка оказалась после цикла").toBeGreaterThan(at);
-    expect(src).toContain("if (room <= 0) { blockedByPlan++; continue; }");
-    expect(src).toContain("room--;");
-    // Непоместившееся называется, а не пропадает молча.
-    expect(src).toContain("позиций не заведено: предел тарифа");
+    const goods = src.slice(src.indexOf("export async function writeProducts("), src.indexOf("async function territoryIds("));
+    expect(goods.match(/roomForProducts\(/g)).toHaveLength(1);
+    expect(goods).toContain("const fitting = rows.slice(0, room);");
+    expect(goods).toContain("writeRows(db, fitting,");
   });
 
   it("обмен с 1С", () => {
@@ -97,9 +94,9 @@ describe("предел по товарам спрашивают на каждо�
       считается.
     */
     expect(productWriters().sort()).toEqual([
-      "api/import-router.ts",
       "api/product-router.ts",
       "api/services/ProductService.ts",
+      "api/services/import-write.ts",
       /*
         Заполнение песочницы предел не спрашивает — решение, а не пропуск.
 

@@ -4,6 +4,7 @@ import { createRouter, authedQuery, supervisorQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { territories, shops } from "@db/schema";
 import { eq, and, sql, isNull, inArray } from "drizzle-orm";
+import { isStillReferenced } from "./lib/db-errors";
 import { haversineKm } from "./lib/geo";
 import { territoryAt } from "./services/territory-match";
 
@@ -224,8 +225,9 @@ export const territoryRouter = createRouter({
       id: z.number(),
       name: z.string().min(1).max(255).optional(),
       color: z.string().max(7).optional(),
-      centerLat: z.number().min(-90).max(90).optional(),
-      centerLng: z.number().min(-180).max(180).optional(),
+      // null — центр убрали: раньше стёртая точка молча оставалась прежней.
+      centerLat: z.number().min(-90).max(90).nullable().optional(),
+      centerLng: z.number().min(-180).max(180).nullable().optional(),
       radiusKm: z.number().min(0.1).max(1000).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -234,8 +236,8 @@ export const territoryRouter = createRouter({
       const data: Record<string, unknown> = {};
       if (rest.name !== undefined) data.name = rest.name;
       if (rest.color !== undefined) data.color = rest.color;
-      if (rest.centerLat !== undefined) data.centerLat = rest.centerLat.toFixed(8);
-      if (rest.centerLng !== undefined) data.centerLng = rest.centerLng.toFixed(8);
+      if (rest.centerLat !== undefined) data.centerLat = rest.centerLat?.toFixed(8) ?? null;
+      if (rest.centerLng !== undefined) data.centerLng = rest.centerLng?.toFixed(8) ?? null;
       if (rest.radiusKm !== undefined) data.radiusKm = rest.radiusKm.toFixed(2);
       await db.update(territories).set(data)
         .where(and(eq(territories.id, id), eq(territories.tenantId, ctx.tenant.id)));
@@ -286,24 +288,25 @@ export const territoryRouter = createRouter({
   delete: supervisorQuery
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      await db.update(shops).set({ territoryId: null })
+      // Одной транзакцией: отказ приходил, когда магазины уже остались без
+      // территории, — «удалить нельзя», а раскладка по районам стёрта.
+      await getDb().transaction(async (tx) => {
+      await tx.update(shops).set({ territoryId: null })
         .where(and(eq(shops.territoryId, input.id), eq(shops.tenantId, ctx.tenant.id)));
       try {
-        await db.delete(territories)
+        await tx.delete(territories)
           .where(and(eq(territories.id, input.id), eq(territories.tenantId, ctx.tenant.id)));
       } catch (err: unknown) {
         // territories has no soft-delete column, so unlike shops/products a
         // restrict FK (agentTerritories, salesTargets still pointing at it)
         // can't be papered over — but it should surface as a clear business
         // rejection, not the raw MySQL 500 this used to throw.
-        const code = (err as { cause?: { code?: string }; code?: string })?.cause?.code ?? (err as { code?: string })?.code ?? "";
-        const msg = (err as { cause?: { message?: string }; message?: string })?.cause?.message ?? (err as { message?: string })?.message ?? "";
-        if (code === "ER_ROW_IS_REFERENCED" || code === "ER_ROW_IS_REFERENCED_2" || msg.includes("foreign key") || msg.includes("a child row")) {
+        if (isStillReferenced(err)) {
           throw new Error("Невозможно удалить территорию: за ней ещё закреплены агенты или планы продаж");
         }
         throw err;
       }
+      });
       return { success: true };
     }),
 

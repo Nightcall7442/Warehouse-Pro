@@ -11,11 +11,13 @@ import {
   LabelList,
   ReferenceLine,
 } from "recharts";
-import { F, COLORS, dayLabel, monthLabel, weekLabel } from "./styles";
-import { ChartTooltip } from "./ChartTooltip";
-import { SectionNotice } from "@/components/SectionNotice";
 import type { ReactNode } from "react";
+import { SectionNotice } from "@/components/SectionNotice";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { compactNumber } from "@/lib/compact-number";
+import { ChartTooltip } from "./ChartTooltip";
 import { SectionHeader } from "./SectionHeader";
+import { F, COLORS, dayLabel, monthLabel, weekLabel } from "./styles";
 
 export type ChartGranularity = "day" | "week" | "month";
 
@@ -41,26 +43,6 @@ interface PnLRevenueChartProps {
   period?: ReactNode;
 }
 
-/**
- * Подпись оси.
- *
- * Стояло «12M» и «450K» — латинские сокращения на русской странице. Потом их
- * заменил Intl с notation: "compact", но браузер без узбекских данных так и
- * отвечал «28M» и «12.5K» на узбекском экране. Ступеней всего три, и
- * словарь для них короче, чем разбор, есть ли у браузера нужный язык.
- */
-function shortMoney(lang: string) {
-  const units = lang === "uz" ? ["ming", "mln", "mlrd"] : ["тыс.", "млн", "млрд"];
-  const nf = new Intl.NumberFormat("ru", { maximumFractionDigits: 1 });
-  return (v: number) => {
-    const a = Math.abs(v);
-    if (a >= 1e9) return `${nf.format(v / 1e9)} ${units[2]}`;
-    if (a >= 1e6) return `${nf.format(v / 1e6)} ${units[1]}`;
-    if (a >= 1e3) return `${nf.format(v / 1e3)} ${units[0]}`;
-    return nf.format(v);
-  };
-}
-
 /*
   Ширина столбца — по шагу ряда, и задана точно (barSize), а не потолком
   (maxBarSize).
@@ -72,11 +54,7 @@ function shortMoney(lang: string) {
   С точной шириной пара стоит вплотную посреди своей подписи. Если тридцать
   один день не помещается, recharts сам ужимает столбцы до ширины категории.
 */
-const BAR: Record<ChartGranularity, { size: number; minWidth: number }> = {
-  day: { size: 10, minWidth: 22 },
-  week: { size: 18, minWidth: 60 },
-  month: { size: 24, minWidth: 76 },
-};
+const BAR: Record<ChartGranularity, number> = { day: 10, week: 18, month: 24 };
 
 export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: PnLRevenueChartProps) {
   const labelOf = (p: ChartPoint) =>
@@ -84,9 +62,9 @@ export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: P
     : granularity === "week" ? weekLabel(p.start, p.end, lang)
     : monthLabel(p.start.slice(0, 7), lang);
   const rows = points.map((r) => ({ ...r, label: labelOf(r) }));
+  const phone = useIsMobile();
   const last = rows.length - 1;
-  const short = shortMoney(lang);
-  const bar = BAR[granularity];
+  const short = (v: number) => compactNumber(Number(v), lang === "uz" ? "uz" : "ru");
   // Дни без продаж сервер отдаёт нулями — ось не теряет дней. Но если нулём
   // стоит весь период, график из пустых дней ничего не говорит.
   const empty = rows.every((r) => !r.revenue && !r.cogs && !r.netProfit);
@@ -97,7 +75,7 @@ export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: P
   }[granularity];
 
   return (
-    <div className="neo-card neo-card-static" style={{ padding: "24px" }}>
+    <section className="report-panel">
       <SectionHeader
         title={title}
         hint={t(
@@ -133,127 +111,129 @@ export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: P
               )}
         />
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          {/* Ширина держится минимальной на столбец: на ноутбуке 1280 при
-              двенадцати месяцах подписи оси иначе налезали друг на друга. */}
-          <div style={{ height: "340px", minWidth: `${Math.max(rows.length * bar.minWidth, 360)}px` }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} barGap={2} margin={{ top: 16, right: 56, left: 8, bottom: 4 }}>
-                {/* Сетка сплошная и только горизонтальная: пунктир читается
-                    как «порог» или «прогноз», а вертикальные линии дублируют
-                    подписи оси. */}
-                <CartesianGrid vertical={false} stroke={COLORS.border} strokeWidth={1} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
-                  axisLine={{ stroke: COLORS.border }}
-                  tickLine={false}
-                  // Тридцать одна подпись дней не помещается — recharts
-                  // прореживает их сам, оставляя первую и последнюю.
-                  interval={granularity === "day" ? "preserveStartEnd" : 0}
-                  minTickGap={12}
-                />
-                <YAxis
-                  width={64}
-                  tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={short}
-                />
-                <Tooltip cursor={false} content={<ChartTooltip fmt={fmt} />} />
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  wrapperStyle={{ fontSize: "12px", fontFamily: F.body, paddingTop: "12px" }}
-                />
-                {/*
-                  Выручка носит опознавательный синий, а не фирменный цвет.
+        // График целиком на экране: подписи оси прореживаются, а не уезжают вбок.
+        <div style={{ height: phone ? 270 : 340 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={rows} barGap={phone ? 1 : 2} margin={{ top: 18, right: phone ? 4 : 56, left: 0, bottom: 4 }}>
+              {/* Сетка сплошная и только горизонтальная: пунктир читается
+                  как «порог» или «прогноз», а вертикальные линии дублируют
+                  подписи оси. */}
+              <CartesianGrid vertical={false} stroke={COLORS.border} strokeWidth={1} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
+                axisLine={{ stroke: COLORS.border }}
+                tickLine={false}
+                interval="preserveStartEnd"
+                minTickGap={12}
+                tickMargin={10}
+                height={38}
+              />
+              <YAxis
+                width={64}
+                tick={{ fontSize: 11, fill: COLORS.textTertiary, fontFamily: F.body }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={short}
+              />
+              <Tooltip cursor={false} content={<ChartTooltip fmt={fmt} />} />
+              <Legend
+                iconType="circle"
+                iconSize={8}
+                wrapperStyle={{ fontSize: "12px", fontFamily: F.body, paddingTop: "12px" }}
+              />
+              {/*
+                Выручка носит опознавательный синий, а не фирменный цвет.
 
-                  Фирменный цвет задаёт арендатор, и рядом с ним стоит столбец
-                  себестоимости — оранжевый. В тёмной теме основной цвет по
-                  умолчанию латунный (#c9a227), и при замере пара «латунный —
-                  оранжевый» расходится всего на 8.6 из 15 нужных даже при
-                  обычном зрении, а при дальтонизме на 3.9: два соседних
-                  столбца сливались в один. Синий взят тот же, что у плитки
-                  «Выручка» вверху страницы, оранжевый — тот же, что у плитки
-                  «Себестоимость» и у полосы состава: один показатель — один
-                  оттенок по всей странице.
+                Фирменный цвет задаёт арендатор, и рядом с ним стоит столбец
+                себестоимости — оранжевый. В тёмной теме основной цвет по
+                умолчанию латунный (#c9a227), и при замере пара «латунный —
+                оранжевый» расходится всего на 8.6 из 15 нужных даже при
+                обычном зрении, а при дальтонизме на 3.9: два соседних
+                столбца сливались в один. Синий взят тот же, что у плитки
+                «Выручка» вверху страницы, оранжевый — тот же, что у плитки
+                «Себестоимость» и у полосы состава: один показатель — один
+                оттенок по всей странице.
 
-                  isAnimationActive выключен по той же причине, что у линии
-                  ниже: оборванная перерисовкой анимация оставляет пустые
-                  группы вместо столбцов.
-                */}
-                <Bar
-                  dataKey="revenue"
-                  name={t("Выручка", "Tushum")}
-                  fill="var(--kpi-blue)"
-                  radius={[4, 4, 0, 0]}
-                  barSize={bar.size}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="cogs"
-                  name={t("Себестоимость", "Tannarx")}
-                  fill="var(--kpi-orange)"
-                  radius={[4, 4, 0, 0]}
-                  barSize={bar.size}
-                  isAnimationActive={false}
-                />
-                {/* Ноль подписан отдельно: без него убыточный месяц выглядит
-                    просто «низким», а не отрицательным. */}
-                <ReferenceLine y={0} stroke={COLORS.textTertiary} strokeWidth={1} />
-                <Line
+                isAnimationActive выключен по той же причине, что у линии
+                ниже: оборванная перерисовкой анимация оставляет пустые
+                группы вместо столбцов.
+              */}
+              <Bar
+                dataKey="revenue"
+                name={t("Выручка", "Tushum")}
+                fill="var(--kpi-blue)"
+                radius={[4, 4, 0, 0]}
+                barSize={BAR[granularity]}
+                isAnimationActive={false}
+              />
+              <Bar
+                dataKey="cogs"
+                name={t("Себестоимость", "Tannarx")}
+                fill="var(--kpi-orange)"
+                radius={[4, 4, 0, 0]}
+                barSize={BAR[granularity]}
+                isAnimationActive={false}
+              />
+              {/* Ноль подписан отдельно: без него убыточный месяц выглядит
+                  просто «низким», а не отрицательным. */}
+              <ReferenceLine y={0} stroke={COLORS.textTertiary} strokeWidth={1} />
+              <Line
+                dataKey="netProfit"
+                name={t("Чистая прибыль", "Toza foyda")}
+                stroke="var(--color-success)"
+                strokeWidth={2}
+                strokeLinecap="round"
+                /*
+                  Без анимации входа — и это не про вкус.
+
+                  Точки и подпись у последней точки recharts рисует только
+                  ПОСЛЕ того, как анимация линии доиграет. Карточка меняет
+                  ширину (боковое меню, изменение окна, появление полосы
+                  прокрутки), перерисовка обрывает анимацию на середине, и
+                  сообщение о её окончании больше не приходит: линия есть, а
+                  точек и подписи нет совсем. В проверке это воспроизвелось
+                  на второй же перезагрузке.
+                */
+                isAnimationActive={false}
+                // Кольцо цветом карточки: точка остаётся видимой там, где
+                // линия проходит по столбцу.
+                dot={phone && granularity === "day" ? false : { r: granularity === "day" ? 3 : 4, fill: "var(--color-success)", stroke: COLORS.surface, strokeWidth: 2 }}
+                activeDot={{ r: 6, stroke: COLORS.surface, strokeWidth: 2 }}
+              >
+                {/* Подпись только у последней точки: число возле каждой —
+                    шум, который никто не читает, а последняя отвечает на
+                    вопрос «чем всё кончилось». */}
+                <LabelList
                   dataKey="netProfit"
-                  name={t("Чистая прибыль", "Toza foyda")}
-                  stroke="var(--color-success)"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  /*
-                    Без анимации входа — и это не про вкус.
-
-                    Точки и подпись у последней точки recharts рисует только
-                    ПОСЛЕ того, как анимация линии доиграет. Карточка меняет
-                    ширину (боковое меню, изменение окна, появление полосы
-                    прокрутки), перерисовка обрывает анимацию на середине, и
-                    сообщение о её окончании больше не приходит: линия есть, а
-                    точек и подписи нет совсем. В проверке это воспроизвелось
-                    на второй же перезагрузке.
-                  */
-                  isAnimationActive={false}
-                  // Кольцо цветом карточки: точка остаётся видимой там, где
-                  // линия проходит по столбцу.
-                  dot={{ r: granularity === "day" ? 3 : 4, fill: "var(--color-success)", stroke: COLORS.surface, strokeWidth: 2 }}
-                  activeDot={{ r: 6, stroke: COLORS.surface, strokeWidth: 2 }}
-                >
-                  {/* Подпись только у последней точки: число возле каждой —
-                      шум, который никто не читает, а последняя отвечает на
-                      вопрос «чем всё кончилось». */}
-                  <LabelList
-                    dataKey="netProfit"
-                    content={(props: { index?: number; x?: number | string; y?: number | string; value?: number | string }) => {
-                      if (props.index !== last) return null;
-                      const x = Number(props.x ?? 0);
-                      const y = Number(props.y ?? 0);
-                      return (
-                        <text
-                          x={x + 8}
-                          y={y - 8}
-                          fontSize={11}
-                          fontWeight={700}
-                          fontFamily={F.display}
-                          fill={COLORS.textPrimary}
-                        >
-                          {short(Number(props.value ?? 0))}
-                        </text>
-                      );
-                    }}
-                  />
-                </Line>
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
+                  content={(props: { index?: number; x?: number | string; y?: number | string; value?: number | string }) => {
+                    if (props.index !== last) return null;
+                    const x = Number(props.x ?? 0);
+                    const y = Number(props.y ?? 0);
+                    return (
+                      <text
+                        x={phone ? x + 2 : x + 8}
+                        y={y - 8}
+                        textAnchor={phone ? "end" : "start"}
+                        fontSize={11}
+                        fontWeight={700}
+                        fontFamily={F.display}
+                        fill={COLORS.textPrimary}
+                        // На телефоне подпись ложится на столбцы — читается по обводке цветом карточки.
+                        stroke={COLORS.surface}
+                        strokeWidth={phone ? 4 : 0}
+                        paintOrder="stroke"
+                      >
+                        {short(Number(props.value ?? 0))}
+                      </text>
+                    );
+                  }}
+                />
+              </Line>
+            </ComposedChart>
+          </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </section>
   );
 }

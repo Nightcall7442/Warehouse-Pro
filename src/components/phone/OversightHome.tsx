@@ -1,19 +1,27 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { bizToday, format } from "@/lib/business-time";
-import { AlertCircle, TrendingDown, TrendingUp, ChevronRight, PieChart, MapPin, Calendar, ShoppingBag, User, Clipboard } from "lucide-react";
+import { AlertCircle, TrendingDown, TrendingUp, PieChart, MapPin, Calendar, ShoppingBag, User, Clipboard, Banknote, Wallet, ChartLine, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
+import { plural } from "@/lib/plural";
+import { Amount } from "@/components/Amount";
+import { KpiIcon } from "@/components/KpiIcon";
+import { StatTile } from "@/components/StatTile";
+import { compactNumber } from "@/lib/compact-number";
+import { SalesChart } from "@/components/home/SalesChart";
+import { WeekBars } from "@/components/home/bars";
 import { ExpiryHomeCard } from "@/components/warehouse/ExpiryHomeCard";
 import { useExpiryHome, EXPIRY_ALERT_TYPES } from "@/components/warehouse/use-expiry-home";
 import {
-  ListCard, ListRow, SectionHead, Tile, CtaTile, EmptyState, HomeGreeting, Segmented, Sparkline, Donut,
+  ListCard, ListRow, SectionHead, Tile, CtaTile, EmptyState, HomeGreeting, Segmented, Donut,
 } from "./kit";
-import { CARD, orderTone, orderStatusWord, tone } from "./tones";
+import { CARD, orderTone, orderStatusWord } from "./tones";
 import { PlanForecastCompact } from "@/components/plans/PlanForecast";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { homeRangeDates } from "@/lib/date-range";
+import { formatPct } from "@/lib/format";
 
 /*
   Главная надзорных ролей на телефоне — SupervisorHome мобилки v8
@@ -43,7 +51,10 @@ export function OversightHome() {
   const today = bizToday();
   const shownRange = custom ?? homeRangeDates(range, today);
 
+  const { data: kpis } = trpc.dashboard.kpis.useQuery();
   const { data: trends } = trpc.dashboard.trends.useQuery(custom ? { range, ...custom } : { range });
+  // Столбики под сегодняшней выручкой — всегда последняя неделя, а не хвост периода из календаря.
+  const { data: lastWeek } = trpc.dashboard.trends.useQuery({ range: "7d" }, { enabled: custom !== null });
   const { data: statusData } = trpc.dashboard.statusBreakdown.useQuery();
   const { data: activity } = trpc.dashboard.activity.useQuery();
   const { data: allAlerts } = trpc.notification.smartAlerts.useQuery({ lang });
@@ -52,30 +63,68 @@ export function OversightHome() {
   const alerts = expiryCard ? allAlerts?.filter(a => !EXPIRY_ALERT_TYPES.has(a.type)) : allAlerts;
   const { data: aging } = trpc.shop.receivablesAging.useQuery(undefined, { retry: false });
 
-  const revenue = (trends ?? []).map(r => Number(r.revenue));
-  const ordersCount = (trends ?? []).map(r => Number(r.orderCount));
+  const chartData = (trends ?? []).map(r => ({ date: format(new Date(r.date), "dd.MM"), orders: Number(r.orderCount), revenue: Number(r.revenue) }));
+  const week = ((custom ? lastWeek : trends) ?? []).slice(-7).map(r => Number(r.revenue));
+  // Сегодня против вчера; пока вчера пусто, стрелки нет (то же правило у настольной главной).
+  const revenueDelta = kpis && kpis.yesterdayRevenue > 0 ? Math.round(((kpis.todayRevenue - kpis.yesterdayRevenue) / kpis.yesterdayRevenue) * 1000) / 10 : 0;
   const segments = (statusData ?? []).map(s => ({ status: s.status, value: Number(s.count), color: orderTone(s.status).dot }));
   const statusTotal = segments.reduce((a, s) => a + s.value, 0);
   const overdue = aging ? aging.buckets.d31_60 + aging.buckets.d60plus : 0;
 
   return (
-    <div className="space-y-5 animate-fade-up" data-testid="oversight-home">
+    <div className="space-y-4 animate-fade-up" data-testid="oversight-home">
       <HomeGreeting title={t("Главная", "Bosh sahifa")} />
 
-      {/* ── Подсказки: лента вбок ── */}
-      {alerts && alerts.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1" style={{ scrollbarWidth: "none" }}>
-          {alerts.slice(0, 4).map((a, i) => {
-            const { fill, text } = tone(a.severity);
-            const Icon = a.severity === "danger" ? AlertCircle : a.severity === "warning" ? TrendingDown : TrendingUp;
-            return (
-              <div key={i} className="flex items-center gap-2.5 flex-shrink-0" style={{ ...CARD, borderRadius: 20, padding: 14, minWidth: 220, maxWidth: 280, borderLeft: `3px solid ${fill}` }}>
-                <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: `color-mix(in srgb, ${fill} 14%, transparent)` }}>
-                  <Icon size={14} color={text} />
+      {/* ── Сегодня: с этой цифры директор начинает день — раньше её на телефоне не было ── */}
+      {kpis && (
+        <section className="stat stat-lead" data-testid="oversight-today">
+          <button type="button" onClick={() => navigate("/reports")} className="text-left w-full">
+            <span className="stat-head">
+              <KpiIcon icon={Banknote} color="amber" size={40} iconSize={19} />
+              <span className="stat-label">{t("Выручка сегодня", "Bugungi tushum")}</span>
+              {revenueDelta !== 0 && (
+                <span className={`delta ${revenueDelta > 0 ? "delta-up" : "delta-down"}`}>
+                  {revenueDelta > 0 ? <ArrowUpRight size={12} strokeWidth={2.5} /> : <ArrowDownRight size={12} strokeWidth={2.5} />}
+                  {formatPct(Math.abs(revenueDelta))}
                 </span>
+              )}
+            </span>
+            <span className="stat-body" style={{ marginTop: 14 }}>
+              <span className="block" style={{ minWidth: 0 }}>
+                <span className="stat-value block" style={{ fontSize: 36 }}><Amount value={kpis.todayRevenue} short unitSize="0.45em" /></span>
+                <span className="stat-note block">{t("вчера", "kecha")} {fmt(kpis.yesterdayRevenue, true)}</span>
+              </span>
+              <span className="stat-side"><WeekBars data={week} color="var(--color-primary)" height={50} /></span>
+            </span>
+          </button>
+          <div className="stat-row">
+            {([
+              [t("Заказы", "Buyurtmalar"), kpis.todayOrders, "/orders"],
+              [t("Доставлено", "Yetkazildi"), <>{kpis.deliveredToday}<small> {t("из", "/")} {kpis.deliveredToday + kpis.deliveryPending}</small></>, "/orders?status=shipped"],
+              // Маржу сервер отдаёт только директору; остальным её нет, а не «0 %».
+              ...(kpis.marginHidden ? [] : [[t("Прибыль", "Foyda"), <>{kpis.grossMargin.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<small>%</small></>, "/reports"] as const]),
+            ] as const).map(([label, value, to]) => (
+              <button key={label} type="button" onClick={() => navigate(to)}>
+                <span>{label}</span>
+                <b>{value}</b>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── Подсказки: лента вбок; сверху — о чём речь, снизу — что случилось ── */}
+      {alerts && alerts.length > 0 && (
+        <div className="flex gap-3 overflow-x-auto -mx-5 px-5 pb-1" style={{ scrollbarWidth: "none" }}>
+          {alerts.slice(0, 4).map((a, i) => {
+            const Icon = a.severity === "danger" ? AlertCircle : a.severity === "warning" ? TrendingDown : TrendingUp;
+            const [kind, name] = a.title.split(/:\s(.+)/);
+            return (
+              <div key={i} className="hint flex-shrink-0" style={{ width: 264 }}>
+                <KpiIcon icon={Icon} color={a.severity === "danger" ? "red" : a.severity === "warning" ? "orange" : "blue"} size={38} iconSize={18} />
                 <div className="min-w-0">
-                  <p className="truncate" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{a.title}</p>
-                  <p className="line-clamp-2" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{a.message}</p>
+                  <p className="hint-title line-clamp-2">{name ?? kind}</p>
+                  <p className="hint-text line-clamp-2">{name ? `${kind}. ` : ""}{a.message}</p>
                 </div>
               </div>
             );
@@ -86,91 +135,70 @@ export function OversightHome() {
       {/* ── Прогноз плана: кто не дотягивает — тоже «что делать сегодня» ── */}
       <PlanForecastCompact />
 
-      {/* ── Долги магазинов — выше графиков: это «что делать сегодня» ── */}
-      {aging && aging.totalDebt > 0 && (
-        <button type="button" onClick={() => navigate("/reports?tab=debts")} className="w-full text-left" style={{ ...CARD, borderRadius: 24, padding: 20 }} data-testid="oversight-debts">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertCircle size={16} color="var(--color-warning-text)" />
-            <span style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)" }}>{t("Долги магазинов", "Do'konlar qarzi")}</span>
-            <span className="flex-1" />
-            <ChevronRight size={18} color="var(--color-text-tertiary)" />
-          </div>
-          <div className="flex items-end gap-5">
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: 0 }}>{t("всего", "jami")}</p>
-              <p className="font-data truncate" style={{ fontSize: 17, fontWeight: 800, color: "var(--color-text-primary)", margin: 0 }}>{fmt(aging.totalDebt)}</p>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: 0 }}>{t("магазинов", "do'kon")}</p>
-              <p className="font-data" style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{aging.debtorCount}</p>
-            </div>
-          </div>
-          {overdue > 0 && (
-            <p className="flex items-center gap-1.5" style={{ fontSize: 13, fontWeight: 500, color: "var(--color-danger-text)", margin: "10px 0 0" }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--color-danger)" }} />
-              {t("старше месяца", "bir oydan eski")}: {fmt(overdue)}
-            </p>
-          )}
-        </button>
-      )}
-
-      {/* ── Сгорит на складе — директору, когда есть что делать ── */}
-      <ExpiryHomeCard variant="phone" />
+      {/* ── Долги магазинов и сгорающий товар — выше графиков: это «что делать сегодня» ── */}
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+        {aging && aging.totalDebt > 0 && (
+          <StatTile icon={Wallet} color="orange" label={t("Долги магазинов", "Do'konlar qarzi")} testId="oversight-debts"
+            value={<Amount value={aging.totalDebt} short />}
+            note={<>
+              {aging.debtorCount} {lang === "uz" ? "do'kon" : plural(aging.debtorCount, "магазин", "магазина", "магазинов")}
+              {overdue > 0 && <span className="block" style={{ color: "var(--color-danger-text)" }}>{t("старше месяца", "bir oydan eski")} <span className="whitespace-nowrap">{compactNumber(overdue, lang)}</span></span>}
+            </>}
+            onClick={() => navigate("/reports?tab=debts")} />
+        )}
+        {/* Сгорит на складе — директору, когда есть что делать. */}
+        <ExpiryHomeCard variant="phone" />
+      </div>
 
       {/* ── Динамика продаж ── */}
-      <section style={{ ...CARD, borderRadius: 24, padding: 20 }}>
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="min-w-0">
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{t("Динамика продаж", "Sotuvlar dinamikasi")}</h2>
-            <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{t("Выручка и заказы", "Tushum va buyurtmalar")}</p>
+      <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
+        <div className="card-title" style={{ marginBottom: 14 }}>
+          <KpiIcon icon={ChartLine} color="amber" size={40} iconSize={19} />
+          <div>
+            <h2>{t("Динамика продаж", "Sotuvlar dinamikasi")}</h2>
+            <p>{t("Выручка и заказы", "Tushum va buyurtmalar")}</p>
           </div>
+        </div>
+        <div className="flex items-center gap-2" style={{ marginBottom: 16 }}>
           <Segmented<Range>
             value={custom ? null : range}
             onChange={r => { setRange(r); setCustom(null); }}
             options={[{ key: "7d", label: t("7д", "7 k") }, { key: "30d", label: t("30д", "30 k") }, { key: "month", label: t("Месяц", "Oy") }]}
           />
-        </div>
-        {/* Календарь — своей строкой: рядом с заголовком и таблетками на
-            телефоне ему не хватает ширины. */}
-        <div className="mb-3">
+          <span className="flex-1" />
           <DateRangePicker
             from={shownRange.from}
             to={shownRange.to}
             max={today}
             onChange={(from, to) => setCustom({ from, to })}
             active={custom !== null}
-            align="start"
+            compact
             aria-label={t("Период", "Davr")}
             testId="home-range"
           />
         </div>
-        <div className="mb-3"><Sparkline data={revenue} height={50} /></div>
-        <Sparkline data={ordersCount} height={40} color="var(--color-success-text)" />
-        <div className="flex justify-center gap-5 mt-3">
-          {[[t("Выручка", "Tushum"), "var(--color-primary-text)"], [t("Заказы", "Buyurtmalar"), "var(--color-success-text)"]].map(([label, c]) => (
-            <span key={label} className="flex items-center gap-1.5" style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-tertiary)" }}>
-              <span className="w-2 h-2 rounded-full" style={{ background: c }} />{label}
-            </span>
-          ))}
-        </div>
+        <SalesChart phone data={chartData} />
       </section>
 
       {/* ── Статусы заказов (только открытые) ── */}
-      <section style={{ ...CARD, borderRadius: 24, padding: 20 }}>
-        <div className="flex items-center gap-2 mb-4">
-          <PieChart size={16} color="var(--color-primary-text)" />
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{t("Статусы заказов", "Buyurtma holatlari")}</h2>
+      <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
+        <div className="card-title" style={{ marginBottom: 14 }}>
+          <KpiIcon icon={PieChart} color="green" size={40} iconSize={19} />
+          <div>
+            <h2>{t("Статусы заказов", "Buyurtma holatlari")}</h2>
+            <p>{t("Нажмите на строку, чтобы открыть", "Ochish uchun qatorni bosing")}</p>
+          </div>
         </div>
-        <div className="flex items-center gap-5">
-          <Donut segments={segments} center={String(statusTotal)} sub={t("заказов", "buyurtma")} />
-          <div className="flex-1 min-w-0 space-y-2">
-            {segments.length === 0 && <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: 0 }}>{t("Открытых заказов нет", "Ochiq buyurtma yo'q")}</p>}
+        <div className="flex items-center gap-3">
+          <Donut segments={segments} size={128} stroke={18} center={String(statusTotal)} sub={t("в работе", "ishda")} />
+          <div className="ring-legend min-w-0">
+            {segments.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>{t("Открытых заказов нет", "Ochiq buyurtma yo'q")}</p>}
             {segments.map(s => (
-              <div key={s.status} className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-[3px] flex-shrink-0" style={{ background: s.color }} />
-                <span className="flex-1 truncate" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)" }}>{orderStatusWord(s.status, lang)}</span>
-                <span className="font-data" style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)" }}>{s.value}</span>
-              </div>
+              <button type="button" key={s.status} className="ring-row" onClick={() => navigate(`/orders?status=${s.status}`)}>
+                <span className="flex-shrink-0" style={{ width: 10, height: 10, borderRadius: 3, background: s.color }} />
+                <span className="truncate">{orderStatusWord(s.status, lang)}</span>
+                <b>{s.value}</b>
+              </button>
             ))}
           </div>
         </div>
@@ -200,14 +228,19 @@ export function OversightHome() {
             <EmptyState icon={Clipboard} title={t("Заказов пока нет", "Hali buyurtma yo'q")} />
           ) : activity.slice(0, 10).map((o, i) => (
             <ListRow key={o.id} first={i === 0} onClick={() => navigate(`/orders/${o.id}`)}>
-              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: orderTone(o.status).dot }} title={orderStatusWord(o.status, lang)} />
               <div className="flex-1 min-w-0">
-                <p className="truncate" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.agentName ?? "—"}</p>
-                <p className="truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>
-                  {o.orderNumber}{o.agentName ? ` · ${o.agentName}` : ""}{o.createdAt ? ` · ${format(new Date(o.createdAt), "HH:mm")}` : ""}
+                <p className="line-clamp-2" style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.agentName ?? "—"}</p>
+                {/* Время — сразу за номером: в конце строки его съедало имя агента. */}
+                <p className="line-clamp-2" style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>
+                  {o.orderNumber}{o.createdAt ? ` · ${format(new Date(o.createdAt), "HH:mm")}` : ""}{o.shopName && o.agentName ? ` · ${o.agentName}` : ""}
                 </p>
               </div>
-              <span className="font-data flex-shrink-0" style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text-primary)" }}>{fmt(o.total)}</span>
+              <div className="flex-shrink-0 text-right">
+                <p className="font-data" style={{ fontSize: 14.5, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{fmt(o.total)}</p>
+                <p className="flex items-center justify-end gap-1.5" style={{ fontSize: 12, fontWeight: 600, color: orderTone(o.status).text, margin: "2px 0 0" }}>
+                  <span className="rounded-full" style={{ width: 6, height: 6, background: orderTone(o.status).dot }} />{orderStatusWord(o.status, lang)}
+                </p>
+              </div>
             </ListRow>
           ))}
         </ListCard>

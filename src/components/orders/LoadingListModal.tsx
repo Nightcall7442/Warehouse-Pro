@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
-import { Printer, Loader2, ClipboardList } from "lucide-react";
+import { ClipboardList, Info, Loader2, Printer } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { printLoadingList, type LoadingListData } from "@/lib/documents";
@@ -77,36 +77,31 @@ export function LoadingListModal({ open, onOpenChange, orderIds, onDone }: Props
       maxWidth={760}
       footer={result ? (
         <>
-          <button type="button" onClick={handlePrint} className="neo-btn-primary flex-1 h-12 text-sm">
-            <Printer size={16} />{t("Печать", "Chop etish")}
-          </button>
           {/* Лист уже записан: закрыть без печати — не «отмена», он в «Погрузочных листах». */}
-          <button type="button" onClick={() => { onDone(); close(); }} className="neo-btn flex-1 h-12 text-sm">
+          <button type="button" onClick={() => { onDone(); close(); }} className="neo-btn">
             {t("Готово, без печати", "Tayyor, chop etmasdan")}
+          </button>
+          <button type="button" onClick={handlePrint} className="neo-btn-primary">
+            <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
         </>
       ) : (
         <>
-          <button type="button" onClick={handleGenerate} disabled={loading || orderIds.length === 0} className="neo-btn-primary flex-1 h-12 text-sm">
+          <button type="button" onClick={close} disabled={loading} className="neo-btn">
+            {t("Отмена", "Bekor qilish")}
+          </button>
+          <button type="button" onClick={handleGenerate} disabled={loading || orderIds.length === 0} className="neo-btn-primary">
             {loading ? <Loader2 size={16} className="animate-spin" /> : <ClipboardList size={16} />}
             {t("Сформировать лист", "Varaqa tuzish")}
-          </button>
-          <button type="button" onClick={close} disabled={loading} className="neo-btn flex-1 h-12 text-sm">
-            {t("Отмена", "Bekor qilish")}
           </button>
         </>
       )}
     >
       <div>
         <p className={modalSectionLabel}>{t("Формат", "Format")}</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="seg" data-fill="">
           {(["aggregated", "byRoute"] as const).map(fmt => (
-            <button
-              key={fmt}
-              type="button"
-              onClick={() => setListFormat(fmt)}
-              className={listFormat === fmt ? "neo-btn-primary h-11 text-sm" : "neo-btn h-11 text-sm"}
-            >
+            <button key={fmt} type="button" aria-pressed={listFormat === fmt} onClick={() => setListFormat(fmt)}>
               {fmt === "aggregated" ? t("Сводный", "Yig'ma") : t("По маршруту", "Marshrut bo'yicha")}
             </button>
           ))}
@@ -114,51 +109,34 @@ export function LoadingListModal({ open, onOpenChange, orderIds, onDone }: Props
       </div>
 
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <p className={modalSectionLabel} style={{ marginBottom: 0 }}>{t("Предпросмотр", "Oldindan ko'rish")}</p>
-          {result && (
-            <span className="text-xs font-semibold text-primary font-data">{result.listNumber}</span>
-          )}
+        <div className="modal-line">
+          <p className={modalSectionLabel}>{t("Предпросмотр", "Oldindan ko'rish")}</p>
+          {result && <small><b>{result.listNumber}</b></small>}
         </div>
 
         {loading && !result ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm" style={{ color: "var(--color-text-tertiary)" }}>
-            <Loader2 size={15} className="animate-spin" />
-            {t("Формируется…", "Tayyorlanmoqda…")}
-          </div>
+          <p className="pick-empty"><Loader2 size={15} className="animate-spin" /> {t("Формируется…", "Tayyorlanmoqda…")}</p>
         ) : !result ? (
-          <p className="text-sm py-6" style={{ color: "var(--color-text-tertiary)" }}>
-            {t("Лист ещё не создан: нажмите «Сформировать лист». Пока не нажали — заказы свободны.",
-               "Varaqa hali tuzilmagan: «Varaqa tuzish» tugmasini bosing. Bosmaguningizcha buyurtmalar bo'sh.")}
-          </p>
+          <div className="notice">
+            <Info size={17} aria-hidden />
+            <p>
+              {t("Лист ещё не создан: нажмите «Сформировать лист». Пока не нажали — заказы свободны.",
+                 "Varaqa hali tuzilmagan: «Varaqa tuzish» tugmasini bosing. Bosmaguningizcha buyurtmalar bo'sh.")}
+            </p>
+          </div>
         ) : (
-          <div className="neo-card-sm" style={{ padding: "16px" }}>
-            <div className="grid grid-cols-3 gap-3 mb-4">
-              {[
-                { label: t("Заказов", "Buyurtma"), value: String(result.totalOrders) },
-                { label: t("Позиций", "Pozitsiya"), value: String(result.totalItems) },
-                { label: t("Вес", "Og'irlik"), value: `${formatQty(result.totalWeight)} кг` },
-              ].map(s => (
-                <div key={s.label} className="px-3 py-2.5 rounded-xl" style={{ background: "var(--color-primary-subtle)" }}>
-                  <div className="font-label text-[10px] tracking-wider uppercase" style={{ color: "var(--color-text-tertiary)" }}>{s.label}</div>
-                  <div className="text-base font-bold text-primary font-data">{s.value}</div>
-                </div>
-              ))}
+          <div className="pick-box" data-h="free">
+            <div className="wells">
+              <div><span>{t("Заказов", "Buyurtma")}</span><b>{result.totalOrders}</b></div>
+              <div><span>{t("Позиций", "Pozitsiya")}</span><b>{result.totalItems}</b></div>
+              <div><span>{t("Вес", "Og'irlik")}</span><b>{formatQty(result.totalWeight)} кг</b></div>
             </div>
-            <div className="overflow-y-auto" style={{ maxHeight: 200 }}>
-              {result.items.map((item, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between text-xs py-2"
-                  style={{ borderTop: i === 0 ? undefined : "1px solid var(--color-border, #d8d5cd)" }}
-                >
-                  <span style={{ color: "var(--color-text-primary)" }}>{item.productName}</span>
-                  <span className="font-semibold tabular-nums font-data" style={{ color: "var(--color-text-primary)" }}>
-                    {formatQty(item.totalQty)} {unitShort(item.unit, lang)}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {result.items.map((item, i) => (
+              <div key={i} className="line-row">
+                <span><b>{item.productName}</b></span>
+                <strong>{formatQty(item.totalQty)} {unitShort(item.unit, lang)}</strong>
+              </div>
+            ))}
           </div>
         )}
 
@@ -171,7 +149,7 @@ export function LoadingListModal({ open, onOpenChange, orderIds, onDone }: Props
           PDF», и он даёт настоящий PDF с текстом, который ищется и
           выделяется. Об этом нигде не было сказано, поэтому сказано здесь.
         */}
-        <p className="text-xs" style={{ color: "var(--color-text-tertiary)" }}>
+        <p className="modal-note">
           {t("Чтобы получить файл, выберите в окне печати принтер «Сохранить как PDF».",
              "Fayl olish uchun chop etish oynasida «PDF sifatida saqlash» printerini tanlang.")}
         </p>

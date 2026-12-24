@@ -120,7 +120,8 @@ describe("деталь за деталью", () => {
     const src = strip(read("src/pages/Barcode.tsx"));
     expect(src).not.toContain("productCode=");
     expect(src).toContain('navigate("/orders/new?fromCart=1")');
-    expect(src).toContain("useState(phone)");
+    // Камера на телефоне открывается сразу — но только там, где браузер умеет ею читать.
+    expect(src).toContain("useState(phone && CAMERA_READS_CODES)");
   });
   it("мои заказы с магазином: order.myOrders отдаёт shopName", () => {
     const src = strip(read("api/services/order-read.ts"));
@@ -138,7 +139,7 @@ describe("деталь за деталью", () => {
     expect(read("src/pages/OrderDetail.tsx")).toContain("<OrderPipeline status={order.status}");
     const steps = read("src/components/orders/Steps.tsx");
     expect(steps).toContain('data-testid="phone-steps"');
-    expect(steps).toContain("`ШАГ ${current} ИЗ ${total}`");
+    expect(steps).toContain("`Шаг ${current} из ${total}`");
   });
   it("стрелка шапки на шагах мастера — шаг назад, а не выход из заказа", () => {
     expect(LAYOUT).toContain('location.pathname.startsWith("/orders/new/") ? navigate(-1) : navigate(meta.parentPath!)');

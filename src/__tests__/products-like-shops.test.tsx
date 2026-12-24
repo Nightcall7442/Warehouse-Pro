@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from "react-router";
 import fs from "node:fs";
 import path from "node:path";
 import { LangProvider } from "@/i18n";
+import { isLowStock } from "@/lib/low-stock";
 import { productInitials, shopInitials } from "@/lib/shop-avatar";
 
 /**
@@ -41,7 +42,7 @@ const trpcStub = vi.hoisted(() => {
     },
     auth: { me: { useQuery: query({ id: 1, name: "Оператор", role: "operator" }) } },
     warehouseReports: {
-      productBatches: { useQuery: query({ onHand: 8, inBatches: 8, untracked: 0, batches: [{ batchId: 1, batchNumber: "П-1", expiresAt: "2026-12-01", daysLeft: 77, quantity: "8.000" }] }) },
+      productBatches: { useQuery: query({ onHand: 8, inBatches: 8, untracked: 0, batches: [{ batchId: 1, batchNumber: "П-1", expiresAt: new Date("2026-12-01"), daysLeft: 77, quantity: "8.000" }] }) },
     },
     useUtils: () => ({ product: { getById: { invalidate: vi.fn() }, list: { invalidate: vi.fn() } } }),
   };
@@ -112,14 +113,15 @@ describe("строка товара — как строка магазина", (
   it("обычный остаток — тихая цифра, без плашки и значка", () => {
     const r = row();
     const stock = within(r).getByText("134 шт");
-    expect(stock.style.background).toBe("");
+    expect(stock.className).toBe("");
     expect(r.querySelector("svg.lucide-alert-circle, svg.lucide-circle-alert")).toBeNull();
   });
 
   it("ниже точки дозаказа — красная плашка «мало», при нуле — «нет на складе»", () => {
     const low = row({ available: "3.000" });
     const pill = within(low).getByText(/3 шт · мало/);
-    expect(pill.style.background).toContain("--color-danger-subtle");
+    expect(pill.className).toBe("wide-row-alert");
+    expect(read("src/index.css")).toMatch(/\.wide-row-alert \{[^}]*--color-danger-subtle/);
     cleanup();
     const empty = row({ available: "0.000" });
     expect(within(empty).getByText("нет на складе")).toBeTruthy();
@@ -187,15 +189,15 @@ describe("карточка товара — как карточка магази
 
   it("остаток — отдельным блоком по образцу долга: подпись, большое число, красный ниже точки дозаказа", () => {
     page();
-    const label = screen.getByText("СВОБОДНЫЙ ОСТАТОК");
+    const label = screen.getByText("Свободный остаток");
     expect(label.style.color).toContain("--color-danger-text");
     expect(screen.getByText(/Ниже точки дозаказа/)).toBeTruthy();
-    expect(screen.getByText("РЕЗЕРВ")).toBeTruthy();
-    expect(screen.getByText("ВСЕГО")).toBeTruthy();
-    expect(screen.getByText("ВЕС НА СКЛАДЕ")).toBeTruthy();
-    // Партии живут внутри блока остатка, а не среди сведений.
+    expect(screen.getByText("Резерв")).toBeTruthy();
+    expect(screen.getByText("Всего")).toBeTruthy();
+    expect(screen.getByText("Вес на складе")).toBeTruthy();
+    // Партии идут за остатком, который они раскладывают, а не среди сведений.
     const src = read("src/pages/ProductDetail.tsx");
-    expect(src.indexOf("ПАРТИИ И СРОКИ")).toBeGreaterThan(src.indexOf("СВОБОДНЫЙ ОСТАТОК"));
+    expect(src.indexOf("Партии и сроки")).toBeGreaterThan(src.indexOf("Свободный остаток"));
   });
 
   it("штрих-код, упаковка и вес — строчкой со значками, не плашками", () => {
@@ -230,8 +232,18 @@ describe("одни детали на обе стороны", () => {
   });
 
   it("фильтры товаров лежат на той же панели, что фильтры магазинов", () => {
-    const filters = read("src/components/products/ProductFilters.tsx");
-    expect(filters).toContain('background: COLORS.surface, borderRadius: "16px", padding: "16px 20px"');
-    expect(filters).toContain("boxShadow: SHADOW");
+    // Панель одна на все списки — класс .tool-row, а не набор стилей в каждом файле.
+    for (const file of ["src/components/products/ProductFilters.tsx", "src/components/shops/ShopFilters.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain('className="tool-row"');
+      expect(src, file).toContain("<SearchInput ");
+      expect(src, file).not.toContain("COLORS.surface");
+    }
+  });
+
+  it("«мало» в строке — то же правило, что у склада: на пороге уже мало, без порога — никогда", () => {
+    expect(isLowStock("10.00", "10.00")).toBe(true);
+    expect(isLowStock("10.01", "10.00")).toBe(false);
+    expect(isLowStock("0", "0")).toBe(false);
   });
 });

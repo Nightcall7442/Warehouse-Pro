@@ -1,5 +1,11 @@
-import { Truck, PackageCheck, PackageX, RotateCcw, Wallet, Coins, Utensils } from "lucide-react";
+import { Banknote, PackageCheck, PackageX, RotateCcw, Wallet } from "lucide-react";
+import { Amount } from "@/components/Amount";
+import { SectionCard } from "@/components/SectionCard";
+import { StatTile } from "@/components/StatTile";
 import { ShortageLine, type WithShortage } from "@/components/salaries/ShortageLine";
+import { PayRow } from "./parts";
+import { pct, type Fmt, type Tr } from "./kpi-types";
+import { formatPct } from "@/lib/format";
 
 /**
  * Показатели и зарплата курьера.
@@ -59,8 +65,8 @@ export interface CourierSalaryView extends WithShortage {
 export function CourierKpiView({ stats, salary, fmt, t }: {
   stats: CourierStatsView;
   salary?: CourierSalaryView | null;
-  fmt: (v: number) => string;
-  t: (ru: string, uz: string) => string;
+  fmt: Fmt;
+  t: Tr;
 }) {
   const assigned = stats.delivered + stats.failed;
 
@@ -73,199 +79,55 @@ export function CourierKpiView({ stats, salary, fmt, t }: {
   const rateSet = percent ? (salary?.commissionRate ?? 0) > 0 : (salary?.deliveryRate ?? 0) > 0;
   const formula = !salary ? ""
     : percent
-      ? `${fmt(salary.deliveredAmount)} × ${salary.commissionRate}%`
+      ? `${fmt(salary.deliveredAmount)} × ${formatPct(salary.commissionRate, { digits: 2 })}`
       : `${salary.deliveredCount} × ${fmt(salary.deliveryRate)}`;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-
-      {/* ── Как ездил ──────────────────────────────────────────────────── */}
-      <div className="neo-card neo-card-static" style={{ padding: "20px" }}>
-        <p style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "16px" }}>
-          {t("Доставки за период", "Davr uchun yetkazishlar")}
-        </p>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
-          <Tile
-            icon={<PackageCheck size={16} />}
-            tone="success"
-            label={t("Довезено", "Yetkazildi")}
-            value={String(stats.delivered)}
-            sub={assigned > 0 ? `${stats.successRate}% ${t("из назначенных", "tayinlanganlardan")}` : undefined}
-          />
-          <Tile
-            icon={<PackageX size={16} />}
-            tone={stats.failed > 0 ? "danger" : "muted"}
-            label={t("Сорвано", "Bajarilmadi")}
-            value={String(stats.failed)}
-            sub={t("закрыто, отказ, не дозвонились", "yopiq, rad etildi, telefon ko'tarilmadi")}
-          />
-          <Tile
-            icon={<RotateCcw size={16} />}
-            tone={stats.returned > 0 ? "warning" : "muted"}
-            label={t("Возвраты", "Qaytarishlar")}
-            value={String(stats.returned)}
-            sub={t("товар вернулся с рейса", "mahsulot reysdan qaytdi")}
-          />
-          <Tile
-            icon={<Wallet size={16} />}
-            tone="primary"
-            label={t("Привезено денег", "Pul olib kelindi")}
-            value={fmt(stats.cashCollected)}
-            sub={t("наличными в кассу", "kassaga naqd")}
-          />
-        </div>
-
-        {assigned === 0 && (
-          <p style={{ fontSize: "12.5px", color: "var(--color-text-tertiary)", marginTop: "14px" }}>
-            {t("За этот период заявок не назначали — считать нечего.", "Bu davrda arizalar tayinlanmagan — hisoblash uchun narsa yo'q.")}
-          </p>
-        )}
+    <div className="page-stack">
+      <div className="tile-grid" data-n="4">
+        <StatTile icon={PackageCheck} color="green" label={t("Довезено", "Yetkazildi")} value={stats.delivered}
+          note={assigned > 0 ? `${pct(stats.successRate)} ${t("из назначенных", "tayinlanganlardan")}` : undefined} />
+        <StatTile icon={PackageX} color={stats.failed > 0 ? "red" : "gray"} label={t("Сорвано", "Bajarilmadi")} value={stats.failed}
+          note={t("закрыто, отказ, не дозвонились", "yopiq, rad etildi, telefon ko'tarilmadi")} />
+        <StatTile icon={RotateCcw} color={stats.returned > 0 ? "orange" : "gray"} label={t("Возвраты", "Qaytarishlar")} value={stats.returned}
+          note={t("товар вернулся с рейса", "mahsulot reysdan qaytdi")} />
+        <StatTile icon={Banknote} color="amber" label={t("Привезено денег", "Pul olib kelindi")} value={<Amount value={stats.cashCollected} short />}
+          note={t("наличными в кассу", "kassaga naqd")} />
       </div>
 
-      {/* ── Сколько за это ─────────────────────────────────────────────── */}
-      {salary && (
-        <div className="neo-card neo-card-static" style={{ padding: "20px" }}>
-          <p style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "16px" }}>
-            {t("Зарплата за период", "Davr uchun oylik")}
-          </p>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "16px" }}>
-            <Tile icon={<Coins size={16} />} tone="muted" label={t("Оклад", "Oylik")} value={fmt(salary.baseSalary)} />
-            <Tile
-              icon={<Truck size={16} />}
-              tone="primary"
-              label={t("За доставки", "Yetkazishlar uchun")}
-              value={fmt(salary.deliveryPay)}
-              sub={rateSet ? formula : t("ставка не назначена", "stavka tayinlanmagan")}
-            />
-            {salary.allowancePay > 0 && (
-              <Tile
-                icon={<Utensils size={16} />}
-                tone="muted"
-                label={t("Обед и дорожные", "Tushlik va yo'l")}
-                value={fmt(salary.allowancePay)}
-                sub={t(`${salary.workDays} раб. дн.`, `${salary.workDays} ish kuni`)}
-              />
-            )}
-            <Tile icon={<Wallet size={16} />} tone="success" label={t("ИТОГО", "JAMI")} value={fmt(salary.totalSalary)} strong />
-          </div>
-
-          {/*
-            Строка расчёта целиком. Человек, получающий деньги, должен видеть,
-            из чего они сложились, — иначе спор «мне недоплатили» разрешать
-            нечем.
-          */}
-          <div style={{
-            padding: "12px 14px", borderRadius: "14px",
-            background: "var(--color-surface-light)", boxShadow: "var(--shadow-pressed)",
-            fontSize: "12.5px", color: "var(--color-text-secondary)",
-            display: "flex", flexDirection: "column", gap: "7px",
-          }}>
-            <Row label={t("Оклад", "Oylik")} value={fmt(salary.baseSalary)} />
-            {rateSet ? (
-              <Row
-                label={percent
-                  ? t("Сумма довезённого × процент", "Yetkazilgan summa × foiz")
-                  : t("Довезено × ставка", "Yetkazildi × stavka")}
-                value={`${formula} = ${fmt(salary.deliveryPay)}`}
-              />
-            ) : (
-              <Row
-                label={percent
-                  ? t("Процент за доставку", "Yetkazish foizi")
-                  : t("Ставка за доставку", "Yetkazish stavkasi")}
-                value={t("не назначена", "tayinlanmagan")}
-                muted
-              />
-            )}
-            {/* При проценте сумма довезённого — это и есть база расчёта.
-                Без неё строка «× 5%» повисает: непонятно, от чего процент. */}
-            {percent && rateSet && (
-              <Row label={t("Сумма довезённого", "Yetkazilgan summa")} value={fmt(salary.deliveredAmount)} muted />
-            )}
-            {/*
-              Обед и дорожные — школьным умножением, как и всё остальное:
-              «22 × 30 000». Одной суммой человек не может её проверить, а речь
-              о деньгах, которые он уже держал в руках по частям.
-            */}
-            {salary.allowancePay > 0 && (
-              <Row
-                label={t("Рабочих дней × (обед + дорожные)", "Ish kunlari × (tushlik + yo'l)")}
-                value={`${salary.workDays} × ${fmt(salary.mealAllowance + salary.travelAllowance)} = ${fmt(salary.allowancePay)}`}
-              />
-            )}
-            {stats.failed > 0 && (
-              <Row
-                label={t("Сорванные доставки", "Bajarilmagan yetkazishlar")}
-                value={t(`${stats.failed} — на выплату не влияют`, `${stats.failed} — to'lovga ta'sir qilmaydi`)}
-                muted
-              />
-            )}
-            <ShortageLine salary={salary} fmt={fmt} testId="courier-shortage" />
-            <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px", marginTop: "1px", borderTop: "1px solid var(--color-border-subtle)" }}>
-              <span style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{t("К ВЫПЛАТЕ", "TO'LOVGA")}</span>
-              <span style={{ fontWeight: 700, fontSize: "14px", color: "var(--color-success-text, var(--color-success))" }}>{fmt(salary.totalSalary)}</span>
-            </div>
-          </div>
-        </div>
+      {assigned === 0 && (
+        <p className="quiet-line">{t("За этот период заявок не назначали — считать нечего.", "Bu davrda arizalar tayinlanmagan — hisoblash uchun narsa yo'q.")}</p>
       )}
-    </div>
-  );
-}
 
-const TONES: Record<string, { fill: string; ink: string }> = {
-  success: { fill: "var(--color-success-subtle)", ink: "var(--color-success-text, var(--color-success))" },
-  danger:  { fill: "var(--color-danger-subtle)",  ink: "var(--color-danger-text, var(--color-danger))" },
-  warning: { fill: "var(--color-warning-subtle)", ink: "var(--color-warning-text, var(--color-warning))" },
-  primary: { fill: "var(--color-primary-subtle)", ink: "var(--color-primary-text)" },
-  muted:   { fill: "var(--color-surface-light)",  ink: "var(--color-text-tertiary)" },
-};
-
-function Tile({ icon, tone, label, value, sub, strong }: {
-  icon: React.ReactNode; tone: keyof typeof TONES | string;
-  label: string; value: string; sub?: string; strong?: boolean;
-}) {
-  const c = TONES[tone] ?? TONES.muted;
-  return (
-    <div style={{ display: "flex", alignItems: "flex-start", gap: "11px", minWidth: 0 }}>
-      <span style={{
-        width: "34px", height: "34px", borderRadius: "12px", flexShrink: 0,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        background: c.fill, color: c.ink,
-      }}>
-        {icon}
-      </span>
-      <div style={{ minWidth: 0 }}>
-        <p style={{ fontSize: "10.5px", fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--color-text-tertiary)" }}>
-          {label}
-        </p>
-        <p style={{
-          fontSize: strong ? "19px" : "17px", fontWeight: 700, lineHeight: 1.2, marginTop: "3px",
-          color: strong ? "var(--color-success-text, var(--color-success))" : "var(--color-text-primary)",
-          fontVariantNumeric: "tabular-nums",
-        }}>
-          {value}
-        </p>
-        {sub && (
-          <p style={{ fontSize: "11px", lineHeight: 1.4, color: "var(--color-text-tertiary)", marginTop: "2px" }}>{sub}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
-      <span>{label}</span>
-      <span style={{
-        fontWeight: 600, textAlign: "right",
-        color: muted ? "var(--color-text-tertiary)" : "var(--color-text-primary)",
-        fontVariantNumeric: "tabular-nums",
-      }}>
-        {value}
-      </span>
+      {/*
+        Расчёт целиком, строка за строкой: человек, получающий деньги, должен
+        видеть, из чего они сложились, — иначе спор «мне недоплатили» разрешать
+        нечем.
+      */}
+      {salary && (
+        <SectionCard icon={Wallet} color="green" title={t("Зарплата", "Oylik")} note={t("За период: из чего сложилась сумма", "Davr uchun: summa nimadan tashkil topgan")}
+          actions={<b className="card-figure" style={{ color: "var(--color-success-text)" }}>{fmt(salary.totalSalary)}</b>}>
+          <PayRow label={t("Оклад", "Oylik")} value={fmt(salary.baseSalary)} />
+          {rateSet ? (
+            <PayRow label={t("За доставки", "Yetkazishlar uchun")} value={fmt(salary.deliveryPay)}
+              note={`${percent ? t("Сумма довезённого × процент", "Yetkazilgan summa × foiz") : t("Довезено × ставка", "Yetkazildi × stavka")}: ${formula}`} />
+          ) : (
+            <PayRow tone="muted" value={t("не назначена", "tayinlanmagan")}
+              label={percent ? t("Процент за доставку", "Yetkazish foizi") : t("Ставка за доставку", "Yetkazish stavkasi")} />
+          )}
+          {/* Школьным умножением, как и всё остальное: одной суммой человек не может её проверить, а речь о деньгах, которые он уже держал в руках по частям. */}
+          {salary.allowancePay > 0 && (
+            <PayRow label={t("Обед и дорожные", "Tushlik va yo'l")} value={fmt(salary.allowancePay)}
+              note={`${t("Рабочих дней × (обед + дорожные)", "Ish kunlari × (tushlik + yo'l)")}: ${salary.workDays} × ${fmt(salary.mealAllowance + salary.travelAllowance)}`} />
+          )}
+          <ShortageLine salary={salary} fmt={fmt} testId="courier-shortage" />
+          {stats.failed > 0 && (
+            <PayRow tone="muted" label={t("Сорванные доставки", "Bajarilmagan yetkazishlar")}
+              value={t(`${stats.failed} — на выплату не влияют`, `${stats.failed} — to'lovga ta'sir qilmaydi`)} />
+          )}
+          <PayRow total label={t("К выплате", "To'lovga")} value={fmt(salary.totalSalary)} />
+        </SectionCard>
+      )}
     </div>
   );
 }

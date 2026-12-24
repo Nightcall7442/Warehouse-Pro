@@ -216,7 +216,7 @@ describe("экран подписки: карточка «Стандарт»", (
   it("прежний тариф: дата и сумма, что будет потом", () => {
     render(<GrandfatherNotice planName="Pro" pricing={priceForTenant("pro", 7, new Date("2026-10-05T09:00:00Z"))} isPending={false} onRenew={() => {}} t={t} />);
     expect(text("grandfather-notice")).toContain(`Ваш тариф Pro действует по прежней цене до ${formatDay(GRANDFATHER_UNTIL)}`);
-    expect(text("grandfather-next")).toBe(`7 → ${formatSum(833_000)} сум/мес`);
+    expect(text("grandfather-next")).toBe(`7 человек — ${formatSum(833_000)} сум в месяц`);
     expect(text("plan-request-pro")).toContain(formatSum(LEGACY_PRICES_UZS.pro));
   });
 });

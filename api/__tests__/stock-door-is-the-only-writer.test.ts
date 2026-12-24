@@ -20,7 +20,7 @@ import { join, relative } from "node:path";
 const API_DIR = join(__dirname, "..");
 const DOOR = "services/stock-ledger.ts";
 /** Возврат строк, снятых удалением товара, — не движение, а откат. */
-const INSERT_EXCEPTIONS = new Set(["product-router.ts"]);
+const INSERT_EXCEPTIONS = new Set(["services/product-removal.ts"]);
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {
@@ -73,7 +73,7 @@ describe("остаток меняет только дверь", () => {
     expect(transfer).toContain('reason: "transfer_out"');
     expect(transfer).toContain("receiveStock(tx, {");
     expect(by("webhooks/onec.ts")).toContain("setStock(tx, { tenantId, warehouseId: defaultWarehouse.id, productId, quantity: parsedQty })");
-    expect(by("import-router.ts")).not.toContain("INSERT INTO warehouse_stock");
+    expect(by("services/import-write.ts")).not.toContain("INSERT INTO warehouse_stock");
   });
 
   it("setStock заводит строку сам (импорт и 1С приносят итог по новому товару)", () => {

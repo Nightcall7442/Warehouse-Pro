@@ -6,7 +6,7 @@
  *  - `new TRPCError({ message })` с любым кодом, кроме INTERNAL_SERVER_ERROR
  *    (внутренние ошибки форматтер прячет за общей фразой);
  *  - `new Error("…")` с кириллицей — бизнес-отказ голым throw, который
- *    форматтер пропускает человеку (isOperatorFacingError в middleware.ts);
+ *    форматтер пропускает человеку (isOperatorFacingError в lib/refusal.ts);
  *  - свой текст проверки входа zod: `.min(1, "Введите пароль")`,
  *    `.refine(f, "…")`, `ctx.addIssue({ message })` — его форматтер
  *    показывает вместо общей фразы о поле;
@@ -212,12 +212,8 @@ export function collectMessageSites(dirs: string[], root: string): MessageSite[]
           }
         }
       }
-      /*
-        badRequest("…") — тот же TRPCError через lib/errors. Читается пока в трёх
-        местах: в остальных файлах с badRequest есть непереведённые отказы, и
-        включать их сюда надо вместе с переводом.
-      */
-      if (/services\/(van|stock-transfer|courier-late-mark|visit-changes)/.test(rel) && ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "badRequest" && n.arguments[0]) {
+      // badRequest("…") — тот же TRPCError через lib/errors.
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "badRequest" && n.arguments[0]) {
         const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
         const { forms, unresolved } = evaluate(n.arguments[0], consts, sf);
         sites.push({ file: rel, line, kind: "trpc", code: "BAD_REQUEST", forms, unresolved });

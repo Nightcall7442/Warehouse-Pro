@@ -1,5 +1,4 @@
 import { PAYMENT_METHOD_LABEL } from "@/lib/entity-labels";
-import type React from "react";
 
 export const F = { display: "'Manrope', -apple-system, sans-serif", body: "'Manrope', -apple-system, sans-serif" };
 
@@ -55,32 +54,6 @@ export const PAYMENT_MAP: Record<string, { label: string; color: string }> =
   незачем.
 */
 export type TabKey = "overview" | "sales" | "agents" | "debts" | "noorder" | "profit" | "abc" | "map" | "all";
-
-export const thStyle: React.CSSProperties = {
-  fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-  letterSpacing: "0.08em", color: COLORS.textTertiary, padding: "12px 16px",
-  borderBottom: `1px solid ${COLORS.border}`, textAlign: "left",
-  // Заголовок не переносится: «Заказов на визит» в три строки растягивал шапку
-  // выше самих строк таблицы. Ширину колонке даёт minWidth таблицы, а лишнее
-  // уезжает в горизонтальную прокрутку.
-  whiteSpace: "nowrap",
-};
-
-export const tdStyle: React.CSSProperties = {
-  padding: "14px 16px", borderBottom: `1px solid ${COLORS.border}`,
-  fontSize: "14px", fontFamily: F.body, color: COLORS.textPrimary,
-};
-
-/**
- * Ширина, ниже которой таблица едет вбок, а не сминается.
- *
- * Владелец работает на ноутбуке 1280. С открытым боковым меню на таблицу
- * остаётся около 950 точек, и пятиколоночная таблица там укладывалась за счёт
- * названий товаров: «Печенье овсяное клас…» в две строки и код, обрезанный до
- * неузнаваемости. Обёртка с overflowX уже стояла везде, но прокручивать было
- * нечего — без минимальной ширины таблица всегда «помещается».
- */
-export const tableMinWidth = "720px";
 
 /** Сравнение с предыдущим периодом: на сколько процентов и в какую сторону. */
 export interface Delta {

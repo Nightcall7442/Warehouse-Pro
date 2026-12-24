@@ -39,6 +39,7 @@ vi.mock("@/providers/trpc", () => ({
     shop: { list: { useQuery: () => ({ data: undefined }) } },
     order: { list: { useQuery: () => ({ data: undefined }) } },
     user: { list: { useQuery: () => ({ data: undefined }) } },
+    agent: { myShops: { useQuery: () => ({ data: undefined }) } },
   },
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1, role: "operator" } }) }));
@@ -139,9 +140,9 @@ describe("выпадающий список ловит буквы сам", () =>
 describe("Ctrl+K — палитра", () => {
   it("«л» с Ctrl на месте K открывает палитру", () => {
     mount("operator");
-    expect(screen.queryByPlaceholderText(/Поиск товаров, магазинов/)).toBeNull();
+    expect(screen.queryByTestId("palette-input")).toBeNull();
     press({ key: "л", code: "KeyK", ctrlKey: true });
-    expect(screen.queryByPlaceholderText(/Поиск товаров, магазинов/), "в русской раскладке Ctrl+K молчит").not.toBeNull();
+    expect(screen.queryByTestId("palette-input"), "в русской раскладке Ctrl+K молчит").not.toBeNull();
   });
 });
 
@@ -153,13 +154,13 @@ describe("«/» — поиск страницы", () => {
       сравнивает значения атрибутов без учёта регистра и нашёл бы его по
       «Qidirish», а браузер — нет.
     */
-    mount("operator", <SearchInput placeholder="Nomi, egasi, telefon…" onSearch={() => {}} />);
+    mount("operator", <SearchInput placeholder="Nomi, egasi, telefon…" value="" onSearch={() => {}} />);
     press({ key: ".", code: "Slash" });
     expect(document.activeElement, "каретка не встала в поле поиска").toBe(screen.getByPlaceholderText("Nomi, egasi, telefon…"));
   });
 
   it("Shift + та же клавиша — «,» или «?», не поиск", () => {
-    mount("operator", <SearchInput placeholder="Nomi, egasi, telefon…" onSearch={() => {}} />);
+    mount("operator", <SearchInput placeholder="Nomi, egasi, telefon…" value="" onSearch={() => {}} />);
     press({ key: ",", code: "Slash", shiftKey: true });
     expect(document.activeElement).not.toBe(screen.getByPlaceholderText("Nomi, egasi, telefon…"));
   });
@@ -167,6 +168,6 @@ describe("«/» — поиск страницы", () => {
   it("поля поиска на странице нет — открывается палитра", () => {
     mount("operator");
     press({ key: ".", code: "Slash" });
-    expect(screen.queryByPlaceholderText(/Поиск товаров, магазинов/)).not.toBeNull();
+    expect(screen.queryByTestId("palette-input")).not.toBeNull();
   });
 });

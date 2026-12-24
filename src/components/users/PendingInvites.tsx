@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
-import { F, COLORS, ROLE_LABELS } from "@/components/users/types";
+import { SectionCard } from "@/components/SectionCard";
+import { ROLE_LABELS } from "@/components/users/types";
 import { format } from "@/lib/business-time";
 import { MailCheck, MailWarning, Mails } from "lucide-react";
+
+/** Сколько строк видно сразу: список сотрудников под блоком не должен уезжать за экран. */
+const SHOWN = 5;
 
 /**
  * Приглашения: кого позвали и кто дошёл.
@@ -38,6 +42,7 @@ export function PendingInvites() {
     точность, что нужна.
   */
   const [now] = useState(() => Date.now());
+  const [all, setAll] = useState(false);
 
   const q = trpc.invite.list.useQuery();
   const rows = q.data ?? [];
@@ -47,47 +52,39 @@ export function PendingInvites() {
   if (q.isLoading || rows.length === 0) return null;
 
   return (
-    <div className="neo-card neo-card-static" style={{ borderRadius: "20px", padding: "18px" }}>
-      <div className="flex items-center gap-2 mb-3">
-        <Mails size={16} style={{ color: COLORS.textTertiary }} />
-        <h3 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 700, color: COLORS.textPrimary }}>
-          {t("Приглашения", "Takliflar")}
-        </h3>
-      </div>
-
-      <div className="space-y-1.5">
-        {rows.map(i => {
-          const accepted = Boolean(i.acceptedAt);
-          const expired = !accepted && i.expiresAt != null && new Date(i.expiresAt).getTime() < now;
-          return (
-            <div key={i.id} className="flex items-center justify-between gap-3" style={{ fontSize: "13px" }}>
-              <span className="truncate" style={{ color: COLORS.textPrimary, minWidth: 0 }}>
-                {i.email}
-                <span style={{ color: COLORS.textTertiary }}> · {ROLE_LABELS[i.role]?.[lang === "uz" ? "uz" : "ru"] ?? i.role}</span>
-              </span>
-              <span className="shrink-0 inline-flex items-center gap-1.5" style={{
-                color: accepted ? "var(--color-success-text)"
-                  : expired ? "var(--color-danger-text)"
-                  : COLORS.textSecondary,
-              }}>
-                {accepted ? <MailCheck size={13} /> : <MailWarning size={13} />}
-                {accepted
-                  ? `${t("принято", "qabul qilindi")} ${format(new Date(i.acceptedAt!), "dd.MM.yyyy")}`
-                  : expired
-                    /*
-                      Протухшее приглашение — не «ждём»: ссылка уже не
-                      работает, и человек по ней не придёт, сколько ни ждать.
-                      Не сказать этого значит оставить его висеть навсегда.
-                    */
-                    ? t("срок вышел — позовите заново", "muddati tugadi — qayta chaqiring")
-                    : i.expiresAt
-                      ? `${t("ждём до", "kutamiz")} ${format(new Date(i.expiresAt), "dd.MM.yyyy")}`
-                      : t("ждём", "kutamiz")}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <SectionCard icon={Mails} color="blue" title={t("Приглашения", "Takliflar")} note={t("Кого позвали и кто уже пришёл", "Kim chaqirilgan va kim kelgan")}>
+      {(all ? rows : rows.slice(0, SHOWN)).map(i => {
+        const accepted = Boolean(i.acceptedAt);
+        const expired = !accepted && i.expiresAt != null && new Date(i.expiresAt).getTime() < now;
+        return (
+          <div key={i.id} className="split-row" data-stack="">
+            <span className="min-w-0">
+              <b>{i.email}</b>
+              <small>{ROLE_LABELS[i.role]?.[lang === "uz" ? "uz" : "ru"] ?? i.role}</small>
+            </span>
+            <span className="split-row-note" data-tone={accepted ? "success" : expired ? "danger" : undefined}>
+              {accepted ? <MailCheck size={15} /> : <MailWarning size={15} />}
+              {accepted
+                ? `${t("принято", "qabul qilindi")} ${format(new Date(i.acceptedAt!), "dd.MM.yyyy")}`
+                : expired
+                  /*
+                    Протухшее приглашение — не «ждём»: ссылка уже не
+                    работает, и человек по ней не придёт, сколько ни ждать.
+                    Не сказать этого значит оставить его висеть навсегда.
+                  */
+                  ? t("срок вышел — позовите заново", "muddati tugadi — qayta chaqiring")
+                  : i.expiresAt
+                    ? `${t("ждём до", "kutamiz")} ${format(new Date(i.expiresAt), "dd.MM.yyyy")}`
+                    : t("ждём", "kutamiz")}
+            </span>
+          </div>
+        );
+      })}
+      {rows.length > SHOWN && (
+        <button type="button" className="row-btn row-btn-tall" style={{ marginTop: 12 }} onClick={() => setAll(v => !v)} aria-expanded={all}>
+          {all ? t("Свернуть", "Yig'ish") : t(`Показать все: ${rows.length}`, `Hammasini ko'rsatish: ${rows.length}`)}
+        </button>
+      )}
+    </SectionCard>
   );
 }

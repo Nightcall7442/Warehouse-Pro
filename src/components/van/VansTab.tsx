@@ -4,9 +4,9 @@ import { useLang } from "@/i18n";
 import { useCan } from "@/hooks/useCan";
 import { useCurrency } from "@/hooks/useCurrency";
 import { SectionNotice } from "@/components/SectionNotice";
+import { KpiIcon } from "@/components/KpiIcon";
 import { formatQty } from "@/lib/format";
 import { errorText } from "@/lib/error-text";
-import { F, COLORS } from "@/components/users/types";
 import { Truck, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ShoppingCart } from "lucide-react";
 import { VanMoveModal } from "./VanMoveModal";
 import { VanSaleModal } from "./VanSaleModal";
@@ -35,33 +35,34 @@ export function VansTab() {
   if (!vans.data) return <SectionNotice kind="empty" message={t("Загрузка…", "Yuklanmoqda…")} />;
 
   return (
-    <div className="space-y-4">
+    <div className="van-stack">
       {vans.data.length === 0 ? (
         <SectionNotice kind="empty" message={t("Машин нет — заведите их в Настройки → Ван-селлинг", "Mashina yo'q — Sozlamalar → Van-selling bo'limida qo'shing")} />
       ) : (
-        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))]">
+        <div className="van-grid">
           {vans.data.map(v => {
             const go = (action: Action) => setOpen({ action, van: v });
             const ready = v.status === "active" && v.driverId != null;
             return (
-              <div key={v.id} className="neo-card neo-card-static" style={{ borderRadius: "20px", padding: "16px", opacity: v.status === "active" ? 1 : 0.6 }} data-testid={`van-card-${v.id}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary }}><Truck size={15} style={{ display: "inline", marginRight: 6, color: "var(--color-primary-text)" }} />{v.name}{v.plate ? <span className="font-data" style={{ color: COLORS.textTertiary, fontWeight: 500 }}> · {v.plate}</span> : null}</div>
-                    <div style={{ fontSize: "12px", color: COLORS.textSecondary, marginTop: 2 }}>{v.driverName ?? t("без водителя", "haydovchisiz")}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-data" style={{ fontSize: "18px", fontWeight: 700, color: v.units > 0 ? COLORS.textPrimary : COLORS.textTertiary }}>{fmt(v.value)}</div>
-                    <div style={{ fontSize: "11px", color: COLORS.textTertiary }}>{v.units > 0 ? `${v.items} ${t("поз.", "poz.")} · ${formatQty(v.units)} ${t("ед.", "dona")}` : t("пусто", "bo'sh")}</div>
-                  </div>
+              <section key={v.id} className="van-card" data-off={v.status === "active" ? undefined : ""} data-testid={`van-card-${v.id}`}>
+                <header>
+                  <KpiIcon icon={Truck} color="amber" size={44} iconSize={21} />
+                  <p>
+                    <b>{v.name}</b>
+                    <small>{[v.plate, v.driverName ?? t("без водителя", "haydovchisiz")].filter(Boolean).join(" · ")}</small>
+                  </p>
+                  <p data-side="">
+                    <b data-tone={v.units > 0 ? undefined : "quiet"}>{fmt(v.value)}</b>
+                    <small>{v.units > 0 ? `${v.items} ${t("поз.", "poz.")} · ${formatQty(v.units)} ${t("ед.", "dona")}` : t("пусто", "bo'sh")}</small>
+                  </p>
+                </header>
+                <div className="van-acts">
+                  {canStock && <button type="button" className="row-btn tap" disabled={!ready} onClick={() => go("load")} data-testid={`van-load-${v.id}`}><ArrowDownToLine size={16} />{t("Загрузить", "Yuklash")}</button>}
+                  {canStock && <button type="button" className="row-btn tap" disabled={v.units <= 0} onClick={() => go("unload")} data-testid={`van-unload-${v.id}`}><ArrowUpFromLine size={16} />{t("Вернуть часть", "Qismini qaytarish")}</button>}
+                  <button type="button" className="row-btn tap" disabled={!ready || v.units <= 0} onClick={() => go("sale")} data-testid={`van-sale-${v.id}`}><ShoppingCart size={16} />{t("Продать", "Sotish")}</button>
+                  {canSettle && <button type="button" className="row-btn row-btn-main tap" disabled={v.driverId == null} onClick={() => go("settle")} data-testid={`van-settle-${v.id}`}><ClipboardCheck size={16} />{t("Вечерний расчёт", "Kechki hisob-kitob")}</button>}
                 </div>
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {canStock && <button type="button" className="neo-btn neo-btn-sm" disabled={!ready} onClick={() => go("load")} data-testid={`van-load-${v.id}`}><ArrowDownToLine size={14} /> {t("Загрузить", "Yuklash")}</button>}
-                  {canStock && <button type="button" className="neo-btn neo-btn-sm" disabled={v.units <= 0} onClick={() => go("unload")} data-testid={`van-unload-${v.id}`}><ArrowUpFromLine size={14} /> {t("Вернуть часть", "Qismini qaytarish")}</button>}
-                  <button type="button" className="neo-btn neo-btn-sm" disabled={!ready || v.units <= 0} onClick={() => go("sale")} data-testid={`van-sale-${v.id}`}><ShoppingCart size={14} /> {t("Продать", "Sotish")}</button>
-                  {canSettle && <button type="button" className="neo-btn neo-btn-sm" disabled={v.driverId == null} onClick={() => go("settle")} data-testid={`van-settle-${v.id}`}><ClipboardCheck size={14} /> {t("Вечерний расчёт", "Kechki hisob-kitob")}</button>}
-                </div>
-              </div>
+              </section>
             );
           })}
         </div>

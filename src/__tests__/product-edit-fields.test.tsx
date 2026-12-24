@@ -101,7 +101,7 @@ describe("Правка товара", () => {
     renderPage();
     startEditing();
 
-    const input = screen.getByPlaceholderText("Категория") as HTMLInputElement;
+    const input = screen.getByLabelText("Категория") as HTMLInputElement;
     expect(input.value).toBe("Кондитерские");
 
     act(() => { fireEvent.focus(input); });

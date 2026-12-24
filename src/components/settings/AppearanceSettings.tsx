@@ -39,7 +39,7 @@ export function AppearanceSettings() {
             { value: "dark",  label: t("Тёмная",  "To'q"),   Icon: Moon },
           ]}
         />
-        <p className="text-xs text-tertiary mt-2">
+        <p className="set-hint">
           {t("Запоминается в этом браузере.", "Ushbu brauzerda eslab qolinadi.")}
         </p>
       </FieldGroup>
@@ -54,7 +54,7 @@ export function AppearanceSettings() {
             { value: "uz", label: "O'zbek" },
           ]}
         />
-        <p className="text-xs text-tertiary mt-2">
+        <p className="set-hint">
           {t("Меняется сразу, перезагрузка не нужна.", "Darhol o'zgaradi, sahifani yangilash shart emas.")}
         </p>
       </FieldGroup>}

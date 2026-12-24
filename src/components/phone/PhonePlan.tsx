@@ -3,13 +3,15 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { addDays, subDays } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
-import { Calendar, Camera, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, DollarSign, Loader2, MapPin, PlusCircle, ShoppingCart, AlertCircle } from "lucide-react";
+import { Banknote, Calendar, Camera, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Loader2, MapPin, PlusCircle, ShoppingCart, AlertCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
+import { tintInk } from "@/lib/color-mix";
+import { compactNumber } from "@/lib/compact-number";
 import { compressImage } from "@/lib/compress-image";
 import { dateLocale } from "@/lib/date-locale";
 import { Donut, ProgressBar, EmptyState, StatusPill } from "./kit";
@@ -103,12 +105,12 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
-function Bar({ label, pct, color, width = 64 }: { label: string; pct: number; color: string; width?: number }) {
+function Bar({ label, pct, color, width = 76 }: { label: string; pct: number; color: string; width?: number }) {
   return (
     <div className="flex items-center gap-2 mt-1.5">
-      <span className="truncate flex-shrink-0" style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-tertiary)", width }}>{label}</span>
+      <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, lineHeight: 1.25, color: "var(--color-text-secondary)", width }}>{label}</span>
       <div className="flex-1"><ProgressBar value={pct} height={6} color={color} /></div>
-      <span className="font-data text-right flex-shrink-0" style={{ fontSize: 11, fontWeight: 700, color, width: 34 }}>{Math.round(pct)}%</span>
+      <span className="font-data text-right flex-shrink-0" style={{ fontSize: 12, fontWeight: 700, color: tintInk(color, 60), width: 38 }}>{Math.round(pct)}%</span>
     </div>
   );
 }
@@ -123,20 +125,20 @@ export function QuotaCard() {
   if (!quota || overall === null) return null;
   // Незаданную часть нормы не показываем: «0 из 0» читается как провал.
   const metrics: Array<{ icon: LucideIcon; label: string; actual: string; target: string; pct: number }> = [
-    ...(quota.revenue.target > 0 ? [{ icon: DollarSign, label: t("Выручка", "Tushum"), actual: `${(quota.revenue.actual / 1000).toFixed(0)}K`, target: `${(quota.revenue.target / 1000).toFixed(0)}K`, pct: quota.revenue.pct }] : []),
+    ...(quota.revenue.target > 0 ? [{ icon: Banknote, label: t("Выручка", "Tushum"), actual: compactNumber(quota.revenue.actual, lang), target: compactNumber(quota.revenue.target, lang), pct: quota.revenue.pct }] : []),
     ...(quota.orders.target > 0 ? [{ icon: ShoppingCart, label: t("Заказы", "Buyurtmalar"), actual: String(quota.orders.actual), target: String(quota.orders.target), pct: quota.orders.pct }] : []),
     ...(quota.visits.target > 0 ? [{ icon: MapPin, label: t("Визиты", "Tashriflar"), actual: `${Math.round(quota.visits.actual)}%`, target: `${Math.round(quota.visits.target)}%`, pct: quota.visits.pct }] : []),
   ];
   return (
     <Section title={t("План месяца", "Oylik reja")} aside={<span className="font-data" style={{ fontSize: 14, fontWeight: 700, color: tone(overall) }}>{overall}%</span>}>
-      <div className="flex items-center gap-5 mb-3">
+      <div className="flex items-center gap-4 mb-3">
         <Donut size={64} stroke={6} segments={[{ value: Math.min(100, overall), color: fill(overall) }, { value: Math.max(0, 100 - overall), color: "transparent" }]} center={`${overall}%`} />
         <div className="flex-1 flex gap-2">
           {metrics.map(m => (
-            <div key={m.label} className="flex-1 flex flex-col items-center">
-              <m.icon size={14} color={tone(m.pct)} />
+            <div key={m.label} className="flex-auto flex flex-col items-center whitespace-nowrap">
+              <m.icon size={15} color={tone(m.pct)} />
               <span className="font-data" style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text-primary)", marginTop: 2 }}>{m.actual}</span>
-              <span className="font-data" style={{ fontSize: 10, color: "var(--color-text-tertiary)" }}>/{m.target}</span>
+              <span className="font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{t("из", "/")} {m.target}</span>
             </div>
           ))}
         </div>
@@ -235,7 +237,7 @@ export function PhonePlan() {
 
   return (
     <div className="space-y-4 animate-fade-up" data-testid="phone-plan">
-      <p className="capitalize" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
+      <p className="first-upper" style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
         {format(new Date(), "LLLL yyyy", { locale: dateLocale(lang) })}
       </p>
 
@@ -252,7 +254,7 @@ export function PhonePlan() {
         </button>
         <button type="button" onClick={() => setDay(bizNow())} disabled={isToday}
           className="flex-1 min-w-0 text-center" style={{ ...CARD, borderRadius: 16, padding: "6px 12px" }}>
-          <span className="block capitalize truncate" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>
+          <span className="block first-upper truncate" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>
             {isToday ? t("Сегодня", "Bugun") : format(day, "EEEE", { locale: dateLocale(lang) })}
           </span>
           <span className="block" style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{format(day, "d MMMM yyyy", { locale: dateLocale(lang) })}</span>
@@ -293,17 +295,17 @@ export function PhonePlan() {
               : { icon: Circle, fill: "var(--color-info)", text: "var(--color-info-text)", label: t("Запланирован", "Rejalangan") };
             const hasDebt = Number(p.shopDebt ?? 0) > 0;
             const busy = (update.isPending && update.variables?.planId === p.id) || photo.isPending;
-            const ghost = { minHeight: 40, padding: "6px 10px", background: "var(--color-surface-light)", fontSize: 12, fontWeight: 600 } as const;
+            const ghost = { minHeight: 44, padding: "6px 8px", background: "var(--color-surface-light)", fontSize: 12.5, fontWeight: 600 } as const;
             return (
-              <div key={p.id} style={{ ...CARD, borderRadius: 16, padding: 12, opacity: p.status === "visited" ? 0.6 : 1 }} data-testid="phone-plan-visit">
+              <div key={p.id} style={{ ...CARD, borderRadius: 16, padding: 12, opacity: p.status === "visited" ? 0.75 : 1 }} data-testid="phone-plan-visit">
                 <div className="flex items-center gap-2.5">
                   <span className="flex items-center justify-center flex-shrink-0 rounded-full" style={{ width: 36, height: 36, background: `color-mix(in srgb, ${meta.fill} 14%, transparent)` }}>
                     <meta.icon size={16} color={meta.text} />
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className="truncate" style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{p.shopName ?? t("Магазин", "Do'kon")}</p>
+                    <p style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>{p.shopName ?? t("Магазин", "Do'kon")}</p>
                     <p className="truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "1px 0 0" }}>{p.shopAddress ?? t("Адрес не указан", "Manzil ko'rsatilmagan")}</p>
-                    {hasDebt && <p className="font-data" style={{ fontSize: 11, fontWeight: 500, color: "var(--color-danger-text)", margin: "2px 0 0" }}>{t("Долг", "Qarz")}: {fmt(p.shopDebt)}</p>}
+                    {hasDebt && <p className="font-data" style={{ fontSize: 12, fontWeight: 600, color: "var(--color-danger-text)", margin: "2px 0 0" }}>{t("Долг", "Qarz")}: {fmt(p.shopDebt)}</p>}
                     {/* Заметка супервайзера к визиту: «спросить про возврат», «новый владелец». */}
                     {p.notes && <p className="break-words" style={{ fontSize: 12, fontStyle: "italic", color: "var(--color-text-secondary)", margin: "4px 0 0" }} data-testid="phone-plan-note">«{p.notes}»</p>}
                     {/* Закрыт без заказа — с какой причиной: агент видит, что сказал. */}
@@ -336,13 +338,13 @@ export function PhonePlan() {
                         {/* Отметить со снимком — то же «Готово», но с доказательством. */}
                         <button type="button" disabled={busy} onClick={() => gate.ask(p, choice => photo.start(p.id, choice))}
                           aria-label={t("Отметить с фото", "Foto bilan belgilash")}
-                          className="flex items-center justify-center rounded-lg" style={{ ...ghost, minWidth: 40, color: "var(--color-text-primary)" }}>
+                          className="flex items-center justify-center rounded-lg" style={{ ...ghost, minWidth: 44, color: "var(--color-text-primary)" }}>
                           {photo.busyFor === p.id ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
                         </button>
                       </>
                     )}
                     <button type="button" disabled={busy} onClick={() => done(p)}
-                      className="flex-1 flex items-center justify-center gap-1 rounded-lg" style={{ minHeight: 40, padding: "6px 12px", background: "var(--color-success-text)", color: "var(--color-surface)", fontSize: 12, fontWeight: 600 }}>
+                      className="flex-1 flex items-center justify-center gap-1 rounded-lg" style={{ minHeight: 44, padding: "6px 8px", background: "var(--color-success-text)", color: "var(--color-surface)", fontSize: 13, fontWeight: 700 }}>
                       <Check size={14} />{t("Готово", "Tayyor")}
                     </button>
                   </div>

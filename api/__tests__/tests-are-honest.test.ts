@@ -46,7 +46,9 @@ const ALIASES: Record<string, string> = {
 
 function* testFiles(dir: string): Generator<string> {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (["node_modules", "dist", ".git", "coverage"].includes(entry.name)) continue;
+    // Папки с точкой — служебные: в .claude/worktrees лежат чужие копии проекта
+    // со своими, давними тестами.
+    if (["node_modules", "dist", "coverage"].includes(entry.name) || entry.name.startsWith(".")) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) yield* testFiles(full);
     else if (/\.(test|spec)\.tsx?$/.test(entry.name)) yield full;

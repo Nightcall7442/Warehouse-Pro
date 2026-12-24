@@ -3,9 +3,10 @@ import { CalendarRange, Clock, FileDown, Loader2 } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
 import { notify } from "@/lib/toast";
 import { F, COLORS } from "./report-constants";
-import { reportColumns, type ReportDef, type ReportParams } from "./report-registry";
+import { reportColumns, type FilterKind, type ReportDef, type ReportParams } from "./report-registry";
 import { ReportFilter } from "./ReportFilters";
 import { errorText } from "@/lib/error-text";
+import { rangeText } from "@/lib/date-range";
 
 /** «04.09 – 04.10»: какой промежуток попадёт в файл, коротко — год виден в поле периода сверху. */
 const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
@@ -29,6 +30,7 @@ export function ReportCard({ def, from, to, t, lang }: {
   lang: string;
 }) {
   const [filters, setFilters] = useState<Partial<ReportParams>>({});
+  const [names, setNames] = useState<Partial<Record<FilterKind, string>>>({});
   const [busy, setBusy] = useState(false);
 
   const params: ReportParams = { from, to, ...filters };
@@ -41,7 +43,10 @@ export function ReportCard({ def, from, to, t, lang }: {
   const handleExport = async () => {
     setBusy(true);
     try {
-      const { data } = await query.refetch();
+      // refetch отказа не бросает: без проверки сбой сервера назывался «данных нет»,
+      // а при повторном нажатии в файл уходил прошлый ответ.
+      const { data, error } = await query.refetch();
+      if (error) throw error;
       const rows = data ? def.toRows(data) : [];
       if (rows.length === 0) {
         // exportToExcel returns silently on an empty set, which would look
@@ -53,7 +58,9 @@ export function ReportCard({ def, from, to, t, lang }: {
         rows,
         def.filename(params),
         lang === "uz" ? def.sheet.uz : def.sheet.ru,
-        lang === "uz" ? def.title.uz : def.title.ru,
+        // Чей файл и за какой срок — в нём самом: пересланный, он теряет и экран, и отборы.
+        [t(def.title.ru, def.title.uz), ...Object.values(names).filter(Boolean), def.needsPeriod && rangeText(from, to)].filter(Boolean).join(" · "),
+        { sum: def.sum },
       );
     } catch (e) {
       notify.error(errorText(e, t("Не удалось сформировать отчёт", "Hisobotni tuzib bo'lmadi")));
@@ -114,7 +121,7 @@ export function ReportCard({ def, from, to, t, lang }: {
               key={kind}
               kind={kind}
               value={filters}
-              onChange={patch => setFilters(f => ({ ...f, ...patch }))}
+              onChange={(patch, name) => { setFilters(f => ({ ...f, ...patch })); setNames(n => ({ ...n, [kind]: name })); }}
               t={t}
               style={field}
             />

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { bizNow, bizToday, format } from "@/lib/business-time";
-import { Printer, Loader2, ScrollText, FileDown } from "lucide-react";
+import { Printer, ScrollText, FileDown } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
 import { trpc } from "@/providers/trpc";
 import { useTranslate, useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { KpiIcon } from "@/components/KpiIcon";
 import { SectionNotice } from "@/components/SectionNotice";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import {
@@ -61,14 +63,16 @@ export function StatementPeriodPicker({ value, onChange }: {
     onChange(range ? { preset, ...range } : { preset, from: value.from, to: value.to || bizToday() });
   };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-      <PremiumSelect
-        value={value.preset}
-        onChange={v => pick(v as StatementPreset)}
-        options={STATEMENT_PRESETS.map(p => ({ value: p.id, label: lang === "uz" ? p.uz : p.ru }))}
-        width="180px"
-        aria-label={t("Период", "Davr")}
-      />
+    <>
+      <div className="card-tools-pick">
+        <PremiumSelect
+          value={value.preset}
+          onChange={v => pick(v as StatementPreset)}
+          options={STATEMENT_PRESETS.map(p => ({ value: p.id, label: lang === "uz" ? p.uz : p.ru }))}
+          width="100%"
+          aria-label={t("Период", "Davr")}
+        />
+      </div>
       {/* Календарь — рядом со списком всегда: он показывает даты выбранного
           отрезка («Прошлый месяц» — 01.09 — 30.09), и свой период ставится в
           нём сразу, без захода в список за «Своим периодом». */}
@@ -82,7 +86,7 @@ export function StatementPeriodPicker({ value, onChange }: {
         aria-label={t("Период", "Davr")}
         testId="statement-range"
       />
-    </div>
+    </>
   );
 }
 
@@ -94,7 +98,8 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
 }) {
   const t = useTranslate();
   const { lang } = useLang();
-  const { fmt, symbolRu, currency } = useCurrency();
+  const { fmt, symbol, symbolRu, currency } = useCurrency();
+  const phone = useIsMobile();
   const { company, isReady } = useSellerCompany();
   const [own, setOwn] = useState<StatementPeriod>(ALL_TIME);
   const period = controlled ?? own;
@@ -119,7 +124,7 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
     );
   }
   if (isLoading || !data) {
-    return <div className="h-32 bg-surface-light animate-pulse rounded-xl" />;
+    return <div className="section-card animate-pulse" style={{ height: 220 }} />;
   }
 
   const KIND: Record<string, { ru: string; uz: string }> = {
@@ -194,19 +199,11 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
       `akt-sverki-${data.shop.id}-${period.from || "nachalo"}_${asOf}`,
       "Акт сверки",
       `Акт сверки взаимных расчётов за ${periodText} между ${isReady ? company.name : "нашей организацией"} и ${data.shop.name}`,
+      // Обороты и сальдо уже стоят строками. «ИТОГО» под ними складывало
+      // остаток после каждой операции — число, которого нет ни в одном акте.
+      { sum: [] },
     );
   };
-
-  const th: React.CSSProperties = {
-    textAlign: "left", padding: "8px 10px", fontSize: "10px", fontWeight: 700,
-    textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--color-text-tertiary)",
-    borderBottom: "1px solid var(--color-border)", whiteSpace: "nowrap",
-  };
-  const td: React.CSSProperties = {
-    padding: "8px 10px", fontSize: "13px", color: "var(--color-text-primary)",
-    borderBottom: "1px solid var(--color-border)",
-  };
-  const numCell: React.CSSProperties = { ...td, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
 
   // Итог словами — тот же смысл, что фраза в конце бумаги, на языке экрана.
   const closingText = Math.round(data.closing) === 0
@@ -215,94 +212,90 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
       ? t(`На ${dayToRu(asOf)} магазин должен вам ${fmt(data.closing)}.`, `${dayToRu(asOf)} holatiga do'kon sizga ${fmt(data.closing)} qarzdor.`)
       : t(`На ${dayToRu(asOf)} вы должны магазину ${fmt(-data.closing)} (переплата).`, `${dayToRu(asOf)} holatiga siz do'konga ${fmt(-data.closing)} qarzdorsiz (ortiqcha to'lov).`);
 
+  // Валюта сказана один раз в подписи: «сум» в каждой из четырёх колонок распирало таблицу шире планшета.
+  const num = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  const fromText = period.from
+    ? t(`Сальдо на ${dayToRu(period.from)}`, `${dayToRu(period.from)} holatiga saldo`)
+    : t("Сальдо начальное", "Boshlang'ich saldo");
+  const toText = t(`Сальдо на ${dayToRu(asOf)}`, `${dayToRu(asOf)} holatiga saldo`);
+  const none = t("Движений за период не было", "Davr uchun harakat bo'lmagan");
+
   return (
-    <div className="neo-card p-5" data-testid="shop-statement">
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
-        <ScrollText size={16} style={{ color: "var(--color-primary-text)" }} />
-        <h2 className="font-display text-base font-semibold text-primary" style={{ margin: 0, flex: 1 }}>
-          {t("Акт сверки", "Solishtirma dalolatnoma")}
-        </h2>
-        <StatementPeriodPicker value={period} onChange={setPeriod} />
-        <button onClick={toExcel} className="neo-btn flex items-center gap-1.5 text-sm py-2"
-          title={t("Выгрузить акт в Excel", "Dalolatnomani Excelga yuklab olish")}>
-          <FileDown size={13} />
-          Excel
-        </button>
-        <button onClick={print} className="neo-btn flex items-center gap-1.5 text-sm py-2"
-          title={t("Откроется окно печати. Чтобы получить файл, выберите принтер «Сохранить как PDF».",
-                   "Chop etish oynasi ochiladi. Fayl olish uchun «PDF sifatida saqlash» printerini tanlang.")}>
-          {isLoading ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
-          {t("Печать", "Chop etish")}
-        </button>
+    <section className="section-card" data-testid="shop-statement">
+      <div className="section-card-head">
+        <div className="card-title"><KpiIcon icon={ScrollText} color="amber" size={38} iconSize={18} />
+          <div><h2>{t("Акт сверки", "Solishtirma dalolatnoma")}</h2><p>{t(`Отгрузки, оплаты и остаток после каждой, ${symbol}`, `Yuklash, to'lovlar va har biridan keyingi qoldiq, ${symbol}`)}</p></div>
+        </div>
+        <div className="card-tools">
+          <StatementPeriodPicker value={period} onChange={setPeriod} />
+          <button type="button" onClick={toExcel} className="tool-btn tool-btn-wide"
+            title={t("Выгрузить акт в Excel", "Dalolatnomani Excelga yuklab olish")}>
+            <FileDown size={16} />Excel
+          </button>
+          <button type="button" onClick={print} className="tool-btn tool-btn-wide"
+            title={t("Откроется окно печати. Чтобы получить файл, выберите принтер «Сохранить как PDF».",
+                     "Chop etish oynasi ochiladi. Fayl olish uchun «PDF sifatida saqlash» printerini tanlang.")}>
+            <Printer size={16} />{t("Печать", "Chop etish")}
+          </button>
+        </div>
       </div>
 
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "640px" }}>
-          <thead>
-            <tr>
-              <th style={th}>{t("Дата", "Sana")}</th>
-              <th style={th}>{t("Операция", "Amal")}</th>
-              <th style={th}>{t("Документ", "Hujjat")}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t("Дебет (долг +)", "Debet (qarz +)")}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t("Кредит (оплата −)", "Kredit (to'lov −)")}</th>
-              <th style={{ ...th, textAlign: "right" }}>{t("Остаток", "Qoldiq")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ ...td, fontWeight: 600 }} colSpan={5}>
-                {period.from
-                  ? t(`Сальдо на ${dayToRu(period.from)}`, `${dayToRu(period.from)} holatiga saldo`)
-                  : t("Сальдо начальное", "Boshlang'ich saldo")}
-              </td>
-              <td style={{ ...numCell, fontWeight: 700 }}>{fmt(data.opening)}</td>
-            </tr>
-
-            {data.rows.length === 0 ? (
+      {phone ? (
+        /* Телефон: шесть колонок в 390 точек не влезают — движение строкой, как в выписке банка. */
+        <div className="line-list">
+          <div className="line-row" data-sum=""><span><b>{fromText}</b></span><strong>{num(data.opening)}</strong></div>
+          {data.rows.length === 0 && <p className="line-empty">{none}</p>}
+          {data.rows.map((r, i) => (
+            <div key={i} className="line-row">
+              <span><b>{kindLabel(r.kind)}</b><small>{[format(new Date(r.date), "dd.MM.yyyy"), r.doc ?? r.note].filter(Boolean).join(" · ")}</small></span>
+              <strong style={{ color: r.debit ? "var(--color-danger-text)" : "var(--color-success-text)" }}>
+                {r.debit ? `+${num(r.debit)}` : `−${num(r.credit)}`}
+                <small>{t("остаток", "qoldiq")} {num(r.balance)}</small>
+              </strong>
+            </div>
+          ))}
+          <div className="line-row" data-sum=""><span><b>{t("Обороты за период", "Davr aylanmasi")}</b></span>
+            <strong>+{num(data.totals.debit)}<br />−{num(data.totals.credit)}</strong>
+          </div>
+          <div className="line-row" data-sum=""><span><b>{toText}</b></span><strong>{num(data.closing)}</strong></div>
+        </div>
+      ) : (
+        <div className="statement-scroll">
+          <table className="orders-table" data-static="">
+            <thead>
               <tr>
-                <td style={{ ...td, color: "var(--color-text-tertiary)" }} colSpan={6}>
-                  {t("Движений за период не было", "Davr uchun harakat bo'lmagan")}
-                </td>
+                <th>{t("Дата", "Sana")}</th>
+                <th>{t("Операция", "Amal")}</th>
+                <th>{t("Документ", "Hujjat")}</th>
+                <th className="cell-num">{t("Дебет (долг +)", "Debet (qarz +)")}</th>
+                <th className="cell-num">{t("Кредит (оплата −)", "Kredit (to'lov −)")}</th>
+                <th className="cell-num">{t("Остаток", "Qoldiq")}</th>
               </tr>
-            ) : data.rows.map((r, i) => (
-              <tr key={i}>
-                <td style={{ ...td, whiteSpace: "nowrap", color: "var(--color-text-secondary)" }}>
-                  {format(new Date(r.date), "dd.MM.yyyy")}
-                </td>
-                <td style={td}>{kindLabel(r.kind)}</td>
-                <td style={{ ...td, color: "var(--color-text-secondary)" }}>{r.doc ?? r.note ?? "—"}</td>
-                <td style={{ ...numCell, color: r.debit ? "var(--color-danger-text)" : "var(--color-text-tertiary)" }}>
-                  {r.debit ? fmt(r.debit) : ""}
-                </td>
-                <td style={{ ...numCell, color: r.credit ? "var(--color-success-text)" : "var(--color-text-tertiary)" }}>
-                  {r.credit ? fmt(r.credit) : ""}
-                </td>
-                <td style={{ ...numCell, fontWeight: 700 }}>{fmt(r.balance)}</td>
-              </tr>
-            ))}
+            </thead>
+            <tbody>
+              <tr data-sum=""><td colSpan={5}>{fromText}</td><td className="cell-num">{num(data.opening)}</td></tr>
+              {data.rows.length === 0 ? <tr><td colSpan={6}>{none}</td></tr> : data.rows.map((r, i) => (
+                <tr key={i}>
+                  <td className="cell-day">{format(new Date(r.date), "dd.MM.yyyy")}</td>
+                  <td>{kindLabel(r.kind)}</td>
+                  <td>{r.doc ?? r.note ?? "—"}</td>
+                  <td className="cell-num" style={{ color: "var(--color-danger-text)" }}>{r.debit ? num(r.debit) : ""}</td>
+                  <td className="cell-num" style={{ color: "var(--color-success-text)" }}>{r.credit ? num(r.credit) : ""}</td>
+                  <td className="cell-num"><b>{num(r.balance)}</b></td>
+                </tr>
+              ))}
+              <tr data-sum=""><td colSpan={3}>{t("Обороты за период", "Davr aylanmasi")}</td><td className="cell-num">{num(data.totals.debit)}</td><td className="cell-num">{num(data.totals.credit)}</td><td /></tr>
+              <tr data-sum=""><td colSpan={5}>{toText}</td><td className="cell-num">{num(data.closing)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      )}
 
-            <tr>
-              <td style={{ ...td, fontWeight: 700 }} colSpan={3}>{t("Обороты за период", "Davr aylanmasi")}</td>
-              <td style={{ ...numCell, fontWeight: 700 }}>{fmt(data.totals.debit)}</td>
-              <td style={{ ...numCell, fontWeight: 700 }}>{fmt(data.totals.credit)}</td>
-              <td style={numCell} />
-            </tr>
-            <tr>
-              <td style={{ ...td, fontWeight: 700 }} colSpan={5}>
-                {t(`Сальдо на ${dayToRu(asOf)}`, `${dayToRu(asOf)} holatiga saldo`)}
-              </td>
-              <td style={{ ...numCell, fontWeight: 700 }}>{fmt(data.closing)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <div className="section-card-body statement-end">
+        <p data-testid="statement-conclusion"><b>{closingText}</b></p>
 
-      <p data-testid="statement-conclusion" style={{ marginTop: "12px", fontSize: "13px", fontWeight: 600, color: "var(--color-text-primary)" }}>
-        {closingText}
-      </p>
-
-      {data.cashOnHands > 0 && (
-        <p data-testid="statement-cash-on-hands" style={{ marginTop: "8px", fontSize: "12px", color: "var(--color-text-secondary)" }}>
+        {data.cashOnHands > 0 && (
+          <p data-testid="statement-cash-on-hands">
           {t(`Ещё ${fmt(data.cashOnHands)} наличными отданы сотруднику, но офис их пока не принял. Долг уменьшится после приёма.`,
              `Yana ${fmt(data.cashOnHands)} naqd pul xodimga berilgan, lekin ofis hali qabul qilmagan. Qarz qabul qilingandan keyin kamayadi.`)}
         </p>
@@ -311,11 +304,12 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
       {/* Ноль здесь — «бумага сходится с системой». Молчать о ненулевом нельзя:
           именно этим числом закончится спор с магазином, если он случится. */}
       {data.discrepancy !== 0 && (
-        <p style={{ marginTop: "8px", fontSize: "12px", color: "var(--color-warning-text)" }}>
+        <p data-tone="warning">
           {t(`Расхождение с текущим долгом в системе: ${fmt(data.discrepancy)}. Обычно это переплата: долг снизу ограничен нулём, а движения нет.`,
              `Tizimdagi joriy qarz bilan farq: ${fmt(data.discrepancy)}. Odatda bu ortiqcha to'lov: qarz noldan pastga tushmaydi, harakatlar esa tushadi.`)}
         </p>
       )}
-    </div>
+      </div>
+    </section>
   );
 }

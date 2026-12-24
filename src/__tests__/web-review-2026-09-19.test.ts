@@ -12,8 +12,9 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 
 describe("боковое меню", () => {
   it("у каждого пункта меню есть значок в карте Layout — «Возвраты» стояли без значка", () => {
-    const layout = read("components/Layout.tsx");
-    const start = layout.indexOf("const iconMap");
+    // Карта значков — одна на меню, нижнюю панель и поиск (Ctrl+K).
+    const layout = read("lib/nav-icons.ts");
+    const start = layout.indexOf("const NAV_ICONS");
     // Без комментариев: имя значка в пояснении — не значок в карте.
     const map = layout.slice(start, layout.indexOf("\n};", start)).split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
     const names = new Set(map.match(/\b[A-Z][A-Za-z0-9]+\b/g) ?? []);
@@ -51,8 +52,10 @@ describe("подпись референса и плитки", () => {
 
   it("«Заказы»: счётчик под заголовком — за период, чтобы не спорить с чипом «Всего»", () => {
     // С 29.09.2026 у «Активных» периода по умолчанию нет (lib/orders-query):
-    // тогда счётчик — «в работе», но по-прежнему не «всего».
-    expect(read("pages/Orders.tsx")).toContain('{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}');
+    // тогда счётчик — «в работе» (у денежной очереди — «ждут расчёта»), но по-прежнему не «всего».
+    const bar = read("components/orders/OrdersToolbar.tsx");
+    expect(bar).toContain('const when = list.dateFrom || list.dateTo ? t("за период", "davr uchun") : v.status === "money" ? t("ждут расчёта", "hisob-kitob kutmoqda") : t("в работе", "ishda");');
+    expect(bar.match(/\{total\.toLocaleString\("ru-RU"\)\} \{when\}/g)?.length, "компьютер и телефон говорят одно").toBe(2);
   });
 });
 
@@ -63,9 +66,9 @@ describe("числа и подписи", () => {
   });
 
   it("KPI: длинная сумма не наезжает на кольцо — minWidth 0 и короткая форма денег", () => {
-    const kpi = read("pages/AgentKpi.tsx");
-    expect(kpi).toContain("<div style={{ flex: 1, minWidth: 0 }}>");
-    expect(kpi).toContain("value={fmt(totalRevenue, true)}");
+    // Плитка теперь общая: место под число задаёт она, сумму короткой делает Amount.
+    expect(read("components/StatTile.tsx")).toContain('<span className="block" style={{ minWidth: 0 }}>');
+    expect(read("components/kpi/TeamKpiView.tsx")).toContain("value={<Amount value={totalRevenue} short />}");
   });
 
   it("отчёты: даты оси — «21.08», не «2026-08-21»", () => {

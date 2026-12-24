@@ -2,6 +2,7 @@ import { memo } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { colorMix } from "@/lib/color-mix";
 import { F, COLORS } from "./report-constants";
+import { formatPct } from "@/lib/format";
 
 /**
  * Цвет плитки — имя из палитры темы, а не готовая строка стиля.
@@ -15,6 +16,12 @@ import { F, COLORS } from "./report-constants";
  * вопрос читаемости надписи на цветном фоне просто не возникает.
  */
 export type KpiTone = "indigo" | "blue" | "teal" | "green" | "amber" | "orange" | "red" | "purple";
+
+/** «53,8 млн сум»: число — крупно, слова после него — мельче, иначе «сум» уезжало на вторую строку. */
+export function KpiFigure({ text }: { text: string }) {
+  const m = /^([\d\s.,−-]*\d)(\s*[^\d\s].*)$/u.exec(text);
+  return m ? <>{m[1]}<span className="stat-suffix">{m[2]}</span></> : <>{text}</>;
+}
 
 /** Точка отсчёта для числа. */
 export interface KpiComparison {
@@ -58,38 +65,22 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
   const DirIcon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus;
 
   return (
-    <div className="kpi-hero" style={{ padding: "20px", cursor: onClick ? "pointer" : undefined }}
+    <div className="kpi-hero kpi-box" style={{ cursor: onClick ? "pointer" : undefined }}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "14px" }}>
-        <span style={{
-          fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-          letterSpacing: "0.08em", color: COLORS.textTertiary,
-        }}>
-          {label}
-        </span>
-        <div style={{
-          width: "34px", height: "34px", borderRadius: "10px", flexShrink: 0,
-          background: `var(--kpi-${tone}-track, ${colorMix(accent, 12)})`, color: accent,
-          display: "flex", alignItems: "center", justifyContent: "center",
-        }}>
-          {icon}
-        </div>
+      <div className="stat-head">
+        <div className="icon-tile" style={{ "--tile": accent } as React.CSSProperties}>{icon}</div>
+        <span className="stat-label kpi-box-label">{label}</span>
       </div>
 
-      <div style={{
-        fontFamily: F.display, fontSize: "26px", fontWeight: 700, color: COLORS.textPrimary,
-        lineHeight: 1.1, letterSpacing: "-0.03em",
-        // Цифры в колонку: без этого разряды пляшут от плитки к плитке.
-        fontVariantNumeric: "tabular-nums",
-      }}>
-        {value}
+      <div className="stat-value kpi-box-value">
+        <KpiFigure text={value} />
       </div>
 
       {comparison && (
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", margin: "10px 0 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", margin: 0 }}>
           {pct !== null && (
             <span style={{
               display: "inline-flex", alignItems: "center", gap: "4px",
@@ -98,7 +89,7 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
               fontSize: "12px", fontWeight: 700, fontVariantNumeric: "tabular-nums",
             }}>
               <DirIcon size={12} aria-hidden />
-              {pct > 0 ? "+" : ""}{pct.toFixed(pct > -10 && pct < 10 ? 1 : 0)}%
+              {formatPct(pct, { digits: Math.abs(pct) < 10 ? 1 : 0, signed: true })}
             </span>
           )}
           <span style={{ fontSize: "12px", color: COLORS.textSecondary, fontFamily: F.body }}>
@@ -108,7 +99,7 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
       )}
 
       {!comparison && note && (
-        <p style={{ fontSize: "12px", color: COLORS.textSecondary, margin: "10px 0 0", fontFamily: F.body }}>
+        <p style={{ fontSize: "12px", color: COLORS.textSecondary, margin: 0, lineHeight: 1.4, fontFamily: F.body }}>
           {note}
         </p>
       )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
@@ -6,31 +6,18 @@ import { trpc } from "@/providers/trpc";
 import { addDays, subDays } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import {
-  ChevronLeft, ChevronRight, CheckCircle2,
-  Clock, Calendar, MapPin, AlertCircle, PlusCircle, ClipboardList,
-  Camera, Loader2,
-} from "lucide-react";
+import { AlertCircle, Calendar, Camera, CheckCircle2, ClipboardList, Clock, Loader2, MessageSquare, PlusCircle, RotateCcw } from "lucide-react";
 import { useNavigate } from "react-router";
+import { PageHead } from "@/components/PageHead";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
+import { DateStep } from "@/components/plans/DateStep";
+import { planStatus } from "@/components/phone/tones";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PhonePlan, useVisitPhoto } from "@/components/phone/PhonePlan";
 import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
-import { notify } from "@/lib/toast";
-import { errorText } from "@/lib/error-text";
 import { noOrderReasonText } from "@contracts/no-order-reason";
-
-const STATUS_CONFIG = {
-  visited: { ru: "Посещён",         uz: "Borildi",              color: "text-success", border: "border-success", dot: "var(--color-success)" },
-  planned: { ru: "Запланирован",    uz: "Rejalashtirilgan",     color: "text-info",    border: "border-primary", dot: "#60a5fa" },
-  skipped: { ru: "Пропущен",        uz: "O'tkazildi",           color: "text-warning", border: "border-warning", dot: "var(--color-warning)" },
-} as const;
-
-const STATUS_ICON = {
-  visited: CheckCircle2,
-  planned: Calendar,
-  skipped: Clock,
-};
+import { errorText } from "@/lib/error-text";
+import { notify } from "@/lib/toast";
 
 /*
   На телефоне — «План» мобилки v8 (components/phone/PhonePlan): владелец,
@@ -57,7 +44,8 @@ function DesktopAgentPlans() {
   const utils  = trpc.useUtils();
   const update = trpc.agent.updatePlanStatus.useMutation({
     onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
-    onError: e => notify.error(errorText(e)),
+    // Отметка не должна пропадать молча — как и в «Плане» телефона.
+    onError: e => notify.error(t(`Отметка не сохранена: ${errorText(e)}`, `Belgi saqlanmadi: ${errorText(e)}`)),
   });
 
   /*
@@ -72,240 +60,121 @@ function DesktopAgentPlans() {
   const visited = plans?.filter(p => p.status === "visited").length ?? 0;
   const total   = plans?.length ?? 0;
   const pct     = total > 0 ? Math.round((visited / total) * 100) : 0;
-  const progressColor = pct === 100 ? "var(--color-success)" : pct >= 60 ? "var(--color-warning)" : "var(--color-primary)";
+  const loc     = dateLocale(lang);
+  const busy    = update.isPending || photo.isPending;
+  const skip    = (planId: number) => update.mutate({ planId, status: "skipped" });
 
   return (
-    <div className="space-y-4 max-w-lg mx-auto animate-fade-up">
+    <div className="page-stack">
       {photo.input}
       {gate.dialog}
 
-      {/* Заголовок */}
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold text-primary tracking-tight">
-          {t("План визитов", "Tashrif rejasi")}
-        </h1>
-        {isToday && (
-          <span className="font-label text-[10px] px-2.5 py-1 rounded-full tracking-wider"
-            style={{ background: "var(--color-primary-subtle)", color: "var(--color-primary)" }}>
-            {t("СЕГОДНЯ", "BUGUN")}
-          </span>
-        )}
-      </div>
-
-      {/* Навигация по дате */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => setDate(d => subDays(d, 1))}
-          className="tap flex items-center justify-center rounded-xl border transition-colors hover:bg-surface-light"
-          style={{ borderColor: "var(--color-border, #d8d5cd)" }}
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <div className="flex-1 panel p-3 text-center">
-          <p className="font-semibold text-primary capitalize">
-            {format(date, "EEEE", { locale: dateLocale(lang) })}
-          </p>
-          <p className="font-label text-[11px] tracking-wider mt-0.5" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-            {format(date, "d MMMM yyyy", { locale: dateLocale(lang) })}
-          </p>
-        </div>
-        <button
-          onClick={() => setDate(d => addDays(d, 1))}
-          className="tap flex items-center justify-center rounded-xl border transition-colors hover:bg-surface-light"
-          style={{ borderColor: "var(--color-border, #d8d5cd)" }}
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
-      {/* Прогресс */}
-      {total > 0 && (
-        <div className="neo-card p-4">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="font-label text-[10px] tracking-wider" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-              {t("ПРОГРЕСС ДНЯ", "KUNLIK PROGRESS")}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="font-data text-sm text-primary font-semibold">
-                {visited}/{total}
-              </span>
-              <span className="font-data text-sm font-bold" style={{ color: progressColor }}>
-                {pct}%
-              </span>
-            </div>
-          </div>
-          <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--color-surface-light, #f6f4f0)" }}>
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${pct}%`, background: progressColor }}
+      <PageHead
+        title={t("План визитов", "Tashrif rejasi")}
+        subtitle={isToday ? t("Маршрут на сегодня", "Bugungi marshrut") : t("Маршрут выбранного дня", "Tanlangan kun marshruti")}
+        actions={
+          <>
+            {!isToday && <button type="button" className="row-btn row-btn-main row-btn-tall" onClick={() => setDate(bizNow())}>{t("К сегодня", "Bugunga")}</button>}
+            <DateStep
+              unit="day"
+              title={isToday ? t("Сегодня", "Bugun") : format(date, "EEEE", { locale: loc })}
+              note={format(date, "d MMMM yyyy", { locale: loc })}
+              onStep={by => setDate(d => (by === 1 ? addDays(d, 1) : subDays(d, 1)))}
             />
+          </>
+        }
+      />
+
+      {total > 0 && (
+        <div className="section-card">
+          <div className="section-card-body day-bar">
+            <div className="day-progress">
+              <span>{t("Прогресс дня", "Kunlik progress")}</span>
+              <div className="meter"><span style={{ width: `${pct}%`, background: pct === 100 ? "var(--color-success)" : "var(--color-primary)" }} /></div>
+              <b>{visited}/{total} · {pct}%</b>
+            </div>
+            {pct === 100 && (
+              <span className="state-pill" style={{ "--pill": "var(--color-success-text)" } as CSSProperties}>{t("Все визиты выполнены", "Barcha tashriflar bajarildi")}</span>
+            )}
           </div>
-          {pct === 100 && (
-            <p className="text-xs text-success mt-2 text-center">
-              🎉 {t("Все визиты выполнены!", "Barcha tashriflar bajarildi!")}
-            </p>
-          )}
         </div>
       )}
 
       {isError && <QueryErrorFallback onRetry={refetch} />}
 
-      {/* Список */}
       {isLoading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-24 bg-surface-light animate-pulse rounded-xl" />
-          ))}
+        <div className="place-grid" data-wide="">
+          {[0, 1, 2, 3].map(i => <div key={i} className="h-36 rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}
         </div>
       ) : plans?.length === 0 ? (
-        <div className="neo-card p-12 text-center space-y-3">
-          <Calendar size={36} className="mx-auto opacity-20 text-secondary" />
-          <p className="text-secondary text-sm">
-            {t("На этот день визитов нет", "Bu kun uchun tashrif yo'q")}
-          </p>
-          <p className="text-xs" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-            {t("Супервайзер ещё не назначил маршрут", "Supervisor yo'l haritasini hali tayinlamadi")}
-          </p>
+        <div className="empty-card">
+          <Calendar size={36} />
+          <p>{t("На этот день визитов нет", "Bu kun uchun tashrif yo'q")}</p>
+          <small>{t("Супервайзер ещё не назначил маршрут", "Supervisor yo'l haritasini hali tayinlamadi")}</small>
         </div>
       ) : (
-        <div className="space-y-2.5" style={{ touchAction: 'manipulation' }}>
+        <div className="place-grid" data-wide="" style={{ touchAction: "manipulation" }}>
           {plans?.map((plan, idx) => {
-            const key  = (plan.status ?? "planned") as keyof typeof STATUS_CONFIG;
-            const cfg  = STATUS_CONFIG[key] ?? STATUS_CONFIG.planned;
-            const Icon = STATUS_ICON[key] ?? Calendar;
-            const done = plan.status === "visited" || plan.status === "skipped";
-
+            const s = planStatus(plan.status ?? "planned", lang);
+            const noOrder = plan.status === "visited" && !plan.hasOrder && plan.noOrderReason;
             return (
-              <div
-                key={plan.id}
-                className={`panel overflow-hidden transition-opacity ${done ? "opacity-60" : ""}`}
-              >
-                <div className="flex">
-                  {/* Цветная полоска статуса */}
-                  <div className="w-1 flex-shrink-0" style={{ background: cfg.dot }} />
-
-                  <div className="flex-1 p-4">
-                    <div className="flex items-start gap-3">
-                      {/* Номер */}
-                      <div
-                        className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold"
-                        style={{ background: "var(--color-surface-light, #f6f4f0)", color: "var(--color-text-secondary, #5e5b54)" }}
-                      >
-                        {idx + 1}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        {/* Название + статус */}
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <p className="font-medium text-primary truncate">
-                            {plan.shopName ?? t("Магазин", "Do'kon")}
-                          </p>
-                          <div className={`flex items-center gap-1 text-[10px] font-label flex-shrink-0 ${cfg.color}`}>
-                            <Icon size={11} />
-                            {lang === "uz" ? cfg.uz : cfg.ru}
-                          </div>
-                        </div>
-
-                        {/* Адрес */}
-                        {plan.shopAddress && (
-                          <div className="flex items-center gap-1 text-xs mb-1" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-                            <MapPin size={11} className="flex-shrink-0" />
-                            <span className="truncate">{plan.shopAddress}</span>
-                          </div>
-                        )}
-
-                        {/* Долг */}
-                        {Number(plan.shopDebt ?? 0) > 0 && (
-                          <div className="flex items-center gap-1 text-xs text-danger mb-1">
-                            <AlertCircle size={11} className="flex-shrink-0" />
-                            {t("Долг:", "Qarz:")} <span className="font-data ml-0.5">{fmt(plan.shopDebt)}</span>
-                          </div>
-                        )}
-
-                        {/* Заметки */}
-                        {plan.notes && (
-                          <p className="text-xs italic mt-1" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-                            «{plan.notes}»
-                          </p>
-                        )}
-
-                        {plan.status === "visited" && !plan.hasOrder && plan.noOrderReason && (
-                          <p className="text-xs mt-1" style={{ color: "var(--color-warning-text)" }} data-testid="plan-no-order">
-                            {t("Без заказа", "Buyurtmasiz")}: {noOrderReasonText(plan.noOrderReason, plan.noOrderNote, lang)}
-                          </p>
-                        )}
-
-                        {plan.status === "skipped" && (
-                          <button onClick={() => update.mutate({ planId: plan.id, status: "planned" })} disabled={update.isPending}
-                            className="neo-btn tap px-3 text-xs mt-2">
-                            {t("Вернуть в план", "Rejaga qaytarish")}
-                          </button>
-                        )}
-
-                        {/* Кнопки действий */}
-                        {plan.status === "planned" && (
-                          <div className="flex gap-2 mt-3">
-                            {isMerchandiser ? (
-                              <>
-                                <button
-                                  onClick={() => navigate(`/agent/visit/${plan.id}?shopId=${plan.shopId ?? ""}&shopName=${encodeURIComponent(plan.shopName ?? "")}`)}
-                                  className="neo-btn-primary tap flex-1 text-xs flex items-center justify-center gap-1.5"
-                                >
-                                  <ClipboardList size={13} />
-                                  {t("Отчёт о визите", "Tashrif hisoboti")}
-                                </button>
-                                <button
-                                  onClick={() => update.mutate({ planId: plan.id, status: "skipped" })}
-                                  disabled={update.isPending}
-                                  className="btn-ghost py-2 px-3 text-xs text-warning"
-                                >
-                                  {t("Пропустить", "O'tkazish")}
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  onClick={() => gate.ask(plan, choice => update.mutate({ planId: plan.id, status: "visited", ...(choice ?? {}) }))}
-                                  disabled={update.isPending || photo.isPending}
-                                  className="neo-btn-primary tap flex-1 text-xs flex items-center justify-center gap-1.5"
-                                >
-                                  <CheckCircle2 size={13} />
-                                  {t("Отметить", "Belgilash")}
-                                </button>
-                                {/* Отметить со снимком — то же действие, но с доказательством. */}
-                                <button
-                                  onClick={() => gate.ask(plan, choice => photo.start(plan.id, choice))}
-                                  disabled={update.isPending || photo.isPending}
-                                  title={t("Отметить с фото", "Foto bilan belgilash")}
-                                  className="neo-btn py-2 px-3 text-xs flex items-center gap-1"
-                                >
-                                  {photo.busyFor === plan.id
-                                    ? <Loader2 size={13} className="animate-spin" />
-                                    : <Camera size={13} />}
-                                </button>
-                                <button
-                                  onClick={() => navigate(`/orders/new?shopId=${plan.shopId ?? ""}`)}
-                                  className="neo-btn py-2 px-3 text-xs flex items-center gap-1"
-                                >
-                                  <PlusCircle size={13} />
-                                  {t("Заказ", "Buyurtma")}
-                                </button>
-                                <button
-                                  onClick={() => update.mutate({ planId: plan.id, status: "skipped" })}
-                                  disabled={update.isPending}
-                                  className="btn-ghost py-2 px-3 text-xs text-warning"
-                                >
-                                  {t("Пропустить", "O'tkazish")}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+              <article key={plan.id} className="place-card" data-done={plan.status === "visited" || plan.status === "skipped" || undefined}>
+                <div className="place-top">
+                  <span className="row-letter" data-quiet="">{idx + 1}</span>
+                  <span className="place-main">
+                    <span className="place-name">{plan.shopName ?? t("Магазин", "Do'kon")}</span>
+                    {plan.shopAddress && <small>{plan.shopAddress}</small>}
+                  </span>
+                  <span className="state-pill" style={{ "--pill": s.text } as CSSProperties}>{s.label}</span>
                 </div>
-              </div>
+                <div className="place-facts">
+                  {Number(plan.shopDebt ?? 0) > 0 && <p data-tone="danger"><AlertCircle size={15} />{t("Долг", "Qarz")} {fmt(plan.shopDebt)}</p>}
+                  {/* Заметка супервайзера к визиту. */}
+                  {plan.notes && <p><MessageSquare size={15} />«{plan.notes}»</p>}
+                  {noOrder && (
+                    <p data-tone="warning" data-testid="plan-no-order">
+                      {t("Без заказа", "Buyurtmasiz")}: {noOrderReasonText(plan.noOrderReason, plan.noOrderNote, lang)}
+                    </p>
+                  )}
+                </div>
+                {/* Промахнулся кнопкой — визит был закрыт навсегда. */}
+                {plan.status === "skipped" && (
+                  <div className="place-actions">
+                    <button type="button" className="row-btn row-btn-tall" disabled={update.isPending} onClick={() => update.mutate({ planId: plan.id, status: "planned" })}>
+                      <RotateCcw size={16} />{t("Вернуть в план", "Rejaga qaytarish")}
+                    </button>
+                  </div>
+                )}
+                {plan.status === "planned" && (
+                  <div className="place-actions">
+                    {isMerchandiser ? (
+                      <button type="button" className="row-btn row-btn-main row-btn-tall"
+                        onClick={() => navigate(`/agent/visit/${plan.id}?shopId=${plan.shopId ?? ""}&shopName=${encodeURIComponent(plan.shopName ?? "")}`)}>
+                        <ClipboardList size={16} />{t("Отчёт о визите", "Tashrif hisoboti")}
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" className="row-btn row-btn-main row-btn-tall" disabled={busy}
+                          onClick={() => gate.ask(plan, choice => update.mutate({ planId: plan.id, status: "visited", ...(choice ?? {}) }))}>
+                          <CheckCircle2 size={16} />{t("Отметить", "Belgilash")}
+                        </button>
+                        {/* Отметить со снимком — то же действие, но с доказательством. */}
+                        <button type="button" className="row-btn row-btn-tall" data-icon="" disabled={busy}
+                          onClick={() => gate.ask(plan, choice => photo.start(plan.id, choice))}
+                          title={t("Отметить с фото", "Foto bilan belgilash")} aria-label={t("Отметить с фото", "Foto bilan belgilash")}>
+                          {photo.busyFor === plan.id ? <Loader2 size={17} className="animate-spin" /> : <Camera size={17} />}
+                        </button>
+                        <button type="button" className="row-btn row-btn-tall" onClick={() => navigate(`/orders/new?shopId=${plan.shopId ?? ""}`)}>
+                          <PlusCircle size={16} />{t("Заказ", "Buyurtma")}
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="row-btn row-btn-tall" disabled={update.isPending} onClick={() => skip(plan.id)}>
+                      <Clock size={16} />{t("Пропустить", "O'tkazish")}
+                    </button>
+                  </div>
+                )}
+              </article>
             );
           })}
         </div>

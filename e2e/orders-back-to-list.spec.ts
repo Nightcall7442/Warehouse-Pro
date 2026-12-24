@@ -51,7 +51,8 @@ test("«Назад» из карточки возвращает список с 
   await operator.getByText(created.orderNumber, { exact: true }).click();
   await operator.waitForURL(url => new URL(url).pathname === `/orders/${created.id}`);
 
-  await operator.getByRole("button", { name: "Назад" }).click();
+  // Не по имени: «Заказы» написано и на стрелке назад, и в боковом меню.
+  await operator.getByTestId("order-back").click();
   await operator.waitForURL(url => new URL(url).pathname === "/orders");
   const back = new URL(operator.url()).searchParams;
   expect(back.get("search")).toBe(created.orderNumber);

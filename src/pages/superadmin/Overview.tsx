@@ -2,13 +2,13 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import {
   Wallet, TrendingUp, Activity, FlaskConical, PhoneOff, CalendarClock, Inbox, LifeBuoy,
-  AlertTriangle, Database, ShieldAlert, Building2, ChevronRight, RefreshCw, Banknote, Receipt, HeartCrack,
+  AlertTriangle, Database, ShieldAlert, Building2, ChevronRight, RefreshCw, Banknote, Receipt, HeartCrack, Info,
 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { describeSignupSource } from "@contracts/signup";
 import { CallList } from "@/components/superadmin/console/CallList";
 import { backupState } from "@/components/superadmin/console/jobs";
-import { Count, Group, Line, PageHead, Panel, PlanPill, Row, Tile, type Tone } from "@/components/superadmin/console/ui";
+import { Count, Failed, Group, Line, PageHead, Panel, PlanPill, Row, Tile, type Tone } from "@/components/superadmin/console/ui";
 import { STAGE_LABEL, ago, day, money } from "@/components/superadmin/console/format";
 import { bizTimeText } from "@/lib/business-time";
 
@@ -70,25 +70,23 @@ export default function Overview() {
 
   return (
     <div data-testid="owner-panel">
-      <PageHead title="Обзор" subtitle="Деньги, клиенты и что требует внимания. Без системной организации и песочниц интеграторов."
-        actions={<button type="button" className="neo-btn" onClick={refresh} data-testid="overview-refresh" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }}><RefreshCw size={15} /> Обновить</button>} />
+      <PageHead title="Обзор" subtitle="Деньги, клиенты и что требует внимания"
+        actions={<button type="button" className="neo-btn" onClick={refresh} data-testid="overview-refresh" aria-label="Обновить" style={{ minWidth: 44, minHeight: 44, padding: "0 14px", fontSize: 13 }}><RefreshCw size={16} /><span className="hidden md:inline">Обновить</span></button>} />
 
-      {panel.isError ? (
-        <p style={{ fontSize: 13, color: "var(--color-danger-text)" }}>Не удалось собрать панель. Обновите страницу.</p>
-      ) : (
+      {panel.isLoadingError ? <Failed q={panel} /> : (
         <>
           <div className="grid gap-3 md:gap-4 grid-cols-2 lg:grid-cols-4" data-testid="overview-tiles">
             <Tile label="Платят сейчас" value={p?.paying.count ?? 0} icon={Wallet} tone="success" loading={panel.isLoading}
               to="/super-admin/orgs?f=paying" testId="tile-paying" />
             <Tile label="MRR по цене тарифа" value={money(p?.paying.mrr ?? 0)} suffix="сум" icon={TrendingUp} tone="primary" loading={panel.isLoading}
               to="/super-admin/orgs?f=paying&sort=plan" testId="tile-mrr" />
-            <Tile label="MRR по оплатам" value={money(pays.data?.mrrByPayments ?? 0)} suffix="сум" icon={Receipt} tone="success" loading={pays.isLoading}
+            <Tile label="MRR по оплатам" value={pays.data ? money(pays.data.mrrByPayments) : "—"} suffix={pays.data && "сум"} icon={Receipt} tone="success" loading={pays.isLoading}
               hint={pays.data ? (pays.data.payers > 0 ? `оплат с периодом в ${month}: ${pays.data.payers}` : "оплат пока не записано") : undefined} testId="tile-mrr-payments" />
-            <Tile label={`Поступило в ${month}`} value={money(pays.data?.received ?? 0)} suffix="сум" icon={Banknote} tone="success" loading={pays.isLoading}
+            <Tile label={`Поступило в ${month}`} value={pays.data ? money(pays.data.received) : "—"} suffix={pays.data && "сум"} icon={Banknote} tone="success" loading={pays.isLoading}
               hint={pays.data ? `оплат: ${pays.data.receivedCount}` : undefined} to="/super-admin/journal?type=money" testId="tile-received" />
             <Tile label="Активны за 7 дней" value={p?.activeLast7 ?? 0} suffix={p ? `из ${p.clients}` : undefined} icon={Activity} tone="info" loading={panel.isLoading}
               to="/super-admin/orgs?sort=activity" testId="tile-active" />
-            <Tile label="Пробные" value={trials} icon={FlaskConical} tone="info" loading={list.isLoading}
+            <Tile label="Пробные" value={orgs ? trials : "—"} icon={FlaskConical} tone="info" loading={list.isLoading}
               hint={trialsExpired > 0 ? `ещё ${trialsExpired} с истёкшим сроком` : undefined}
               to="/super-admin/orgs?f=trial" testId="tile-trials" />
             <Tile label="Молчат 5+ дней" value={p?.silent.length ?? 0} icon={PhoneOff} tone={t(p?.silent.length ?? 0)} loading={panel.isLoading}
@@ -97,9 +95,10 @@ export default function Overview() {
               to="/super-admin/orgs?f=expiring&sort=ends&dir=asc" testId="tile-renewals" />
           </div>
           {/* Подпись к MRR честная: это прайс, а не деньги на счёте. */}
-          <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "10px 4px 0", lineHeight: 1.5 }} data-testid="owner-mrr-note">
-            «MRR по цене тарифа» — сумма месячных цен тарифов у платящих, по прайсу: без скидок и без докупленных мест. «MRR по оплатам» — записанные оплаты, разложенные по дням своих периодов: доля, что приходится на этот месяц. «Поступило» — оплаты с датой в этом месяце. «Активны» — был заказ или вход.
-          </p>
+          <details className="how-counted" data-testid="owner-mrr-note">
+            <summary><Info size={14} /> Как посчитано</summary>
+            Без системной организации и песочниц интеграторов. «MRR по цене тарифа» — сумма месячных цен тарифов у платящих, по прайсу: без скидок и без докупленных мест. «MRR по оплатам» — записанные оплаты, разложенные по дням своих периодов: доля, что приходится на этот месяц. «Поступило» — оплаты с датой в этом месяце. «Активны» — был заказ или вход.
+          </details>
 
           <div className="grid gap-4 lg:grid-cols-2 items-start" style={{ marginTop: 20 }}>
             {/* ── Требует внимания ─────────────────────────────────────────── */}
@@ -167,8 +166,8 @@ export default function Overview() {
             {p ? <CallList data={p} /> : <Panel title="Кому позвонить"><p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>Считаю…</p></Panel>}
 
             <Panel title="Последние регистрации" testId="recent-signups" flush
-              action={<Link to="/super-admin/orgs?sort=activity" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary-text)", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center" }}>Все</Link>}>
-              {recent.length === 0 && !list.isLoading
+              action={<Link to="/super-admin/orgs?sort=activity" className="row-btn row-btn-main" style={{ height: 40, padding: "0 16px", textDecoration: "none" }}>Все</Link>}>
+              {list.isLoadingError ? <Failed q={list} bare /> : recent.length === 0 && !list.isLoading
                 ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>Организаций пока нет.</p>
                 : recent.map((o, i) => {
                   const source = describeSignupSource(o.signupSource, "ru");

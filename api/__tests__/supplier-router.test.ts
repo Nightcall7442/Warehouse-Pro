@@ -362,6 +362,20 @@ describe("supplier.supplies", () => {
     expect(byId[3].overdue).toBe(true);  // срок в прошлом и долг есть
   });
 
+  it("просрочка — по ташкентскому дню, как в списке и сводке", async () => {
+    // 01:30 одиннадцатого сентября в Ташкенте — у сервера (UTC) ещё десятое.
+    vi.useFakeTimers({ now: new Date("2026-09-10T20:30:00Z"), toFake: ["Date"] });
+    try {
+      suppliesTable.find(s => s.id === 3)!.dueDate = new Date("2026-09-10T00:00:00Z");
+      const { supplierRouter } = await import("../supplier-router");
+      const caller = supplierRouter.createCaller(makeCtx(1, 10));
+      const late = async () => (await caller.supplies({ supplierId: 1 })).data.find(r => r.id === 3)!.overdue;
+      expect(await late()).toBe(true);
+      vi.setSystemTime(new Date("2026-09-10T15:00:00Z")); // 20:00 десятого — срок ещё идёт
+      expect(await late()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("погашенная поставка не считается просроченной даже с истёкшим сроком", async () => {
     // Гасим просроченную поставку целиком — признак обязан погаснуть.
     paymentsTable.push({

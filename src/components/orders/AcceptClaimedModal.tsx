@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, MinusCircle, HandCoins } from "lucide-react";
+import { CheckCircle2, HandCoins, Loader2, MinusCircle } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useTranslate } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -33,18 +33,13 @@ const REASON: Record<Reason, [string, string]> = {
   error: ["не закрылся — откройте заказ", "yopilmadi — buyurtmani oching"],
 };
 
-/** Строка итога или результата — карточкой, чтобы на телефоне читалась так же. */
-function Line({ id, row, tone, icon, right }: { id: number; row?: PlanRow; tone: string; icon: React.ReactNode; right: React.ReactNode }) {
+/** Строка итога или результата: заказ, магазин и курьер слева, сумма или причина справа. */
+function Line({ id, row, tone, icon, children }: { id: number; row?: PlanRow; tone: "success" | "warning"; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="neo-card-sm flex items-center gap-3" style={{ padding: "10px 12px", minHeight: "44px" }} data-testid={`claim-row-${id}`}>
-      <span style={{ color: tone, flexShrink: 0 }}>{icon}</span>
-      <div className="min-w-0 flex-1">
-        <div className="font-data" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{row?.number ?? `#${id}`}</div>
-        <div className="truncate text-[12px]" style={{ color: "var(--color-text-secondary)" }}>
-          {[row?.shopName, row?.courierName].filter(Boolean).join(" · ")}
-        </div>
-      </div>
-      <div className="text-right text-[13px]" style={{ color: tone }}>{right}</div>
+    <div className="line-row claim-row" data-kind={tone} data-testid={`claim-row-${id}`}>
+      {icon}
+      <span><b>{row?.number ?? `#${id}`}</b><small>{[row?.shopName, row?.courierName].filter(Boolean).join(" · ")}</small></span>
+      <strong>{children}</strong>
     </div>
   );
 }
@@ -80,16 +75,16 @@ export function AcceptClaimedModal({ open, orderIds, onClose, onDone }: {
   const skipped = rows.filter(r => r.reason != null);
   const why = (reason: Reason | undefined, message?: string) => (reason === "error" && message) ? message : reason ? t(...REASON[reason]) : "";
   const footer = done ? (
-    <button type="button" className="neo-btn neo-btn-primary tap w-full" onClick={close} data-testid="claim-done">{t("Готово", "Tayyor")}</button>
+    <button type="button" className="neo-btn-primary flex-1" onClick={close} data-testid="claim-done">{t("Готово", "Tayyor")}</button>
   ) : (
-    <div className="flex gap-2">
-      <button type="button" className="neo-btn tap flex-1" onClick={close} disabled={accept.isPending}>{t("Отмена", "Bekor qilish")}</button>
-      <button type="button" className="neo-btn neo-btn-primary tap flex-1" data-testid="claim-accept"
+    <>
+      <button type="button" className="neo-btn" onClick={close} disabled={accept.isPending}>{t("Отмена", "Bekor qilish")}</button>
+      <button type="button" className="neo-btn-primary" data-testid="claim-accept"
         disabled={ready.length === 0 || accept.isPending || plan.isFetching}
         onClick={() => { snapshot.current = rows; accept.mutate({ items: ready.map(r => ({ orderId: r.id, claimed: r.claimed })) }); }}>
         {accept.isPending ? t("Закрываю…", "Yopilmoqda…") : t(`Принять ${ready.length}`, `${ready.length} tasini qabul qilish`)}
       </button>
-    </div>
+    </>
   );
 
   return (
@@ -103,35 +98,57 @@ export function AcceptClaimedModal({ open, orderIds, onClose, onDone }: {
       footer={footer}
     >
       {done ? (
-        <div className="flex flex-col gap-3" data-testid="claim-result">
-          <div className="neo-card-sm" style={{ padding: "12px 14px" }} data-testid="claim-result-total">
-            <b>{t(`Закрыто: ${done.closed}`, `Yopildi: ${done.closed}`)}</b>
-            {" · "}{t("принято наличными", "naqd qabul qilindi")} <b className="font-data">{money(done.amount)}</b>
-            {done.results.length > done.closed && <>{" · "}{t(`пропущено: ${done.results.length - done.closed}`, `o'tkazib yuborildi: ${done.results.length - done.closed}`)}</>}
+        <div data-testid="claim-result">
+          <div className="notice" data-testid="claim-result-total">
+            <HandCoins size={19} aria-hidden />
+            <p>
+              <b>{t(`Закрыто: ${done.closed}`, `Yopildi: ${done.closed}`)}</b>
+              {" · "}{t("принято наличными", "naqd qabul qilindi")} <b>{money(done.amount)}</b>
+              {done.results.length > done.closed && <>{" · "}{t(`пропущено: ${done.results.length - done.closed}`, `o'tkazib yuborildi: ${done.results.length - done.closed}`)}</>}
+            </p>
           </div>
-          {done.results.map(r => {
-            const row = done.rows.find(x => x.id === r.orderId);
-            return r.closed
-              ? <Line key={r.orderId} id={r.orderId} row={row} tone="var(--color-success-text)" icon={<CheckCircle2 size={18} />} right={<><div>{t("закрыт", "yopildi")}</div><div className="font-data">{money(r.amount)}</div></>} />
-              : <Line key={r.orderId} id={r.orderId} row={row} tone="var(--color-warning-text)" icon={<MinusCircle size={18} />} right={<>{t("пропущен", "o'tkazildi")} — {why(r.reason, r.message)}</>} />;
-          })}
+          <div className="pick-box claim-list" data-h="free">
+            {done.results.map(r => {
+              const row = done.rows.find(x => x.id === r.orderId);
+              return r.closed
+                ? <Line key={r.orderId} id={r.orderId} row={row} tone="success" icon={<CheckCircle2 size={19} />}>{money(r.amount)}<small>{t("закрыт", "yopildi")}</small></Line>
+                : <Line key={r.orderId} id={r.orderId} row={row} tone="warning" icon={<MinusCircle size={19} />}>{t("пропущен", "o'tkazildi")} — {why(r.reason, r.message)}</Line>;
+            })}
+          </div>
         </div>
       ) : plan.isLoading ? (
-        <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>{t("Считаю…", "Hisoblanmoqda…")}</p>
+        <p className="pick-empty"><Loader2 size={16} className="animate-spin" /> {t("Считаю…", "Hisoblanmoqda…")}</p>
       ) : (
-        <div className="flex flex-col gap-3">
-          <div className="neo-card-sm flex items-center gap-3" style={{ padding: "12px 14px" }} data-testid="claim-plan-total">
-            <HandCoins size={20} style={{ color: "var(--color-primary)", flexShrink: 0 }} />
+        <>
+          <div className="notice" data-testid="claim-plan-total">
+            <HandCoins size={19} aria-hidden />
             <div>
-              <div><b>{t(`Закроется: ${ready.length}`, `Yopiladi: ${ready.length}`)}</b> {t("на", "summasi")} <b className="font-data">{money(plan.data?.ready.amount ?? 0)}</b></div>
-              {skipped.length > 0 && <div className="text-[12px]" style={{ color: "var(--color-text-secondary)" }}>{t(`Пропущено: ${skipped.length} — их закройте по одному в карточке`, `O'tkazib yuboriladi: ${skipped.length} — ularni kartada bittadan yoping`)}</div>}
+              <p><b>{t(`Закроется: ${ready.length}`, `Yopiladi: ${ready.length}`)}</b> {t("на", "summasi")} <b>{money(plan.data?.ready.amount ?? 0)}</b></p>
+              {skipped.length > 0 && <p>{t(`Пропущено: ${skipped.length} — их закройте по одному в карточке`, `O'tkazib yuboriladi: ${skipped.length} — ularni kartada bittadan yoping`)}</p>}
             </div>
           </div>
-          {ready.length > 0 && <p className={modalSectionLabel} style={{ marginBottom: 0 }}>{t("Закроются", "Yopiladi")}</p>}
-          {ready.map(r => <Line key={r.id} id={r.id} row={r} tone="var(--color-success-text)" icon={<CheckCircle2 size={18} />} right={<span className="font-data">{money(r.claimed)}</span>} />)}
-          {skipped.length > 0 && <p className={modalSectionLabel} style={{ marginBottom: 0 }}>{t("Пропущены", "O'tkazib yuboriladi")}</p>}
-          {skipped.map(r => <Line key={r.id} id={r.id} row={r} tone="var(--color-warning-text)" icon={<MinusCircle size={18} />} right={<>{why(r.reason ?? undefined)}{r.reason === "mismatch" && <div className="font-data text-[12px]" style={{ color: "var(--color-text-secondary)" }}>{money(r.claimed)} ≠ {money(r.due)}</div>}</>} />)}
-        </div>
+          {ready.length > 0 && (
+            <div>
+              <p className={modalSectionLabel}>{t("Закроются", "Yopiladi")}</p>
+              <div className="pick-box" data-h="free">
+                {ready.map(r => <Line key={r.id} id={r.id} row={r} tone="success" icon={<CheckCircle2 size={19} />}>{money(r.claimed)}</Line>)}
+              </div>
+            </div>
+          )}
+          {skipped.length > 0 && (
+            <div>
+              <p className={modalSectionLabel}>{t("Пропущены", "O'tkazib yuboriladi")}</p>
+              <div className="pick-box" data-h="free">
+                {skipped.map(r => (
+                  <Line key={r.id} id={r.id} row={r} tone="warning" icon={<MinusCircle size={19} />}>
+                    {why(r.reason ?? undefined)}
+                    {r.reason === "mismatch" && <small>{money(r.claimed)} ≠ {money(r.due)}</small>}
+                  </Line>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </AppModal>
   );

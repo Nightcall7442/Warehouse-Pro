@@ -1,12 +1,15 @@
+import type { CSSProperties } from "react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
-import { Store, AlertTriangle } from "lucide-react";
+import { AlertTriangle, ClipboardList, Store } from "lucide-react";
 import { calcDiscount, calcSubtotal } from "@/lib/order-calculations";
 import { formatQty } from "@/lib/format";
 import { PAYMENT_METHODS, unitLabel } from "./types";
 import type { OrderItem, PaymentMethod } from "./types";
-import { colorMix } from "@/lib/color-mix";
+import { plural } from "@/lib/plural";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SectionCard } from "@/components/SectionCard";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 
 interface OrderReviewProps {
   shopName: string;
@@ -57,196 +60,102 @@ export function OrderReview({
   const totalWeightKg = validItems.reduce((s, i) => s + Number(i.quantity) * (i.unitWeight || 1), 0);
 
   return (
-    <div className="space-y-4 animate-fade-up">
-      <p className="font-label text-[10px] text-secondary tracking-wider">
-        {t("ПОДТВЕРЖДЕНИЕ ЗАКАЗА", "BUYURTMANI TASDIQLASH")}
-      </p>
-
-      <div className="neo-card p-4 space-y-3">
-        {/* Shop */}
-        <div className="flex items-center gap-2.5 pb-3" style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-          <Store size={14} className="text-secondary flex-shrink-0"/>
-          <span className="text-sm text-primary font-medium">{shopName}</span>
-        </div>
-
-        {/* Items */}
-        <div className="space-y-2.5">
-          {validItems.map((item, i) => (
-            <div key={i} className="flex items-center justify-between text-sm gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-primary truncate">{item.productName}</p>
-                <p className="text-xs text-secondary font-data mt-0.5">
-                  {item.quantity} {unitLabel(item.unit, lang)} × {fmt(item.unitPrice)}
-                </p>
-              </div>
-              <span className="font-data text-primary font-medium flex-shrink-0">
-                {fmt((Number(item.unitPrice) * Number(item.quantity)).toFixed(2))}
+    <div className="order-review animate-fade-up">
+      <SectionCard
+        icon={Store} title={shopName || t("Магазин", "Do'kon")}
+        note={t(`${validItems.length} ${plural(validItems.length, "товар", "товара", "товаров")}`, `${validItems.length} ta mahsulot`)}
+      >
+        <div className="order-review-lines">
+          {validItems.map(item => (
+            <div key={item.productId} className="line-row">
+              <span>
+                <b>{item.productName}</b>
+                <small>{formatQty(item.quantity)} {unitLabel(item.unit, lang)} × {fmt(item.unitPrice)}</small>
               </span>
+              <strong>{fmt((Number(item.unitPrice) * Number(item.quantity)).toFixed(2))}</strong>
             </div>
           ))}
         </div>
 
-        {/* Totals */}
-        {/*
-          За кем числится продажа.
-
-          Заказ всегда приписывался ТОМУ, КТО ЕГО СОЗДАЛ. У арендатора, где
-          заказы оформляет директор, весь KPI агентов оказывался пуст: продажи
-          есть, а числятся за тем, кто нажал кнопку. Комиссия считается
-          процентом от оформленного — значит и зарплата агентов выходила нулём.
-        */}
-        {agents && agents.length > 0 && onAgentChange && (
-          <div className="pt-3" style={{ borderTop: "1px solid var(--color-border)" }}>
-            <p className="font-label" style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", color: "var(--color-text-tertiary)", marginBottom: "8px" }}>
-              {t("Продажа засчитывается", "Sotuv hisobga olinadi")}
-            </p>
-            <PremiumSelect
-              value={String(agentId ?? "")}
-              onChange={v => onAgentChange(Number(v))}
-              width="100%"
-              aria-label={t("Кому засчитать продажу", "Sotuvni kimga hisoblash")}
-              options={agents.map(a => ({ value: String(a.id), label: a.name }))}
+        <div className="sums">
+          <p><span>{t("Сумма товаров", "Mahsulotlar summasi")}</span><b>{fmt(subtotal.toFixed(2))}</b></p>
+          <label className="order-discount">
+            <span>{t("Скидка, %", "Chegirma, %")}</span>
+            <DecimalInput
+              className="neo-input" placeholder="0"
+              value={discount} onFocus={e => e.currentTarget.select()} onValueChange={onDiscountChange}
             />
-            <p style={{ fontSize: "11.5px", color: "var(--color-text-tertiary)", marginTop: "6px", lineHeight: 1.45 }}>
-              {t("По этому выбору считаются KPI и комиссия. По умолчанию — вы.",
-                 "Shu tanlov bo'yicha KPI va komissiya hisoblanadi. Odatda — siz.")}
-            </p>
-          </div>
-        )}
+          </label>
+          {disc > 0 && <p><span>{t("Сумма скидки", "Chegirma summasi")}</span><b>−{fmt(disc.toFixed(2))}</b></p>}
+          {totalWeightKg > 0 && <p><span>{t("Общий вес", "Umumiy og'irlik")}</span><b>{formatQty(totalWeightKg)} {t("кг", "kg")}</b></p>}
+          <p data-total=""><span>{t("Итого", "Jami")}</span><b>{fmt(total.toFixed(2))}</b></p>
+        </div>
+      </SectionCard>
 
-        <div className="space-y-2 pt-3" style={{ borderTop: "1px solid var(--color-border, #d8d5cd)" }}>
-          <div className="flex justify-between text-sm">
-            <span className="text-secondary">{t("Подитого", "Jami")}</span>
-            <span className="font-data text-primary">{fmt(subtotal.toFixed(2))}</span>
+      <SectionCard icon={ClipboardList} color="blue" title={t("Оплата и доставка", "To'lov va yetkazish")}>
+        <div className="order-review-form">
+          <div className="field" role="group" aria-label={t("Способ оплаты", "To'lov usuli")}>
+            <span>{t("Способ оплаты", "To'lov usuli")}</span>
+            <div className="pay-tiles">
+              {(Object.entries(PAYMENT_METHODS) as [PaymentMethod, typeof PAYMENT_METHODS[PaymentMethod]][]).map(([key, method]) => {
+                const Icon = method.icon;
+                return (
+                  <button key={key} type="button" className="pay-tile" style={{ "--pay": method.color } as CSSProperties} aria-pressed={paymentMethod === key} onClick={() => onPaymentMethodChange(key)}>
+                    <i><Icon size={17} /></i>{lang === "uz" ? method.uz : method.ru}
+                  </button>
+                );
+              })}
+            </div>
+            {paymentMethod === "debt" && (
+              <p className="notice" data-tone="warning">
+                <AlertTriangle size={16} />
+                <span>{t("Сумма заказа будет добавлена к долгу магазина", "Buyurtma summasi do'kon qarziga qo'shiladi")}</span>
+              </p>
+            )}
           </div>
-          {/* Discount field */}
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-secondary flex-shrink-0">{t("Скидка, %", "Chegirma, %")}</span>
-            <div className="relative w-28">
-              <input
-                className="neo-input text-right font-data py-1.5 text-sm"
-                type="number"
-                min="0"
-                max={100}
-                step="0.01"
-                placeholder="0"
-                value={discount}
-                onChange={e => onDiscountChange(e.target.value)}
+
+          {/*
+            За кем числится продажа.
+
+            Заказ всегда приписывался ТОМУ, КТО ЕГО СОЗДАЛ. У арендатора, где
+            заказы оформляет директор, весь KPI агентов оказывался пуст: продажи
+            есть, а числятся за тем, кто нажал кнопку. Комиссия считается
+            процентом от оформленного — значит и зарплата агентов выходила нулём.
+          */}
+          {agents && agents.length > 0 && onAgentChange && (
+            <div className="field">
+              <span>{t("Продажа засчитывается", "Sotuv hisobga olinadi")}</span>
+              <PremiumSelect
+                value={String(agentId ?? "")}
+                onChange={v => onAgentChange(Number(v))}
+                width="100%"
+                aria-label={t("Кому засчитать продажу", "Sotuvni kimga hisoblash")}
+                options={agents.map(a => ({ value: String(a.id), label: a.name }))}
               />
-            </div>
-          </div>
-          {disc > 0 && (
-            <div className="flex justify-between text-xs">
-              <span className="text-secondary">{t("Сумма скидки", "Chegirma summasi")}</span>
-              <span className="font-data text-secondary">−{fmt(disc.toFixed(2))}</span>
+              <small>
+                {t("По этому выбору считаются KPI и комиссия. По умолчанию — вы.",
+                   "Shu tanlov bo'yicha KPI va komissiya hisoblanadi. Odatda — siz.")}
+              </small>
             </div>
           )}
-          <div className="flex justify-between pt-1">
-            <span className="font-semibold text-primary">{t("ИТОГО", "JAMI")}</span>
-            <span className="font-data text-xl font-bold text-primary">{fmt(total.toFixed(2))}</span>
-          </div>
-          {totalWeightKg > 0 && (
-            <div className="flex justify-between pt-1">
-              <span className="text-sm text-secondary">{t("Общий вес", "Umumiy og'irlik")}</span>
-              <span className="font-data text-sm font-semibold text-primary">{formatQty(totalWeightKg)} {t("кг", "kg")}</span>
-            </div>
-          )}
+
+          <label className="field">
+            <span>{t("Когда обещали привезти", "Qachonga va'da qilindi")}</span>
+            <input type="datetime-local" className="neo-input" value={promisedAt} onChange={e => onPromisedAtChange(e.target.value)} />
+            <small>
+              {t(
+                "Не называли срок — оставьте пустым. Пустое поле честнее выдуманной даты.",
+                "Muddat aytilmagan bo'lsa — bo'sh qoldiring. Bo'sh maydon o'ylab topilgan sanadan halolroq.",
+              )}
+            </small>
+          </label>
+
+          <label className="field">
+            <span>{t("Примечание, если нужно", "Izoh, kerak bo'lsa")}</span>
+            <textarea className="neo-input" rows={3} placeholder={t("Особые инструкции…", "Maxsus ko'rsatmalar…")} value={notes} onChange={e => onNotesChange(e.target.value)} />
+          </label>
         </div>
-      </div>
-
-      {/* Notes */}
-      <div>
-        <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">
-          {t("ПРИМЕЧАНИЯ (ОПЦИОНАЛЬНО)", "ESLATMALAR (IXTIYORIY)")}
-        </label>
-        <textarea
-          className="neo-input w-full resize-none"
-          rows={3}
-          placeholder={t("Особые инструкции…", "Maxsus ko'rsatmalar…")}
-          value={notes}
-          onChange={e => onNotesChange(e.target.value)}
-        />
-      </div>
-
-      {/* Обещанный срок доставки */}
-      <div>
-        <label className="font-label text-[10px] text-secondary tracking-wider block mb-1.5">
-          {t("КОГДА ОБЕЩАЛИ ПРИВЕЗТИ", "QACHONGA VA'DA QILINDI")}
-        </label>
-        <input
-          type="datetime-local"
-          className="neo-input w-full"
-          value={promisedAt}
-          onChange={e => onPromisedAtChange(e.target.value)}
-        />
-        <p className="text-[11px] text-secondary mt-1.5">
-          {t(
-            "Не называли срок — оставьте пустым. Пустое поле честнее выдуманной даты.",
-            "Muddat aytilmagan bo'lsa — bo'sh qoldiring. Bo'sh maydon o'ylab topilgan sanadan halolroq.",
-          )}
-        </p>
-      </div>
-
-      {/* Payment Method */}
-      <div>
-        <label className="font-label text-[10px] text-secondary tracking-wider block mb-2">
-          {t("МЕТОД ОПЛАТЫ *", "TO'LOV USULI *")}
-        </label>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-          {(Object.entries(PAYMENT_METHODS) as [PaymentMethod, typeof PAYMENT_METHODS[PaymentMethod]][]).map(([key, method]) => {
-            const Icon = method.icon;
-            const isActive = paymentMethod === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onPaymentMethodChange(key)}
-                style={{
-                  display: "flex", alignItems: "center", gap: "10px",
-                  padding: "12px 14px", borderRadius: "12px",
-                  border: isActive ? `2px solid ${method.color}` : "2px solid var(--color-border, #d8d5cd)",
-                  background: isActive ? colorMix(method.color, 6) : "var(--color-surface, #efedea)",
-                  cursor: "pointer", transition: "all 0.15s ease",
-                  boxShadow: isActive ? `0 2px 8px ${colorMix(method.color, 13)}` : "none",
-                }}
-              >
-                <div style={{
-                  width: "32px", height: "32px", borderRadius: "8px",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  background: isActive ? method.color : "var(--color-surface-light, #f6f4f0)",
-                  flexShrink: 0,
-                }}>
-                  {/* Цвет значка на заливке — из палитры: белым словом на
-                      золотой заливке тёмной темы выходит 2.4:1 при норме 4.5. */}
-                  <Icon size={16} style={{ color: isActive ? "var(--color-on-primary)" : "var(--color-text-secondary)" }} />
-                </div>
-                <span style={{
-                  fontSize: "13px", fontWeight: isActive ? 600 : 500,
-                  color: isActive ? method.color : "var(--color-text-primary, #2b2a28)",
-                  fontFamily: "'Manrope', sans-serif",
-                }}>
-                  {lang === "uz" ? method.uz : method.ru}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {paymentMethod === "debt" && (
-          <div style={{
-            display: "flex", alignItems: "center", gap: "8px", marginTop: "10px",
-            padding: "10px 14px", borderRadius: "10px",
-            // Было rgba(232,168,48,…) числом — янтарь, которого нет в палитре
-            // и который в тёмной теме оставался прежним.
-            background: "var(--color-warning-subtle)",
-            border: `1px solid ${colorMix("var(--color-warning)", 22)}`,
-          }}>
-            <AlertTriangle size={14} style={{ color: "var(--color-warning-text)", flexShrink: 0 }} />
-            <span style={{ fontSize: "12px", color: "var(--color-warning-text)", fontWeight: 500 }}>
-              {t("Сумма заказа будет добавлена к долгу магазина", "Buyurtma summasi do'kon qarziga qo'shiladi")}
-            </span>
-          </div>
-        )}
-      </div>
+      </SectionCard>
     </div>
   );
 }

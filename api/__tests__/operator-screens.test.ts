@@ -89,10 +89,12 @@ const OPERATOR_SCREENS = [
   "src/pages/Returns.tsx", "src/pages/Warehouse.tsx", "src/pages/Arrivals.tsx", "src/pages/ArrivalEditor.tsx", "src/pages/Products.tsx", "src/pages/ProductDetail.tsx",
   "src/components/arrivals/SupplierDebtSection.tsx",
   "src/pages/Reports.tsx", "src/pages/AgentKpi.tsx", "src/pages/Settings.tsx",
+  "src/components/kpi/TeamKpiView.tsx", "src/components/kpi/SalaryConfig.tsx", "src/components/kpi/CommissionLedger.tsx", "src/components/kpi/ProductRates.tsx",
   "src/components/reports/ReportFilters.tsx", "src/components/orders/LoadingListsModal.tsx", "src/components/orders/OrderBulkActions.tsx",
+  "src/components/orders/OrdersToolbar.tsx", "src/components/orders/OrdersBulk.tsx", "src/components/orders/OrderAgentGroups.tsx", "src/components/orders/OrderCompletion.tsx",
   "src/components/orders/OneCExport.tsx", "src/components/orders/OrderMoney.tsx", "src/components/orders/OrderComments.tsx",
   "src/components/shops/ShopMoney.tsx", "src/components/shops/ShopStats.tsx", "src/components/plans/VisitReports.tsx",
-  "src/components/CommandPalette.tsx", "src/components/GlobalSearch.tsx", "src/components/Layout.tsx",
+  "src/components/CommandPalette.tsx", "src/hooks/usePaletteSearch.ts", "src/components/Layout.tsx",
 ];
 
 describe("оператор: экран зовёт только то, что сервер ему отдаст", () => {

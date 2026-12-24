@@ -3,13 +3,15 @@ import { createRouter, operatorQuery, can } from "./middleware";
 import { suppliers, supplies, supplierPayments, users, products, warehouses } from "@db/schema";
 import { applyStockEffect } from "./services/stock-ledger";
 import { recordAudit } from "./services/audit-log";
-import { eq, and, sql, desc, like } from "drizzle-orm";
-import { sanitizeString, sanitizeSearch } from "./lib/sanitize";
+import { eq, and, sql, desc } from "drizzle-orm";
+import { sanitizeString } from "./lib/sanitize";
+import { supplierMatches } from "./lib/search-text";
 import { decimalOrDefault } from "./lib/zod-decimal";
 import { logger } from "./lib/logger";
 import { isDuplicateOf } from "./lib/db-errors";
 import type { getDb } from "./queries/connection";
 import { invalidateReports } from "./lib/report-cache";
+import { dateColumnDay, dayKey } from "./lib/period";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
 type Db = ReturnType<typeof getDb>;
@@ -179,7 +181,7 @@ export const supplierRouter = createRouter({
       const tenantId = ctx.tenant.id;
 
       const conditions = [eq(suppliers.tenantId, tenantId)];
-      if (input?.search) conditions.push(like(suppliers.name, `%${sanitizeSearch(input.search)}%`));
+      if (input?.search?.trim()) conditions.push(supplierMatches(input.search));
       if (!input?.includeInactive) conditions.push(eq(suppliers.status, "active"));
 
       const rows = await db.select({
@@ -338,7 +340,9 @@ export const supplierRouter = createRouter({
         .where(and(...conditions))
         .orderBy(desc(supplies.supplyDate), desc(supplies.id));
 
-      const today = new Date(new Date().toDateString());
+      // День — ташкентский, как в списке и сводке: по часам сервера (UTC) до пяти
+      // утра в списке уже стояло «просрочено», а в карточке ещё нет.
+      const today = dayKey(new Date());
       let mapped = rows.map(r => {
         const amount = Number(r.amount);
         const paid   = Number(r.paid);
@@ -346,7 +350,7 @@ export const supplierRouter = createRouter({
         return {
           ...r,
           amount, paid, debt,
-          overdue: !!r.dueDate && debt > 0 && new Date(r.dueDate) < today,
+          overdue: !!r.dueDate && debt > 0 && dateColumnDay(r.dueDate) < today,
         };
       });
 
@@ -410,8 +414,7 @@ export const supplierRouter = createRouter({
         amount,
         paid,
         debt: Math.round((amount - paid) * 100) / 100,
-        overdue: !!supply.dueDate && amount - paid > 0
-          && new Date(supply.dueDate) < new Date(new Date().toDateString()),
+        overdue: !!supply.dueDate && amount - paid > 0 && dateColumnDay(supply.dueDate) < dayKey(new Date()),
         payments,
       };
     }),

@@ -12,7 +12,7 @@ export default function Support() {
   return (
     <div>
       <div className={open ? "hidden md:block" : undefined}>
-        <PageHead title="Обращения" subtitle="Сначала те, где ждут ответа. Чат доступен организациям на тарифе Эксклюзив." />
+        <PageHead quiet title="Обращения" subtitle="Сначала те, где ждут ответа. Чат есть у пробных, на «Стандарте» и «Эксклюзиве»." />
       </div>
       <SupportInbox />
     </div>

@@ -13,9 +13,12 @@ export const MOVE_TYPE: Record<string, { icon: LucideIcon; labelRu: string; labe
 export { UNIT_LABELS } from "@/lib/units";
 export { unitShort as unitLabel } from "@/lib/units";
 
-/** Convert stock quantity to kg using unitWeight. If unitWeight=0, assume already in kg */
-export function toKg(stock: number | string, unitWeight: number | string | null): number {
-  const qty = Number(stock ?? 0);
-  const w = Number(unitWeight ?? 0);
-  return w > 0 ? qty * w : qty;
+/**
+ * Вес количества в килограммах. null — веса у товара нет: двенадцать штук
+ * неизвестного веса — это не двенадцать килограммов, как показывалось раньше.
+ */
+export function weightKg(stock: number | string | null, unitWeight: number | string | null, unit?: string | null): number | null {
+  const n = Number(stock ?? 0), w = Number(unitWeight ?? 0);
+  if (w > 0) return n * w;
+  return unit === "kg" ? n : null;
 }

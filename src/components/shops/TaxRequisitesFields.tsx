@@ -17,22 +17,23 @@ export function TaxRequisitesFields({ lang, taxId, vatPayer, onTaxId, onVatPayer
   const bad = isBadTaxId(taxId);
   const label = t("ИНН (9 цифр) или ПИНФЛ (14 цифр)", "STIR (9 raqam) yoki JShShIR (14 raqam)");
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-      <div>
-        <input className="neo-input w-full font-data" inputMode="numeric" autoComplete="off"
-          placeholder={label} aria-label={label} aria-invalid={bad} data-testid="shop-tax-id"
+    <>
+      <label className="field">
+        <span>{t("ИНН или ПИНФЛ", "STIR yoki JShShIR")}</span>
+        <input className="neo-input" inputMode="numeric" autoComplete="off"
+          placeholder={t("9 или 14 цифр", "9 yoki 14 raqam")} aria-label={label} aria-invalid={bad} data-testid="shop-tax-id"
           value={taxId} onChange={e => onTaxId(e.target.value)} />
         {bad && (
-          <p role="alert" className="text-xs mt-1" style={{ color: "var(--color-danger-text)" }}>
+          <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--color-danger-text)" }}>
             {t("ИНН — 9 цифр, ПИНФЛ — 14 цифр", "STIR — 9 raqam, JShShIR — 14 raqam")}
           </p>
         )}
-      </div>
-      <label className="flex items-center gap-3 text-sm text-primary cursor-pointer" style={{ minHeight: "44px" }}>
+      </label>
+      <label className="flex items-center gap-3 cursor-pointer" style={{ minHeight: 46, marginTop: 22, alignSelf: "start", fontSize: 14, lineHeight: 1.3, color: "var(--color-text-primary)" }}>
         <input type="checkbox" className="neo-toggle" data-testid="shop-vat-payer"
           checked={vatPayer} onChange={e => onVatPayer(e.target.checked)} />
         {t("Плательщик НДС", "QQS to'lovchisi")}
       </label>
-    </div>
+    </>
   );
 }

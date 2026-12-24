@@ -1,8 +1,7 @@
 import { useRef, useState, useCallback } from "react";
 import { notify } from "@/lib/toast";
-import { Store, Camera, Loader2, X, MapPin } from "lucide-react";
+import { Store, Camera, Loader2, X } from "lucide-react";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { F, COLORS, SHADOW } from "./constants";
 import { TaxRequisitesFields } from "./TaxRequisitesFields";
 import { isBadTaxId } from "@contracts/tax-requisites";
 
@@ -81,84 +80,65 @@ export function ShopForm({ onSave, onCancel, isPending, lang, agents, territorie
     if (file.size > 2 * 1024 * 1024) { notify.error(t("Макс. 2 МБ", "Maks. 2 MB")); return; }
     const r = new FileReader(); r.onload = () => setPhoto(r.result as string); r.readAsDataURL(file);
   };
+  const field = (key: "name" | "ownerName" | "phone" | "city" | "district" | "address", label: string, wide?: boolean) => (
+    <label className="field" data-half={wide || undefined}>
+      <span>{label}</span>
+      <input className="neo-input" inputMode={key === "phone" ? "tel" : undefined} value={d[key]} onChange={e => setD({ ...d, [key]: e.target.value })} />
+    </label>
+  );
+  const photoLabel = t("Фото магазина", "Do'kon rasmi");
+
   return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "24px", padding: "24px",
-      boxShadow: SHADOW,
-    }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
-        <h2 style={{ fontFamily: F.display, fontSize: "18px", fontWeight: 600, color: COLORS.textPrimary, margin: 0 }}>
-          {t("Новый магазин", "Yangi do'kon")}
-        </h2>
-        <button onClick={onCancel} style={{ background: "none", border: "none", cursor: "pointer", padding: "4px" }}>
-          <X size={18} style={{ color: COLORS.textSecondary }} />
-        </button>
+    <section className="section-card">
+      <div className="section-card-head">
+        <div className="card-title"><h2>{t("Новый магазин", "Yangi do'kon")}</h2></div>
+        <button type="button" onClick={onCancel} className="sheet-remove" aria-label={t("Закрыть", "Yopish")}><X size={18} /></button>
       </div>
-      <div style={{ display: "flex", gap: "20px" }}>
-        {/* Photo */}
-        <div style={{ flexShrink: 0 }}>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
-          <div style={{
-            width: "80px", height: "80px", borderRadius: "16px", overflow: "hidden",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", position: "relative", border: `1px solid ${COLORS.border}`,
-            background: "color-mix(in srgb, var(--color-primary) 8%, transparent)",
-          }} onClick={() => fileRef.current?.click()}>
-            {photo ? <img src={photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Store size={28} style={{ color: COLORS.primaryText }} />}
-            <div style={{
-              position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)",
-              opacity: 0, display: "flex", flexDirection: "column", alignItems: "center",
-              justifyContent: "center", gap: "4px", borderRadius: "16px",
-              transition: "opacity 0.2s",
-            }} className="group-hover:opacity-100">
-              <Camera size={16} color="#fff" /><span style={{ color: "#fff", fontSize: "9px" }}>{t("Фото", "Rasm")}</span>
-            </div>
-          </div>
-          <p style={{ fontSize: "10px", color: COLORS.textSecondary, textAlign: "center", marginTop: "4px" }}>
-            {t("Фото магазина", "Do'kon rasmi")}
-          </p>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "12px", flex: 1 }}>
-          <input className="neo-input" placeholder={t("Название *", "Nomi *")} value={d.name} onChange={e => setD({ ...d, name: e.target.value })} />
-          <input className="neo-input" placeholder={t("Владелец", "Egasi")} value={d.ownerName} onChange={e => setD({ ...d, ownerName: e.target.value })} />
-          <input className="neo-input" placeholder={t("Телефон", "Telefon")} value={d.phone} onChange={e => setD({ ...d, phone: e.target.value })} />
-          <input className="neo-input" placeholder={t("Город", "Shahar")} value={d.city} onChange={e => setD({ ...d, city: e.target.value })} />
-          <input className="neo-input" placeholder={t("Район", "Tuman")} value={d.district} onChange={e => setD({ ...d, district: e.target.value })} />
-          <input className="neo-input" placeholder={t("Адрес", "Manzil")} value={d.address} onChange={e => setD({ ...d, address: e.target.value })} />
-          <div style={{ gridColumn: "span 2", position: "relative" }}>
-            <input className="neo-input" placeholder={t("Telegram ссылка (для GPS)", "Telegram havolasi (GPS uchun)")} value={telegramLink}
-              onChange={e => { setTelegramLink(e.target.value); parseGpsFromLink(e.target.value); }}
-              style={{ paddingRight: parsedGps ? "32px" : undefined }} />
-            {parsedGps && (
-              <div style={{ position: "absolute", right: "8px", top: "50%", transform: "translateY(-50%)", display: "flex", alignItems: "center", gap: "4px" }}>
-                <MapPin size={14} style={{ color: COLORS.success }} />
-                <span style={{ fontSize: "10px", color: COLORS.success }}>{parsedGps.lat.toFixed(4)}, {parsedGps.lng.toFixed(4)}</span>
-              </div>
-            )}
-          </div>
+      <div className="section-card-body photo-form">
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
+        <button type="button" className="shop-hero-photo" data-edit="" aria-label={photoLabel} title={photoLabel} onClick={() => fileRef.current?.click()}>
+          <span>{photo ? <img src={photo} alt="" className="w-full h-full object-cover" /> : <Store size={34} style={{ color: "var(--color-primary-text)" }} />}</span>
+          <i><Camera size={14} /></i>
+        </button>
+        <div className="doc-fields">
+          {field("name", t("Название *", "Nomi *"), true)}
+          {field("ownerName", t("Владелец", "Egasi"))}
+          {field("phone", t("Телефон", "Telefon"))}
+          {field("city", t("Город", "Shahar"))}
+          {field("district", t("Район", "Tuman"))}
+          {field("address", t("Адрес", "Manzil"), true)}
+          <label className="field" data-half="">
+            <span>{t("Telegram ссылка (для GPS)", "Telegram havolasi (GPS uchun)")}</span>
+            <input className="neo-input" value={telegramLink} onChange={e => { setTelegramLink(e.target.value); parseGpsFromLink(e.target.value); }} />
+            {parsedGps && <small style={{ color: "var(--color-success-text)" }}>{t("Точка", "Nuqta")}: {parsedGps.lat.toFixed(4)}, {parsedGps.lng.toFixed(4)}</small>}
+          </label>
           {agents.length > 0 && (
-            <PremiumSelect value={d.agentId} onChange={v => setD({ ...d, agentId: v })}
-              options={[{ value: "", label: t("— Агент —", "— Agent —") }, ...(agents ?? []).map((a: AgentOption) => ({ value: String(a.id), label: String(a.name) }))]}
-              width="100%" />
+            <label className="field"><span>{t("Агент", "Agent")}</span>
+              <PremiumSelect value={d.agentId} onChange={v => setD({ ...d, agentId: v })}
+                options={[{ value: "", label: t("— Агент —", "— Agent —") }, ...(agents ?? []).map((a: AgentOption) => ({ value: String(a.id), label: String(a.name) }))]}
+                width="100%" />
+            </label>
           )}
           {territories.length > 0 && (
-            <PremiumSelect value={d.territoryId} onChange={v => setD({ ...d, territoryId: v })}
-              options={[{ value: "", label: t("— Территория —", "— Territoriya —") }, ...territories.map((ter: TerritoryOption) => ({ value: String(ter.id), label: ter.name }))]}
-              width="100%" />
+            <label className="field"><span>{t("Территория", "Territoriya")}</span>
+              <PremiumSelect value={d.territoryId} onChange={v => setD({ ...d, territoryId: v })}
+                options={[{ value: "", label: t("— Территория —", "— Territoriya —") }, ...territories.map((ter: TerritoryOption) => ({ value: String(ter.id), label: ter.name }))]}
+                width="100%" />
+            </label>
           )}
-          <div style={{ gridColumn: "span 2" }}>
-            <TaxRequisitesFields lang={lang} taxId={taxId} vatPayer={vatPayer} onTaxId={setTaxId} onVatPayer={setVatPayer} />
+          <TaxRequisitesFields lang={lang} taxId={taxId} vatPayer={vatPayer} onTaxId={setTaxId} onVatPayer={setVatPayer} />
+          <label className="field" data-wide=""><span>{t("Заметки", "Izoh")}</span>
+            <textarea className="neo-input resize-none" rows={2} value={d.notes} onChange={e => setD({ ...d, notes: e.target.value })} />
+          </label>
+          <div className="form-actions">
+            <button type="button" onClick={() => d.name && !taxError && onSave({ ...d, agentId: d.agentId ? Number(d.agentId) : undefined, territoryId: d.territoryId ? Number(d.territoryId) : undefined, photoUrl: photo ?? undefined, telegramLink: telegramLink || undefined, gpsLat: parsedGps ? String(parsedGps.lat) : undefined, gpsLng: parsedGps ? String(parsedGps.lng) : undefined, taxId: taxId.trim() || undefined, vatPayer: vatPayer || undefined } as ShopFormData)}
+              disabled={isPending || !d.name.trim() || Boolean(taxError)} className="neo-btn-primary">
+              {isPending && <Loader2 size={14} className="animate-spin" />}{t("Сохранить", "Saqlash")}
+            </button>
+            <button type="button" onClick={onCancel} className="neo-btn">{t("Отмена", "Bekor qilish")}</button>
           </div>
-          <textarea className="neo-input resize-none" style={{ gridColumn: "span 2" }} rows={2} placeholder={t("Заметки", "Izoh")} value={d.notes} onChange={e => setD({ ...d, notes: e.target.value })} />
         </div>
       </div>
-      <div style={{ display: "flex", gap: "12px", marginTop: "20px" }}>
-        <button onClick={() => d.name && !taxError && onSave({ ...d, agentId: d.agentId ? Number(d.agentId) : undefined, territoryId: d.territoryId ? Number(d.territoryId) : undefined, photoUrl: photo ?? undefined, telegramLink: telegramLink || undefined, gpsLat: parsedGps ? String(parsedGps.lat) : undefined, gpsLng: parsedGps ? String(parsedGps.lng) : undefined, taxId: taxId.trim() || undefined, vatPayer: vatPayer || undefined } as ShopFormData)}
-          disabled={isPending || Boolean(taxError)} className="neo-btn-primary flex-1 sm:flex-none flex items-center justify-center gap-2">
-          {isPending && <Loader2 size={14} className="animate-spin" />}{t("Сохранить", "Saqlash")}
-        </button>
-        <button onClick={onCancel} className="neo-btn flex-1 sm:flex-none">{t("Отмена", "Bekor qilish")}</button>
-      </div>
-    </div>
+    </section>
   );
 }

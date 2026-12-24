@@ -60,7 +60,7 @@ export default function Announcements() {
 
   return (
     <div data-testid="console-announcements">
-      <PageHead title="Объявления" subtitle="Полоса вверху приложения у организаций — на их языке, пока не выйдет срок или человек её не закроет."
+      <PageHead quiet title="Объявления" subtitle="Полоса вверху приложения у организаций — на их языке, пока не выйдет срок или человек её не закроет."
         actions={!creating && (
           <button type="button" className="neo-btn-primary" style={{ minHeight: 44 }} onClick={() => setCreating(true)} data-testid="announcement-new">
             <Plus size={17} /> Новое объявление
@@ -257,7 +257,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
 
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2 flex-wrap" style={{ marginBottom: 10 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-tertiary)", letterSpacing: "0.07em", textTransform: "uppercase" }}>Так увидит директор</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)" }}>Так увидит директор</span>
             {uz && (
               <div className="flex gap-2">
                 <Chip active={previewLang === "ru"} onClick={() => setPreviewLang("ru")} testId="ann-preview-ru">Русский</Chip>

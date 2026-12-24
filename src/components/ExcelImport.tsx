@@ -1,263 +1,178 @@
 import { useRef, useState } from "react";
 import type { inferRouterOutputs } from "@trpc/server";
+import { CheckCircle2, Download, FileSpreadsheet, FileUp, Info, Loader2, Upload } from "lucide-react";
+import { IMPORT_MAX_FILE_MB } from "@contracts/import-limits";
 import { trpc } from "@/providers/trpc";
-import { notify } from "@/lib/toast";
-import { Upload, FileSpreadsheet, X, CheckCircle2, AlertTriangle, Loader2, Download } from "lucide-react";
-import type { AppRouter } from "../../api/router";
 import { useTranslate } from "@/i18n";
+import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { errorText } from "@/lib/error-text";
+import { saveBase64 } from "@/lib/save-file";
+import { notify } from "@/lib/toast";
+import { plural } from "@/lib/plural";
+import { AppModal } from "@/components/ui/AppModal";
+import { ModalFoot } from "@/components/ui/ModalFoot";
+import { MiniStat } from "@/components/kpi/parts";
+import { SectionNotice } from "@/components/SectionNotice";
+import { KpiIcon } from "@/components/KpiIcon";
+import { ImportColumns, ImportLines, ImportRows } from "@/components/import/ImportReport";
+import type { AppRouter } from "../../api/router";
 
-type ImportType = "products" | "shops";
-
-type PreviewRow = inferRouterOutputs<AppRouter>["import"]["previewImport"]["preview"][number];
-
-interface Props {
-  type: ImportType;
-  onDone: () => void;
-  onCancel: () => void;
-}
-
-/** Метка отказа чтения: текст для человека подставляется в компоненте. */
-const FILE_READ_FAILED = "file-read-failed";
+type Answers = inferRouterOutputs<AppRouter>["import"];
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      // Strip data URL prefix
-      const base64 = result.split(",")[1] || result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error(FILE_READ_FAILED));
+    // «data:…;base64,ДАННЫЕ»: у пустого файла после запятой ничего нет.
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error ?? new Error("read"));
     reader.readAsDataURL(file);
   });
 }
 
-export function ExcelImport({ type, onDone, onCancel }: Props) {
+/**
+ * Загрузка товаров или магазинов из Excel.
+ *
+ * Файл сначала целиком проверяется, и только потом кнопка загружает. Раньше
+ * предпросмотр показывал пять строк под английскими именами полей, а что не
+ * так с остальными, выяснялось, когда половина файла уже в базе; файл из
+ * одних повторов не говорил ничего вовсе.
+ */
+export function ExcelImport({ type, onDone, onCancel }: { type: "products" | "shops"; onDone: () => void; onCancel: () => void }) {
   const t = useTranslate();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [fileName, setFileName] = useState("");
-  const [base64, setBase64] = useState("");
-  const [preview, setPreview] = useState<PreviewRow[]>([]);
-  const [totalRows, setTotalRows] = useState(0);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [importing, setImporting] = useState(false);
+  const phone = useIsMobile();
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<{ name: string; base64: string } | null>(null);
+  const [refused, setRefused] = useState("");
+  const [over, setOver] = useState(false);
+  const goods = type === "products";
 
-  const previewMutation = trpc.import.previewImport.useMutation();
-  const executeMutation = trpc.import.executeImport.useMutation();
-  const templateQuery = trpc.import.downloadTemplate.useQuery({ type });
+  const utils = trpc.useUtils();
+  const invalidateOrderCaches = useInvalidateOrderCaches();
+  const check = trpc.import.previewImport.useMutation();
+  const load = trpc.import.executeImport.useMutation({
+    // Магазины приходят с долгами, товары — с остатками: устарело всё, где они посчитаны.
+    onSuccess: () => { invalidateOrderCaches(); void utils.territory.invalidate(); },
+  });
+  const result = load.data, seen = check.data;
 
-  const typeLabel = type === "products"
-    ? t("товаров", "mahsulotlarni")
-    : t("магазинов", "do'konlarni");
-
-  const handleFile = async (file: File) => {
-    setFileName(file.name);
-    setErrors([]);
-    setPreview([]);
-    setTotalRows(0);
-
-    try {
-      const b64 = await fileToBase64(file);
-      setBase64(b64);
-
-      const result = await previewMutation.mutateAsync({
-        type,
-        base64: b64,
-        filename: file.name,
-      });
-      setPreview(result.preview);
-      setTotalRows(result.totalRows);
-    } catch (e: unknown) {
-      const failed = t("Ошибка чтения файла", "Faylni o'qishda xatolik");
-      setErrors([e instanceof Error && e.message === FILE_READ_FAILED ? failed : errorText(e, failed)]);
-    }
-  };
-
-  const handleImport = async () => {
-    if (!base64) return;
-    setImporting(true);
-    setErrors([]);
-
-    try {
-      const result = await executeMutation.mutateAsync({
-        type,
-        base64,
-        filename: fileName,
-      });
-
-      if (result.success > 0) {
-        notify.success(t(
-          `Импортировано ${result.success} из ${result.total} записей`,
-          `${result.total} ta yozuvdan ${result.success} tasi import qilindi`,
-        ));
-        if (result.errors.length > 0) setErrors(result.errors);
-        if (result.skipped.length > 0) setErrors(prev => [...prev, ...result.skipped.map(s => `${t("Пропущено", "O'tkazib yuborildi")}: ${s}`)]);
-        // Only close if no errors
-        if (result.errors.length === 0) {
-          onDone();
-        }
-      } else if (result.errors.length > 0) {
-        setErrors(result.errors);
-        notify.error(t("Импорт не удался", "Import amalga oshmadi"));
-      }
-    } catch (e: unknown) {
-      setErrors([errorText(e, t("Ошибка импорта", "Import xatosi"))]);
-      notify.error(t("Ошибка импорта", "Import xatosi"));
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const handleDownloadTemplate = () => {
-    if (templateQuery.isLoading) {
-      notify.error(t("Шаблон ещё загружается, попробуйте через секунду", "Shablon hali yuklanmoqda, bir soniyadan keyin urinib ko'ring"));
+  const take = async (picked: File | undefined) => {
+    if (!picked || load.isPending) return;
+    load.reset(); check.reset(); setFile(null); setRefused("");
+    if (picked.size > IMPORT_MAX_FILE_MB * 1024 * 1024) {
+      setRefused(t(`Файл больше ${IMPORT_MAX_FILE_MB} МБ. Уберите из него картинки или разбейте на части`, `Fayl ${IMPORT_MAX_FILE_MB} MB dan katta. Rasmlarni olib tashlang yoki qismlarga bo'ling`));
       return;
     }
-    if (templateQuery.isError || !templateQuery.data) {
-      notify.error(
-        errorText(templateQuery.error, t("Не удалось загрузить шаблон. Проверьте права доступа.", "Shablonni yuklab bo'lmadi. Kirish huquqlarini tekshiring."))
-      );
-      return;
+    try {
+      const next = { name: picked.name, base64: await fileToBase64(picked) };
+      setFile(next);
+      check.mutate({ type, base64: next.base64, filename: next.name });
+    } catch {
+      setRefused(t("Файл не читается. Закройте его в Excel и выберите ещё раз", "Fayl o'qilmayapti. Uni Excelda yoping va qaytadan tanlang"));
     }
-    const base64 = templateQuery.data.base64;
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = templateQuery.data.filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  };
+  const pick = () => input.current?.click();
+  const start = () => file && load.mutate({ type, base64: file.base64, filename: file.name });
+  // Загруженное должно появиться в списке, чем бы ни закрыли окно.
+  const close = () => { if (!load.isPending) (result ? onDone : onCancel)(); };
+
+  const getTemplate = trpc.import.downloadTemplate.useQuery({ type }, { enabled: false });
+  const template = async () => {
+    const { data, error } = await getTemplate.refetch();
+    if (data) saveBase64(data.base64, data.filename);
+    else notify.error(errorText(error, t("Шаблон не скачался. Попробуйте ещё раз", "Shablon yuklanmadi. Qaytadan urinib ko'ring")));
   };
 
-  // Preview rows are keyed by the field the server mapped each column to, not by
-  // the column title in the file — a file with Russian headers has no "Название"
-  // key to look up. Columns the importer didn't recognise aren't in the row at
-  // all, which is worth seeing before you commit the import.
-  const columns = preview.length > 0 ? Object.keys(preview[0]) : [];
+  const many = (n: number) => goods
+    ? t(`${n} ${plural(n, "товар", "товара", "товаров")}`, `${n} ta mahsulot`)
+    : t(`${n} ${plural(n, "магазин", "магазина", "магазинов")}`, `${n} ta do'kon`);
+  const failure = refused || (check.isError ? errorText(check.error, t("Файл не проверился", "Fayl tekshirilmadi")) : "");
+
+  const foot = result
+    ? <ModalFoot onCancel={pick} cancelLabel={t("Другой файл", "Boshqa fayl")} icon={CheckCircle2} label={t("Готово", "Tayyor")} onSubmit={onDone} testId="import-done" />
+    : seen
+      ? <ModalFoot onCancel={close} icon={Upload} note={load.isPending && t("Загружаем. Не закрывайте страницу, пока не увидите итог", "Yuklanmoqda. Natija chiqquncha sahifani yopmang")} label={seen.ready > 0 ? t(`Загрузить ${many(seen.ready)}`, `${seen.ready} tasini yuklash`) : t("Загружать нечего", "Yuklaydigan narsa yo'q")}
+          onSubmit={start} busy={load.isPending} disabled={seen.ready === 0} testId="import-start" />
+      : <ModalFoot onCancel={onCancel} icon={FileUp} label={check.isPending ? t("Проверяем файл…", "Fayl tekshirilmoqda…") : t("Выбрать файл", "Fayl tanlash")} onSubmit={pick} busy={check.isPending} testId="import-pick" />;
 
   return (
-    <div style={{ background: "var(--color-surface, #efedea)", borderRadius: "20px", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.04)" }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
-        <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: "16px", fontWeight: 700, color: "var(--color-text-primary, #2b2a28)" }}>
-          {t("Импорт", "Import")} {typeLabel}
-        </h2>
-        <button onClick={onCancel} style={{ padding: "8px", borderRadius: "8px", background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary, #5e5b54)" }}>
-          <X size={18} />
-        </button>
-      </div>
-
-      {/* Template download */}
-      <div style={{ padding: "16px", borderRadius: "12px", background: "rgba(37,99,235,0.08)", border: "1px solid rgba(37,99,235,0.2)", display: "flex", alignItems: "flex-start", gap: "12px", marginBottom: "20px" }}>
-        <FileSpreadsheet size={18} style={{ color: "#60a5fa", flexShrink: 0, marginTop: "2px" }} />
-        <div>
-          <p style={{ fontSize: "13px", color: "var(--color-text-primary, #2b2a28)", margin: 0 }}>
-            {t("Скачайте шаблон, заполните данные и загрузите файл обратно.", "Shablonni yuklab oling, ma'lumotlarni to'ldiring va faylni qaytadan yuklang.")}
-          </p>
-          <p style={{ fontSize: "11px", color: "var(--color-text-secondary, #5e5b54)", marginTop: "4px", margin: "4px 0 0" }}>
-            {t("Поддерживаемые форматы:", "Qo'llab-quvvatlanadigan formatlar:")} <b>.xlsx</b>, <b>.xls</b>, <b>.csv</b>
-          </p>
-          <button onClick={handleDownloadTemplate} style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginTop: "8px", padding: "6px 12px", borderRadius: "8px", fontSize: "12px", fontWeight: 600, color: "#60a5fa", background: "rgba(37,99,235,0.1)", border: "none", cursor: "pointer" }}>
-            <Download size={13} /> {t("Скачать шаблон", "Shablonni yuklab olish")}
-          </button>
-        </div>
-      </div>
-
-      {/* File drop zone */}
-      <div
-        style={{
-          border: `2px dashed ${preview.length > 0 ? "rgba(22,163,74,0.5)" : "var(--color-border, #d8d5cd)"}`,
-          borderRadius: "12px", padding: "32px", textAlign: "center", cursor: "pointer",
-          transition: "all 0.2s", background: preview.length > 0 ? "rgba(22,163,74,0.05)" : "transparent",
-        }}
-        onClick={() => fileRef.current?.click()}
-        onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
-        onDragOver={e => e.preventDefault()}
-      >
-        <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
-        {preview.length > 0 ? (
-          <>
-            <CheckCircle2 size={32} style={{ margin: "0 auto 8px", color: "var(--color-success-text)" }} />
-            <p style={{ fontSize: "14px", fontWeight: 600, color: "var(--color-success-text)" }}>{fileName}</p>
-            <p style={{ fontSize: "12px", color: "var(--color-text-secondary, #5e5b54)", marginTop: "4px" }}>{totalRows} {t("строк для импорта", "qator import uchun")}</p>
-            <p style={{ fontSize: "11px", color: "var(--color-text-tertiary, #6b6760)", marginTop: "4px" }}>{t("Нажмите чтобы заменить файл", "Faylni almashtirish uchun bosing")}</p>
-          </>
-        ) : (
-          <>
-            <Upload size={32} style={{ margin: "0 auto 8px", color: "var(--color-text-tertiary, #6b6760)" }} />
-            <p style={{ fontSize: "14px", color: "var(--color-text-primary, #2b2a28)" }}>{t("Перетащите .xlsx / .csv файл", ".xlsx / .csv faylni bu yerga tashlang")}</p>
-            <p style={{ fontSize: "12px", color: "var(--color-text-tertiary, #6b6760)", marginTop: "4px" }}>{t("или нажмите для выбора", "yoki tanlash uchun bosing")}</p>
-          </>
-        )}
-      </div>
-
-      {/* Preview */}
-      {preview.length > 0 && (
-        <div style={{ overflowX: "auto", marginTop: "16px" }}>
-          <table style={{ width: "100%", fontSize: "11px", fontFamily: "'Manrope', sans-serif" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                {columns.map(c => (
-                  <th key={c} style={{ textAlign: "left", padding: "8px 10px", fontWeight: 600, color: "var(--color-text-tertiary, #6b6760)", textTransform: "uppercase", letterSpacing: "0.05em", fontSize: "10px" }}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {preview.map((row, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid var(--color-border, #d8d5cd)" }}>
-                  {columns.map(c => (
-                    <td key={c} style={{ padding: "6px 10px", color: "var(--color-text-primary, #2b2a28)" }}>{String(row[c] ?? "")}</td>
-                  ))}
-                </tr>
-              ))}
-              {totalRows > 5 && (
-                <tr><td colSpan={columns.length} style={{ padding: "8px 10px", textAlign: "center", color: "var(--color-text-tertiary, #6b6760)", fontSize: "11px" }}>... {t("и ещё", "va yana")} {totalRows - 5} {t("строк", "qator")}</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Errors */}
-      {errors.length > 0 && (
-        <div style={{ marginTop: "16px", padding: "12px", borderRadius: "12px", background: "rgba(220,38,38,0.08)", border: "1px solid rgba(220,38,38,0.2)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", color: "var(--color-danger-text)", fontSize: "13px", fontWeight: 600 }}>
-            <AlertTriangle size={15} /> {t("Ошибки", "Xatolar")}
+    <AppModal open onClose={close} dirty={!!file && !result} maxWidth={760} footer={foot}
+      title={goods ? t("Загрузка товаров", "Mahsulotlarni yuklash") : t("Загрузка магазинов", "Do'konlarni yuklash")}
+      subtitle={file ? file.name : t("Из файла Excel или CSV", "Excel yoki CSV faylidan")}>
+      {result ? <Loaded result={result} many={many} />
+        : seen ? <Checked seen={seen} busy={load.isPending} onOther={pick} error={load.isError ? `${errorText(load.error, t("Не загрузилось.", "Yuklanmadi."))} ${t("Уже заведённое второй раз не запишется.", "Kiritilganlari ikkinchi marta yozilmaydi.")}` : ""} onRetry={start} />
+        : (
+          <div className="import-first">
+            {failure && <SectionNotice kind="error" message={failure} onRetry={file ? () => check.mutate({ type, base64: file.base64, filename: file.name }) : pick} retryLabel={file ? undefined : t("Выбрать", "Tanlash")} />}
+            <button type="button" className="import-drop" data-over={over || undefined} disabled={check.isPending} onClick={pick} data-testid="import-drop"
+              onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+              onDrop={e => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); }}>
+              <KpiIcon icon={check.isPending ? Loader2 : FileSpreadsheet} color="green" size={52} iconSize={26} />
+              <b>{check.isPending
+                ? t("Проверяем каждую строку", "Har bir qatorni tekshiryapmiz")
+                : phone ? t("Выберите файл с телефона", "Telefondan fayl tanlang") : t("Перетащите файл сюда или нажмите, чтобы выбрать", "Faylni shu yerga tashlang yoki tanlash uchun bosing")}</b>
+              <small>{t(`.xlsx или .csv, до ${IMPORT_MAX_FILE_MB} МБ и 20 000 строк`, `.xlsx yoki .csv, ${IMPORT_MAX_FILE_MB} MB va 20 000 qatorgacha`)}</small>
+            </button>
+            <div className="pick-box" data-h="free">
+              <div className="line-row">
+                <KpiIcon icon={Download} color="amber" size={40} iconSize={18} />
+                <span>
+                  <b>{t("Шаблон с примером", "Namunali shablon")}</b>
+                  <small>{t("Столбцы уже подписаны, на втором листе — что в них писать", "Ustunlar nomlangan, ikkinchi varaqda — ularga nima yoziladi")}</small>
+                </span>
+                <button type="button" className="row-btn" onClick={() => void template()} disabled={getTemplate.isFetching} data-testid="import-template">
+                  {getTemplate.isFetching ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} {t("Скачать", "Yuklab olish")}
+                </button>
+              </div>
+            </div>
+            <p className="quiet-line"><Info size={15} aria-hidden /> {t("Сначала файл проверится целиком. До кнопки «Загрузить» ничего не записывается.", "Avval fayl to'liq tekshiriladi. «Yuklash» tugmasigacha hech narsa yozilmaydi.")}</p>
           </div>
-          {errors.slice(0, 5).map((e, i) => <p key={i} style={{ fontSize: "11px", color: "var(--color-danger-text)", margin: "2px 0" }}>{e}</p>)}
-          {errors.length > 5 && <p style={{ fontSize: "11px", color: "var(--color-danger-text)" }}>... {t("и ещё", "va yana")} {errors.length - 5}</p>}
-        </div>
-      )}
-
-      {/* Actions */}
-      <div style={{ display: "flex", gap: "12px", marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--color-border, #d8d5cd)" }}>
-        {executeMutation.isSuccess ? (
-          <button onClick={onDone}
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "10px 20px", borderRadius: "12px", fontSize: "13px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg, var(--color-success), #22c47a)", border: "none", cursor: "pointer", transition: "all 0.2s" }}>
-            <CheckCircle2 size={14} /> {t("Готово", "Tayyor")}
-          </button>
-        ) : (
-          <button onClick={handleImport} disabled={!base64 || importing}
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "10px 20px", borderRadius: "12px", fontSize: "13px", fontWeight: 600, color: "var(--color-on-primary)", background: "var(--color-primary)", border: "none", cursor: !base64 || importing ? "not-allowed" : "pointer", opacity: !base64 || importing ? 0.5 : 1, transition: "all 0.2s" }}>
-            {importing ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={14} />}
-            {importing
-              ? t("Импортирую...", "Import qilinmoqda...")
-              : t(`Импортировать${totalRows > 0 ? ` ${totalRows} строк` : ""}`,
-                  `Import qilish${totalRows > 0 ? ` — ${totalRows} qator` : ""}`)}
-          </button>
         )}
-        <button onClick={onCancel} style={{ padding: "10px 20px", borderRadius: "12px", fontSize: "13px", fontWeight: 600, color: "var(--color-text-secondary, #5e5b54)", background: "var(--color-surface, #efedea)", border: "1px solid var(--color-border, #d8d5cd)", cursor: "pointer" }}>
-          {executeMutation.isSuccess ? t("Закрыть", "Yopish") : t("Отмена", "Bekor qilish")}
-        </button>
+      {/* Значение сбрасывается: иначе исправленный файл с тем же именем второй раз не выбрать. */}
+      <input ref={input} type="file" accept=".xlsx,.csv" className="hidden" data-testid="import-file"
+        onChange={e => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+    </AppModal>
+  );
+}
+
+/** Что показала проверка: итоги, что исправить, как поняты столбцы, первые строки. */
+function Checked({ seen, busy, onOther, error, onRetry }: { seen: Answers["previewImport"]; busy: boolean; onOther: () => void; error: string; onRetry: () => void }) {
+  const t = useTranslate();
+  return (
+    <div className="import-report" aria-busy={busy}>
+      {error && <SectionNotice kind="error" message={error} onRetry={onRetry} />}
+      <div className="mini-stats" data-testid="import-totals">
+        <MiniStat label={t("Новых", "Yangi")} value={seen.ready} tone={seen.ready > 0 ? "success" : undefined} />
+        <MiniStat label={t("Уже есть", "Allaqachon bor")} value={seen.skippedCount} />
+        <MiniStat label={t("С ошибкой", "Xatoli")} value={seen.errorCount} tone={seen.errorCount > 0 ? "danger" : undefined} />
       </div>
+      {seen.totalRows === 0 && <p className="quiet-line">{t("Под заголовками нет ни одной строки.", "Sarlavhalar ostida birorta ham qator yo'q.")}</p>}
+      <ImportLines tone="danger" lines={seen.errors} count={seen.errorCount} title={t("Исправьте в файле", "Faylda tuzating")}
+        hint={seen.ready > 0 ? t("Остальное можно загрузить сейчас, а исправленный файл — потом: уже заведённое не повторится.", "Qolganini hozir yuklash mumkin, tuzatilgan faylni esa keyin: kiritilganlari takrorlanmaydi.") : undefined} />
+      <ImportLines tone="warning" lines={seen.notes} count={seen.notes.length} title={t("Обратите внимание", "E'tibor bering")} />
+      <ImportLines lines={seen.skipped} count={seen.skippedCount} title={t("Уже есть — пропустим", "Allaqachon bor — o'tkazib yuboramiz")} folded />
+      <ImportColumns columns={seen.columns} ignored={seen.ignored} />
+      <ImportRows columns={seen.columns} rows={seen.preview} total={seen.totalRows} />
+      {!busy && <button type="button" className="row-btn import-other" onClick={onOther} data-testid="import-other"><FileUp size={15} /> {t("Выбрать другой файл", "Boshqa fayl tanlash")}</button>}
+    </div>
+  );
+}
+
+function Loaded({ result, many }: { result: Answers["executeImport"]; many: (n: number) => string }) {
+  const t = useTranslate();
+  const some = result.success > 0;
+  return (
+    <div className="import-report">
+      <div className="done-word" data-testid="import-result">
+        <KpiIcon icon={some ? CheckCircle2 : Info} color={some ? "green" : "gray"} size={52} iconSize={26} />
+        <p>{some
+          ? <>{t("Загружено:", "Yuklandi:")} <b>{many(result.success)}</b></>
+          : result.errorCount > 0 ? <b>{t("Ничего не загрузилось", "Hech narsa yuklanmadi")}</b> : <b>{t("Нового в файле нет — всё уже заведено", "Faylda yangi narsa yo'q — hammasi kiritilgan")}</b>}</p>
+      </div>
+      <ImportLines tone="danger" lines={result.errors} count={result.errorCount} title={t("Не загружено", "Yuklanmadi")}
+        hint={t("Исправьте эти строки и загрузите файл ещё раз: уже заведённое не повторится.", "Shu qatorlarni tuzatib, faylni yana yuklang: kiritilganlari takrorlanmaydi.")} />
+      <ImportLines tone="warning" lines={result.notes} count={result.notes.length} title={t("Обратите внимание", "E'tibor bering")} />
+      <ImportLines lines={result.skipped} count={result.skippedCount} title={t("Уже было — пропущено", "Allaqachon bor edi — o'tkazib yuborildi")} folded />
     </div>
   );
 }

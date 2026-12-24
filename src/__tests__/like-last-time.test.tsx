@@ -47,7 +47,7 @@ const HINTS = [
 
 vi.mock("@/providers/trpc", () => ({
   trpc: {
-    agent: { listAgents: { useQuery: () => ({ data: undefined }) } },
+    agent: { listAgents: { useQuery: () => ({ data: undefined }) }, getShopById: { useQuery: () => ({ data: undefined }) } },
     product: { listAll: { useQuery: () => ({ data: CATALOG, isLoading: false }) } },
     order: {
       create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
@@ -118,7 +118,7 @@ describe("шаг «Товары»", () => {
   it("у товара — сколько брали в прошлый раз", () => {
     selector([]);
     expect(within(screen.getByTestId("product-row-7")).getByTestId("product-last-7").textContent).toMatch(/в прошлый раз: 11 шт/);
-    expect(screen.getByTestId("product-last-9").textContent).toMatch(/1\.75 кг/);
+    expect(screen.getByTestId("product-last-9").textContent).toMatch(/1,75 кг/);
   });
 
   it("«Как в прошлый раз» кладёт подсказанные количества; без остатка — не кладёт и говорит", () => {

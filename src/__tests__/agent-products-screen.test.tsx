@@ -167,15 +167,15 @@ describe("«Что продаёт каждый агент»", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Агент" }));
     fireEvent.click(screen.getByRole("option", { name: "Бобур" }));
     // 180 000 из 600 000 + 180 000 + 35 000 = 815 000.
-    expect(screen.getByText("(22.1%)")).toBeTruthy();
-    expect(screen.queryByText("(100.0%)")).toBeNull();
+    expect(screen.getByText("(22,1%)")).toBeTruthy();
+    expect(screen.queryByText("(100%)")).toBeNull();
   });
 
   it("количество в шапке агента — по единицам, а не одним числом", () => {
     h.rows = ROWS;
     page();
     const qty = screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent);
-    expect(qty).toContain("120 шт · 25.5 кг · 10 ящ");
+    expect(qty).toContain("120 шт · 25,5 кг · 10 ящ");
     expect(qty.join(" ")).not.toContain("155.5");
   });
 
@@ -183,7 +183,7 @@ describe("«Что продаёт каждый агент»", () => {
     h.lang = "uz";
     h.rows = ROWS;
     page();
-    expect(screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent)).toContain("120 dona · 25.5 kg · 10 quti");
+    expect(screen.getAllByTestId("agent-qty-by-unit").map(e => e.textContent)).toContain("120 dona · 25,5 kg · 10 quti");
     // Ячейки — отдельно от шапки: шапка одна удовлетворяла проверку, пока
     // строки таблицы печатали «шт».
     const cells = screen.getAllByRole("cell").map(c => (c.textContent ?? "").trim());

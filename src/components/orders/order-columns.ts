@@ -54,7 +54,7 @@ export const ORDER_COLUMNS: OrderColumnDef[] = [
   { id: "updatedAt",      label: { ru: "ИЗМЕНЁН",      uz: "O'ZGARTIRILDI" }, defaultVisible: false },
   { id: "notes",          label: { ru: "КОММЕНТАРИЙ",  uz: "IZOH" },      defaultVisible: false },
 
-  { id: "actions",        label: { ru: "ДЕЙСТВИЯ",     uz: "AMALLAR" },   defaultVisible: true,  locked: true },
+  { id: "actions",        label: { ru: "ДЕЙСТВИЯ",     uz: "AMALLAR" },   defaultVisible: true,  locked: true, align: "right" },
 ];
 
 const BY_ID = new Map(ORDER_COLUMNS.map(c => [c.id, c]));

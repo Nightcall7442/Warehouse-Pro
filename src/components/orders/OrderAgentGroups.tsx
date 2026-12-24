@@ -1,355 +1,160 @@
-import { ChevronRight, User, AlertCircle, CheckSquare, Square, Package } from "lucide-react";
-import { F, COLORS, SHADOW, STATUS, PAYMENT } from "./theme-tokens";
-import { colorMix } from "@/lib/color-mix";
+import { useState } from "react";
+import type { inferRouterOutputs } from "@trpc/server";
+import { CheckSquare, ChevronRight, Square, Users } from "lucide-react";
+import { Link } from "react-router";
+import type { AppRouter } from "../../../api/router";
+import { trpc } from "@/providers/trpc";
+import { useLang, useTranslate } from "@/i18n";
+import { useCurrency } from "@/hooks/useCurrency";
+import { FROM_ORDERS_LIST } from "@/hooks/useBackToOrders";
+import type { OrderSelection } from "@/hooks/useOrderSelection";
+import type { OrdersViewState } from "@/hooks/useOrdersView";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
+import { format } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
+import { PayTag, StatusBadge } from "./theme";
 
-export interface AgentSummaryRow {
-  agentId: number;
-  agentName: string;
-  orderCount: number;
-  totalValue: string;
-  openCount: number;
-  deliveredCount: number;
-  debt: string;
-  lastOrderAt: string | null;
-}
+export type AgentSummaryRow = inferRouterOutputs<AppRouter>["order"]["agentSummary"][number];
 
-export interface AgentGroupOrder {
-  id: number;
-  orderNumber: string;
-  status: string;
-  total: string;
-  shopName: string | null;
-  paymentMethod: string;
-  createdAt: string | Date;
-}
-
-interface Props {
-  agents: AgentSummaryRow[];
-  /** Orders for the one expanded agent; the parent fetches them on demand. */
-  expandedAgentId: number | null;
-  expandedOrders: AgentGroupOrder[];
-  expandedLoading: boolean;
-  onToggleAgent: (agentId: number) => void;
-  selected: Set<number>;
-  onToggleOrder: (orderId: number) => void;
-  /** Select/deselect every order currently shown for the expanded agent. */
-  onToggleAllForAgent: (orderIds: number[]) => void;
-  onOrderClick: (orderId: number) => void;
-  fmt: (n: number) => string;
-  t: (ru: string, uz: string) => string;
-  lang: string;
-}
+/** Сколько заказов одного агента показываем разом: сервер отдаёт больше, но читать их строками уже нельзя. */
+const PER_AGENT = 200;
 
 /**
- * Orders grouped by the agent who placed them.
+ * Заказы по агентам, которые их привезли.
  *
- * An operator working through the day's orders thinks in terms of "what did
- * Davron bring in, is any of it waiting on me, and can I push it all forward
- * at once" — not in terms of a flat list they have to filter and re-filter.
- * So each row is a decision: how much is still open, how much money is tied up,
- * how much is unpaid. Expanding one keeps the operator on the same screen with
- * the existing bulk-action bar, rather than sending them to a filtered view and
- * back.
+ * Оператор разбирает день не списком, а людьми: что привёз Даврон, что из
+ * этого ждёт меня и можно ли двинуть всё разом. Поэтому строка — решение:
+ * сколько в работе, на какую сумму, сколько не оплачено. Раскрытый агент
+ * остаётся на том же экране, с той же панелью массовых действий.
  *
- * Only one agent is expanded at a time, and its orders are fetched on demand —
- * loading every agent's orders up front would mean paging through work the
- * operator hasn't asked to see.
+ * Раскрыт один, и его заказы приходят по нажатию: грузить всех сразу значило
+ * бы листать работу, о которой не спрашивали.
  */
-export function OrderAgentGroups({
-  agents, expandedAgentId, expandedOrders, expandedLoading,
-  onToggleAgent, selected, onToggleOrder, onToggleAllForAgent, onOrderClick,
-  fmt, t, lang,
-}: Props) {
-  if (agents.length === 0) {
-    return (
-      <div style={{
-        background: COLORS.surface, borderRadius: "16px", padding: "48px 24px",
-        textAlign: "center", boxShadow: SHADOW,
-      }}>
-        <User size={28} style={{ color: COLORS.textTertiary, marginBottom: "10px" }} />
-        <p style={{ fontFamily: F.body, fontSize: "13px", color: COLORS.textSecondary, margin: 0 }}>
-          {t("Нет агентов", "Agentlar yo'q")}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-      {agents.map(agent => (
-        <AgentRow
-          key={agent.agentId}
-          agent={agent}
-          expanded={expandedAgentId === agent.agentId}
-          orders={expandedAgentId === agent.agentId ? expandedOrders : []}
-          loading={expandedAgentId === agent.agentId && expandedLoading}
-          onToggle={() => onToggleAgent(agent.agentId)}
-          selected={selected}
-          onToggleOrder={onToggleOrder}
-          onToggleAllForAgent={onToggleAllForAgent}
-          onOrderClick={onOrderClick}
-          fmt={fmt}
-          t={t}
-          lang={lang}
-        />
-      ))}
-    </div>
-  );
-}
-
-function AgentRow({
-  agent, expanded, orders, loading, onToggle, selected,
-  onToggleOrder, onToggleAllForAgent, onOrderClick, fmt, t, lang,
-}: {
-  agent: AgentSummaryRow;
-  expanded: boolean;
-  orders: AgentGroupOrder[];
-  loading: boolean;
-  onToggle: () => void;
-  selected: Set<number>;
-  onToggleOrder: (id: number) => void;
-  onToggleAllForAgent: (ids: number[]) => void;
-  onOrderClick: (id: number) => void;
-  fmt: (n: number) => string;
-  t: (ru: string, uz: string) => string;
-  lang: string;
+export function OrderAgentGroups({ v, rows, waiting, failed, onRetry, pick, onOpen }: {
+  v: Pick<OrdersViewState, "q" | "agents" | "sortBy" | "sortDir" | "section" | "status" | "chips" | "courier" | "search">;
+  rows: AgentSummaryRow[]; waiting: boolean;
+  /** Сводка не пришла: «Нет агентов» было бы неправдой. */
+  failed: boolean; onRetry: () => void;
+  pick: OrderSelection; onOpen: (id: number) => void;
 }) {
-  const debt = Number(agent.debt);
-  const idle = agent.orderCount === 0;
-  const orderIds = orders.map(o => o.id);
-  const allSelected = orderIds.length > 0 && orderIds.every(id => selected.has(id));
+  const t = useTranslate();
+  const { fmt } = useCurrency();
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  if (failed) return <div className="neo-card neo-card-static"><SectionNotice kind="error" message={t("Агенты не загрузились", "Agentlar yuklanmadi")} onRetry={onRetry} /></div>;
+  if (waiting) return <div className="rows-wait" aria-busy><i /><i /><i /><i /></div>;
+
+  /*
+    Кого показывать. «За период — ничего» говорит о работающем агенте многое, и
+    его пустая строка остаётся. Уволенный или курьер, который однажды завёл
+    заказ, — нет. А когда список сужен плиткой, оплатой, курьером или поиском,
+    нули ни о ком ничего не говорят: таких просто считаем.
+  */
+  const narrowed = !!(v.status || v.chips.paymentMethod || v.courier || v.search);
+  const asked = rows.filter(r => v.agents.length === 0 || v.agents.includes(String(r.agentId)));
+  const list = asked.filter(r => r.orderCount > 0 || (r.current && !narrowed));
+  const idle = narrowed ? asked.filter(r => r.current && r.orderCount === 0).length : 0;
 
   return (
-    <div style={{
-      background: COLORS.surface,
-      borderRadius: "16px",
-      boxShadow: SHADOW,
-      overflow: "hidden",
-      // The open row is the operator's current focus, so it gets the accent
-      // edge; an agent with nothing in the window is dimmed rather than hidden,
-      // because "nothing today" is itself the answer a supervisor is after.
-      border: expanded ? `1px solid ${COLORS.primary}` : "1px solid transparent",
-      opacity: idle && !expanded ? 0.6 : 1,
-      transition: "border-color .15s ease, opacity .15s ease",
-    }}>
-      {/*
-        Наведение — правилом .row-hover, а не состоянием React.
-
-        Каждое движение мыши по списку агентов перерисовывало строку целиком;
-        сама подсветка живёт в стилях и на сенсорном экране не залипает, если
-        палец ушёл со строки мимо «выхода».
-      */}
-      <button
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="row-hover"
-        style={{
-          display: "flex", alignItems: "center", gap: "14px",
-          width: "100%", padding: "14px 18px",
-          background: "transparent",
-          border: "none", cursor: "pointer", textAlign: "left",
-        }}
-      >
-        <ChevronRight
-          size={16}
-          style={{
-            color: COLORS.textTertiary, flexShrink: 0,
-            transform: expanded ? "rotate(90deg)" : "none",
-            transition: "transform .15s ease",
-          }}
-        />
-
-        <div style={{
-          width: "34px", height: "34px", borderRadius: "10px", flexShrink: 0,
-          background: COLORS.primarySubtle,
-          color: COLORS.primaryText,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          fontFamily: F.display, fontSize: "13px", fontWeight: 700,
-        }}>
-          {agent.agentName.trim().charAt(0).toUpperCase() || "?"}
-        </div>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{
-            fontFamily: F.display, fontSize: "14px", fontWeight: 600,
-            color: COLORS.textPrimary, overflow: "hidden",
-            textOverflow: "ellipsis", whiteSpace: "nowrap",
-          }}>
-            {agent.agentName.trim()}
-          </div>
-          <div style={{ fontFamily: F.body, fontSize: "11px", color: COLORS.textTertiary, marginTop: "1px" }}>
-            {idle
-              ? t("Нет заказов за период", "Davr uchun buyurtma yo'q")
-              : t(
-                  `${agent.orderCount} заказ(ов) · доставлено ${agent.deliveredCount}`,
-                  `${agent.orderCount} ta buyurtma · yetkazildi ${agent.deliveredCount}`,
-                )}
-          </div>
-        </div>
-
-        {/* Stats. Ordered by what an operator acts on first: what's still
-            waiting, then what it's worth, then what's unpaid. */}
-        <div style={{ display: "flex", alignItems: "center", gap: "20px", flexShrink: 0 }}>
-          {agent.openCount > 0 && (
-            <Stat
-              label={t("В работе", "Jarayonda")}
-              value={String(agent.openCount)}
-              tone="attention"
-            />
-          )}
-          <Stat
-            label={t("Сумма", "Summa")}
-            value={fmt(Number(agent.totalValue))}
-          />
-          {debt > 0 && (
-            <Stat
-              label={t("Долг", "Qarz")}
-              value={fmt(debt)}
-              tone="danger"
-              icon
-            />
-          )}
-        </div>
-      </button>
-
-      {expanded && (
-        <div style={{ borderTop: `1px solid ${COLORS.border}` }}>
-          {loading ? (
-            <div style={{ padding: "24px", textAlign: "center", fontFamily: F.body, fontSize: "12px", color: COLORS.textTertiary }}>
-              {t("Загрузка…", "Yuklanmoqda…")}
-            </div>
-          ) : orders.length === 0 ? (
-            <div style={{ padding: "24px", textAlign: "center", fontFamily: F.body, fontSize: "12px", color: COLORS.textTertiary }}>
-              <Package size={18} style={{ marginBottom: "6px", opacity: 0.6 }} />
-              <div>{t("Нет заказов за выбранный период", "Tanlangan davrda buyurtma yo'q")}</div>
-            </div>
-          ) : (
-            <>
-              <div style={{
-                display: "flex", alignItems: "center", gap: "8px",
-                padding: "8px 18px", background: COLORS.surfaceLight,
-                borderBottom: `1px solid ${COLORS.border}`,
-              }}>
-                <button
-                  onClick={() => onToggleAllForAgent(orderIds)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: "6px",
-                    background: "none", border: "none", cursor: "pointer", padding: 0,
-                    fontFamily: F.body, fontSize: "11px", fontWeight: 600,
-                    color: allSelected ? COLORS.primaryText : COLORS.textSecondary,
-                  }}
-                >
-                  {allSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                  {t("Выбрать все", "Barchasini tanlash")}
-                </button>
-              </div>
-
-              {orders.map(order => {
-                const isSelected = selected.has(order.id);
-                const st = STATUS[order.status];
-                const pay = PAYMENT[order.paymentMethod];
-                return (
-                  <div
-                    key={order.id}
-                    style={{
-                      display: "flex", alignItems: "center", gap: "12px",
-                      padding: "10px 18px",
-                      borderBottom: `1px solid ${COLORS.border}`,
-                      background: isSelected ? COLORS.primarySubtle : "transparent",
-                      transition: "background .15s ease",
-                    }}
-                  >
-                    <button
-                      onClick={() => onToggleOrder(order.id)}
-                      aria-label={t("Выбрать заказ", "Buyurtmani tanlash")}
-                      style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", flexShrink: 0 }}
-                    >
-                      {isSelected
-                        ? <CheckSquare size={15} style={{ color: COLORS.primaryText }} />
-                        : <Square size={15} style={{ color: COLORS.textTertiary }} />}
-                    </button>
-
-                    <button
-                      onClick={() => onOrderClick(order.id)}
-                      style={{
-                        flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "12px",
-                        background: "none", border: "none", cursor: "pointer",
-                        padding: 0, textAlign: "left",
-                      }}
-                    >
-                      <span style={{
-                        fontFamily: F.display, fontSize: "12px", fontWeight: 600,
-                        color: COLORS.primaryText, flexShrink: 0, minWidth: "92px",
-                      }}>
-                        {order.orderNumber}
-                      </span>
-                      <span style={{
-                        flex: 1, minWidth: 0, fontFamily: F.body, fontSize: "12px",
-                        color: COLORS.textSecondary, overflow: "hidden",
-                        textOverflow: "ellipsis", whiteSpace: "nowrap",
-                      }}>
-                        {order.shopName ?? "—"}
-                      </span>
-                    </button>
-
-                    {pay && (
-                      <span style={{
-                        fontFamily: F.body, fontSize: "10px", fontWeight: 600,
-                        padding: "2px 7px", borderRadius: "6px", flexShrink: 0,
-                        background: colorMix(pay.color, 9), color: pay.color,
-                      }}>
-                        {lang === "uz" ? pay.uz : pay.ru}
-                      </span>
-                    )}
-
-                    {st && (
-                      <span style={{
-                        fontFamily: F.body, fontSize: "10px", fontWeight: 600,
-                        padding: "2px 8px", borderRadius: "6px", flexShrink: 0,
-                        background: colorMix(st.dot, 9), color: st.dot,
-                      }}>
-                        {lang === "uz" ? st.uz : st.ru}
-                      </span>
-                    )}
-
-                    <span style={{
-                      fontFamily: F.display, fontSize: "12px", fontWeight: 700,
-                      color: COLORS.textPrimary, flexShrink: 0, minWidth: "96px", textAlign: "right",
-                    }}>
-                      {fmt(Number(order.total))}
-                    </span>
-                  </div>
-                );
-              })}
-            </>
-          )}
-        </div>
+    <div className="agent-groups">
+      {list.length === 0 && (
+        <div className="empty-card"><Users size={26} aria-hidden /><p>{t("Таких заказов ни у кого нет", "Bunday buyurtma hech kimda yo'q")}</p></div>
+      )}
+      {list.map(a => {
+        const open = openId === a.agentId;
+        const debt = Number(a.debt);
+        // Среди незакрытых доставленных не бывает — «доставлено 0» стояло бы у каждого.
+        const delivered = a.deliveredCount > 0 || v.section === "archive";
+        return (
+          <section key={a.agentId} className="agent-group" data-open={open || undefined} data-idle={a.orderCount === 0 || undefined}>
+            {/* Свернули — отметки снимаем: заказов на экране больше нет, а действие над невидимым выделением меняет не то, что имели в виду. */}
+            <button type="button" className="agent-group-head" aria-expanded={open} onClick={() => { setOpenId(open ? null : a.agentId); pick.clear(); }}>
+              <ChevronRight size={17} aria-hidden />
+              <i aria-hidden>{a.agentName.trim().charAt(0).toUpperCase() || "?"}</i>
+              <span className="agent-group-who">
+                <b>{a.agentName.trim()}</b>
+                <small>
+                  {a.orderCount === 0
+                    ? t("Нет заказов за период", "Davr uchun buyurtma yo'q")
+                    : <>
+                        {t(`${a.orderCount} ${plural(a.orderCount, "заказ", "заказа", "заказов")}`, `${a.orderCount} ta buyurtma`)}
+                        {delivered && t(` · доставлено ${a.deliveredCount}`, ` · yetkazildi ${a.deliveredCount}`)}
+                      </>}
+                </small>
+              </span>
+              {/* По порядку работы: что ждёт, сколько это стоит, что не оплачено. Пустая клетка держит столбец. */}
+              <span>{a.openCount > 0 && <><small>{t("В работе", "Jarayonda")}</small><b data-tone="warning">{a.openCount}</b></>}</span>
+              <span>{a.orderCount > 0 && <><small>{t("Сумма", "Summa")}</small><b>{fmt(a.totalValue)}</b></>}</span>
+              <span>{debt > 0 && <><small>{t("Долг", "Qarz")}</small><b data-tone="danger">{fmt(debt)}</b></>}</span>
+            </button>
+            {open && <AgentOrdersList agentId={a.agentId} v={v} pick={pick} onOpen={onOpen} />}
+          </section>
+        );
+      })}
+      {idle > 0 && list.length > 0 && (
+        <p className="agent-groups-rest">{t(`Ещё у ${idle} ${plural(idle, "агента", "агентов", "агентов")} таких заказов нет`, `Yana ${idle} ta agentda bunday buyurtma yo'q`)}</p>
       )}
     </div>
   );
 }
 
-function Stat({ label, value, tone, icon }: {
-  label: string; value: string; tone?: "attention" | "danger"; icon?: boolean;
+/** Заказы раскрытого агента — тот же срез, что у его строки. */
+function AgentOrdersList({ agentId, v, pick, onOpen }: {
+  agentId: number; v: Pick<OrdersViewState, "q" | "sortBy" | "sortDir">; pick: OrderSelection; onOpen: (id: number) => void;
 }) {
-  const color = tone === "danger" ? COLORS.dangerText
-    : tone === "attention" ? COLORS.warningText
-    : COLORS.textPrimary;
+  const t = useTranslate();
+  const { lang } = useLang();
+  const { fmt } = useCurrency();
+  const { data, isLoadingError, error, refetch } = trpc.order.list.useQuery({
+    page: 1, pageSize: PER_AGENT, agentId, ...v.q.agentSummary, sortBy: v.sortBy, sortDir: v.sortDir,
+  });
+
+  if (isLoadingError) return <SectionNotice kind="error" message={errorText(error, t("Заказы не загрузились", "Buyurtmalar yuklanmadi"))} onRetry={() => void refetch()} />;
+  if (!data) return <div className="rows-wait agent-group-wait" aria-busy><i /><i /><i /></div>;
+  if (data.data.length === 0) return <p className="agent-groups-rest agent-group-wait">{t("Нет заказов за выбранный период", "Tanlangan davrda buyurtma yo'q")}</p>;
+
+  const ids = data.data.map(o => o.id);
+  const allOn = ids.every(id => pick.selected.has(id));
   return (
-    <div style={{ textAlign: "right", minWidth: 0 }}>
-      <div style={{
-        fontFamily: F.body, fontSize: "9px", fontWeight: 600, letterSpacing: ".06em",
-        textTransform: "uppercase", color: COLORS.textTertiary, whiteSpace: "nowrap",
-      }}>
-        {label}
-      </div>
-      <div style={{
-        display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "4px",
-        fontFamily: F.display, fontSize: "13px", fontWeight: 700, color, whiteSpace: "nowrap",
-      }}>
-        {icon && <AlertCircle size={11} />}
-        {value}
-      </div>
-    </div>
+    <>
+      <table className="orders-table" data-inner="">
+        <thead>
+          <tr>
+            <th data-col="check">
+              <button type="button" onClick={() => pick.toggleAll(ids)} aria-pressed={allOn} aria-label={t("Выбрать все", "Barchasini tanlash")}>
+                {allOn ? <CheckSquare size={18} color="var(--color-primary-text)" /> : <Square size={18} />}
+              </button>
+            </th>
+            <th>{t("Заказ", "Buyurtma")}</th><th>{t("Магазин", "Do'kon")}</th><th>{t("Статус", "Holat")}</th><th>{t("Оплата", "To'lov")}</th><th className="cell-num">{t("Итого", "Jami")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.data.map(o => (
+            <tr key={o.id} data-selected={pick.selected.has(o.id) || undefined} onClick={() => onOpen(o.id)}>
+              <td data-col="check" onClick={e => e.stopPropagation()}>
+                <button type="button" onClick={() => pick.toggle(o.id)} aria-pressed={pick.selected.has(o.id)} aria-label={t(`Отметить заказ ${o.orderNumber}`, `${o.orderNumber} buyurtmasini belgilash`)}>
+                  {pick.selected.has(o.id) ? <CheckSquare size={18} color="var(--color-primary-text)" /> : <Square size={18} color="var(--color-text-tertiary)" />}
+                </button>
+              </td>
+              <td data-col="orderNumber">
+                <Link className="cell-open" to={`/orders/${o.id}`} state={FROM_ORDERS_LIST} onClick={e => e.stopPropagation()}>{o.orderNumber}</Link>
+                <small>{o.createdAt ? format(new Date(o.createdAt), "dd.MM.yyyy") : "—"}</small>
+              </td>
+              <td><b className="cell-main">{o.shopName ?? "—"}</b></td>
+              <td><StatusBadge status={o.status} lang={lang} /></td>
+              <td><PayTag method={o.paymentMethod} lang={lang} /></td>
+              <td className="cell-num"><b className="cell-main">{fmt(o.total)}</b></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data.total > ids.length && (
+        <p className="agent-groups-rest">
+          {t(`Показаны первые ${ids.length} из ${data.total.toLocaleString("ru-RU")}. Остальные — в таблице: отберите этого агента и листайте.`,
+            `${data.total.toLocaleString("ru-RU")} tadan birinchi ${ids.length} tasi. Qolganlari — jadvalda: shu agentni tanlab, varaqlang.`)}
+        </p>
+      )}
+    </>
   );
 }

@@ -294,7 +294,7 @@ describe("«Назад» из карточки заказа", () => {
     fireEvent.click(screen.getByText("ORD-11"));
     expect(where()).toBe("/orders/11|PUSH");
 
-    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    fireEvent.click(screen.getByRole("button", { name: "Заказы" }));
     // Pop, а не push: ScrollToTop прокрутку на возврате не трогает.
     await waitFor(() => expect(where()).toBe(`${LIST}|POP`));
     expect(lastTable()).toEqual(before);
@@ -305,7 +305,7 @@ describe("«Назад» из карточки заказа", () => {
     show(["/orders?status=money&page=2&new=1"]);
     cleanup();
     show(["/shops/5", "/orders/11"]);
-    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    fireEvent.click(screen.getByRole("button", { name: "Заказы" }));
     // Окно «Новый заказ» — разовое действие: в возврат оно не попадает.
     await waitFor(() => expect(where()).toBe("/orders?status=money&page=2|PUSH"));
     expect(lastTable()).toMatchObject({ awaitingMoney: true, page: 2 });
@@ -313,7 +313,7 @@ describe("«Назад» из карточки заказа", () => {
 
   it("список в этой вкладке не открывали — в /orders", async () => {
     show(["/orders/11"]);
-    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    fireEvent.click(screen.getByRole("button", { name: "Заказы" }));
     await waitFor(() => expect(where()).toBe("/orders|PUSH"));
   });
 

@@ -5,8 +5,8 @@ import { DecimalInput } from "@/components/ui/DecimalInput";
 import { SearchInput } from "@/components/SearchInput";
 import { SectionNotice } from "@/components/SectionNotice";
 import { notify } from "@/lib/toast";
-import { F, COLORS } from "@/components/users/types";
-import { Loader2, Percent, Plus, X } from "lucide-react";
+import { SectionCard } from "@/components/SectionCard";
+import { Loader2, Package, Plus, X } from "lucide-react";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -97,63 +97,42 @@ export function ProductRates({ t }: { t: (ru: string, uz: string) => string }) {
   const known = new Set(rows.map(r => r.productId));
 
   return (
-    <div className="neo-card" style={{ padding: "16px 20px 20px" }}>
-      {dialog}
-
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h4 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 700, color: COLORS.textPrimary, display: "flex", alignItems: "center", gap: "6px" }}>
-            <Percent size={14} style={{ color: COLORS.textTertiary }} />
-            {t("Проценты по товарам", "Tovarlar bo'yicha foizlar")}
-          </h4>
-          <p className="text-xs" style={{ color: COLORS.textTertiary, margin: "4px 0 0", maxWidth: "52ch" }}>
-            {t(
-              "Исключения из процента агента. Товара нет в списке — считается его обычный процент. Ставка одна на товар и действует у всех агентов.",
-              "Agent foizidan istisnolar. Ro'yxatda yo'q tovar oddiy foiz bilan hisoblanadi. Stavka tovarga bitta va barcha agentlarda ishlaydi.",
-            )}
-          </p>
-        </div>
-        <button
-          onClick={() => { setAdding(v => !v); setSearch(""); }}
-          className="tap flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0"
-          style={{
-            background: adding ? "color-mix(in srgb, var(--color-primary) 10%, transparent)" : "var(--color-surface-light)",
-            color: adding ? "var(--color-primary)" : COLORS.textSecondary,
-          }}
-        >
-          {adding ? <X size={13} /> : <Plus size={13} />}
+    <SectionCard icon={Package} color="purple" title={t("Проценты по товарам", "Tovarlar bo'yicha foizlar")}
+      note={t(
+        "Исключения из процента агента. Товара нет в списке — считается его обычный процент. Ставка одна на товар и действует у всех агентов.",
+        "Agent foizidan istisnolar. Ro'yxatda yo'q tovar oddiy foiz bilan hisoblanadi. Stavka tovarga bitta va barcha agentlarda ishlaydi.",
+      )}
+      actions={
+        <button type="button" onClick={() => { setAdding(v => !v); setSearch(""); }} className="tool-btn tool-btn-wide">
+          {adding ? <X size={16} /> : <Plus size={16} />}
           {adding ? t("Закрыть", "Yopish") : t("Добавить товар", "Tovar qo'shish")}
         </button>
-      </div>
+      }>
+      {dialog}
 
-      {/* ── Выбор товара ───────────────────────────────────────────────── */}
       {adding && (
-        <div className="mt-3 space-y-2">
+        <div className="flex flex-col gap-2" style={{ marginBottom: 14 }}>
           <SearchInput
-            onSearch={setSearch}
+            value={search} onSearch={setSearch}
             placeholder={t("Название или код товара", "Tovar nomi yoki kodi")}
           />
           {productsQ.isLoading ? (
-            <div className="h-10 rounded-xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />
+            <div className="h-11 rounded-xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />
           ) : (productsQ.data?.data ?? []).length === 0 ? (
-            <p className="text-xs" style={{ color: COLORS.textTertiary }}>
-              {t("Ничего не нашлось", "Hech narsa topilmadi")}
-            </p>
+            <p className="quiet-line">{t("Ничего не нашлось", "Hech narsa topilmadi")}</p>
           ) : (
-            <div className="space-y-1" style={{ maxHeight: "220px", overflowY: "auto" }}>
+            <div className="pick-list">
               {(productsQ.data?.data ?? []).map((p: { id: number; name: string; code?: string | null }) => (
                 <button
                   key={p.id}
+                  type="button"
                   // Товар уже в списке — добавлять нечего: ставка у него есть,
                   // и правится она строкой ниже, а не повторным выбором.
                   disabled={known.has(p.id) || save.isPending}
                   onClick={() => { save.mutate({ productId: p.id, rate: 0 }); setAdding(false); setSearch(""); }}
-                  className="tap w-full text-left px-3 py-2 rounded-lg text-sm disabled:opacity-40"
-                  style={{ background: "var(--color-surface-light)", color: COLORS.textPrimary }}
                 >
                   {p.name}
-                  {p.code ? <span style={{ color: COLORS.textTertiary }}> · {p.code}</span> : null}
-                  {known.has(p.id) ? <span style={{ color: COLORS.textTertiary }}> · {t("уже в списке", "ro'yxatda bor")}</span> : null}
+                  <small>{[p.code, known.has(p.id) && t("уже в списке", "ro'yxatda bor")].filter(Boolean).join(" · ")}</small>
                 </button>
               ))}
             </div>
@@ -161,50 +140,38 @@ export function ProductRates({ t }: { t: (ru: string, uz: string) => string }) {
         </div>
       )}
 
-      {/* ── Заведённые ставки ──────────────────────────────────────────── */}
-      <div className="mt-3">
-        {listQ.isLoadingError ? (
-          <SectionNotice kind="error" message={t("Не удалось загрузить ставки", "Stavkalarni yuklab bo'lmadi")} onRetry={() => listQ.refetch()} />
-        ) : listQ.isLoading ? (
-          <div className="h-10 rounded-xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />
-        ) : rows.length === 0 ? (
-          <p className="text-xs" style={{ color: COLORS.textTertiary }}>
-            {t("Исключений нет — всем товарам считается процент агента.", "Istisnolar yo'q — barcha tovarlarga agent foizi hisoblanadi.")}
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            {rows.map(r => (
-              <div key={r.productId} className="flex items-center gap-2">
-                <span className="flex-1 truncate text-sm" style={{ color: COLORS.textPrimary, minWidth: 0 }}>
-                  {r.productName || `#${r.productId}`}
-                  {r.code ? <span style={{ color: COLORS.textTertiary }}> · {r.code}</span> : null}
-                </span>
-                <DecimalInput
-                  value={draft[r.productId] ?? String(r.rate)}
-                  onValueChange={v => setDraft(d => ({ ...d, [r.productId]: v }))}
-                  onBlur={() => commit(r.productId, draft[r.productId], r.rate)}
-                  inputMode="decimal"
-                  aria-label={t(`Процент по товару ${r.productName}`, `${r.productName} bo'yicha foiz`)}
-                  className="neo-input text-right"
-                  style={{ width: "84px", fontVariantNumeric: "tabular-nums" }}
-                />
-                <span className="text-xs shrink-0" style={{ color: COLORS.textTertiary, width: "14px" }}>%</span>
-                <button
-                  onClick={() => drop(r.productId, r.productName || `#${r.productId}`)}
-                  disabled={remove.isPending}
-                  aria-label={t("Убрать ставку", "Stavkani olib tashlash")}
-                  className="tap shrink-0 p-1.5 rounded-lg disabled:opacity-40"
-                  style={{ color: COLORS.textTertiary }}
-                >
-                  {remove.isPending && remove.variables?.productId === r.productId
-                    ? <Loader2 size={14} className="animate-spin" />
-                    : <X size={14} />}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+      {listQ.isLoadingError ? (
+        <SectionNotice kind="error" message={t("Не удалось загрузить ставки", "Stavkalarni yuklab bo'lmadi")} onRetry={() => listQ.refetch()} />
+      ) : listQ.isLoading ? (
+        <div className="h-11 rounded-xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />
+      ) : rows.length === 0 ? (
+        <p className="quiet-line">{t("Исключений нет — всем товарам считается процент агента.", "Istisnolar yo'q — barcha tovarlarga agent foizi hisoblanadi.")}</p>
+      ) : rows.map(r => (
+        <div key={r.productId} className="rate-row" data-slim="">
+          <span className="rate-row-name">{r.productName || `#${r.productId}`}{r.code ? <small>{r.code}</small> : null}</span>
+          <span className="rate-row-field">
+            <DecimalInput
+              value={draft[r.productId] ?? String(r.rate)}
+              onValueChange={v => setDraft(d => ({ ...d, [r.productId]: v }))}
+              onBlur={() => commit(r.productId, draft[r.productId], r.rate)}
+              inputMode="decimal"
+              aria-label={t(`Процент по товару ${r.productName}`, `${r.productName} bo'yicha foiz`)}
+              className="rate-input"
+              style={{ width: 88 }}
+            />
+            <small>%</small>
+            <button
+              type="button"
+              onClick={() => drop(r.productId, r.productName || `#${r.productId}`)}
+              disabled={remove.isPending}
+              aria-label={t("Убрать ставку", "Stavkani olib tashlash")}
+              className="row-btn row-btn-danger row-btn-tall"
+            >
+              {remove.isPending && remove.variables?.productId === r.productId ? <Loader2 size={16} className="animate-spin" /> : <X size={17} />}
+            </button>
+          </span>
+        </div>
+      ))}
+    </SectionCard>
   );
 }

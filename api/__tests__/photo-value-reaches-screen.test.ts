@@ -33,7 +33,7 @@ const API = join(__dirname, "..");
 const read = (...p: string[]) => readFileSync(join(API, ...p), "utf8");
 
 const PHOTO_URL = read("lib", "photo-url.ts");
-const IMPORT    = read("import-router.ts");
+const IMPORT    = read("services/import-read.ts");
 
 describe("выдача: наружу уходит только показуемое", () => {
   it("photoRef пропускает лишь строку данных и ссылку по https", () => {
@@ -85,10 +85,7 @@ describe("вход: в поле фотографии не попадает то,
   });
 
   it("импорт из Excel просеивает колонку «фото»", () => {
-    expect(IMPORT).toContain("isSafePhotoValue");
-    expect(IMPORT).toContain("usablePhoto(row.photoUrl");
-    expect(IMPORT, "колонка снова берётся как есть")
-      .not.toMatch(/photoUrl:\s*String\(row\.photoUrl/);
+    expect(IMPORT).toContain("photoUrl: photo && isSafePhotoValue(photo) ? photo : undefined");
   });
 
   it("картинка внутри файла не пропадает, когда хранилище не настроено", () => {
@@ -99,13 +96,13 @@ describe("вход: в поле фотографии не попадает то,
       заведён, а размер ограничен пределом запроса в 10 МБ на весь файл.
     */
     // Загрузка теперь общая — lib/photo-upload.ts; импорт зовёт её.
-    expect(IMPORT).toContain('import { uploadBase64ToS3 } from "./lib/photo-upload";');
+    expect(read("services/import-write.ts")).toContain('import { uploadBase64ToS3 } from "../lib/photo-upload";');
     expect(readFileSync("api/lib/photo-upload.ts", "utf8")).toMatch(/if \(!isS3Configured\(\)\) return dataUrl;/);
   });
 
   it("о непринятых ячейках человеку говорят вслух", () => {
     // Иначе «фото не подхватилось» выясняется через неделю по серым карточкам.
     expect(IMPORT).toContain("unusablePhotos");
-    expect(IMPORT).toMatch(/Фото не подхватилось у \$\{unusablePhotos\.count\}/);
+    expect(IMPORT).toMatch(/Фото не подхватится: \$\{unusablePhotos\.count\}/);
   });
 });
