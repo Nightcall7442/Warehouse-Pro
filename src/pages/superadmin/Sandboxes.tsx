@@ -16,7 +16,7 @@ export default function Sandboxes() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   return (
     <div>
-      <PageHead title="Интеграторы" subtitle="Песочницы с выдуманными данными: партнёр проверяет выгрузку заказов, не касаясь боевых." />
+      <PageHead quiet title="Интеграторы" subtitle="Песочницы с выдуманными данными: партнёр проверяет выгрузку заказов, не касаясь боевых." />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
         <SandboxSection />
         <Panel title="Выданные песочницы" count={data ? sandboxes.length : undefined} flush testId="sandbox-list">

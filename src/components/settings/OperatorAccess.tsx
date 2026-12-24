@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { Loader2, ShieldCheck, ShieldOff } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { OPERATOR_CAPABILITIES, type OperatorCapability } from "@contracts/constants";
 import { errorText } from "@/lib/error-text";
+import { SaveBar, SetWait, SwitchRow } from "./ui";
 
 /*
   ── Права оператора ─────────────────────────────────────────────────────────
@@ -77,37 +78,6 @@ const LABELS: Record<OperatorCapability, { ru: string; uz: string; hintRu: strin
   },
 };
 
-function Toggle({ on, onChange, disabled, label }: {
-  on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className="tap"
-      style={{
-        width: "44px", height: "26px", borderRadius: "13px", flexShrink: 0,
-        border: "none", cursor: disabled ? "default" : "pointer",
-        background: on ? "var(--color-primary)" : "var(--color-surface-hover)",
-        boxShadow: on ? "var(--shadow-sm)" : "var(--shadow-pressed)",
-        transition: "background 0.2s",
-        position: "relative", opacity: disabled ? 0.6 : 1,
-      }}
-    >
-      <span style={{
-        position: "absolute", top: "3px", left: on ? "21px" : "3px",
-        width: "20px", height: "20px", borderRadius: "50%",
-        background: on ? "var(--color-on-primary)" : "var(--color-surface-light)",
-        boxShadow: "var(--shadow-xs)", transition: "left 0.2s",
-      }} />
-    </button>
-  );
-}
-
 export function OperatorAccess({ tenantId }: { tenantId?: number }) {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
@@ -165,25 +135,13 @@ export function OperatorAccess({ tenantId }: { tenantId?: number }) {
 
   const deniedCount = OPERATOR_CAPABILITIES.filter(cap => !value(cap)).length;
 
-  if (query.isLoading) {
-    return (
-      <div style={{ padding: "32px", textAlign: "center" }}>
-        <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
-      </div>
-    );
-  }
+  if (query.isLoading) return <SetWait rows={6} />;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-      <div style={{
-        display: "flex", alignItems: "flex-start", gap: "10px",
-        padding: "12px 14px", borderRadius: "12px",
-        background: "var(--color-surface-light)",
-      }}>
-        {deniedCount > 0
-          ? <ShieldOff size={16} style={{ color: "var(--color-warning)", flexShrink: 0, marginTop: "1px" }} />
-          : <ShieldCheck size={16} style={{ color: "var(--color-primary-text)", flexShrink: 0, marginTop: "1px" }} />}
-        <p style={{ fontSize: "12px", color: "var(--color-text-secondary)", margin: 0, lineHeight: 1.5 }}>
+    <div>
+      <div className="notice" data-tone={deniedCount > 0 ? "warning" : undefined}>
+        {deniedCount > 0 ? <ShieldOff size={18} /> : <ShieldCheck size={18} />}
+        <p>
           {deniedCount > 0
             ? t(`Оператору закрыто действий: ${deniedCount}. Остальное — как обычно.`,
                  `Operatorga ${deniedCount} ta amal yopilgan. Qolgani odatdagidek.`)
@@ -192,56 +150,16 @@ export function OperatorAccess({ tenantId }: { tenantId?: number }) {
         </p>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        {OPERATOR_CAPABILITIES.map((cap, i) => {
-          const on = value(cap);
-          const label = LABELS[cap];
-          return (
-            <div
-              key={cap}
-              style={{
-                display: "flex", alignItems: "center", gap: "14px",
-                padding: "12px 2px",
-                borderTop: i === 0 ? "none" : "1px solid var(--color-border)",
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{
-                  fontSize: "13px", fontWeight: 600, margin: 0,
-                  color: on ? "var(--color-text-primary)" : "var(--color-text-tertiary)",
-                }}>
-                  {lang === "uz" ? label.uz : label.ru}
-                </p>
-                <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: "2px 0 0", lineHeight: 1.45 }}>
-                  {lang === "uz" ? label.hintUz : label.hintRu}
-                </p>
-              </div>
-              <Toggle
-                on={on}
-                disabled={pending}
-                onChange={v => setDraft(prev => ({ ...prev, [cap]: v }))}
-                label={lang === "uz" ? label.uz : label.ru}
-              />
-            </div>
-          );
-        })}
+      <div className="set-switches">
+        {OPERATOR_CAPABILITIES.map(cap => (
+          <SwitchRow key={cap} checked={value(cap)} disabled={pending} onChange={v => setDraft(prev => ({ ...prev, [cap]: v }))}
+            label={lang === "uz" ? LABELS[cap].uz : LABELS[cap].ru} hint={lang === "uz" ? LABELS[cap].hintUz : LABELS[cap].hintRu} />
+        ))}
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-        <p style={{ fontSize: "11px", color: "var(--color-text-tertiary)", margin: 0, flex: 1, minWidth: "200px" }}>
-          {t("Запрет действует и на сервере: скрытая кнопка — не единственная защита.",
-             "Taqiq serverda ham amal qiladi: yashirilgan tugma yagona himoya emas.")}
-        </p>
-        <button
-          onClick={save}
-          disabled={!dirty || pending}
-          className="neo-btn-primary flex items-center gap-2"
-          style={{ opacity: dirty && !pending ? 1 : 0.5, padding: "10px 18px", fontSize: "13px" }}
-        >
-          {pending && <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />}
-          {t("Сохранить", "Saqlash")}
-        </button>
-      </div>
+      <SaveBar onSave={save} isPending={pending} disabled={!dirty} label={t("Сохранить", "Saqlash")}
+        hint={t("Запрет действует и на сервере: скрытая кнопка — не единственная защита.",
+                "Taqiq serverda ham amal qiladi: yashirilgan tugma yagona himoya emas.")} />
     </div>
   );
 }

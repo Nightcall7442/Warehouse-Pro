@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { CheckCircle2, ChevronRight, ChevronDown, AlertCircle, AlertTriangle, Info, Trash2 } from "lucide-react";
-import { COLORS, F, statusColor, timeAgo } from "./theme";
+import { AlertCircle, CheckCircle2, ChevronDown, ListTree, Trash2 } from "lucide-react";
+import { plural } from "@/lib/plural";
 import { Section } from "./Section";
+import { statusLevel, timeAgo, type Level } from "./theme";
 
 interface GroupedError {
   key: string;
@@ -16,241 +17,107 @@ interface GroupedError {
   sampleId: string;
 }
 
-interface ErrorStatsData {
-  last5m: number;
-  last1h: number;
-  total: number;
-  byPath: Array<{ path: string; count: number }>;
-}
-
-interface ErrorTrendPoint {
-  minute: string;
-  count: number;
-}
-
 interface ErrorLogViewerProps {
   groupedErrors: GroupedError[];
-  errorStats: ErrorStatsData | null | undefined;
-  errorTrend: ErrorTrendPoint[] | undefined;
+  errorStats: { last5m: number; last1h: number; total: number; byPath: Array<{ path: string; count: number }> } | null | undefined;
+  errorTrend: Array<{ minute: string; count: number }> | undefined;
   onSelectError: (id: string) => void;
   onPurgeErrors?: () => void;
+  purging?: boolean;
 }
 
-const SEVERITY_CONFIG = {
-  critical: { color: COLORS.danger, bg: "rgba(232,80,80,.10)", icon: AlertCircle, label: "КРИТИЧНО" },
-  warning: { color: COLORS.warning, bg: "rgba(251,146,60,.10)", icon: AlertTriangle, label: "ВНИМАНИЕ" },
-  info: { color: COLORS.info, bg: "rgba(96,165,250,.10)", icon: Info, label: "INFO" },
+const SEVERITY: Record<GroupedError["severity"], { tone?: Level; label: string }> = {
+  critical: { tone: "danger",  label: "Критично" },
+  warning:  { tone: "warning", label: "Внимание" },
+  info:     { label: "Сведения" },
 };
 
-export function ErrorLogViewer({ groupedErrors, errorStats, errorTrend, onSelectError, onPurgeErrors }: ErrorLogViewerProps) {
+const times = (n: number) => `${n.toLocaleString("ru")} ${plural(n, "раз", "раза", "раз")}`;
+
+export function ErrorLogViewer({ groupedErrors, errorStats, errorTrend, onSelectError, onPurgeErrors, purging }: ErrorLogViewerProps) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const criticalCount = groupedErrors.filter(e => e.severity === "critical").length;
   const warningCount = groupedErrors.filter(e => e.severity === "warning").length;
+  const kinds = groupedErrors.length;
+  const peak = Math.max(...(errorTrend ?? []).map(p => p.count), 1);
 
   return (
-    <Section
-      title={`Ошибки${groupedErrors.length ? ` (${groupedErrors.length} типов)` : ""}`}
-      icon={AlertCircle}
-      delay={0.4}
+    <Section title="Ошибки" icon={AlertCircle} color={criticalCount > 0 ? "red" : "coral"}
+      note={kinds > 0 ? `${kinds} ${plural(kinds, "вид", "вида", "видов")} за час` : "За последний час"}
       actions={
-        <div className="flex items-center gap-2 whitespace-nowrap">
-          {criticalCount > 0 && (
-            <span style={{
-              display: "inline-flex", alignItems: "center", gap: "4px",
-              padding: "4px 9px", borderRadius: "8px", fontSize: "11px", fontWeight: 700,
-              background: "rgba(232,80,80,.10)", color: COLORS.danger,
-            }}>
-              <AlertCircle size={10} /> Критично: {criticalCount}
-            </span>
-          )}
-          {warningCount > 0 && (
-            <span style={{
-              display: "inline-flex", alignItems: "center", gap: "4px",
-              padding: "4px 9px", borderRadius: "8px", fontSize: "11px", fontWeight: 700,
-              background: "rgba(251,146,60,.10)", color: COLORS.warning,
-            }}>
-              <AlertTriangle size={10} /> Внимание: {warningCount}
-            </span>
-          )}
-          {onPurgeErrors && (
-            <button onClick={onPurgeErrors} className="neo-btn" style={{ minHeight: 44, padding: "0 12px", fontSize: "12px", color: COLORS.textSecondary }}>
-              <Trash2 size={13} /> Очистить
-            </button>
-          )}
+        <div className="mon-acts">
+          {criticalCount > 0 && <span className="state-pill" data-tone="danger">Критично: {criticalCount}</span>}
+          {warningCount > 0 && <span className="state-pill" data-tone="warning">Внимание: {warningCount}</span>}
+          {onPurgeErrors && <button type="button" onClick={onPurgeErrors} disabled={purging} className="row-btn"><Trash2 size={15} /> Очистить</button>}
         </div>
-      }
-    >
-      {/* Stats bar */}
+      }>
       {errorStats && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px", marginBottom: "16px" }}>
-          <div style={{ padding: "12px", borderRadius: "12px", textAlign: "center", background: COLORS.surfaceLight }}>
-            <div style={{ fontFamily: F.display, fontSize: "20px", fontWeight: 700, color: COLORS.danger }}>{errorStats.last5m}</div>
-            <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary }}>За 5 мин</div>
-          </div>
-          <div style={{ padding: "12px", borderRadius: "12px", textAlign: "center", background: COLORS.surfaceLight }}>
-            <div style={{ fontFamily: F.display, fontSize: "20px", fontWeight: 700, color: COLORS.warning }}>{errorStats.last1h}</div>
-            <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary }}>За час</div>
-          </div>
-          <div style={{ padding: "12px", borderRadius: "12px", textAlign: "center", background: COLORS.surfaceLight }}>
-            <div style={{ fontFamily: F.display, fontSize: "20px", fontWeight: 700, color: COLORS.textPrimary }}>{errorStats.total}</div>
-            <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: COLORS.textTertiary }}>Всего</div>
-          </div>
+        <div className="wells mon-three">
+          <div><span>За 5 минут</span><b data-tone={errorStats.last5m > 0 ? "danger" : undefined}>{errorStats.last5m.toLocaleString("ru")}</b></div>
+          <div><span>За час</span><b data-tone={errorStats.last1h > 0 ? "warning" : undefined}>{errorStats.last1h.toLocaleString("ru")}</b></div>
+          <div><span>Всего</span><b>{errorStats.total.toLocaleString("ru")}</b></div>
         </div>
       )}
 
-      {/* Error trend mini-chart */}
       {errorTrend && errorTrend.length > 0 && (
-        <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "8px", color: COLORS.textTertiary }}>
-            Ошибки по минутам (последний час)
-          </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: "2px", height: "48px", padding: "0 4px" }}>
-            {errorTrend.map((point, i) => {
-              const max = Math.max(...errorTrend.map(p => p.count), 1);
-              const h = Math.max(2, (point.count / max) * 48);
-              return (
-                <div key={i} title={`${point.minute}: ${point.count} ошибок`} style={{
-                  flex: 1, height: `${h}px`, borderRadius: "2px 2px 0 0",
-                  background: point.count > 10 ? COLORS.danger : point.count > 0 ? COLORS.warning : COLORS.border,
-                  opacity: point.count > 0 ? 1 : 0.3, transition: "height 0.3s",
-                }} />
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Top error paths */}
-      {errorStats && errorStats.byPath.length > 0 && (
-        <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "8px", color: COLORS.textTertiary }}>Топ путей с ошибками</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-            {errorStats.byPath.slice(0, 5).map((p) => (
-              <div key={p.path} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                padding: "6px 12px", borderRadius: "8px", fontSize: "12px", fontFamily: F.body,
-                background: COLORS.surfaceLight,
-              }}>
-                <span style={{ fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", color: COLORS.textSecondary }}>{p.path}</span>
-                <span style={{ fontFamily: F.display, fontWeight: 700, color: COLORS.danger }}>{p.count}</span>
-              </div>
+        <>
+          <h3 className="mon-sub">По минутам за последний час</h3>
+          <div className="mon-bars">
+            {errorTrend.map((p, i) => (
+              <i key={i} title={`${p.minute} — ошибок: ${p.count}`} data-level={p.count > 10 ? "hot" : p.count > 0 ? "warn" : undefined}
+                style={{ height: `${Math.max(4, (p.count / peak) * 100)}%` }} />
             ))}
           </div>
-        </div>
+          <p className="mon-axis"><span>{errorTrend[0].minute}</span><span>{errorTrend[errorTrend.length - 1].minute}</span></p>
+        </>
       )}
 
-      {/* Grouped error list */}
-      <div style={{ overflowX: "auto" }}>
-        {groupedErrors.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "32px 0", color: COLORS.textTertiary }}>
-            <CheckCircle2 size={32} style={{ margin: "0 auto 8px", opacity: 0.3 }} />
-            <p style={{ fontSize: "13px", fontFamily: F.body }}>Ошибок не обнаружено</p>
+      {errorStats && errorStats.byPath.length > 0 && (
+        <>
+          <h3 className="mon-sub">Где ошибаются чаще</h3>
+          <div className="report-rows">
+            {errorStats.byPath.slice(0, 5).map(p => <div key={p.path}><code>{p.path}</code><span>{times(p.count)}</span></div>)}
           </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            {groupedErrors.map((err) => {
-              const sev = SEVERITY_CONFIG[err.severity];
-              const SevIcon = sev.icon;
-              const isExpanded = expandedKey === err.key;
+        </>
+      )}
 
+      {kinds === 0 ? (
+        <p className="report-empty mon-calm"><CheckCircle2 size={28} />Ошибок не обнаружено</p>
+      ) : (
+        <>
+          <h3 className="mon-sub">Что случилось</h3>
+          <div className="mon-errors">
+            {groupedErrors.map(err => {
+              const sev = SEVERITY[err.severity];
+              const open = expandedKey === err.key;
               return (
-                <div key={err.key} style={{
-                  borderRadius: "10px", boxShadow: "var(--shadow-xs)",
-                  background: COLORS.surface, overflow: "hidden",
-                }}>
-                  {/* Header row */}
-                  <div
-                    onClick={() => setExpandedKey(isExpanded ? null : err.key)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: "10px",
-                      padding: "10px 14px", cursor: "pointer", transition: "background 0.15s",
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = COLORS.surfaceLight)}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  >
-                    {/* Severity badge */}
-                    <span style={{
-                      display: "inline-flex", alignItems: "center", gap: "3px",
-                      padding: "2px 6px", borderRadius: "4px", fontSize: "9px", fontWeight: 700,
-                      background: sev.bg, color: sev.color, minWidth: "52px", justifyContent: "center",
-                    }}>
-                      <SevIcon size={9} /> {sev.label}
-                    </span>
-
-                    {/* Count */}
-                    <span style={{
-                      display: "inline-flex", alignItems: "center", justifyContent: "center",
-                      minWidth: "28px", height: "20px", borderRadius: "4px", fontSize: "11px", fontWeight: 700,
-                      background: sev.bg, color: sev.color,
-                    }}>
-                      {err.count}x
-                    </span>
-
-                    {/* Status code */}
-                    <span style={{
-                      display: "inline-flex", alignItems: "center", justifyContent: "center",
-                      width: "32px", height: "20px", borderRadius: "4px", fontSize: "10px", fontWeight: 700,
-                      background: statusColor(err.statusCode) + "15", color: statusColor(err.statusCode),
-                    }}>
-                      {err.statusCode}
-                    </span>
-
-                    {/* Message */}
-                    <span style={{
-                      flex: 1, fontSize: "12px", fontFamily: F.body, color: COLORS.textPrimary,
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                    }}>
-                      {err.message}
-                    </span>
-
-                    {/* Path */}
-                    <span style={{
-                      fontFamily: "monospace", fontSize: "11px", color: COLORS.textTertiary,
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "200px",
-                    }}>
-                      {err.path}
-                    </span>
-
-                    {/* Last seen */}
-                    <span style={{ fontSize: "10px", color: COLORS.textTertiary, whiteSpace: "nowrap" }}>
-                      {timeAgo(err.lastSeen)}
-                    </span>
-
-                    {isExpanded ? <ChevronDown size={14} style={{ color: COLORS.textTertiary }} /> : <ChevronRight size={14} style={{ color: COLORS.textTertiary }} />}
-                  </div>
-
-                  {/* Expanded details */}
-                  {isExpanded && (
-                    <div style={{
-                      padding: "10px 14px", borderTop: `1px solid ${COLORS.border}`,
-                      background: COLORS.surfaceLight, fontSize: "11px", fontFamily: F.body,
-                    }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
-                        <div><span style={{ color: COLORS.textTertiary }}>Код:</span> <span style={{ fontFamily: "monospace", color: COLORS.textSecondary }}>{err.code}</span></div>
-                        <div><span style={{ color: COLORS.textTertiary }}>Первый раз:</span> <span style={{ color: COLORS.textSecondary }}>{timeAgo(err.firstSeen)}</span></div>
-                        <div><span style={{ color: COLORS.textTertiary }}>Последний:</span> <span style={{ color: COLORS.textSecondary }}>{timeAgo(err.lastSeen)}</span></div>
-                        <div><span style={{ color: COLORS.textTertiary }}>Повторений:</span> <span style={{ fontWeight: 700, color: sev.color }}>{err.count}</span></div>
-                      </div>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onSelectError(err.sampleId); }}
-                        style={{
-                          display: "flex", alignItems: "center", gap: "4px", padding: "5px 10px",
-                          borderRadius: "6px", fontSize: "11px", fontWeight: 600, cursor: "pointer",
-                          background: "color-mix(in srgb, var(--color-primary) 10%, transparent)", color: COLORS.primaryText,
-                          border: "none",
-                        }}
-                      >
-                        <ChevronRight size={12} /> Полный стектрейс
-                      </button>
+                <div key={err.key} data-open={open || undefined}>
+                  <button type="button" aria-expanded={open} onClick={() => setExpandedKey(open ? null : err.key)}>
+                    <span className="state-pill" data-tone={sev.tone}>{sev.label}</span>
+                    <b>{err.message}</b>
+                    <small><span data-tone={statusLevel(err.statusCode)}>{err.statusCode}</span> · <code>{err.path}</code></small>
+                    <span>{times(err.count)}</span>
+                    <time>{timeAgo(err.lastSeen)}</time>
+                    <ChevronDown size={17} aria-hidden />
+                  </button>
+                  {open && (
+                    <div>
+                      <dl>
+                        <div><dt>Код</dt><dd><code>{err.code}</code></dd></div>
+                        <div><dt>Первый раз</dt><dd>{timeAgo(err.firstSeen)}</dd></div>
+                        <div><dt>Последний</dt><dd>{timeAgo(err.lastSeen)}</dd></div>
+                        <div><dt>Повторений</dt><dd>{err.count.toLocaleString("ru")}</dd></div>
+                      </dl>
+                      <button type="button" onClick={() => onSelectError(err.sampleId)} className="row-btn row-btn-main"><ListTree size={16} /> Полный стектрейс</button>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </Section>
   );
 }

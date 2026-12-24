@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ScrollText } from "lucide-react";
 import { trpc } from "@/providers/trpc";
-import { F, COLORS } from "@/components/users/types";
+import { KpiIcon } from "@/components/KpiIcon";
+import { RowsWait } from "@/components/reports/ReportCharts";
 import { format } from "@/lib/business-time";
 
 /**
@@ -37,49 +38,28 @@ export function RawErrorLog({ onSelectError }: { onSelectError: (id: string) => 
   const rows = q.data?.errors ?? [];
 
   return (
-    <div style={{
-      background: COLORS.surface, borderRadius: "20px", padding: "20px",
-      boxShadow: "var(--shadow-sm)",
-    }}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button onClick={() => setOpen(o => !o)}
-          className="inline-flex items-center gap-1.5" style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, color: COLORS.textPrimary, minHeight: 44 }}>
-          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Сырой журнал
-        </button>
-        {open && (
-          <input
-            className="neo-input"
-            style={{ maxWidth: "260px" }}
-            placeholder="Фильтр по пути, например /api/orders"
-            value={pathFilter}
-            onChange={e => setPathFilter(e.target.value)}
-          />
-        )}
-      </div>
-
+    <details className="section-card fold-card" onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>
+        <div className="card-title">
+          <KpiIcon icon={ScrollText} color="gray" size={38} iconSize={18} />
+          <div><h2>Сырой журнал</h2><p>Ошибки подряд по времени — для разбора происшествия</p></div>
+        </div>
+        <ChevronDown size={18} aria-hidden />
+      </summary>
       {open && (
-        <div className="mt-3">
-          {q.isLoading ? (
-            <div className="h-20 bg-surface-light animate-pulse rounded-xl" />
-          ) : rows.length === 0 ? (
-            <p style={{ fontSize: "13px", color: COLORS.textTertiary }}>
-              {pathFilter ? "По этому пути ошибок нет" : "Ошибок нет"}
-            </p>
+        <div className="section-card-body">
+          <input className="neo-input mon-filter" aria-label="Фильтр по пути" placeholder="Фильтр по пути, например /api/orders"
+            value={pathFilter} onChange={e => setPathFilter(e.target.value)} />
+          {q.isLoading ? <RowsWait rows={6} /> : rows.length === 0 ? (
+            <p className="report-empty">{pathFilter ? "По этому пути ошибок нет" : "Ошибок нет"}</p>
           ) : (
             <>
-              <div className="space-y-1">
+              <div className="mon-raw">
                 {rows.map(e => (
-                  <button key={e.id} onClick={() => onSelectError(e.id)}
-                    className="w-full text-left rounded-lg px-2.5 py-1.5"
-                    style={{ background: COLORS.surfaceLight, fontSize: "12px" }}>
-                    <span style={{ color: COLORS.textTertiary, fontFamily: "monospace" }}>
-                      {format(new Date(e.timestamp), "HH:mm:ss")}
-                    </span>
-                    {" "}
-                    <span style={{ color: "var(--color-danger-text)", fontWeight: 600 }}>{e.code}</span>
-                    {" "}
-                    <span style={{ color: COLORS.textSecondary }}>{e.path}</span>
-                    <span style={{ color: COLORS.textPrimary }}> — {e.message}</span>
+                  <button key={e.id} type="button" onClick={() => onSelectError(e.id)}>
+                    <time>{format(new Date(e.timestamp), "HH:mm:ss")}</time>
+                    <b>{e.code}</b>
+                    <span><code>{e.path}</code> — {e.message}</span>
                   </button>
                 ))}
               </div>
@@ -88,13 +68,11 @@ export function RawErrorLog({ onSelectError }: { onSelectError: (id: string) => 
                 последних. Без этой строки человек решил бы, что ошибок ровно
                 столько, сколько он видит.
               */}
-              <p style={{ fontSize: "11px", color: COLORS.textTertiary, marginTop: "8px" }}>
-                Показаны последние {rows.length} из {q.data?.total ?? rows.length}
-              </p>
+              <p className="mon-note">Показаны последние {rows.length} из {q.data?.total ?? rows.length}</p>
             </>
           )}
         </div>
       )}
-    </div>
+    </details>
   );
 }

@@ -55,11 +55,11 @@ export default function Journal() {
 
   return (
     <div data-testid="console-journal">
-      <PageHead title="Журнал" subtitle="Что делалось в консоли: кто, когда, было → стало. Строки остаются и после удаления организации." />
+      <PageHead quiet title="Журнал" subtitle="Что делалось в консоли: кто, когда, было → стало. Строки остаются и после удаления организации." />
 
       <div className="flex flex-col gap-3" style={{ marginBottom: 14 }}>
         <div className="flex gap-2 items-center flex-wrap console-form">
-          <div className="relative flex-1" style={{ maxWidth: 420, minWidth: 220 }}>
+          <div className="relative flex-1 basis-full xl:basis-0 xl:max-w-[420px]">
             <Search size={17} className="absolute" style={{ left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)" }} />
             <input className="neo-input w-full" value={q} onChange={e => set({ q: e.target.value })} data-testid="journal-search"
               placeholder="Организация, логин, сумма, кто" aria-label="Поиск по журналу"
@@ -71,11 +71,11 @@ export default function Journal() {
               </button>
             )}
           </div>
-          <div className="w-full md:w-[220px]" data-testid="journal-type">
+          <div className="w-full md:w-auto md:flex-1 xl:flex-none xl:w-[220px]" data-testid="journal-type">
             <PremiumSelect value={type} onChange={v => set({ type: v || null })} aria-label="Тип действия" width="100%"
               options={[{ value: "", label: "Все действия" }, ...PLATFORM_ACTION_GROUPS.map(g => ({ value: g.key, label: g.label }))]} />
           </div>
-          <div className="w-full md:w-[260px]" data-testid="journal-org">
+          <div className="w-full md:w-auto md:flex-1 xl:flex-none xl:w-[260px]" data-testid="journal-org">
             <PremiumSelect value={org ? String(org) : ""} onChange={v => set({ org: v || null })} aria-label="Организация" width="100%" options={orgOptions} />
           </div>
         </div>

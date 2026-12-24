@@ -6,7 +6,7 @@ import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useIsTablet } from "@/hooks/use-width";
+import { useMedia } from "@/hooks/use-width";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { exportToExcel } from "@/lib/excel";
@@ -55,7 +55,8 @@ export default function Salaries() {
   const { fmt } = useCurrency();
   const t = (r: string, u: string) => (lang === "uz" ? u : r);
   const phone = useIsMobile();
-  const tight = useIsTablet();
+  // И на ноутбуке 1280–1366 восемь колонок не помещались: край с кнопками уходил под обрез карточки.
+  const tight = useMedia("(min-width: 768px) and (max-width: 1439.98px)");
   const utils = trpc.useUtils();
   const { confirm, dialog } = useConfirm();
 

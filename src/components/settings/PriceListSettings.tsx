@@ -7,10 +7,10 @@ import { PremiumSelect } from "@/components/PremiumSelect";
 import { SectionNotice } from "@/components/SectionNotice";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { notify } from "@/lib/toast";
-import { F, COLORS } from "@/components/users/types";
-import { FieldGroup, FieldRow } from "@/components/settings/ui";
-import { Plus, Trash2 } from "lucide-react";
+import { Field, FieldGroup, FieldRow, SaveBar, SetWait } from "@/components/settings/ui";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/plural";
 
 /**
  * Прайс-листы: свои цены для магазина, категории или объёма.
@@ -95,127 +95,84 @@ export function PriceListSettings() {
 
   const lists = listQ.data ?? [];
 
+  const submit = () => {
+    if (!form.name.trim()) return notify.error(t("Укажите название", "Nomini kiriting"));
+    create.mutate({
+      name: form.name.trim(),
+      type: form.type,
+      priority: Number(form.priority) || 0,
+      description: form.description || undefined,
+      markupPct: form.markupPct.trim() === "" || !Number.isFinite(Number(form.markupPct)) ? null : Number(form.markupPct),
+    });
+  };
+
   return (
-    <div className="space-y-4">
+    <div>
       {dialog}
 
-      <div className="flex items-center justify-between gap-3">
-        <p style={{ fontSize: "13px", color: COLORS.textSecondary }}>
-          {t(
-            "Цену даёт список с бо́льшим приоритетом",
-            "Narxni yuqori ustuvorlikdagi ro'yxat beradi",
-          )}
-        </p>
-        <button className="neo-btn-primary" onClick={() => setCreating(c => !c)}
-          style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          <Plus size={15} />{t("Создать", "Yaratish")}
-        </button>
-      </div>
-
-      {creating && (
-        <FieldGroup title={t("Новый прайс-лист", "Yangi narx ro'yxati")}>
+      {creating ? (
+        <FieldGroup first title={t("Новый прайс-лист", "Yangi narx ro'yxati")}>
           <FieldRow>
-            <label className="space-y-1">
-              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("Название", "Nomi")}</span>
-              <input className="neo-input w-full" value={form.name}
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-            </label>
-            <label className="space-y-1">
-              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("Вид", "Turi")}</span>
-              <PremiumSelect
-                value={form.type}
+            <Field label={t("Название", "Nomi")}>
+              <input className="neo-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+            </Field>
+            <div className="field">
+              <span>{t("Вид", "Turi")}</span>
+              <PremiumSelect value={form.type} width="100%" aria-label={t("Вид", "Turi")}
                 onChange={v => setForm(f => ({ ...f, type: v as ListType }))}
-                options={TYPE_KEYS.map(k => ({ value: k, label: TYPE_LABEL[k] }))}
-              />
-            </label>
-            <label className="space-y-1">
-              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>
-                {t("Приоритет — чем больше, тем важнее", "Ustuvorlik — qancha katta, shuncha muhim")}
-              </span>
-              <DecimalInput className="neo-input w-full" value={form.priority}
-                onValueChange={v => setForm(f => ({ ...f, priority: v }))} />
-            </label>
-            <label className="space-y-1">
-              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("Описание", "Tavsif")}</span>
-              <input className="neo-input w-full" value={form.description}
-                onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-            </label>
+                options={TYPE_KEYS.map(k => ({ value: k, label: TYPE_LABEL[k] }))} />
+            </div>
+            <Field label={t("Приоритет", "Ustuvorlik")} hint={t("Чем больше, тем важнее", "Qancha katta, shuncha muhim")}>
+              <DecimalInput className="neo-input" value={form.priority} onValueChange={v => setForm(f => ({ ...f, priority: v }))} />
+            </Field>
             {/* Правило «к карточке»: −7 — все товары на 7 % дешевле карточки; строки списка — исключения поверх. */}
-            <label className="space-y-1">
-              <span style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t("К цене карточки, % (−7 — скидка, 5 — наценка; пусто — только строки)", "Karta narxiga, % (−7 — chegirma, 5 — ustama; bo'sh — faqat qatorlar)")}</span>
-              <input className="neo-input w-full font-data" inputMode="decimal" value={form.markupPct} placeholder="−7" data-testid="price-list-markup"
+            <Field label={t("К цене карточки, %", "Karta narxiga, %")} hint={t("−7 — скидка, 5 — наценка; пусто — только строки", "−7 — chegirma, 5 — ustama; bo'sh — faqat qatorlar")}>
+              <input className="neo-input font-data" inputMode="decimal" value={form.markupPct} placeholder="−7" data-testid="price-list-markup"
                 onChange={e => setForm(f => ({ ...f, markupPct: e.target.value.replace(/[^0-9.,-]/g, "").replace(",", ".") }))} />
-            </label>
+            </Field>
+            <Field wide label={t("Описание", "Tavsif")}>
+              <input className="neo-input" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
+            </Field>
           </FieldRow>
-          <div className="flex justify-end gap-2 mt-4">
-            <button className="neo-btn" onClick={() => setCreating(false)}>{t("Отмена", "Bekor")}</button>
-            <button className="neo-btn-primary" disabled={create.isPending}
-              onClick={() => {
-                if (!form.name.trim()) return notify.error(t("Укажите название", "Nomini kiriting"));
-                create.mutate({
-                  name: form.name.trim(),
-                  type: form.type,
-                  priority: Number(form.priority) || 0,
-                  description: form.description || undefined,
-                  markupPct: form.markupPct.trim() === "" || !Number.isFinite(Number(form.markupPct)) ? null : Number(form.markupPct),
-                });
-              }}>
-              {t("Создать", "Yaratish")}
-            </button>
-          </div>
+          <SaveBar onSave={submit} isPending={create.isPending} label={t("Создать", "Yaratish")} onCancel={() => setCreating(false)} cancelLabel={t("Отмена", "Bekor")} />
         </FieldGroup>
+      ) : (
+        <button type="button" className="neo-btn-primary set-btn" data-full="" onClick={() => setCreating(true)}>
+          <Plus size={17} />{t("Новый прайс-лист", "Yangi narx ro'yxati")}
+        </button>
       )}
 
-      {listQ.isLoadingError ? (
-        <SectionNotice kind="error" message={t("Не удалось загрузить прайс-листы", "Narx ro'yxatlarini yuklab bo'lmadi")} onRetry={() => listQ.refetch()} />
-      ) : listQ.isLoading ? (
-        <div className="space-y-2">{[1, 2].map(i => <div key={i} className="h-16 bg-surface-light animate-pulse rounded-xl" />)}</div>
-      ) : lists.length === 0 ? (
-        <SectionNotice kind="empty" message={t(
-          "Прайс-листов нет — все магазины покупают по обычной цене товара",
-          "Narx ro'yxatlari yo'q — barcha do'konlar oddiy narxda oladi",
-        )} />
-      ) : (
-        <div className="space-y-2">
-          {lists.map(l => (
-            <div key={l.id} className="rounded-2xl p-3.5" style={{ background: COLORS.surfaceLight }}>
-              <div className="flex items-start justify-between gap-3">
-                <button className="text-left" style={{ minWidth: 0 }} onClick={() => navigate(`/price-lists/${l.id}`)} data-testid={`price-list-open-${l.id}`}>
-                  <div style={{ fontFamily: F.display, fontWeight: 600, color: COLORS.textPrimary }}>
-                    {l.name}
-                    {!l.isActive && (
-                      <span style={{ marginLeft: "8px", fontSize: "11px", color: COLORS.textTertiary }}>
-                        · {t("выключен", "o'chirilgan")}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: "12px", color: COLORS.textTertiary }}>
-                    {TYPE_LABEL[l.type as ListType] ?? l.type}
-                    {l.markupPct != null && <>{" · "}<b>{Number(l.markupPct) > 0 ? "+" : ""}{Number(l.markupPct)}%</b> {t("к карточке", "kartaga")}</>}
-                    {" · "}{t("приоритет", "ustuvorlik")} {l.priority}
-                    {" · "}{Number(l.itemCount)} {t("товаров", "mahsulot")}
-                    {" · "}{Number(l.shopCount)} {t("магазинов", "do'kon")}
-                  </div>
-                </button>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    className="neo-btn"
-                    style={{ fontSize: "12px", padding: "6px 10px" }}
-                    onClick={() => update.mutate({ id: l.id, isActive: !l.isActive })}
-                  >
-                    {l.isActive ? t("Выключить", "O'chirish") : t("Включить", "Yoqish")}
-                  </button>
-                  <button className="neo-btn text-danger" style={{ padding: "6px 8px" }}
-                    aria-label={t("Удалить", "O'chirish")}
-                    onClick={() => onDelete(l.id, l.name)}>
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
+      <FieldGroup title={t("Списки", "Ro'yxatlar")}>
+        {listQ.isLoadingError ? (
+          <SectionNotice kind="error" message={t("Не удалось загрузить прайс-листы", "Narx ro'yxatlarini yuklab bo'lmadi")} onRetry={() => listQ.refetch()} />
+        ) : listQ.isLoading ? <SetWait rows={2} /> : lists.length === 0 ? (
+          <SectionNotice kind="empty" message={t(
+            "Прайс-листов нет — все магазины покупают по обычной цене товара",
+            "Narx ro'yxatlari yo'q — barcha do'konlar oddiy narxda oladi",
+          )} />
+        ) : lists.map(l => (
+          <div key={l.id} className="set-row" data-wide="">
+            <button type="button" className="set-row-text" onClick={() => navigate(`/price-lists/${l.id}`)} data-testid={`price-list-open-${l.id}`}>
+              <p><b>{l.name}</b>{!l.isActive && <span className="state-pill">{t("выключен", "o'chirilgan")}</span>}<ChevronRight size={16} /></p>
+              <small>
+                {TYPE_LABEL[l.type as ListType] ?? l.type}
+                {l.markupPct != null && <>{" · "}<b>{Number(l.markupPct) > 0 ? "+" : ""}{Number(l.markupPct)}%</b> {t("к карточке", "kartaga")}</>}
+                {" · "}{t("приоритет", "ustuvorlik")} {l.priority}
+                {" · "}{Number(l.itemCount)} {t(plural(Number(l.itemCount), "товар", "товара", "товаров"), "mahsulot")}
+                {" · "}{Number(l.shopCount)} {t(plural(Number(l.shopCount), "магазин", "магазина", "магазинов"), "do'kon")}
+              </small>
+            </button>
+            <div className="set-row-acts">
+              <button type="button" className="row-btn" onClick={() => update.mutate({ id: l.id, isActive: !l.isActive })}>
+                {l.isActive ? t("Выключить", "O'chirish") : t("Включить", "Yoqish")}
+              </button>
+              <button type="button" className="row-btn row-btn-danger" aria-label={t("Удалить", "O'chirish")} onClick={() => onDelete(l.id, l.name)}>
+                <Trash2 size={17} />
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        ))}
+      </FieldGroup>
     </div>
   );
 }

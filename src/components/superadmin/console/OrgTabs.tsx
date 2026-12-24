@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
-  Users, ShoppingCart, Package, Store, Zap, CalendarPlus, PackagePlus, BookOpen, AtSign, KeyRound,
+  Users, ShoppingCart, Package, Store, Zap, CalendarPlus, PackagePlus, BookOpen,
   Power, Trash2, Eraser, ShieldCheck, ShieldAlert, ScrollText,
 } from "lucide-react";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -10,6 +10,7 @@ import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { AppModal } from "@/components/ui/AppModal";
 import { OperatorAccess } from "@/components/settings/OperatorAccess";
@@ -18,11 +19,11 @@ import { FEATURES, PLANS, type FeatureKey } from "@contracts/constants";
 import {
   FIELD_ROLES, GRANDFATHER_UNTIL, LEGACY_EXTRA_PRICES_UZS, countFieldUsers, formatDay, planSellable, priceForTenant,
 } from "@contracts/pricing";
-import { ROLE_LABEL, SUBSCRIPTION_STATUS_LABEL, TENANT_PLAN_LABEL } from "@contracts/entity-labels";
+import { SUBSCRIPTION_STATUS_LABEL, TENANT_PLAN_LABEL } from "@contracts/entity-labels";
 import { describeSignupSource } from "@contracts/signup";
 import { endsAt, daysLeft, statusOf, type OrgRow } from "./orgs";
 import { rowFromDetail, subOf, type Detail } from "./detail";
-import { ago, day, money } from "./format";
+import { ago, day, money, monthOf } from "./format";
 import { Empty, FieldLabel, Panel, Pill, PlanPill, Tile } from "./ui";
 import { HealthPanel } from "./health";
 import { PaymentForm, PaymentsList } from "./Payments";
@@ -43,17 +44,13 @@ const PLAN_CHOICES: Plan[] = ["standard", "trial", "basic", "pro", "exclusive"];
 const input = { minHeight: 44, fontSize: 14 } as const;
 const btn = { minHeight: 44 } as const;
 
-function Card({ title, icon: Icon, hint, children, testId }: { title: string; icon: typeof Zap; hint?: ReactNode; children: ReactNode; testId?: string }) {
+function Card({ title, icon, color, hint, children, testId }: { title: string; icon: typeof Zap; color: KpiColor; hint?: ReactNode; children: ReactNode; testId?: string }) {
   return (
-    <section className="neo-card neo-card-static console-form" style={{ padding: 18, borderRadius: 20 }} data-testid={testId}>
-      <div className="flex items-center gap-2.5" style={{ marginBottom: hint ? 4 : 12 }}>
-        <span className="flex items-center justify-center flex-shrink-0" style={{ width: 32, height: 32, borderRadius: 10, background: "var(--color-primary-subtle)" }}>
-          <Icon size={16} color="var(--color-primary-text)" />
-        </span>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{title}</h3>
+    <section className="section-card console-form" data-testid={testId}>
+      <div className="section-card-head">
+        <div className="card-title org-card-title"><KpiIcon icon={icon} color={color} size={38} iconSize={18} /><div><h3>{title}</h3>{hint && <p>{hint}</p>}</div></div>
       </div>
-      {hint && <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "0 0 12px 42px", lineHeight: 1.5 }}>{hint}</p>}
-      {children}
+      <div className="section-card-body">{children}</div>
     </section>
   );
 }
@@ -69,7 +66,7 @@ export function OverviewTab({ d, row, usage }: { d: Detail; row: OrgRow | undefi
       {/* Здоровье — первым: ради него открывают карточку, когда организация «уходит». */}
       <HealthPanel h={row?.health} />
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
-        <Tile label="Пользователей" value={d.users.length} icon={Users} tone="info" />
+        <Tile label="Людей" value={d.users.length} icon={Users} tone="info" />
         <Tile label="Заказов" value={money(d.stats.orders)} hint={row ? `за 30 дней: ${money(row.orders30)}` : undefined} icon={ShoppingCart} tone="success" />
         <Tile label="Товаров" value={money(d.stats.products)} icon={Package} tone="primary" />
         <Tile label="Магазинов" value={money(d.stats.shops)} icon={Store} tone="warning" />
@@ -92,7 +89,7 @@ export function OverviewTab({ d, row, usage }: { d: Detail; row: OrgRow | undefi
             <div className="flex flex-col gap-2.5">
               {months.map(m => (
                 <div key={m.month} className="flex items-center gap-3">
-                  <span style={{ width: 64, fontSize: 12.5, color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>{m.month}</span>
+                  <span style={{ width: 68, fontSize: 13, whiteSpace: "nowrap", color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>{monthOf(m.month)}</span>
                   <div className="flex-1" style={{ height: 8, borderRadius: 99, background: "var(--color-surface-light)", boxShadow: "var(--shadow-pressed)", overflow: "hidden" }}>
                     <div style={{ height: "100%", width: `${Math.round((m.orders / max) * 100)}%`, borderRadius: 99, background: "var(--color-primary)" }} />
                   </div>
@@ -212,10 +209,11 @@ export function SubscriptionTab({ d, onChanged }: { d: Detail; onChanged: () => 
         </dl>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Карточка, оставшаяся в ряду одна, занимает его целиком: справа от неё зияла дыра. */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(even)]:col-span-2">
         <PaymentForm d={d} onChanged={onChanged} />
 
-        <Card title="Изменить тариф" icon={Zap} hint="Без записи оплаты — подарок, исправление, переход на другой тариф. Срок продлевается от конца оплаченного." testId="sub-plan">
+        <Card title="Изменить тариф" icon={Zap} color="amber" hint="Без записи оплаты — подарок, исправление, переход на другой тариф. Срок продлевается от конца оплаченного." testId="sub-plan">
           <div className="grid gap-3 sm:grid-cols-[1fr_120px_auto] items-end">
             <div>
               <FieldLabel>Тариф</FieldLabel>
@@ -225,20 +223,20 @@ export function SubscriptionTab({ d, onChanged }: { d: Detail; onChanged: () => 
               <FieldLabel htmlFor="plan-days">Дней</FieldLabel>
               <input id="plan-days" type="number" min={1} max={3650} value={planDays} onChange={e => setPlanDays(Number(e.target.value))} className="neo-input w-full" style={input} />
             </div>
-            <button type="button" className="neo-btn-primary" style={btn} disabled={updatePlan.isPending || planDays < 1}
+            <button type="button" className="neo-btn" style={btn} disabled={updatePlan.isPending || planDays < 1}
               onClick={() => updatePlan.mutate({ tenantId, plan, expiryDays: planDays })} data-testid="sub-plan-save">
               {updatePlan.isPending ? "Сохраняю…" : "Сохранить"}
             </button>
           </div>
         </Card>
 
-        {isTrial && <Card title="Продлить пробный" icon={CalendarPlus} hint="Дни добавляются к концу пробного; истёкший продлевается от сегодня." testId="sub-trial">
+        {isTrial && <Card title="Продлить пробный" icon={CalendarPlus} color="blue" hint="Дни добавляются к концу пробного; истёкший продлевается от сегодня." testId="sub-trial">
           <div className="grid gap-3 grid-cols-[1fr_auto] items-end">
             <div>
               <FieldLabel htmlFor="trial-days">На сколько дней</FieldLabel>
               <input id="trial-days" type="number" min={1} max={365} value={trialDays} onChange={e => setTrialDays(Number(e.target.value))} className="neo-input w-full" style={input} />
             </div>
-            <button type="button" className="neo-btn-primary" style={btn} disabled={extendTrial.isPending || trialDays < 1}
+            <button type="button" className="neo-btn" style={btn} disabled={extendTrial.isPending || trialDays < 1}
               onClick={() => extendTrial.mutate({ tenantId, days: trialDays })} data-testid="sub-trial-save">
               {extendTrial.isPending ? "Продлеваю…" : "Продлить"}
             </button>
@@ -247,7 +245,7 @@ export function SubscriptionTab({ d, onChanged }: { d: Detail; onChanged: () => 
 
         {/* Итоговое число докупленного, а не «добавить ещё»: поле совпадает с тем,
             что видно выше, и повторное «Сохранить» ничего не удваивает. */}
-        {grandfathered && <Card title="Сверх тарифа" icon={PackagePlus} hint={`Только прежний тариф, до ${formatDay(GRANDFATHER_UNTIL)}: докупленные места и товары. Ноль возвращает к пределу тарифа.`} testId="sub-extra">
+        {grandfathered && <Card title="Сверх тарифа" icon={PackagePlus} color="purple" hint={`Только прежний тариф, до ${formatDay(GRANDFATHER_UNTIL)}: докупленные места и товары. Ноль возвращает к пределу тарифа.`} testId="sub-extra">
           <div className="grid gap-3 grid-cols-2 items-end">
             <div>
               <FieldLabel htmlFor="extra-users">Мест</FieldLabel>
@@ -261,19 +259,19 @@ export function SubscriptionTab({ d, onChanged }: { d: Detail; onChanged: () => 
           <div className="flex items-center justify-between gap-3 flex-wrap" style={{ marginTop: 12 }}>
             {/* Сумма считается здесь, а не в голове: 17 мест по 35 000 в уме умножают с ошибкой. */}
             <span style={{ fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }} data-testid="sub-extra-sum">= {money(extraSum)} сум/мес</span>
-            <button type="button" className="neo-btn-primary" style={btn} disabled={setExtra.isPending}
+            <button type="button" className="neo-btn" style={btn} disabled={setExtra.isPending}
               onClick={() => setExtra.mutate({ tenantId, extraUsers, extraProducts })} data-testid="sub-extra-save">
               {setExtra.isPending ? "Сохраняю…" : "Сохранить"}
             </button>
           </div>
         </Card>}
 
-        <Card title="Руководство дистрибьютора" icon={BookOpen} hint="Платная книга. Выдаётся организации по решению владельца платформы." testId="sub-manual">
+        <Card title="Руководство дистрибьютора" icon={BookOpen} color="teal" hint="Платная книга. Выдаётся организации по решению владельца платформы." testId="sub-manual">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <span style={{ fontSize: 13.5, fontWeight: 600, color: t.manualEnabledAt ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
               {t.manualEnabledAt ? `Выдано ${day(t.manualEnabledAt)}` : "Не выдано"}
             </span>
-            <button type="button" className={t.manualEnabledAt ? "neo-btn" : "neo-btn-primary"} style={btn} disabled={setManual.isPending}
+            <button type="button" className="neo-btn" style={btn} disabled={setManual.isPending}
               onClick={() => setManual.mutate({ tenantId, enabled: !t.manualEnabledAt })} data-testid="sub-manual-toggle">
               {t.manualEnabledAt ? "Отключить" : "Выдать руководство"}
             </button>
@@ -283,86 +281,6 @@ export function SubscriptionTab({ d, onChanged }: { d: Detail; onChanged: () => 
 
       <PaymentsList tenantId={tenantId} />
     </div>
-  );
-}
-
-/* ── Пользователи ──────────────────────────────────────────────────────── */
-
-export function UsersTab({ d, onChanged }: { d: Detail; onChanged: () => void }) {
-  const tenantId = d.tenant.id;
-  const [loginEdit, setLoginEdit] = useState<{ userId: number; name: string; email: string } | null>(null);
-  const [newLogin, setNewLogin] = useState("");
-  const [resetPwd, setResetPwd] = useState<{ userId: number; name: string } | null>(null);
-  const [newPwd, setNewPwd] = useState("");
-
-  const changeLogin = trpc.tenant.changeUserLogin.useMutation({
-    onSuccess: r => { notify.success(r.unchanged ? "Логин не изменился" : `Новый логин: ${r.email}`); setLoginEdit(null); setNewLogin(""); onChanged(); },
-    onError: e => notify.error(errorText(e)),
-  });
-  const resetPassword = trpc.tenant.resetOwnerPassword.useMutation({
-    onSuccess: () => { notify.success("Пароль сброшен"); setResetPwd(null); setNewPwd(""); },
-    onError: e => notify.error(errorText(e)),
-  });
-
-  return (
-    <>
-      <Panel title="Пользователи" count={d.users.length} flush testId="org-users">
-        {d.users.map((u, i) => (
-          <div key={u.id} className="flex items-center gap-3 flex-wrap" style={{ padding: "12px 20px", borderTop: i > 0 ? "1px solid var(--color-border-subtle)" : undefined }} data-testid="org-user">
-            <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: "var(--color-surface-light)", fontWeight: 800, color: "var(--color-text-secondary)" }}>
-              {u.name.trim()[0]?.toUpperCase()}
-            </span>
-            <div className="min-w-0" style={{ flex: "1 1 200px" }}>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text-primary)" }}>{u.name}</span>
-                <Pill>{ROLE_LABEL[u.role as keyof typeof ROLE_LABEL]?.ru ?? u.role}</Pill>
-                {u.status !== "active" && <Pill tone="danger">отключён</Pill>}
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--color-text-secondary)", marginTop: 2, overflowWrap: "anywhere" }}>
-                {u.email} · {u.lastSignInAt ? `вход ${ago(u.lastSignInAt)}` : "не входил"}
-              </div>
-            </div>
-            <div className="flex gap-2 flex-shrink-0">
-              <button type="button" className="neo-btn" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }} title="Сменить логин (почту входа)"
-                onClick={() => { setLoginEdit({ userId: u.id, name: u.name, email: u.email }); setNewLogin(""); }} data-testid="user-change-login">
-                <AtSign size={15} /> Логин
-              </button>
-              <button type="button" className="neo-btn" style={{ minHeight: 44, padding: "0 14px", fontSize: 13 }} title="Сбросить пароль"
-                onClick={() => setResetPwd({ userId: u.id, name: u.name })} data-testid="user-reset-password">
-                <KeyRound size={15} /> Пароль
-              </button>
-            </div>
-          </div>
-        ))}
-      </Panel>
-
-      <AppModal open={!!loginEdit} onClose={() => { setLoginEdit(null); setNewLogin(""); }} title="Сменить логин"
-        subtitle={loginEdit ? `${loginEdit.name} · сейчас ${loginEdit.email}` : undefined} maxWidth={440}
-        footer={<>
-          <button type="button" className="neo-btn flex-1" style={btn} onClick={() => { setLoginEdit(null); setNewLogin(""); }}>Отмена</button>
-          <button type="button" className="neo-btn-primary flex-1" style={btn}
-            disabled={!loginEdit || !/^\S+@\S+\.\S+$/.test(newLogin.trim()) || changeLogin.isPending}
-            onClick={() => loginEdit && changeLogin.mutate({ tenantId, userId: loginEdit.userId, email: newLogin.trim() })}>
-            {changeLogin.isPending ? "…" : "Сменить"}
-          </button>
-        </>}>
-        <FieldLabel htmlFor="new-login">Новая почта для входа</FieldLabel>
-        <input id="new-login" type="email" className="neo-input w-full" style={input} placeholder="name@company.uz" value={newLogin} onChange={e => setNewLogin(e.target.value)} />
-        <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "8px 0 0" }}>Пароль остаётся прежним. Человек будет разлогинен и войдёт заново с новой почтой.</p>
-      </AppModal>
-
-      <AppModal open={!!resetPwd} onClose={() => { setResetPwd(null); setNewPwd(""); }} title="Сбросить пароль" subtitle={resetPwd?.name} maxWidth={440}
-        footer={<>
-          <button type="button" className="neo-btn flex-1" style={btn} onClick={() => { setResetPwd(null); setNewPwd(""); }}>Отмена</button>
-          <button type="button" className="neo-btn-primary flex-1" style={btn} disabled={newPwd.length < 8 || resetPassword.isPending}
-            onClick={() => resetPwd && resetPassword.mutate({ tenantId, userId: resetPwd.userId, newPassword: newPwd })}>
-            {resetPassword.isPending ? "…" : "Сохранить"}
-          </button>
-        </>}>
-        <FieldLabel htmlFor="new-pwd">Новый пароль</FieldLabel>
-        <input id="new-pwd" type="password" className="neo-input w-full" style={input} placeholder="мин. 8 символов" autoComplete="new-password" value={newPwd} onChange={e => setNewPwd(e.target.value)} />
-      </AppModal>
-    </>
   );
 }
 
@@ -410,7 +328,7 @@ export function JournalTab({ d }: { d: Detail }) {
             ? <Empty icon={ScrollText} title="Пока ничего" hint="Здесь появятся тарифы, оплаты, продления, сброс паролей и другие действия консоли над этой организацией." />
             : <JournalList rows={journal.data.rows} showOrg={false} alive={() => true} />}
       </Panel>
-      <Card title="Убрать старый журнал" icon={Eraser} testId="org-journal"
+      <Card title="Убрать старый журнал" icon={Eraser} color="coral" testId="org-journal"
         hint={<>Записи действий организации старше указанного срока удаляются безвозвратно. Сам журнал организация видит у себя: «Настройки → Журнал действий» у директора.</>}>
         <div className="grid gap-3 sm:grid-cols-[140px_200px_auto] items-end">
           <div>
@@ -481,9 +399,7 @@ export function DangerTab({ d, onChanged, onGone }: { d: Detail; onChanged: () =
       {dialog}
       <section className="neo-card neo-card-static" style={{ padding: 18, borderRadius: 20 }} data-testid="danger-status">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: active ? "var(--color-warning-subtle)" : "var(--color-success-subtle)" }}>
-            <Power size={17} color={active ? "var(--color-warning-text)" : "var(--color-success-text)"} />
-          </span>
+          <span className="self-start"><KpiIcon icon={Power} color={active ? "orange" : "green"} size={38} iconSize={18} /></span>
           <div className="min-w-0" style={{ flex: "1 1 240px" }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>{active ? "Приостановить организацию" : "Организация приостановлена"}</h3>
             <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "3px 0 0", lineHeight: 1.5 }}>
@@ -508,9 +424,7 @@ export function DangerTab({ d, onChanged, onGone }: { d: Detail; onChanged: () =
 
       <section className="neo-card neo-card-static" style={{ padding: 18, borderRadius: 20, background: "color-mix(in srgb, var(--color-danger) 6%, var(--color-surface))" }} data-testid="danger-offboard">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 11, background: "var(--color-danger-subtle)" }}>
-            <Trash2 size={17} color="var(--color-danger-text)" />
-          </span>
+          <span className="self-start"><KpiIcon icon={Trash2} color="red" size={38} iconSize={18} /></span>
           <div className="min-w-0" style={{ flex: "1 1 240px" }}>
             <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: "var(--color-danger-text)" }}>Удалить безвозвратно</h3>
             <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "3px 0 0", lineHeight: 1.5 }}>

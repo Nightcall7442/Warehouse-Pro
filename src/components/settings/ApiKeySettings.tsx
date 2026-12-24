@@ -5,9 +5,10 @@ import { useLang } from "@/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SectionNotice } from "@/components/SectionNotice";
 import { notify } from "@/lib/toast";
-import { FieldGroup, Field, FieldRow } from "./ui";
+import { FieldGroup, Field, FieldRow, SetRow, SetWait } from "./ui";
 import { format } from "@/lib/business-time";
-import { Trash2 } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
+import { KpiIcon } from "@/components/KpiIcon";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -104,19 +105,16 @@ export function ApiKeySettings() {
           когда его можно скопировать.
         */
         <FieldGroup first title={t("Ключ выпущен", "Kalit chiqarildi")}>
-          <pre className="p-3 rounded-xl text-xs font-mono overflow-x-auto"
-            style={{ background: "var(--color-surface-light)" }}>
-{issued.key}
-          </pre>
-          <p className="text-xs mt-2" style={{ color: "var(--color-danger-text)" }}>
+          <p className="set-secret" data-left="">{issued.key}</p>
+          <p className="set-hint" data-tone="danger">
             {t(
               "Скопируйте сейчас — второй раз он не покажется: на сервере хранится только отпечаток.",
               "Hozir nusxalang — ikkinchi marta ko'rsatilmaydi: serverda faqat izi saqlanadi.",
             )}
           </p>
-          <button className="neo-btn mt-3" onClick={() => setIssued(null)}>
-            {t("Я скопировал", "Nusxaladim")}
-          </button>
+          <div className="set-acts">
+            <button type="button" className="neo-btn set-btn" data-full="" onClick={() => setIssued(null)}>{t("Я скопировал", "Nusxaladim")}</button>
+          </div>
         </FieldGroup>
       )}
 
@@ -133,25 +131,14 @@ export function ApiKeySettings() {
           </Field>
         </FieldRow>
 
-        <div className="mt-4">
-          <p className="block text-[13px] font-medium text-secondary mb-1.5">
-            {t("Что разрешено", "Nimaga ruxsat")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {SCOPES.map(s => {
-              const on = scopes.includes(s);
-              return (
-                <button key={s} onClick={() => toggleScope(s)} aria-pressed={on}
-                  className={on ? "neo-btn-primary" : "neo-btn"}
-                  style={{ fontSize: "12px", padding: "6px 12px" }}>
-                  {SCOPE_LABEL[s]}
-                </button>
-              );
-            })}
-          </div>
+        <div className="set-chips" role="group" aria-label={t("Что разрешено", "Nimaga ruxsat")}>
+          <span>{t("Что разрешено", "Nimaga ruxsat")}</span>
+          {SCOPES.map(s => (
+            <button key={s} type="button" onClick={() => toggleScope(s)} aria-pressed={scopes.includes(s)} className="pick-chip">{SCOPE_LABEL[s]}</button>
+          ))}
         </div>
 
-        <button className="neo-btn-primary mt-4" disabled={create.isPending}
+        <div className="set-acts"><button type="button" className="neo-btn-primary set-btn" data-full="" disabled={create.isPending}
           onClick={() => {
             if (!name.trim()) return notify.error(t("Укажите название", "Nomini kiriting"));
             if (scopes.length === 0) return notify.error(t("Выберите хотя бы одно разрешение", "Kamida bitta ruxsat tanlang"));
@@ -165,7 +152,7 @@ export function ApiKeySettings() {
             });
           }}>
           {t("Выпустить ключ", "Kalit chiqarish")}
-        </button>
+        </button></div>
       </FieldGroup>
 
       {/*
@@ -181,38 +168,26 @@ export function ApiKeySettings() {
         {listQ.isLoadingError ? (
           <SectionNotice kind="error" message={t("Не удалось загрузить ключи", "Kalitlarni yuklab bo'lmadi")} onRetry={() => listQ.refetch()} />
         ) : listQ.isLoading ? (
-          <div className="h-12 bg-surface-light animate-pulse rounded-xl" />
+          <SetWait rows={2} />
         ) : keys.length === 0 ? (
           <SectionNotice kind="empty" message={t("Ключей нет", "Kalitlar yo'q")} />
         ) : (
-          <div className="space-y-2">
-            {keys.map(k => (
-              <div key={k.id} className="rounded-2xl p-3.5" style={{ background: "var(--color-surface-light)" }}>
-                <div className="flex items-start justify-between gap-3">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="font-medium text-primary truncate">{k.name}</div>
-                    <div className="text-xs text-tertiary">
-                      <span className="font-mono">{k.keyPrefix}</span>
-                      {" · "}{String(k.scopes ?? "").split(",").filter(Boolean).map(s => SCOPE_LABEL[s as Scope] ?? s).join(", ")}
-                      {k.expiresAt && ` · ${t("до", "gacha")} ${format(new Date(k.expiresAt), "dd.MM.yyyy")}`}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button className="neo-btn" style={{ fontSize: "12px", padding: "6px 10px" }}
-                      disabled={setStatus.isPending}
-                      onClick={() => setStatus.mutate({ id: k.id, status: k.status === "active" ? "inactive" : "active" })}>
-                      {k.status === "active" ? t("Приостановить", "To'xtatish") : t("Включить", "Yoqish")}
-                    </button>
-                    <button className="neo-btn text-danger" style={{ padding: "6px 8px" }}
-                      aria-label={t("Отозвать", "Bekor qilish")}
-                      onClick={() => onRevoke(k.id, k.name)}>
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          keys.map(k => (
+            <SetRow key={k.id} wide dim={k.status !== "active"} lead={<KpiIcon icon={KeyRound} color={k.status === "active" ? "amber" : "gray"} size={42} iconSize={19} />}
+              title={k.name} badge={k.status !== "active" && <span className="state-pill">{t("приостановлен", "to'xtatilgan")}</span>}
+              note={<>
+                <span className="font-data">{k.keyPrefix}</span>
+                {" · "}{String(k.scopes ?? "").split(",").filter(Boolean).map(s => SCOPE_LABEL[s as Scope] ?? s).join(", ")}
+                {k.expiresAt && ` · ${t("до", "gacha")} ${format(new Date(k.expiresAt), "dd.MM.yyyy")}`}
+              </>}>
+              <button type="button" className="row-btn" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ id: k.id, status: k.status === "active" ? "inactive" : "active" })}>
+                {k.status === "active" ? t("Приостановить", "To'xtatish") : t("Включить", "Yoqish")}
+              </button>
+              <button type="button" className="row-btn row-btn-danger" aria-label={t("Отозвать", "Bekor qilish")} onClick={() => onRevoke(k.id, k.name)}>
+                <Trash2 size={17} />
+              </button>
+            </SetRow>
+          ))
         )}
       </FieldGroup>
     </div>

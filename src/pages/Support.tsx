@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, CheckCheck, Clock3, Loader2, Send } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { buildThread } from "@/lib/chat-thread";
 import { errorText } from "@/lib/error-text";
 import { bizDateText, bizTimeText } from "@/lib/business-time";
@@ -84,9 +85,7 @@ export default function Support() {
     дёргается снизу вверх. Крутим само окно: scrollIntoView двигал ещё и страницу.
   */
   const pending = send.isPending ? (send.variables?.body ?? "") : "";
-  useLayoutEffect(() => {
-    if (well.current) well.current.scrollTop = well.current.scrollHeight;
-  }, [messages.length, pending]);
+  useStickToBottom(well, `${messages.length}:${pending}`);
 
   /*
     Поле растёт по тексту.
@@ -144,7 +143,7 @@ export default function Support() {
     <div className="page-stack talk-page">
       <PageHead quiet title={title} subtitle={<>{own}{user?.name ? ` · ${user.name}` : ""}</>} />
 
-      <section className="neo-card neo-card-static talk">
+      <section className="neo-card neo-card-static talk-box">
         {/* ── Состояние разговора ─────────────────────────────────────────── */}
         <div className="talk-head">
           <SupportFace size={36} />

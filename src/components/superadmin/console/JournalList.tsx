@@ -39,10 +39,10 @@ export function JournalList({ rows, showOrg, alive }: { rows: JournalRow[]; show
         <table className="console-table" style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }} data-testid="journal-table">
           <thead>
             <tr>
-              <th style={{ ...th, width: 150 }}>Когда</th>
+              <th style={th}>Когда</th>
               <th style={th}>Действие</th>
-              {showOrg && <th style={{ ...th, width: 220 }}>Организация</th>}
-              <th style={{ ...th, width: 180 }}>Кто</th>
+              {showOrg && <th style={th}>Организация</th>}
+              <th style={th}>Кто</th>
             </tr>
           </thead>
           <tbody>

@@ -1,21 +1,19 @@
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { Copy, Check } from "lucide-react";
-import { COLORS } from "./theme";
+import { tt } from "@/i18n";
+import { notify } from "@/lib/toast";
 
-interface CopyButtonProps {
-  text: string;
-}
-
-export function CopyButton({ text }: CopyButtonProps) {
+/** Скопировать значение: галочка — только когда буфер его принял. */
+export function CopyButton({ text, label = "Скопировать" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [text]);
+  const copy = () => {
+    navigator.clipboard.writeText(text)
+      .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })
+      .catch(() => notify.error(tt("Скопируйте вручную", "Qo'lda nusxalang")));
+  };
   return (
-    <button onClick={handleCopy} style={{ padding: "4px", borderRadius: "4px", background: "none", border: "none", cursor: "pointer", color: COLORS.textTertiary }}>
-      {copied ? <Check size={13} style={{ color: COLORS.success }} /> : <Copy size={13} />}
+    <button type="button" onClick={copy} aria-label={label} title={label} className="mon-copy">
+      {copied ? <Check size={15} data-done="" /> : <Copy size={15} />}
     </button>
   );
 }

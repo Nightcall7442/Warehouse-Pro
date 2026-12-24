@@ -168,7 +168,7 @@ export default function Overview() {
             {p ? <CallList data={p} /> : <Panel title="Кому позвонить"><p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>Считаю…</p></Panel>}
 
             <Panel title="Последние регистрации" testId="recent-signups" flush
-              action={<Link to="/super-admin/orgs?sort=activity" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary-text)", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center" }}>Все</Link>}>
+              action={<Link to="/super-admin/orgs?sort=activity" className="row-btn row-btn-main" style={{ height: 40, padding: "0 16px", textDecoration: "none" }}>Все</Link>}>
               {recent.length === 0 && !list.isLoading
                 ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>Организаций пока нет.</p>
                 : recent.map((o, i) => {

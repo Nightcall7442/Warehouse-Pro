@@ -32,11 +32,11 @@ const TONE: Record<Tone, { bg: string; fg: string }> = {
   info:    { bg: "var(--color-info-subtle)",    fg: "var(--color-info-text)" },
 };
 
-/** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия. */
-export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Заголовок страницы. На телефоне имя раздела уже в шапке — здесь только подпись и действия; quiet убирает там и подпись. */
+export function PageHead({ title, subtitle, actions, quiet }: { title: string; subtitle?: ReactNode; actions?: ReactNode; quiet?: boolean }) {
   return (
-    <div className="flex items-center md:items-end justify-between gap-3 flex-wrap" style={{ marginBottom: 20 }}>
-      <div className="min-w-0">
+    <div className={`${quiet && !actions ? "hidden md:flex" : "flex"} items-center md:items-end justify-between gap-3 flex-wrap`} style={{ marginBottom: 20 }}>
+      <div className={`min-w-0 ${quiet ? "hidden md:block" : ""}`}>
         <h1 className="hidden md:block" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.025em", color: "var(--color-text-primary)", margin: 0, lineHeight: 1.15 }}>{title}</h1>
         {subtitle && <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.45 }}>{subtitle}</p>}
       </div>

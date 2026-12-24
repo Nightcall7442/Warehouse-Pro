@@ -157,6 +157,7 @@ const SUPERADMIN_FILES = [
   "src/components/superadmin/console/ConsoleShell.tsx",
   "src/components/superadmin/console/OrgSearch.tsx",
   "src/components/superadmin/console/OrgTabs.tsx",
+  "src/components/superadmin/console/OrgUsersTab.tsx",
   "src/components/superadmin/LeadInbox.tsx",
   "src/components/superadmin/SupportInbox.tsx",
   "src/components/superadmin/SandboxSection.tsx",

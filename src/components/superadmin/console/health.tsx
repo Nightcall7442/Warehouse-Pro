@@ -85,7 +85,7 @@ export function HealthPanel({ h }: { h: Health | null | undefined }) {
           </div>
         </div>
         <div className="min-w-0">
-          <p style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-tertiary)", letterSpacing: "0.07em", textTransform: "uppercase", margin: "0 0 10px" }}>Почему</p>
+          <p style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)", margin: "0 0 10px" }}>Почему</p>
           <ul className="flex flex-col gap-2.5" style={{ listStyle: "none", margin: 0, padding: 0 }} data-testid="org-health-reasons">
             {h.reasons.map(r => (
               <li key={r.text} className="flex items-start gap-2.5" style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--color-text-primary)" }} data-tone={r.tone}>

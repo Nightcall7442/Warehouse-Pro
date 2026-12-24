@@ -1,24 +1,21 @@
-import { COLORS, F } from "./theme";
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { KpiIcon, type KpiColor } from "@/components/KpiIcon";
 
-interface SectionProps {
-  title: string;
-  icon: React.ComponentType<{ size: number }>;
-  children: React.ReactNode;
-  actions?: React.ReactNode;
-  delay?: number;
-}
-
-export function Section({ title, icon: Icon, children, actions, delay = 0 }: SectionProps) {
+/** Карточка прибора: значок своего цвета, имя с пояснением, действия справа. */
+export function Section({ title, note, icon, color = "amber", actions, children }: {
+  title: string; note?: ReactNode; icon: LucideIcon; color?: KpiColor; actions?: ReactNode; children: ReactNode;
+}) {
   return (
-    <div className="section-card" style={{ animation: `slideUp ${0.5 + delay}s ease` }}>
+    <section className="section-card mon-card">
       <div className="section-card-head">
         <div className="card-title">
-          <span className="icon-tile" style={{ width: 36, height: 36, borderRadius: 11 }}><Icon size={17} /></span>
-          <h3 style={{ fontFamily: F.display, fontSize: "15px", fontWeight: 700, letterSpacing: "-0.01em", color: COLORS.textPrimary }}>{title}</h3>
+          <KpiIcon icon={icon} color={color} size={38} iconSize={18} />
+          <div><h2>{title}</h2>{note && <p>{note}</p>}</div>
         </div>
         {actions}
       </div>
       <div className="section-card-body">{children}</div>
-    </div>
+    </section>
   );
 }

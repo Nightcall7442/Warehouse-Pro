@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { notify } from "@/lib/toast";
 import { Database, Download, Loader2 } from "lucide-react";
-import { F, COLORS } from "./types";
-import { Section, BtnPrimary } from "./ui";
+import { Section } from "./ui";
 import { errorText } from "@/lib/error-text";
 
 /**
@@ -56,37 +55,36 @@ export function BackupSection() {
   }
 
   return (
-    <Section title="Резервная копия" icon={Database}>
-      <p style={{ fontFamily: F.body, fontSize: "13px", lineHeight: 1.7, color: COLORS.textSecondary, marginBottom: "16px", maxWidth: "620px" }}>
+    <Section title="Резервная копия" icon={Database} color="blue">
+      <p className="set-note">
         Полный SQL-дамп базы одним файлом. Разворачивается где угодно, и из него
         можно достать отдельную таблицу или отдельные записи — не откатывая всю
         базу назад, как это делают снимки диска.
       </p>
-      <p style={{ fontFamily: F.body, fontSize: "12px", lineHeight: 1.7, color: COLORS.textTertiary, marginBottom: "20px", maxWidth: "620px" }}>
+      <p className="set-note">
         Файл содержит данные всех организаций. Храните его так же бережно, как
         доступ к самой базе, и держите копию вне этого сервера — в этом весь
         смысл.
       </p>
-      <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "12px", maxWidth: "620px" }}>
-        <input
-          className="neo-input"
-          style={{ width: "160px" }}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          placeholder="Код из приложения"
-          value={code}
-          onChange={e => setCode(e.target.value)}
-          data-testid="backup-totp"
-        />
-        <span style={{ fontFamily: F.body, fontSize: "12px", color: COLORS.textTertiary }}>
-          Второй фактор обязателен: без него выгрузка закрыта (включается в профиле).
-        </span>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="field w-full sm:w-[190px]">
+          <span>Код из приложения</span>
+          <input
+            className="neo-input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={e => setCode(e.target.value)}
+            data-testid="backup-totp"
+          />
+        </label>
+        <button type="button" className="neo-btn-primary w-full sm:w-auto" style={{ minHeight: 46 }} onClick={download} disabled={busy}>
+          {busy
+            ? <><Loader2 size={16} className="animate-spin" /> Готовится…</>
+            : <><Download size={16} /> Скачать копию</>}
+        </button>
       </div>
-      <BtnPrimary onClick={download} disabled={busy}>
-        {busy
-          ? <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Готовится…</>
-          : <><Download size={14} /> Скачать копию</>}
-      </BtnPrimary>
+      <p className="set-hint">Второй фактор обязателен: без него выгрузка закрыта (включается в профиле).</p>
     </Section>
   );
 }

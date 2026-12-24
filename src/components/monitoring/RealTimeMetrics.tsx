@@ -1,7 +1,9 @@
 import { BarChart3 } from "lucide-react";
-import { COLORS, F } from "./theme";
-import { Section } from "./Section";
+import { RowCard } from "@/components/RowCard";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { bizTimeText } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
+import { Section } from "./Section";
 
 interface MetricEntry {
   count: number;
@@ -11,41 +13,35 @@ interface MetricEntry {
   lastTimestamp: Date;
 }
 
-interface RealTimeMetricsProps {
-  metrics: Record<string, MetricEntry>;
-}
-
-export function RealTimeMetrics({ metrics }: RealTimeMetricsProps) {
-  if (Object.keys(metrics).length === 0) return null;
+export function RealTimeMetrics({ metrics }: { metrics: Record<string, MetricEntry> }) {
+  const phone = useIsMobile();
+  const rows = Object.entries(metrics);
+  if (rows.length === 0) return null;
 
   return (
-    <Section title="Метрики" icon={BarChart3} delay={0.5}>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", fontSize: "13px", fontFamily: F.body }}>
-          <thead>
-            <tr style={{ borderBottom: `1px solid ${COLORS.border}` }}>
-              {["Метрика", "Записей", "Значение", "Время"].map((h) => (
-                <th key={h} style={{
-                  fontFamily: F.display, fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-                  letterSpacing: "0.08em", padding: "12px 16px",
-                  textAlign: h === "Метрика" ? "left" : "right",
-                  color: COLORS.textTertiary,
-                }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
+    <Section title="Метрики" note="Последнее записанное значение" icon={BarChart3} color="teal">
+      {phone ? (
+        <div className="list-flat">
+          {rows.map(([name, m]) => (
+            <RowCard key={name} title={<code>{name}</code>} value={m.lastValue}
+              note={`${m.count.toLocaleString("ru")} ${plural(m.count, "запись", "записи", "записей")} · ${bizTimeText(m.lastTimestamp, "ru")}`} />
+          ))}
+        </div>
+      ) : (
+        <table className="report-table mon-table">
+          <thead><tr><th>Метрика</th><th className="num">Записей</th><th className="num">Значение</th><th className="num">Время</th></tr></thead>
           <tbody>
-            {Object.entries(metrics).map(([name, m]) => (
-              <tr key={name} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
-                <td style={{ padding: "10px 16px", fontFamily: "monospace", fontSize: "12px", color: COLORS.primaryText }}>{name}</td>
-                <td style={{ padding: "10px 16px", textAlign: "right", color: COLORS.textSecondary }}>{m.count}</td>
-                <td style={{ padding: "10px 16px", textAlign: "right", fontWeight: 600, color: COLORS.textPrimary }}>{m.lastValue}</td>
-                <td style={{ padding: "10px 16px", textAlign: "right", fontSize: "12px", color: COLORS.textTertiary }}>{bizTimeText(m.lastTimestamp, "ru")}</td>
+            {rows.map(([name, m]) => (
+              <tr key={name}>
+                <td><code>{name}</code></td>
+                <td className="num" data-quiet="">{m.count.toLocaleString("ru")}</td>
+                <td className="num"><b>{m.lastValue}</b></td>
+                <td className="num" data-quiet="">{bizTimeText(m.lastTimestamp, "ru")}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      )}
     </Section>
   );
 }

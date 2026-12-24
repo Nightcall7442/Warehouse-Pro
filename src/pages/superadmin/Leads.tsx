@@ -5,7 +5,7 @@ import { PageHead } from "@/components/superadmin/console/ui";
 export default function Leads() {
   return (
     <div>
-      <PageHead title="Заявки" subtitle="С формы на сайте: оставили телефон и ждут звонка." />
+      <PageHead quiet title="Заявки" subtitle="С формы на сайте: оставили телефон и ждут звонка." />
       <LeadInbox />
     </div>
   );

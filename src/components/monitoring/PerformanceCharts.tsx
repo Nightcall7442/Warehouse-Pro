@@ -34,8 +34,8 @@ interface PerformanceChartsProps {
   chartData: MetricRow[];
 }
 
-const axis = { fontSize: 10, fill: COLORS.textTertiary };
-const legend = { fontSize: "11px", color: COLORS.textTertiary };
+const axis = { fontSize: 11, fill: COLORS.axis };
+const legend = { fontSize: "12px", color: COLORS.axis };
 const MARGIN = { top: 5, right: 5, left: -20, bottom: 0 };
 
 /** Заливка под линией: один и тот же приём у всех площадных графиков. */
@@ -59,13 +59,13 @@ function Fade({ id, color }: { id: string; color: string }) {
 
 export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(400px, 100%), 1fr))", gap: "16px" }}>
-      <Section title="Запросов в секунду" icon={Activity} delay={0.1}>
-        <div style={{ height: "180px" }}>
+    <div className="mon-charts">
+      <Section title="Запросов в секунду" icon={Activity} color="amber">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
               <defs><Fade id="gradRps" color={COLORS.primary} /></defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
@@ -76,15 +76,15 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
       </Section>
 
       {/* Среднее и худшее вместе: по одному среднему длинный ответ не увидеть. */}
-      <Section title="Время ответа (мс)" icon={Timer} delay={0.15}>
-        <div style={{ height: "180px" }}>
+      <Section title="Время ответа" note="Миллисекунды" icon={Timer} color="green">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
               <defs>
                 <Fade id="gradResp" color={COLORS.success} />
                 <Fade id="gradWorst" color={COLORS.warning} />
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
@@ -96,11 +96,11 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
         </div>
       </Section>
 
-      <Section title="Ошибки в секунду" icon={AlertCircle} delay={0.2}>
-        <div style={{ height: "180px" }}>
+      <Section title="Ошибки в секунду" icon={AlertCircle} color="red">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={MARGIN}>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip cursor={false} content={<ChartTooltip />} />
@@ -112,15 +112,15 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
 
       {/* ── Насыщение: сколько осталось запаса ─────────────────────────────── */}
 
-      <Section title="Соединения с базой" icon={Database} delay={0.25}>
-        <div style={{ height: "180px" }}>
+      <Section title="Соединения с базой" icon={Database} color="blue">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
               <defs>
                 <Fade id="gradBusy" color={COLORS.info} />
                 <Fade id="gradQueue" color={COLORS.danger} />
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
@@ -134,12 +134,12 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
         </div>
       </Section>
 
-      <Section title="Задержка цикла событий (мс)" icon={Hourglass} delay={0.3}>
-        <div style={{ height: "180px" }}>
+      <Section title="Задержка цикла событий" note="Миллисекунды" icon={Hourglass} color="orange">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
               <defs><Fade id="gradLag" color={COLORS.warning} /></defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
@@ -151,15 +151,15 @@ export function PerformanceCharts({ chartData }: PerformanceChartsProps) {
         </div>
       </Section>
 
-      <Section title="Память (МБ)" icon={MemoryStick} delay={0.35}>
-        <div style={{ height: "180px" }}>
+      <Section title="Память" note="Мегабайты" icon={MemoryStick} color="purple">
+        <div className="mon-chart">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={MARGIN}>
               <defs>
                 <Fade id="gradRss" color={COLORS.primary} />
                 <Fade id="gradHeap" color={COLORS.info} />
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
+              <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
               <XAxis dataKey="time" tick={axis} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} />
