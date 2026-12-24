@@ -57,8 +57,12 @@ export const vanRouter = createRouter({
     }),
 
   shops: authedQuery
-    .input(z.object({ search: z.string().max(100).optional() }).optional())
-    .query(({ input, ctx }) => VanService.shops(getDb(), ctx.tenant.id, actorOf(ctx), input?.search)),
+    .input(z.object({
+      search: z.string().max(100).optional(),
+      /** Где стоит водитель: ближайшие магазины первыми. */
+      near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
+    }).optional())
+    .query(({ input, ctx }) => VanService.shops(getDb(), ctx.tenant.id, actorOf(ctx), input ?? {})),
 
   quote: authedQuery
     .input(z.object({ vanId: id, shopId: id, items }))

@@ -5,6 +5,7 @@ import { badRequest } from "../lib/errors";
 import { cameLate, eventTime } from "../lib/event-time";
 import { sanitizeString } from "../lib/sanitize";
 import { isDuplicateEntry } from "../lib/db-errors";
+import { photoRef } from "../lib/photo-url";
 import { invalidateReports } from "../lib/report-cache";
 import { transferStock } from "./stock-transfer";
 import { applyStockEffect, expiredByProduct } from "./stock-ledger";
@@ -195,13 +196,26 @@ export const VanService = {
   },
 
   /** Магазины для продажи с машины: справочник агента курьеру закрыт, а продавать ему кому-то надо. */
-  async shops(db: Db, tenantId: number, actor: Actor, search?: string) {
+  async shops(db: Db, tenantId: number, actor: Actor, { search, near }: { search?: string; near?: { lat: number; lng: number } } = {}) {
     if (!isOffice(actor.role) && !(await this.list(db, tenantId, actor)).length) throw badRequest("У вас нет машины — её назначает директор в Настройках");
     const q = search?.trim().replace(/[%_\\]/g, "");
-    return db.select({ id: shops.id, name: shops.name, ownerName: shops.ownerName, address: shops.address, debt: shops.debt, creditLimit: shops.creditLimit })
+    /*
+      Список режется до тридцати, поэтому ближайшие отбирает база: по алфавиту
+      магазин, у двери которого стоит машина, в него мог и не попасть. Квадрат
+      расстояния — порядок тот же, а градус долготы здесь короче градуса широты.
+    */
+    const narrow = near ? Math.cos((near.lat * Math.PI) / 180) ** 2 : 1;
+    const nearest = near ? [
+      sql`(${shops.gpsLat} IS NULL OR ${shops.gpsLng} IS NULL)`,
+      sql`(${shops.gpsLat} - ${near.lat}) * (${shops.gpsLat} - ${near.lat}) + (${shops.gpsLng} - ${near.lng}) * (${shops.gpsLng} - ${near.lng}) * ${narrow}`,
+    ] : [];
+    return db.select({
+      id: shops.id, name: shops.name, ownerName: shops.ownerName, address: shops.address, debt: shops.debt, creditLimit: shops.creditLimit,
+      photoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt), gpsLat: shops.gpsLat, gpsLng: shops.gpsLng,
+    })
       .from(shops)
       .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"), ...(q ? [sql`(${shops.name} LIKE ${`%${q}%`} OR ${shops.ownerName} LIKE ${`%${q}%`})`] : [])))
-      .orderBy(shops.name).limit(30);
+      .orderBy(...nearest, shops.name).limit(30);
   },
 
   /**
