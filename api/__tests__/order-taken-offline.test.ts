@@ -150,4 +150,21 @@ describe("сканер", () => {
     mem.put(t.products, { id: 2, tenantId: 1, code: "P2", name: "Кола новая", unitPrice: "60000.00", costPrice: "1.00", status: "active", barcode: "111" });
     expect(await ProductService.searchByBarcode(db, 1, "111")).toMatchObject({ id: 2, unitPrice: "60000.00" });
   });
+
+  it("ноль впереди не мешает: iPhone его отбрасывает, таблица теряет при импорте", async () => {
+    const { ProductService } = await import("../services/ProductService");
+    const put = (id: number, barcode: string) => mem.put(t.products, { id, tenantId: 1, code: `P${id}`, name: `Товар ${id}`, unitPrice: "1.00", costPrice: "1.00", status: "active", barcode });
+    const found = async (code: string) => (await ProductService.searchByBarcode(db, 1, code))?.id ?? null;
+    put(20, "0012000001291");
+    expect(await found("012000001291")).toBe(20);
+    expect(await found("12000001291")).toBe(20);
+    // Записан ровно так, как прочитан, — он, а не более новая карточка с нулями.
+    put(21, "012000001291");
+    expect(await found("012000001291")).toBe(21);
+    expect(await found("0012000001291")).toBe(20);
+    // Свои короткие коды — разные товары.
+    put(22, "001");
+    expect(await found("01")).toBeNull();
+    expect(await found(" 001 ")).toBe(22);
+  });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 vi.mock("drizzle-orm", () => ({
   eq:  (col: unknown, val: unknown) => ({ __kind: "eq", col, val }),
+  inArray: (col: unknown, values: unknown[]) => ({ __kind: "inArray", col, values }),
   and: (...conds: unknown[]) => ({ __kind: "and", conds }),
   // Поиск — по названию ИЛИ коду ИЛИ штрих-коду.
   or:  (...conds: unknown[]) => ({ __kind: "or", conds }),

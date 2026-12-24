@@ -152,6 +152,7 @@ const MOBILE_ONLY = new Set(
  * установленные — зовут, живёт здесь.
  */
 const KEPT_FOR_CACHED_CLIENTS = new Map<string, string>([
+  ["user.removePushToken", "до 01.07.2027: зовут при выходе сборки приложения до 24.12.2026; новые шлют адрес в /api/logout"],
   ["user.me", "до 01.11.2026: старые копии сайта зовут её на /super-admin; новый веб читает auth.me"],
   ["agent.getShopByIdSupervisor", "до 01.07.2027: карточка магазина у супервайзера в сборках приложения до 24.12.2026; новые зовут agent.getShopById"],
   ["agent.listAllShops", "до 01.07.2027: вкладка «Магазины» у супервайзера в сборках приложения до 24.12.2026; новые зовут agent.myShops"],

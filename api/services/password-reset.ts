@@ -150,7 +150,7 @@ export const PasswordResetService = {
         .where(eq(users.id, resetToken.userId));
 
       await tx.update(users)
-        .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1` })
+        .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null })
         .where(eq(users.id, resetToken.userId));
       invalidateAuthUser(resetToken.userId);
 

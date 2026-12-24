@@ -21,6 +21,9 @@ import { inBackground } from "./lib/graceful-shutdown";
 import { isDuplicateEntry } from "./lib/db-errors";
 import { notifyAdmin, tgMessages } from "./telegram-router";
 
+/** Приложение шлёт ключ заголовком, сайт — кукой. */
+const onPhone = (ctx: { req: Request }) => ctx.req.headers.get("authorization")?.startsWith("Bearer ") === true;
+
 /**
  * Версия ключа поднята — все прежние входы погасли; этому выдаётся новый.
  *
@@ -35,7 +38,7 @@ async function keepThisSession(ctx: { req: Request; resHeaders: Headers }, userI
   const [fresh] = await getDb().select({ tokenVersion: users.tokenVersion }).from(users).where(eq(users.id, userId)).limit(1);
   const token = await signSessionToken({ userId, tv: fresh?.tokenVersion ?? 0 });
   ctx.resHeaders.append("set-cookie", sessionCookie(token));
-  return ctx.req.headers.get("authorization")?.startsWith("Bearer ") ? { token } : {};
+  return onPhone(ctx) ? { token } : {};
 }
 
 export const userRouter = createRouter({
@@ -158,6 +161,8 @@ export const userRouter = createRouter({
       await getDb().update(users).set({
         passwordHash: newHash,
         tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`,
+        // Сменили с сайта — телефон вышел, и заказы на нём больше не светятся.
+        ...(onPhone(ctx) ? {} : { pushToken: null }),
       }).where(eq(users.id, ctx.user.id));
       invalidateAuthUser(ctx.user.id);
       return { success: true, ...await keepThisSession(ctx, ctx.user.id) };
@@ -315,7 +320,8 @@ export const userRouter = createRouter({
       const newHash = await hashPassword(input.newPassword);
       // Сессии уволенного по старому паролю гаснут (tokenVersion): сброс
       // пароля без этого оставлял чужой телефон в системе (аудит 20.09.2026).
-      await db.update(users).set({ passwordHash: newHash, tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1` })
+      // С ним — и адрес уведомлений: чужие заказы на экране блокировки (24.12.2026).
+      await db.update(users).set({ passwordHash: newHash, tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null })
         .where(and(eq(users.id, input.id), eq(users.tenantId, ctx.tenant.id)));
       invalidateAuthUser(input.id);
 
@@ -408,6 +414,8 @@ export const userRouter = createRouter({
         email,
         passwordHash: newHash,
         tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`,
+        // Телефон остался у прежнего человека: уведомления на него больше не идут.
+        pushToken: null,
       };
       if (deactivate) updateData.status = "inactive";
 
@@ -501,7 +509,7 @@ export const userRouter = createRouter({
     .mutation(async ({ ctx }) => {
       const db = getDb();
       await db.update(users)
-        .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1` })
+        .set({ tokenVersion: sql`COALESCE(${users.tokenVersion}, 0) + 1`, pushToken: null })
         .where(eq(users.id, ctx.user.id));
       // Вход держит прочитанного человека в памяти несколько секунд
       // (auth/index.ts): без сброса прочие устройства жили бы ещё столько же.
@@ -530,7 +538,8 @@ export const userRouter = createRouter({
       return { success: true };
     }),
 
-  // Remove push token (on logout)
+  // Приложения до 24.12.2026 снимают адрес так — и всегда опаздывают: ключ к
+  // этому времени погашен. Новые шлют адрес вместе с самим выходом (http/auth.ts).
   removePushToken: authedQuery
     .mutation(async ({ ctx }) => {
       const db = getDb();

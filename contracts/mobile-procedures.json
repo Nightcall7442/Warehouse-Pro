@@ -450,11 +450,6 @@
     "kind": "query"
   },
   {
-    "fn": "getCategories",
-    "path": "product.categories",
-    "kind": "query"
-  },
-  {
     "fn": "findByBarcode",
     "path": "product.findByBarcode",
     "kind": "query"
@@ -562,11 +557,6 @@
   {
     "fn": "registerPushToken",
     "path": "user.registerPushToken",
-    "kind": "mutation"
-  },
-  {
-    "fn": "removePushToken",
-    "path": "user.removePushToken",
     "kind": "mutation"
   },
   {
