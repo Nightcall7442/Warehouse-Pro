@@ -42,7 +42,7 @@ describe.skipIf(!hasRealDb)("журнал действий: читаемый и 
     expect(data[0].targetLabel).toBe("ORD-0123 · Магазин Альфа");
   });
 
-  it("поиск по слову: имя магазина, номер заказа, сотрудник, подробности; служебные знаки LIKE гасятся", async () => {
+  it("поиск по слову: имя магазина, номер заказа, сотрудник, подробности; процент — это знак, а не «что угодно»", async () => {
     await recordAudit(db as never, { tenantId: s.tenantId, actorId: s.agentId, actorName: "Агент", action: "order.create", targetType: "order", targetId: orderId });
     await recordAudit(db as never, { tenantId: s.tenantId, actorId: s.courierId, actorName: "Курьер", action: "order.payment_recorded", targetType: "order", targetId: orderId, meta: { method: "cash", amount: 300 } });
     await recordAudit(db as never, { tenantId: s.tenantId, actorId: s.agentId, actorName: "Агент", action: "settings.updated", targetType: "settings", targetId: 1 });
@@ -53,8 +53,11 @@ describe.skipIf(!hasRealDb)("журнал действий: читаемый и 
     expect((await getAuditLog(db as never, s.tenantId, { search: "ord-0123" })).total).toBe(2);
     expect((await getAuditLog(db as never, s.tenantId, { search: "Курьер" })).total).toBe(1);
     expect((await getAuditLog(db as never, s.tenantId, { search: "cash" })).total).toBe(1);
-    expect((await getAuditLog(db as never, s.tenantId, { search: "%" })).total).toBe(3);   // не «всё подряд по маске», а пустое слово
     expect((await getAuditLog(db as never, s.tenantId, { search: "нет такого" })).total).toBe(0);
+    // Процент из строки поиска вырезался: «10%» находило и «ORD-0110», а «%» — весь журнал.
+    expect((await getAuditLog(db as never, s.tenantId, { search: "%" })).total).toBe(0);
+    for (const targetLabel of ["Скидка 10%", "Скидка 100 сум"]) await db.insert(schema.auditLog).values({ tenantId: s.tenantId, actorName: "Агент", action: "settings.updated", targetLabel });
+    expect((await getAuditLog(db as never, s.tenantId, { search: "10%" })).data.map(r => r.targetLabel)).toEqual(["Скидка 10%"]);
   });
 
   it("отбор по человеку, виду объекта и периоду; список людей — без чужих", async () => {
