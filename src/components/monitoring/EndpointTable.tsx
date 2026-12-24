@@ -5,11 +5,12 @@ import { RowCard } from "@/components/RowCard";
 import { RowsWait } from "@/components/reports/ReportCharts";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Section } from "./Section";
+import { formatPct } from "@/lib/format";
 
 type Endpoint = inferRouterOutputs<AppRouter>["system"]["observability"]["endpoints"][number];
 
 /** Доля отказов — дробь через запятую, как во всей программе. */
-const failed = (e: Endpoint) => `${e.errors.toLocaleString("ru")} (${e.errorRate.toFixed(1).replace(".", ",")}%)`;
+const failed = (e: Endpoint) => `${e.errors.toLocaleString("ru")} (${formatPct(e.errorRate)})`;
 
 /** Разрез по ручкам: сверху те, что отказывают, за ними самые медленные. */
 export function EndpointTable({ rows }: { rows: Endpoint[] | undefined }) {

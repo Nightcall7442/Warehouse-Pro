@@ -205,11 +205,11 @@ describe("выгрузка — то, что на экране", () => {
     expect(h.clientList).toHaveBeenCalledTimes(1);
     expect(h.clientList.mock.calls[0][0]).toEqual({ ...table, page: 1, pageSize: 5000 });
     expect(h.exportToExcel).toHaveBeenCalledTimes(1);
-    expect((h.exportToExcel.mock.calls[0] as unknown[])[3]).toBe("Ждут расчёта · 2026-10-01 — 2026-10-01");
+    expect((h.exportToExcel.mock.calls[0] as unknown[])[3]).toBe("Ждут расчёта · 01.10.2026");
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /PDF/ })); });
     expect(h.clientList.mock.calls[1][0]).toEqual({ ...table, page: 1, pageSize: 5000 });
-    expect(h.exportToPDF).toHaveBeenCalledWith("Ждут расчёта · 2026-10-01 — 2026-10-01", expect.stringContaining("ORD-11"));
+    expect(h.exportToPDF).toHaveBeenCalledWith("Ждут расчёта · 01.10.2026", expect.stringContaining("ORD-11"));
   });
 
   it("удалённые в бумагу не идут: итог по ним был бы выдумкой", async () => {

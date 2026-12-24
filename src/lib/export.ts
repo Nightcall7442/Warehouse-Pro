@@ -1,110 +1,31 @@
+import { formatQty } from "./format";
 import { unitShort } from "./units";
 import { printDocument } from "./print";
-import { notify } from "./toast";
-import { loadExcelJs } from "./excel-library";
-import { tt } from "@/i18n";
-import { errorText } from "@/lib/error-text";
+import { saveBook } from "@/lib/excel-book";
 import { bizDateText, bizToday } from "@/lib/business-time";
 
-/**
- * Export data to Excel (.xlsx) file.
- * @param sheets - Array of { name, data, columns }
- * @param filename - Optional custom filename (without extension)
- */
-export async function exportToExcel(sheets: Array<{
+export interface ExportSheet {
   name: string;
+  /** Строка над таблицей; без неё — «Отчёт: имя листа». */
+  title?: string;
   data: Record<string, unknown>[];
   columns: Array<{ key: string; header: string; width?: number }>;
-}>, filename?: string) {
-  /*
-    Пустой набор — это отказ, а не успех.
-
-    Здесь проверки не было вовсе: книга собиралась из пустых листов и уходила
-    в загрузки — файл есть, в файле одни заголовки. Отличить это от «данных
-    правда нет» человек может, только открыв файл.
-
-    Соседняя выгрузка (src/lib/excel.ts) отвечает на тот же случай словами
-    ещё с прошлого разбора; две выгрузки с одинаковым именем не должны вести
-    себя по-разному.
-  */
-  if (!sheets.some(sheet => sheet.data.length > 0)) {
-    notify.info(tt("Нет данных для выгрузки", "Yuklab olish uchun ma'lumot yo'q"));
-    return;
-  }
-
-  // Библиотека (~900 КБ) грузится по нажатию, а не вместе со страницей:
-  // статический import ставил её в предзагрузку каждой страницы с кнопкой
-  // выгрузки — агент качал её, открывая «KPI» или «Магазины» на телефоне.
-  const ExcelJS = await loadExcelJs();
-  const wb = new ExcelJS.Workbook();
-
-  for (const sheet of sheets) {
-    const ws = wb.addWorksheet(sheet.name);
-
-    // Header row
-    const headerRow = ws.addRow(sheet.columns.map(col => col.header));
-    headerRow.eachCell((cell) => {
-      cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
-      cell.border = {
-        top: { style: "thin", color: { argb: "FF4F46E5" } },
-        bottom: { style: "thin", color: { argb: "FF4F46E5" } },
-        left: { style: "thin", color: { argb: "FF4F46E5" } },
-        right: { style: "thin", color: { argb: "FF4F46E5" } },
-      };
-      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    });
-    headerRow.height = 24;
-
-    // Data rows
-    sheet.data.forEach((row, idx) => {
-      const dataRow = ws.addRow(sheet.columns.map(col => row[col.key] ?? ""));
-      const isEven = idx % 2 === 0;
-      dataRow.eachCell((cell) => {
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: isEven ? "FFF1F5F9" : "FFFFFFFF" } };
-        cell.border = {
-          top: { style: "thin", color: { argb: "FFD1D5DB" } },
-          bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
-          left: { style: "thin", color: { argb: "FFD1D5DB" } },
-          right: { style: "thin", color: { argb: "FFD1D5DB" } },
-        };
-        cell.alignment = { vertical: "middle" };
-      });
-    });
-
-    // Column widths
-    ws.columns = sheet.columns.map(col => ({
-      width: col.width ?? Math.max(col.header.length + 3, 14),
-    }));
-  }
-
-  // Отказ сборки называется словами, а не уходит в консоль отклонённым
-  // обещанием: см. ту же оговорку у соседней выгрузки в src/lib/excel.ts.
-  try {
-    const buffer = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    // Имя файла по умолчанию — без названия системы: файл уходит наружу.
-    a.download = `${filename ?? `otchet-${bizToday()}`}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    notify.error(errorText(e, tt("Не удалось собрать файл выгрузки", "Eksport faylini yig'ib bo'lmadi")));
-  }
+  /** Заголовки колонок, которые складываются в «ИТОГО»; без списка — по названию. */
+  sum?: readonly string[];
 }
 
-// \u0417\u0434\u0435\u0441\u044C \u0431\u044B\u043B\u0430 exportToCSV, \u0441\u043E\u0431\u0438\u0440\u0430\u0432\u0448\u0430\u044F CSV \u0441\u043A\u043B\u0435\u0439\u043A\u043E\u0439 \u0441\u0442\u0440\u043E\u043A. \u0415\u0451 \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0438 \u043D\u0438\u043E\u0442\u043A\u0443\u0434\u0430,
-// \u0438 \u043E\u043D\u0430 \u0431\u044B\u043B\u0430 \u0441\u043B\u043E\u043C\u0430\u043D\u0430: \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0431\u0440\u0430\u043B\u0438 \u0432 \u043A\u0430\u0432\u044B\u0447\u043A\u0438, \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0441\u043B\u0438 \u0432 \u043D\u0451\u043C \u0435\u0441\u0442\u044C \u00AB;\u00BB \u0438\u043B\u0438
-// \u043A\u0430\u0432\u044B\u0447\u043A\u0430, \u0430 \u043F\u0435\u0440\u0435\u0432\u043E\u0434 \u0441\u0442\u0440\u043E\u043A\u0438 \u043D\u0435 \u043E\u0431\u0440\u0430\u0431\u0430\u0442\u044B\u0432\u0430\u043B\u0441\u044F \u0432\u043E\u0432\u0441\u0435. \u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043A \u0437\u0430\u043A\u0430\u0437\u0443 \u0432 \u0434\u0432\u0435
-// \u0441\u0442\u0440\u043E\u043A\u0438 \u2014 \u00AB\u0417\u0430\u043C\u0435\u0442\u043A\u0430:\n\u0434\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0443\u0442\u0440\u043E\u043C\u00BB \u2014 \u0440\u0430\u0437\u044A\u0435\u0437\u0436\u0430\u043B\u0441\u044F \u043D\u0430 \u0434\u0432\u0435 \u0441\u0442\u0440\u043E\u043A\u0438 \u0444\u0430\u0439\u043B\u0430, \u0438 \u0432\u0435\u0441\u044C
-// \u043E\u0442\u0447\u0451\u0442 \u043D\u0438\u0436\u0435 \u0441\u044A\u0435\u0437\u0436\u0430\u043B \u043F\u043E \u043A\u043E\u043B\u043E\u043D\u043A\u0430\u043C. \u0422\u0430\u043A\u043E\u0439 \u043E\u0442\u0447\u0451\u0442 \u043D\u0435 \u043F\u0430\u0434\u0430\u0435\u0442, \u043E\u043D \u043F\u0440\u043E\u0441\u0442\u043E \u0432\u0440\u0451\u0442.
-//
-// \u0423\u0434\u0430\u043B\u0435\u043D\u0430, \u0430 \u043D\u0435 \u043F\u043E\u0447\u0438\u043D\u0435\u043D\u0430: \u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u044D\u043A\u0441\u043F\u043E\u0440\u0442 \u0438\u0434\u0451\u0442 \u0447\u0435\u0440\u0435\u0437 exportToExcel
-// (src/lib/excel.ts), \u0433\u0434\u0435 ExcelJS \u0441\u0430\u043C \u043E\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0437\u0430 \u044D\u043A\u0440\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435. \u0427\u0438\u043D\u0438\u0442\u044C
-// \u0440\u0435\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044E, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043D\u0438\u043A\u0442\u043E \u043D\u0435 \u0437\u043E\u0432\u0451\u0442, \u0437\u043D\u0430\u0447\u0438\u0442 \u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u0443\u044E \u043B\u043E\u0432\u0443\u0448\u043A\u0443 \u0442\u043E\u043C\u0443, \u043A\u0442\u043E
-// \u043E\u0434\u043D\u0430\u0436\u0434\u044B \u0435\u0451 \u043F\u043E\u0437\u043E\u0432\u0451\u0442.
+/** Несколько листов в одном файле; сам файл собирает lib/excel-book.ts. */
+export async function exportToExcel(sheets: ExportSheet[], filename?: string) {
+  await saveBook(sheets.map(s => ({
+    name: s.name,
+    title: s.title,
+    headers: s.columns.map(c => c.header),
+    rows: s.data.map(row => Object.fromEntries(s.columns.map(c => [c.header, (row[c.key] ?? "") as string | number]))),
+    widths: Object.fromEntries(s.columns.flatMap(c => (c.width ? [[c.header, c.width]] : []))),
+    sum: s.sum,
+    // Имя файла по умолчанию — без названия системы: файл уходит наружу.
+  })), filename ?? `otchet-${bizToday()}`);
+}
 
 /**
  * Export to PDF via browser print dialog with print-optimized layout.
@@ -189,8 +110,6 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// downloadBlob убрана следом: её единственным вызывающим была exportToCSV.
-
 // ── Report builders ──────────────────────────────────────────────────────────
 export interface ReportData {
   byCategory: Array<{ category: string; totalProducts: number; totalUnits: number; totalValue: number; totalRetail: number; lowStockCount: number }>;
@@ -224,6 +143,8 @@ export function buildExcelSheets(data: ReportData) {
       { key: "retailValue", header: "Розница", width: 18 },
       { key: "lowStock", header: "Низкие остатки", width: 15 },
     ],
+    // Единицы не складываются: в категории рядом штуки и килограммы.
+    sum: ["Товаров", "Себестоимость", "Розница", "Низкие остатки"],
   });
 
   // Sheet 2: Top products
@@ -247,6 +168,8 @@ export function buildExcelSheets(data: ReportData) {
       { key: "retailValue", header: "Розница", width: 18 },
       { key: "margin", header: "Маржа", width: 15 },
     ],
+    // Здесь первые товары, а не все: их сумму прочитали бы как стоимость склада.
+    sum: [],
   });
 
   // Sheet 3: Turnover
@@ -257,8 +180,9 @@ export function buildExcelSheets(data: ReportData) {
       code: p.productCode,
       stock: p.currentStock,
       sold: p.soldQty,
-      rate: p.turnoverRate,
-      daysToSell: p.daysToSell,
+      rate: Number(p.turnoverRate),
+      // Не продаётся — сервер отвечает 999: дней до продажи у такого товара нет.
+      daysToSell: p.daysToSell >= 999 ? "" : p.daysToSell,
     })),
     columns: [
       { key: "name", header: "Товар", width: 30 },
@@ -268,6 +192,7 @@ export function buildExcelSheets(data: ReportData) {
       { key: "rate", header: "Коэфф.", width: 10 },
       { key: "daysToSell", header: "Дней до продажи", width: 15 },
     ],
+    sum: [],
   });
 
   // Sheet 4: Arrival costs (if available)
@@ -290,6 +215,7 @@ export function buildExcelSheets(data: ReportData) {
         { key: "other", header: "Прочее", width: 15 },
         { key: "total", header: "Итого", width: 18 },
       ],
+      sum: [],
     });
   }
 
@@ -340,7 +266,7 @@ export function buildPDFHtml(data: ReportData) {
   html += `<div class="section"><h2>Оборачиваемость (за ${data.days} дней)${cut(10, data.turnover.length)}</h2>
     <table><thead><tr><th>Товар</th><th class="right">Остаток</th><th class="right">Продано</th><th class="right">Коэфф.</th><th class="right">Дней до продажи</th></tr></thead><tbody>`;
   for (const p of data.turnover.slice(0, 10)) {
-    html += `<tr><td>${escapeHtml(p.productName)}</td><td class="right">${fmt(Number(p.currentStock))}</td><td class="right">${fmt(Number(p.soldQty))}</td><td class="right bold">${p.turnoverRate}x</td><td class="right">${p.daysToSell < 999 ? p.daysToSell : "—"}</td></tr>`;
+    html += `<tr><td>${escapeHtml(p.productName)}</td><td class="right">${fmt(Number(p.currentStock))}</td><td class="right">${fmt(Number(p.soldQty))}</td><td class="right bold">${formatQty(p.turnoverRate)}x</td><td class="right">${p.daysToSell < 999 ? p.daysToSell : "—"}</td></tr>`;
   }
   html += `</tbody></table></div>`;
 

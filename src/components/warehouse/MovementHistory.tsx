@@ -34,6 +34,8 @@ export function MovementHistory({ productId, productName }: { productId: number;
                   `movements-${productName}`,
                   undefined,
                   t(`История движений: ${productName}`, `Harakatlar tarixi: ${productName}`),
+                  // Приход и расход в одной колонке: их сумма — не остаток и не оборот.
+                  { sum: [] },
                 )}
                 className="text-xs flex items-center gap-1.5 py-1.5 px-3 rounded-lg transition-colors"
                 style={{ color: "var(--color-text-tertiary, #6b6760)" }}>

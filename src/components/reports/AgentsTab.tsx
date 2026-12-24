@@ -6,6 +6,7 @@ import { KpiIcon } from "@/components/KpiIcon";
 import { RowCard } from "@/components/RowCard";
 import { COLORS, delta } from "./report-constants";
 import { GlassPanel, SectionError, Share } from "./ReportCharts";
+import { formatPct } from "@/lib/format";
 
 /** Строка агента за период. Выручка приходит строкой из decimal — приводится здесь один раз. */
 export interface AgentRow {
@@ -179,7 +180,7 @@ const DeltaCell = memo(function DeltaCell({ pct, t }: { pct: number | null; t: (
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "3px", color, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
       <Icon size={12} aria-hidden />
-      {pct > 0 ? "+" : ""}{pct.toFixed(pct > -10 && pct < 10 ? 1 : 0)}%
+      {formatPct(pct, { digits: Math.abs(pct) < 10 ? 1 : 0, signed: true })}
     </span>
   );
 });

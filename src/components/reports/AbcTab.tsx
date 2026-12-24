@@ -16,6 +16,7 @@ import { lightReasonText } from "@contracts/shop-light";
 import { unitShort } from "@/lib/units";
 import { ReportBar, ReportTile, Segmented } from "./ReportPeriod";
 import { dmy, useReportPeriod } from "./report-period";
+import { formatPct } from "@/lib/format";
 
 /*
   «ABC» — раздел «Отчётов»: какие товары и магазины дают деньги.
@@ -44,7 +45,6 @@ const ABC_TONE: Record<AbcClass, string> = {
 
 const LIGHT_DOT = { red: "var(--color-danger)", yellow: "var(--color-warning)", green: "var(--color-success)" } as const;
 
-const pctText = (v: number) => `${String(v).replace(".", ",")}%`;
 const qtyText = (v: number) => String(v).replace(".", ",");
 
 /** Буква класса своим цветом. */
@@ -100,7 +100,7 @@ export function AbcTab({ hub }: { hub?: PageAction }) {
       return (
         <div key={c} className="kpi-hero kpi-box abc-tile" data-testid={`abc-tile-${c}`}>
           <span className="flex items-center justify-between gap-2"><Mark c={c} /><b className="stat-value">{x.count}</b></span>
-          <span className="stat-note" style={{ margin: 0 }}>{pctText(x.share)} {moneyWord}</span>
+          <span className="stat-note" style={{ margin: 0 }}>{formatPct(x.share)} {moneyWord}</span>
         </div>
       );
     }
@@ -108,7 +108,7 @@ export function AbcTab({ hub }: { hub?: PageAction }) {
       <ReportTile key={c} testid={`abc-tile-${c}`}
         label={t(`Класс ${c} · ${bound}`, `${c} sinf · ${bound}`)}
         value={String(x.count)}
-        sub={t(`${pctText(x.share)} ${moneyWord} · ${fmt(x.value)}`, `${moneyWord} ${pctText(x.share)} · ${fmt(x.value)}`)}
+        sub={t(`${formatPct(x.share)} ${moneyWord} · ${fmt(x.value)}`, `${moneyWord} ${formatPct(x.share)} · ${fmt(x.value)}`)}
         icon={<span style={{ fontWeight: 800, fontSize: 17 }}>{c}</span>} tone={ABC_TONE[c]} />
     );
   };
@@ -206,7 +206,7 @@ export function AbcTab({ hub }: { hub?: PageAction }) {
                     <RowCard key={`${x.key ?? "none"}`} testId="abc-row" lead={<Mark c={x.abc} />} title={x.name} value={fmt(x.value)} tone={x.value < 0 ? "danger" : undefined}
                       note={<>
                         {[x.sub, of === "product" && `${t("на складе", "omborda")} ${stock(x)}`].filter(Boolean).join(" · ")}
-                        <span className="block">{t("доля", "ulush")} {pctText(x.share)} · {t("накоплено", "jamlangan")} {pctText(x.cumShare)}</span>
+                        <span className="block">{t("доля", "ulush")} {formatPct(x.share)} · {t("накоплено", "jamlangan")} {formatPct(x.cumShare)}</span>
                       </>} />
                   ))}
                 </div>
@@ -224,11 +224,11 @@ export function AbcTab({ hub }: { hub?: PageAction }) {
                       <tr key={`${x.key ?? "none"}`} data-testid="abc-row" data-abc={x.abc}>
                         <td><span className="abc-name"><Mark c={x.abc} /><span><b>{x.name}</b>{x.sub && <small>{x.sub}</small>}</span></span></td>
                         <td className="num" style={{ fontWeight: 700, color: x.value < 0 ? "var(--color-danger-text)" : undefined }}>{fmt(x.value)}</td>
-                        <td className="num" data-quiet>{pctText(x.share)}</td>
+                        <td className="num" data-quiet>{formatPct(x.share)}</td>
                         <td className="num">
                           <span className="report-share" style={{ "--dot": ABC_TONE[x.abc] } as CSSProperties}>
                             {!tablet && <i aria-hidden><b style={{ width: `${Math.min(100, x.cumShare)}%` }} /></i>}
-                            {pctText(x.cumShare)}
+                            {formatPct(x.cumShare)}
                           </span>
                         </td>
                         {of === "product" && <td className="num" data-quiet>{stock(x)}</td>}

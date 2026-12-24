@@ -7,6 +7,7 @@ import { useLang } from "@/i18n";
 import { cleanNum } from "@/lib/invoice-templates";
 import { plural } from "@/lib/plural";
 import { unitShort } from "@/lib/units";
+import { formatPct } from "@/lib/format";
 
 interface Line {
   id: number; productName: string | null; productCode: string | null; unit: string | null;
@@ -84,7 +85,7 @@ export function OrderItemsCard({ items, subtotal, discount, total, children }: {
         <div className="sums" data-side="">
           {discount > 0 && <>
             <p><span>{t("Подитог", "Oraliq summa")}</span><b>{cleanNum(subtotal)} {symbol}</b></p>
-            <p><span>{t("Скидка", "Chegirma")}{subtotal > 0 && ` ${cleanNum(Math.round((discount / subtotal) * 1000) / 10)}%`}</span><b data-tone="success">−{cleanNum(discount)} {symbol}</b></p>
+            <p><span>{t("Скидка", "Chegirma")}{subtotal > 0 && ` ${formatPct((discount / subtotal) * 100)}`}</span><b data-tone="success">−{cleanNum(discount)} {symbol}</b></p>
           </>}
           <p data-total=""><span>{t("Итого", "Jami")}</span><b>{cleanNum(total)} {symbol}</b></p>
         </div>

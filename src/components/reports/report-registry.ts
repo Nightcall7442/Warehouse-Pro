@@ -58,12 +58,14 @@ export interface ReportDef {
   needsPeriod: boolean;
   filters?: FilterKind[];
   useQuery: (p: ReportParams, opts: { enabled: boolean }) => {
-    refetch: () => Promise<{ data?: unknown }>;
+    refetch: () => Promise<{ data?: unknown; error?: unknown }>;
     isFetching: boolean;
   };
   toRows: (data: unknown) => Row[];
   filename: (p: ReportParams) => string;
   sheet: { ru: string; uz: string };
+  /** Что складывать в «ИТОГО». Без списка — по названию колонки (lib/excel-book.ts). */
+  sum?: readonly string[];
 }
 
 /** Every report exports the full set, never the dashboard's top-N slice. */
@@ -178,6 +180,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: (p) => `sales-by-shop-${p.from}_${p.to}${suffix(p)}`,
     sheet: { ru: "Продажи по магазинам", uz: "Do'konlar bo'yicha" },
+    sum: ["Заказов", "Продажи", "Возвраты", "Чистыми"],
   },
   {
     id: "debt-report",
@@ -268,6 +271,7 @@ export const REPORTS: ReportDef[] = [
     // ложатся друг на друга в папке «Загрузки».
     filename: (p) => `debt-journal-${p.from}_${p.to}${suffix(p)}`,
     sheet: { ru: "Журнал задолженности", uz: "Qarzdorlik jurnali" },
+    sum: ["Взял в долг", "Погасил"],
   },
   {
     id: "sales-by-payment",
@@ -294,6 +298,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: (p) => `sales-by-payment-${p.from}_${p.to}${suffix(p)}`,
     sheet: { ru: "По способу оплаты", uz: "To'lov usuli bo'yicha" },
+    sum: ["Выручка", "Заказов", "Себестоимость", "Валовая прибыль"],
   },
   {
     id: "shops-directory",
@@ -357,6 +362,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: () => "shops-ltv",
     sheet: { ru: "Ценность магазинов", uz: "Do'konlar qiymati" },
+    sum: ["Принёс за всю историю", "Текущий долг", "Заказов"],
   },
   {
     id: "agent-efficiency",
@@ -391,6 +397,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: (p) => `agent-efficiency-${p.from}_${p.to}${suffix(p)}`,
     sheet: { ru: "Эффективность агентов", uz: "Agentlar samaradorligi" },
+    sum: ["Визитов по плану", "Заказы", "Выручка", "Возвраты"],
   },
   {
     id: "agent-product-sales",
@@ -479,6 +486,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: () => "arrivals",
     sheet: { ru: "Приходы", uz: "Kirimlar" },
+    sum: ["Топливо", "Пошлины", "Прочее", "Итого расход"],
   },
   {
     id: "pnl",
@@ -508,6 +516,7 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: (p) => `pnl-${p.from}_${p.to}`,
     sheet: { ru: "P&L по месяцам", uz: "Oylik P&L" },
+    sum: ["Выручка", "Себестоимость", "Валовая прибыль", "Операционные расходы", "Чистая прибыль", "Заказов"],
   },
   {
     id: "cogs-by-product",
@@ -539,6 +548,7 @@ export const REPORTS: ReportDef[] = [
       }),
     filename: (p) => `cogs-by-product-${p.from}_${p.to}${suffix(p)}`,
     sheet: { ru: "Себестоимость", uz: "Tannarx" },
+    sum: ["Выручка", "Себестоимость", "Валовая прибыль"],
   },
   {
     id: "staff",
@@ -649,6 +659,8 @@ export const REPORTS: ReportDef[] = [
       })),
     filename: (p) => `stock-movements-${p.from}_${p.to}`,
     sheet: { ru: "Движения склада", uz: "Ombor harakatlari" },
+    // Приход и расход разных товаров в одной колонке: их сумма не значит ничего.
+    sum: [],
   },
 ];
 

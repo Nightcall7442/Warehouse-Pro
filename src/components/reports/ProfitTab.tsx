@@ -15,6 +15,7 @@ import { MARGIN_RULES, marginReasonText, type MarginDim, type MarginRow } from "
 import { ReportBar, ReportTile, ReportTiles, Segmented } from "./ReportPeriod";
 import { dmy, useReportPeriod } from "./report-period";
 import { BY_CODEC, DIR_CODEC, SORT_CODEC, sortMarginRows, type ProfitSort } from "./profit-sort";
+import { formatPct } from "@/lib/format";
 
 /*
   «Прибыль» — раздел «Отчётов» директора.
@@ -34,7 +35,6 @@ import { BY_CODEC, DIR_CODEC, SORT_CODEC, sortMarginRows, type ProfitSort } from
 const FLAG_BG = { loss: "var(--color-danger-subtle)", low: "var(--color-warning-subtle)" } as const;
 const FLAG_TEXT = { loss: "var(--color-danger-text)", low: "var(--color-warning-text)" } as const;
 
-const pctText = (v: number | null) => (v == null ? "—" : `${String(v).replace(".", ",")}%`);
 
 export function ProfitTab({ hub }: { hub?: PageAction }) {
   const { lang } = useLang();
@@ -85,7 +85,8 @@ export function ProfitTab({ hub }: { hub?: PageAction }) {
       "Доля в прибыли, %": x.profitShare ?? "",
       "Тревога": x.flag === "loss" ? "В минус" : x.flag === "low" ? "Низкая маржа" : "",
       "Причины": x.reasons.map(z => marginReasonText(z, "ru", plain)).join("; "),
-    })), `pribyl-${by}-${from}_${to}`, "Прибыль", `Прибыль по ${by === "product" ? "товарам" : by === "shop" ? "магазинам" : "агентам"} ${dmy(from)} — ${dmy(to)}`);
+    })), `pribyl-${by}-${from}_${to}`, "Прибыль", `Прибыль по ${by === "product" ? "товарам" : by === "shop" ? "магазинам" : "агентам"} ${dmy(from)} — ${dmy(to)}`,
+    { sum: ["Выручка", "Себестоимость", "Валовая прибыль"] });
   };
 
   const SORTS: { key: ProfitSort; label: string }[] = [
@@ -130,7 +131,7 @@ export function ProfitTab({ hub }: { hub?: PageAction }) {
             <ReportTile label={t("Выручка", "Tushum")} value={tile(r.totals.revenue)} sub={t("после скидок и возвратов", "chegirma va qaytarishdan keyin")} icon={<Wallet size={18} />} tone="var(--kpi-amber)" />
             <ReportTile label={t("Себестоимость", "Tannarx")} value={tile(r.totals.cost)} sub={t("по цене закупки в заказе", "buyurtmadagi xarid narxi bo'yicha")} icon={<Coins size={18} />} tone="var(--kpi-blue)" />
             <ReportTile label={t("Валовая прибыль", "Yalpi foyda")} value={tile(r.totals.profit)} sub={t("до расходов и зарплаты", "xarajat va oylikdan oldin")} icon={r.totals.profit < 0 ? <TrendingDown size={18} /> : <TrendingUp size={18} />} tone={r.totals.profit < 0 ? "var(--kpi-red)" : "var(--kpi-green)"} testid="profit-total-gross" />
-            <ReportTile label={t("Средняя маржа", "O'rtacha marja")} value={pctText(r.totals.marginPct)}
+            <ReportTile label={t("Средняя маржа", "O'rtacha marja")} value={formatPct(r.totals.marginPct)}
               sub={r.totals.flagged > 0 ? t(`в минус или ниже ${MARGIN_RULES.LOW_MARGIN_PCT}%: ${r.totals.flagged}`, `zarar yoki ${MARGIN_RULES.LOW_MARGIN_PCT}% dan past: ${r.totals.flagged}`) : t("тревожных строк нет", "xavotirli qator yo'q")}
               icon={<Percent size={18} />} tone="var(--kpi-purple)" />
           </ReportTiles>
@@ -193,8 +194,8 @@ export function ProfitTab({ hub }: { hub?: PageAction }) {
                       strip={x.flag ? `var(--color-${x.flag === "loss" ? "danger" : "warning"})` : undefined}
                       note={<>
                         {(x.sub || x.flag) && <span className="block">{x.sub}{x.sub && x.flag && " · "}{flagText(x)}</span>}
-                        <span className="block">{t("выручка", "tushum")} {fmt(x.revenue)} · {t("маржа", "marja")} <b style={{ color: x.flag ? FLAG_TEXT[x.flag] : "var(--color-text-primary)" }}>{pctText(x.marginPct)}</b></span>
-                        <span className="block">{t("себестоимость", "tannarx")} {fmt(x.cost)} · {t("доля в прибыли", "foydadagi ulush")} {pctText(x.profitShare)}</span>
+                        <span className="block">{t("выручка", "tushum")} {fmt(x.revenue)} · {t("маржа", "marja")} <b style={{ color: x.flag ? FLAG_TEXT[x.flag] : "var(--color-text-primary)" }}>{formatPct(x.marginPct)}</b></span>
+                        <span className="block">{t("себестоимость", "tannarx")} {fmt(x.cost)} · {t("доля в прибыли", "foydadagi ulush")} {formatPct(x.profitShare)}</span>
                         {why(x) && <span className="block" style={{ marginTop: 4, color: "var(--color-text-tertiary)" }}>{why(x)}</span>}
                       </>} />
                   ))}
@@ -221,10 +222,10 @@ export function ProfitTab({ hub }: { hub?: PageAction }) {
                         <td className="num">{fmt(x.revenue)}{tablet && <small>{t("себест.", "tannarx")} {fmt(x.cost)}</small>}</td>
                         {!tablet && <td className="num" data-quiet>{fmt(x.cost)}</td>}
                         <td className="num" style={{ fontWeight: 700, color: x.profit < 0 ? "var(--color-danger-text)" : undefined }}>
-                          {fmt(x.profit)}{tablet && <small style={{ fontWeight: 500 }}>{t("доля", "ulush")} {pctText(x.profitShare)}</small>}
+                          {fmt(x.profit)}{tablet && <small style={{ fontWeight: 500 }}>{t("доля", "ulush")} {formatPct(x.profitShare)}</small>}
                         </td>
-                        <td className="num" style={{ fontWeight: 700, color: x.flag ? FLAG_TEXT[x.flag] : undefined }}>{pctText(x.marginPct)}</td>
-                        {!tablet && <td className="num" data-quiet>{pctText(x.profitShare)}</td>}
+                        <td className="num" style={{ fontWeight: 700, color: x.flag ? FLAG_TEXT[x.flag] : undefined }}>{formatPct(x.marginPct)}</td>
+                        {!tablet && <td className="num" data-quiet>{formatPct(x.profitShare)}</td>}
                         {!tablet && <td data-gap data-quiet style={{ minWidth: 200, fontSize: 12.5 }}>{why(x) || "—"}</td>}
                       </tr>
                     ))}

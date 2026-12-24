@@ -19,14 +19,15 @@ import type { FilterKind, ReportParams } from "./report-registry";
 export function ReportFilter({ kind, value, onChange, t, style }: {
   kind: FilterKind;
   value: Partial<ReportParams>;
-  onChange: (patch: Partial<ReportParams>) => void;
+  /** Вместе с условием — имя выбранного: его печатает заголовок файла. */
+  onChange: (patch: Partial<ReportParams>, name: string | undefined) => void;
   t: (ru: string, uz: string) => string;
   style: React.CSSProperties;
 }) {
-  if (kind === "agent")     return <AgentFilter value={value.agentId} onChange={v => onChange({ agentId: v })} t={t} style={style} />;
-  if (kind === "shop")      return <ShopFilter value={value.shopId} onChange={v => onChange({ shopId: v })} t={t} style={style} />;
-  if (kind === "territory") return <TerritoryFilter value={value.territoryId} onChange={v => onChange({ territoryId: v })} t={t} style={style} />;
-  return <CategoryFilter value={value.category} onChange={v => onChange({ category: v })} t={t} style={style} />;
+  if (kind === "agent")     return <AgentFilter value={value.agentId} onChange={(v, name) => onChange({ agentId: v }, name)} t={t} style={style} />;
+  if (kind === "shop")      return <ShopFilter value={value.shopId} onChange={(v, name) => onChange({ shopId: v }, name)} t={t} style={style} />;
+  if (kind === "territory") return <TerritoryFilter value={value.territoryId} onChange={(v, name) => onChange({ territoryId: v }, name)} t={t} style={style} />;
+  return <CategoryFilter value={value.category} onChange={(v, name) => onChange({ category: v }, name)} t={t} style={style} />;
 }
 
 /**
@@ -46,14 +47,14 @@ function Select({ label, value, options, onChange, style }: {
   label: string;
   value: string;
   options: Array<{ value: string; label: string }>;
-  onChange: (v: string) => void;
+  onChange: (v: string, name: string | undefined) => void;
   style: React.CSSProperties;
 }) {
   return (
     <PremiumSelect
       aria-label={label}
       value={value}
-      onChange={onChange}
+      onChange={v => onChange(v, options.find(o => v !== "" && o.value === v)?.label)}
       options={[{ value: "", label }, ...options]}
       width={typeof style.width === "string" ? style.width : "100%"}
     />
@@ -61,7 +62,7 @@ function Select({ label, value, options, onChange, style }: {
 }
 
 function AgentFilter({ value, onChange, t, style }: {
-  value?: number; onChange: (v?: number) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
+  value?: number; onChange: (v: number | undefined, name: string | undefined) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
 }) {
   /*
     agent.listAgents, а не user.list: полный список пользователей открыт
@@ -74,7 +75,7 @@ function AgentFilter({ value, onChange, t, style }: {
     <Select
       label={t("Все агенты", "Barcha agentlar")}
       value={value ? String(value) : ""}
-      onChange={v => onChange(v ? Number(v) : undefined)}
+      onChange={(v, name) => onChange(v ? Number(v) : undefined, name)}
       options={(data ?? []).map(u => ({ value: String(u.id), label: u.name }))}
       style={style}
     />
@@ -82,7 +83,7 @@ function AgentFilter({ value, onChange, t, style }: {
 }
 
 function ShopFilter({ value, onChange, t, style }: {
-  value?: number; onChange: (v?: number) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
+  value?: number; onChange: (v: number | undefined, name: string | undefined) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
 }) {
   /*
     Магазин — поиском на сервере (useShopSearch), а не из 500 самых новых.
@@ -111,10 +112,10 @@ function ShopFilter({ value, onChange, t, style }: {
       <Select
         label={t("Все магазины", "Barcha do'konlar")}
         value={value ? String(value) : ""}
-        onChange={v => {
+        onChange={(v, name) => {
           const id = v ? Number(v) : undefined;
           setPicked(shops.find(s => s.id === id) ?? null);
-          onChange(id);
+          onChange(id, name);
         }}
         options={shops.map(s => ({ value: String(s.id), label: s.name }))}
         style={style}
@@ -124,14 +125,14 @@ function ShopFilter({ value, onChange, t, style }: {
 }
 
 function TerritoryFilter({ value, onChange, t, style }: {
-  value?: number; onChange: (v?: number) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
+  value?: number; onChange: (v: number | undefined, name: string | undefined) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
 }) {
   const { data } = trpc.territory.list.useQuery();
   return (
     <Select
       label={t("Все территории", "Barcha hududlar")}
       value={value ? String(value) : ""}
-      onChange={v => onChange(v ? Number(v) : undefined)}
+      onChange={(v, name) => onChange(v ? Number(v) : undefined, name)}
       options={(data ?? []).map(tr => ({ value: String(tr.id), label: tr.name }))}
       style={style}
     />
@@ -139,14 +140,14 @@ function TerritoryFilter({ value, onChange, t, style }: {
 }
 
 function CategoryFilter({ value, onChange, t, style }: {
-  value?: string; onChange: (v?: string) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
+  value?: string; onChange: (v: string | undefined, name: string | undefined) => void; t: (ru: string, uz: string) => string; style: React.CSSProperties;
 }) {
   const { data } = trpc.product.categories.useQuery();
   return (
     <Select
       label={t("Все категории", "Barcha toifalar")}
       value={value ?? ""}
-      onChange={v => onChange(v || undefined)}
+      onChange={(v, name) => onChange(v || undefined, name)}
       options={(data ?? []).map(c => ({ value: String(c), label: String(c) }))}
       style={style}
     />

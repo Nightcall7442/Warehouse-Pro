@@ -167,8 +167,8 @@ describe("«Что продаёт каждый агент»", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Агент" }));
     fireEvent.click(screen.getByRole("option", { name: "Бобур" }));
     // 180 000 из 600 000 + 180 000 + 35 000 = 815 000.
-    expect(screen.getByText("(22.1%)")).toBeTruthy();
-    expect(screen.queryByText("(100.0%)")).toBeNull();
+    expect(screen.getByText("(22,1%)")).toBeTruthy();
+    expect(screen.queryByText("(100%)")).toBeNull();
   });
 
   it("количество в шапке агента — по единицам, а не одним числом", () => {

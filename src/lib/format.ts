@@ -16,3 +16,15 @@ export function formatQty(value: number | string | null | undefined, maxDecimals
   const rounded = Number(num.toFixed(maxDecimals)) || 0;
   return (QTY[maxDecimals] ??= new Intl.NumberFormat("ru-RU", { maximumFractionDigits: maxDecimals })).format(rounded).replace("-", "−");
 }
+
+/**
+ * Процент для показа: «26,4%», «−15%», со знаком — «+13,6%»; числа нет — «—».
+ *
+ * Каждый экран печатал его сам: «75.0%» в отчётах, «26,4%» в прибыли, «-15%»
+ * дефисом в прайс-листе. Точка и лишний «.0» — вид кода, а не бумаги.
+ */
+export function formatPct(value: number | string | null | undefined, { digits = 1, signed = false }: { digits?: number; signed?: boolean } = {}): string {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+  const text = formatQty(value, digits);
+  return `${signed && Number(value) > 0 && text !== "0" ? "+" : ""}${text}%`;
+}

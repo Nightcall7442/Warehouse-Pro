@@ -116,7 +116,8 @@ export function SalesMapTab({ hub }: { hub?: PageAction }) {
       "Что делать": areaStatusLabel(a.status, "ru"),
       "Почему": a.reasons.map(x => areaReasonText(x, "ru", plainMoney)).join("; "),
     })), `karta-rayony-${r.from}_${r.to}`, "Районы",
-    `Карта продаж: районы ${dmy(r.from)} — ${dmy(r.to)} (прошлый период ${dmy(r.prevFrom)} — ${dmy(r.prevTo)})`);
+    `Карта продаж: районы ${dmy(r.from)} — ${dmy(r.to)} (прошлый период ${dmy(r.prevFrom)} — ${dmy(r.prevTo)})`,
+    { sum: ["Магазинов", "Заказывают", "Перестали заказывать", "Не заказывают", "Без координат", "Выручка", "Прошлый период"] });
   };
   const exportSilent = () => {
     if (!r) return;
@@ -132,7 +133,8 @@ export function SalesMapTab({ hub }: { hub?: PageAction }) {
       "Последний визит без заказа": s.lastNoOrder
         ? `${noOrderReasonText(isNoOrderReason(s.lastNoOrder.reason) ? s.lastNoOrder.reason : null, s.lastNoOrder.note, "ru")} (${dmy(s.lastNoOrder.date)})` : "",
     })), `karta-perestali-${r.from}_${r.to}`, "Перестали заказывать",
-    `Перестали заказывать ${dmy(r.from)} — ${dmy(r.to)}: за ${SALES_MAP_RULES.SILENT_LOOKBACK_DAYS} дней до периода заказывали, в периоде — нет`);
+    `Перестали заказывать ${dmy(r.from)} — ${dmy(r.to)}: за ${SALES_MAP_RULES.SILENT_LOOKBACK_DAYS} дней до периода заказывали, в периоде — нет`,
+    { sum: ["Выручка в прошлом периоде"] });
   };
 
   return (

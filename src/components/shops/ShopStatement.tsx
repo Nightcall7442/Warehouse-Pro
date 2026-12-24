@@ -199,6 +199,9 @@ export function ShopStatement({ shopId, period: controlled, onPeriodChange }: {
       `akt-sverki-${data.shop.id}-${period.from || "nachalo"}_${asOf}`,
       "Акт сверки",
       `Акт сверки взаимных расчётов за ${periodText} между ${isReady ? company.name : "нашей организацией"} и ${data.shop.name}`,
+      // Обороты и сальдо уже стоят строками. «ИТОГО» под ними складывало
+      // остаток после каждой операции — число, которого нет ни в одном акте.
+      { sum: [] },
     );
   };
 

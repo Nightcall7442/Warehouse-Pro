@@ -1,154 +1,65 @@
+import { ChevronRight, HandCoins } from "lucide-react";
+import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
-import { useLang } from "@/i18n";
+import { useTranslate } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
-import { QueryErrorFallback } from "@/components/QueryErrorFallback";
-import { COLORS } from "./constants";
+import { debtTone } from "@/lib/debtors-export";
+import { DebtAge } from "@/components/debts/DebtAge";
+import { SectionCard } from "@/components/SectionCard";
+import { SectionNotice } from "@/components/SectionNotice";
 
 /**
  * Вторая сторона расчётов: сколько должны НАМ и как давно.
- *
- * ── Чего не хватало ─────────────────────────────────────────────────────────
  *
  * Раздел назывался «Контрагенты и долги», а показывал только одну сторону —
  * наш долг перед заводом. Сколько должны нам, лежало в другом разделе
  * («Магазины») одним числом, и свести обе стороны человек мог только в уме.
  *
- * Хуже того, у чужого долга не было возраста. «Двенадцать миллионов» — это
- * может быть неделя нормальной отсрочки, а может быть полгода денег, которых
- * уже нет. Наш собственный долг перед поставщиком система при этом считала
- * подробно, со сроками и просрочкой.
- *
- * ── Почему строка «не привязано к заказу» показана отдельно ─────────────────
- *
- * Долг магазина складывается не только из заказов: бывают начисления и оплаты,
- * записанные прямо на магазин, и возвраты. У них нет своей даты обязательства,
- * состарить их нельзя. Промолчать об этом означало бы показать корзины,
- * которые не дают итог, — а отчёт, части которого не сходятся, хуже
- * отсутствующего. Поэтому разница названа своим именем и стоит в том же ряду.
+ * Здесь — итог и пятеро, кому звонить первыми. Весь список — в «Магазинах».
  */
-
-const BUCKETS = [
-  { key: "d0_7" as const,     ru: "до 7 дней",    uz: "7 kungacha",     tone: "ok" },
-  { key: "d8_30" as const,    ru: "8–30 дней",    uz: "8–30 kun",       tone: "ok" },
-  { key: "d31_60" as const,   ru: "31–60 дней",   uz: "31–60 kun",      tone: "warn" },
-  { key: "d60plus" as const,  ru: "больше 60",    uz: "60 kundan ko'p", tone: "bad" },
-];
-
-const toneColor = (tone: string) =>
-  tone === "bad" ? "var(--color-danger-text)"
-  : tone === "warn" ? "var(--color-warning-text)"
-  : "var(--color-text-primary)";
-
 export function ReceivablesPanel() {
-  const { lang } = useLang();
-  const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const t = useTranslate();
   const { fmt } = useCurrency();
+  const { data, isLoadingError, refetch } = trpc.shop.receivablesAging.useQuery();
 
-  const { data, isLoading, isLoadingError, refetch } = trpc.shop.receivablesAging.useQuery();
-
-  if (isLoadingError) return <QueryErrorFallback onRetry={refetch} />;
-  if (isLoading || !data) {
-    return <div className="h-40 rounded-2xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />;
+  if (isLoadingError) {
+    return <SectionNotice kind="error" message={t("Не удалось загрузить долги магазинов", "Do'konlar qarzini yuklab bo'lmadi")} onRetry={() => void refetch()} />;
   }
-
-  if (data.totalDebt === 0 && data.shops.length === 0) {
-    return (
-      <div className="neo-card-sm text-center" style={{ padding: "28px" }}>
-        <p style={{ color: COLORS.textPrimary, fontWeight: 600, margin: 0 }}>
-          {t("Магазины ничего не должны", "Do'konlar qarzdor emas")}
-        </p>
-        <p style={{ color: COLORS.textTertiary, fontSize: "13px", margin: "6px 0 0" }}>
-          {t("Долг появляется, когда заказ отгружен в долг или доставлен без полной оплаты.",
-             "Qarz buyurtma qarzga jo'natilganda yoki to'liq to'lovsiz yetkazilganda paydo bo'ladi.")}
-        </p>
-      </div>
-    );
-  }
-
-  const bucketRows = BUCKETS.map(b => ({ ...b, amount: data.buckets[b.key] }));
-  const oldest = data.shops.filter(s => (s.oldestDays ?? 0) > 30 && s.debt > 0).slice(0, 5);
+  // Самые СТАРЫЕ: сервер отдаёт по сумме, и под этим заголовком стояли самые большие.
+  const oldest = (data?.shops ?? []).filter(s => s.debt > 0 && (s.oldestDays ?? 0) > 30)
+    .sort((a, b) => (b.oldestDays ?? 0) - (a.oldestDays ?? 0)).slice(0, 5);
 
   return (
-    <div className="section-card" style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
-            {t("Должны нам", "Bizga qarzdor")}
-          </div>
-          <div style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.02em", color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
-            {fmt(data.totalDebt)}
-          </div>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
-            {t("Должников", "Qarzdorlar")}
-          </div>
-          <div style={{ fontSize: "17px", fontWeight: 600, color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>
-            {data.debtorCount}
-          </div>
-        </div>
-      </div>
-
-      {/*
-        Полоса возраста: доля старого долга видна раньше, чем прочитаны числа.
-        Именно она и есть ответ на вопрос «деньги в обороте или уже нет».
-      */}
-      {data.totalDebt > 0 && (
-        <div style={{ display: "flex", height: "8px", borderRadius: "999px", overflow: "hidden", background: "var(--color-surface-light)" }}>
-          {bucketRows.filter(b => b.amount > 0).map(b => (
-            <div
-              key={b.key}
-              title={`${t(b.ru, b.uz)}: ${fmt(b.amount)}`}
-              style={{
-                width: `${(b.amount / data.totalDebt) * 100}%`,
-                background: b.tone === "bad" ? "var(--color-danger)"
-                  : b.tone === "warn" ? "var(--color-warning)"
-                  : "var(--color-primary)",
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "10px" }}>
-        {bucketRows.map(b => (
-          <div key={b.key} style={{ background: "var(--color-surface-light)", borderRadius: "10px", padding: "10px 12px" }}>
-            <div style={{ fontSize: "12px", color: COLORS.textSecondary }}>{t(b.ru, b.uz)}</div>
-            <div style={{ fontSize: "15px", fontWeight: 600, color: toneColor(b.tone), fontVariantNumeric: "tabular-nums" }}>
-              {fmt(b.amount)}
+    <SectionCard icon={HandCoins} color="green" title={t("Магазины должны нам", "Do'konlar bizga qarzdor")} testId="receivables">
+      {!data ? <div className="rows-wait" aria-busy><i /><i /><i /></div>
+        : data.debtorCount === 0 ? (
+          <p className="quiet-line">{t("Магазины ничего не должны. Долг появляется, когда заказ отгружен в долг или доставлен без полной оплаты.",
+            "Do'konlar qarzdor emas. Qarz buyurtma qarzga jo'natilganda yoki to'liq to'lovsiz yetkazilganda paydo bo'ladi.")}</p>
+        ) : (
+          <div className="report-debts">
+            <div className="report-total">
+              <strong>{fmt(data.totalDebt)}</strong>
+              <small>{t(`Должников: ${data.debtorCount}`, `Qarzdorlar: ${data.debtorCount}`)}</small>
+            </div>
+            <DebtAge buckets={data.buckets} unattributed={data.unattributed} />
+            <div>
+              {oldest.length > 0 && <h3 className="modal-section">{t("Самые старые долги", "Eng eski qarzlar")}</h3>}
+              <div className="pick-box" data-h="free">
+                {oldest.map(s => (
+                  <Link key={s.shopId} to={`/shops/${s.shopId}`} className="line-row" data-testid="oldest-debt">
+                    <span>
+                      <b>{s.shopName}</b>
+                      <small><i data-tone={debtTone(s.oldestDays)}>{t(`${s.oldestDays} дн.`, `${s.oldestDays} kun`)}</i>{s.agentName && ` · ${s.agentName}`}</small>
+                    </span>
+                    <strong>{fmt(s.debt)}</strong>
+                    <ChevronRight size={16} aria-hidden />
+                  </Link>
+                ))}
+                <Link to="/shops?debtors=1" className="line-row"><span><b>{t("Все должники", "Barcha qarzdorlar")}</b></span><ChevronRight size={16} aria-hidden /></Link>
+              </div>
             </div>
           </div>
-        ))}
-      </div>
-
-      {data.unattributed !== 0 && (
-        <p style={{ fontSize: "12px", color: COLORS.textTertiary, margin: 0 }}>
-          {t("Не привязано к заказу", "Buyurtmaga bog'lanmagan")}: <b style={{ color: COLORS.textPrimary }}>{fmt(data.unattributed)}</b>
-          {" — "}
-          {t("ручные начисления, оплаты без заказа и возвраты. Возраст у них не считается.",
-             "qo'lda kiritilgan hisoblar, buyurtmasiz to'lovlar va qaytarishlar. Ularning yoshi hisoblanmaydi.")}
-        </p>
-      )}
-
-      {oldest.length > 0 && (
-        <div>
-          <div style={{ marginBottom: "8px", fontSize: "13px", fontWeight: 600, color: COLORS.textSecondary }}>
-            {t("Самые старые долги", "Eng eski qarzlar")}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            {oldest.map(s => (
-                <div key={s.shopId} style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "baseline" }}>
-                  <span style={{ fontSize: "13px", color: COLORS.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {s.shopName}
-                  </span>
-                  <span style={{ fontSize: "12px", color: COLORS.textTertiary, whiteSpace: "nowrap" }}>
-                    {s.oldestDays} {t("дн.", "kun")} · <b style={{ color: COLORS.textPrimary, fontVariantNumeric: "tabular-nums" }}>{fmt(s.debt)}</b>
-                  </span>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+    </SectionCard>
   );
 }

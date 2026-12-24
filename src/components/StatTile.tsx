@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { KpiIcon, type KpiColor } from "./KpiIcon";
+import { formatPct } from "@/lib/format";
 
 /**
  * Плитка показателя — одна на всю программу: значок и подпись в строке, под
@@ -34,7 +35,7 @@ export function StatTile({ icon, color = "amber", label, value, suffix, note, no
         {delta !== undefined && delta !== 0 && (
           <span className={`delta ${delta > 0 ? "delta-up" : "delta-down"}`}>
             {delta > 0 ? <ArrowUpRight size={12} strokeWidth={2.5} /> : <ArrowDownRight size={12} strokeWidth={2.5} />}
-            {Math.abs(delta).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%
+            {formatPct(Math.abs(delta))}
           </span>
         )}
       </span>

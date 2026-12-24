@@ -1,4 +1,5 @@
 import type { SalesArea, SalesAreaStatus, SalesShopState } from "@contracts/sales-map";
+import { formatPct } from "@/lib/format";
 
 /** Цвета и слова «Карты продаж», общие для её разделов. */
 export const STATUS_PILL: Record<SalesAreaStatus, string> = {
@@ -12,7 +13,7 @@ export const STATE_DOT: Record<SalesShopState, string> = {
 export const LIGHT_DOT = { red: "var(--color-danger)", yellow: "var(--color-warning)", green: "var(--color-success)" } as const;
 
 export const plainMoney = (n: number) => Math.round(n).toLocaleString("ru-RU");
-export const pctSigned = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%`;
+export const pctSigned = (v: number) => formatPct(v, { signed: true });
 /** Изменение для столбца: от удвоения — «×52,5», а не «+5147%». */
 export const changeLabel = (v: number) => (v >= 100 ? `×${String(Math.round((100 + v) / 10) / 10).replace(".", ",")}` : pctSigned(v));
 export const changeColor = (v: number | null) => (v == null ? "var(--color-text-tertiary)" : v < 0 ? "var(--color-danger-text)" : "var(--color-success-text)");

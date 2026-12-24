@@ -4,6 +4,7 @@ import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
 import { initials, type Fmt, type PeriodKind, type SalaryRow, type T } from "./salary-model";
+import { formatPct } from "@/lib/format";
 
 /** Кружок с инициалами: круг отличает человека от товара и склада, у которых плитка. */
 export function Avatar({ name }: { name: string }) {
@@ -12,7 +13,7 @@ export function Avatar({ name }: { name: string }) {
 
 export function RoleLine({ row, lang }: { row: SalaryRow; lang: string }) {
   const rate = Number(row.commissionAmount) > 0 ? row.commissionRate : 0;
-  return <span className="cell-sub">{labelled(ROLE_LABEL, row.role, lang === "uz" ? "uz" : "ru")}{rate > 0 && ` · ${rate}%`}</span>;
+  return <span className="cell-sub">{labelled(ROLE_LABEL, row.role, lang === "uz" ? "uz" : "ru")}{rate > 0 && ` · ${formatPct(rate, { digits: 2 })}`}</span>;
 }
 
 /**

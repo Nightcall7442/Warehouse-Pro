@@ -1,14 +1,15 @@
 import { escapeHtml } from "@/lib/export";
-import { formatQty } from "@/lib/format";
+import { formatPct, formatQty } from "@/lib/format";
+import type { BookSheet } from "@/lib/excel-book";
 import { unitShort } from "@/lib/units";
 import { rangeText } from "@/lib/date-range";
 import { PAYMENT_MAP, delta } from "./report-constants";
 import type { PeriodTotals } from "./OverviewTab";
 
 /*
-  «Сводка» и «Печать» страницы «Отчёты» — снимок того, что на экране: разделы
-  один под другим. Каталог выгрузок устроен иначе: там один отчёт — один файл с
-  настоящими заголовками колонок.
+  «Сводка» и «Печать» страницы «Отчёты» — снимок того, что на экране: в файле
+  раздел — свой лист, на бумаге разделы идут один под другим. Каталог выгрузок
+  устроен иначе: там один отчёт — один файл.
 */
 
 type Num = number | string | null | undefined;
@@ -45,53 +46,81 @@ export function totalsOf(rows: { orderCount: number; totalRevenue: number | stri
 /** Подпись своего периода раздела — или пусто, если он идёт за страницей. */
 export const ownNote = (sp: { own: boolean; from: string; to: string }) => (sp.own ? ` (${rangeText(sp.from, sp.to)})` : "");
 
-/** Подпись сравнения для файла: процент без прошлого числа ничего не говорит. */
+/** Подпись сравнения для печати: процент без прошлого числа ничего не говорит. */
 const compareText = (current: number, previous: number | null | undefined) => {
   const d = delta(current, previous);
-  if (!d) return "—";
-  return `${d.pct > 0 ? "+" : ""}${d.pct.toFixed(1)}% (было ${Math.round(d.previous).toLocaleString("ru-RU")})`;
+  return d ? `${formatPct(d.pct, { signed: true })} (было ${Math.round(d.previous).toLocaleString("ru-RU")})` : "—";
 };
 
-export function snapshotRows(d: SnapshotData): Record<string, string | number | null>[] {
-  const rows: Record<string, string | number | null>[] = [];
+const money = (n: Num) => Number(Number(n ?? 0).toFixed(2));
+/** Изменение для клетки — числом: «+36,2% (было 6 210 000)» словами Excel не сортирует. */
+const change = (current: number | null, previous: number | null | undefined) => {
+  const d = current === null ? null : delta(current, previous);
+  return d ? Number(d.pct.toFixed(1)) : "";
+};
+
+/**
+ * «Сводка» файлом: каждый раздел экрана — свой лист.
+ *
+ * Разделы стояли один под другим в общих колонках «Показатель», «Значение» и
+ * «» — без названия, и суммы уходили в них текстом: =СУММ давала ноль, а
+ * отсортировать магазины по выручке было нельзя.
+ */
+export function snapshotSheets(d: SnapshotData): BookSheet[] {
+  const sheets: BookSheet[] = [];
   const { totals, previous, debt, summary, byShop, topProducts, byPayment, agents } = d;
+  const period = rangeText(d.from, d.to), before = rangeText(d.prevFrom, d.prevTo);
+  /** Раздел со своим сроком подписан им, остальные — сроком страницы. */
+  const own = (title: string, note: string) => `${title}${note || ` (${period})`}`;
+  const WAS = `Было ${before}`;
 
+  const main: BookSheet["rows"] = [];
   if (totals) {
-    // И число, и подпись — про один и тот же промежуток, рядом — с чем его сравнивают.
-    rows.push({ Раздел: "СВОДКА", Показатель: `Период`, Значение: `${d.from} — ${d.to}`, "": `предыдущий: ${d.prevFrom} — ${d.prevTo}` });
-    rows.push({ Раздел: "", Показатель: "Выручка", Значение: totals.revenue.toFixed(2), "": compareText(totals.revenue, previous?.revenue) });
-    rows.push({ Раздел: "", Показатель: "Заказов", Значение: totals.orders, "": compareText(totals.orders, previous?.orders) });
-    rows.push({ Раздел: "", Показатель: "Средний чек", Значение: totals.avgOrder === null ? "—" : totals.avgOrder.toFixed(2), "": totals.avgOrder === null ? "—" : compareText(totals.avgOrder, previous?.avgOrder) });
+    const line = (name: string, now: number | null, was: number | null | undefined) =>
+      main.push({ Показатель: name, Значение: now === null ? "—" : money(now), [WAS]: was == null ? "" : money(was), "Изменение, %": change(now, was) });
+    line("Выручка", totals.revenue, previous?.revenue);
+    line("Заказов", totals.orders, previous?.orders);
+    line("Средний чек", totals.avgOrder, previous?.avgOrder);
   }
-  if (debt) rows.push({ Раздел: "", Показатель: "Зависло в долгах (на сейчас)", Значение: debt.total.toFixed(2), "": `магазинов: ${debt.shopCount}` });
-  if (summary) {
-    rows.push({ Раздел: "", Показатель: "Агентов", Значение: summary.totalAgents, "": `на связи: ${summary.activeNow}` });
-    rows.push({ Раздел: "", Показатель: "Визитов сегодня", Значение: summary.visitsToday, "": "" });
-  }
+  const now = (name: string, value: number) => main.push({ Показатель: name, Значение: value });
+  if (debt) { now("Долг магазинов, на сейчас", money(debt.total)); now("Магазинов с долгом", debt.shopCount); }
+  if (summary) { now("Агентов", summary.totalAgents); now("Агентов на связи", summary.activeNow); now("Визитов сегодня", summary.visitsToday); }
+  if (main.length > 0) sheets.push({ name: "Сводка", title: `Сводка за ${period}`, rows: main, sum: [] });
 
-  if (byShop && byShop.length > 0) {
-    rows.push({ Раздел: `ПРОДАЖИ ПО МАГАЗИНАМ${d.notes.shops}`, Показатель: "Магазин", Значение: "Выручка", "": "Заказов" });
-    for (const s of byShop) rows.push({ Раздел: "", Показатель: s.shopName ?? "—", Значение: Number(s.revenue ?? 0).toFixed(2), "": s.orderCount ?? 0 });
-  }
-  if (topProducts && topProducts.length > 0) {
-    rows.push({ Раздел: `ТОП ТОВАРОВ${d.notes.products}`, Показатель: "Товар", Значение: "Продано", "": "Выручка" });
-    // С единицей и дробью: «.toFixed(0)» превращал 25,5 кг в «26». Бумага — по-русски.
-    for (const p of topProducts) rows.push({ Раздел: "", Показатель: p.productName ?? "—", Значение: `${formatQty(p.totalQty)} ${unitShort(p.unit)}`, "": Number(p.totalRevenue ?? 0).toFixed(2) });
-  }
-  if (byPayment && byPayment.length > 0) {
-    rows.push({ Раздел: `СПОСОБЫ ОПЛАТЫ${d.notes.payments}`, Показатель: "Способ", Значение: "Выручка", "": "Маржа, %" });
-    for (const p of byPayment) rows.push({ Раздел: "", Показатель: payLabel(p.paymentMethod), Значение: Number(p.revenue ?? 0).toFixed(2), "": Number(p.grossMarginPct ?? 0).toFixed(1) });
-  }
-  if (agents && agents.length > 0) {
-    rows.push({ Раздел: "АГЕНТЫ", Показатель: "Агент", Значение: "Выручка", "": `К прошлым ${d.days} дн.` });
-    for (const a of agents) rows.push({ Раздел: "", Показатель: a.agentName ?? `Агент #${a.agentId}`, Значение: a.revenue.toFixed(2), "": compareText(a.revenue, a.prevRevenue) });
-  }
+  if (byShop?.length) sheets.push({
+    name: "Магазины", title: own("Продажи по магазинам", d.notes.shops), sum: ["Выручка", "Заказов"],
+    rows: byShop.map(s => ({ Магазин: s.shopName ?? "—", Выручка: money(s.revenue), Заказов: Number(s.orderCount ?? 0) })),
+  });
+  if (topProducts?.length) sheets.push({
+    name: "Товары", title: own("Топ товаров", d.notes.products), sum: ["Выручка"],
+    rows: topProducts.map(p => ({
+      Товар: p.productName ?? "—", Код: p.productCode ?? "",
+      Продано: Number(Number(p.totalQty ?? 0).toFixed(3)), "Ед.": unitShort(p.unit), Выручка: money(p.totalRevenue),
+    })),
+  });
+  if (byPayment?.length) sheets.push({
+    name: "Способы оплаты", title: own("По способу оплаты", d.notes.payments), sum: ["Выручка", "Заказов"],
+    rows: byPayment.map(p => ({
+      "Способ оплаты": payLabel(p.paymentMethod), Выручка: money(p.revenue), Заказов: Number(p.orderCount ?? 0),
+      "Маржа, %": Number(Number(p.grossMarginPct ?? 0).toFixed(1)),
+    })),
+  });
+  if (agents?.length) sheets.push({
+    name: "Агенты", title: `Агенты (${period})`, sum: ["Заказов", "Выручка", WAS],
+    rows: agents.map(a => ({
+      Агент: a.agentName ?? `Агент #${a.agentId}`, Заказов: a.orders, "Средний чек": money(a.avgOrderValue),
+      Выручка: money(a.revenue), [WAS]: a.prevRevenue === null ? "" : money(a.prevRevenue), "Изменение, %": change(a.revenue, a.prevRevenue),
+    })),
+  });
   if (debt && debt.top.length > 0) {
     // Десятка: полный перечень должников — своя карточка «Долги магазинов» в каталоге.
-    rows.push({ Раздел: "БОЛЬШЕ ВСЕХ ДОЛЖНЫ", Показатель: "Магазин", Значение: "Долг", "": `всего должников: ${debt.shopCount}` });
-    for (const s of debt.top.slice(0, 10)) rows.push({ Раздел: "", Показатель: s.name, Значение: s.debt.toFixed(2), "": "" });
+    const top = debt.top.slice(0, 10);
+    sheets.push({
+      name: "Должники", title: debt.shopCount > top.length ? `Больше всех должны — ${top.length} из ${debt.shopCount}` : "Должны магазины", sum: ["Долг"],
+      rows: top.map(s => ({ Магазин: s.name, Долг: money(s.debt) })),
+    });
   }
-  return rows;
+  return sheets;
 }
 
 const payLabel = (method: string) => (PAYMENT_MAP[method] ?? { label: method }).label;
@@ -136,7 +165,7 @@ export function snapshotHtml(d: SnapshotData): string {
   }
   if (byPayment && byPayment.length > 0) {
     html += section(`По способу оплаты${d.notes.payments}`, ["Способ", "Выручка", "Заказов", "Маржа, %"],
-      byPayment.map(p => [esc(payLabel(p.paymentMethod)), num(Number(p.revenue ?? 0)), String(Number(p.orderCount ?? 0)), Number(p.grossMarginPct ?? 0).toFixed(1)]), [1, 2, 3]);
+      byPayment.map(p => [esc(payLabel(p.paymentMethod)), num(Number(p.revenue ?? 0)), String(Number(p.orderCount ?? 0)), formatQty(p.grossMarginPct, 1)]), [1, 2, 3]);
   }
   if (agents && agents.length > 0) {
     html += section("Агенты", ["Агент", "Заказы", "Средний чек", "Выручка", `К прошлым ${d.days} дн.`],

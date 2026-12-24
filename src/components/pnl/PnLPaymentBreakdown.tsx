@@ -10,6 +10,7 @@ import { ChartTooltip } from "./ChartTooltip";
 import { MarginPill } from "./MarginPill";
 import { SectionHeader } from "./SectionHeader";
 import { F, COLORS, monthLabel, paymentLabel, PAYMENT_COLORS, PAYMENT_ORDER, profitInk } from "./styles";
+import { formatPct } from "@/lib/format";
 
 interface PaymentBreakdownRow {
   paymentMethod: string;
@@ -103,7 +104,7 @@ export function PnLPaymentBreakdown({
                     </>} />
                 ))}
               </div>
-              <p className="report-sum"><span>{t("ИТОГО", "JAMI")}<small>{t("прибыль", "foyda")} {fmt(totalProfit)} · {totalMargin.toFixed(0)}% · {orders(totalOrders)}</small></span><b>{fmt(totalRevenue)}</b></p>
+              <p className="report-sum"><span>{t("ИТОГО", "JAMI")}<small>{t("прибыль", "foyda")} {fmt(totalProfit)} · {formatPct(totalMargin, { digits: 0 })} · {orders(totalOrders)}</small></span><b>{fmt(totalRevenue)}</b></p>
             </>
           ) : (
             <table className="report-table">
@@ -135,7 +136,7 @@ export function PnLPaymentBreakdown({
                   <td className="num">{fmt(totalRevenue)}{tablet && <small>{t("себест.", "tannarx")} {fmt(totalCogs)}</small>}</td>
                   {!tablet && <td className="num" data-quiet>{fmt(totalCogs)}</td>}
                   <td className="num" style={{ color: profitInk(totalProfit) }}>{fmt(totalProfit)}</td>
-                  <td className="num">{totalMargin.toFixed(0)}%</td>
+                  <td className="num">{formatPct(totalMargin, { digits: 0 })}</td>
                   <td className="num">{totalOrders}</td>
                 </tr>
               </tfoot>

@@ -19,6 +19,7 @@ import { CHART_PALETTE } from "@/lib/chartTheme";
 import { plural } from "@/lib/plural";
 import { unitShort } from "@/lib/units";
 import { notify } from "@/lib/toast";
+import { formatPct } from "@/lib/format";
 
 /*
   Цвета долей берутся из общей палитры, а не собираются здесь: в местном списке
@@ -243,7 +244,7 @@ export default function WarehouseReports() {
             {totalValue > 0 && (
               <small className="stock-rate" style={{ color: signTone(margin) }}>
                 {margin > 0 ? <ArrowUpRight size={14} /> : margin < 0 ? <ArrowDownRight size={14} /> : <Minus size={14} />}
-                {Math.abs((margin / totalValue) * 100).toLocaleString("ru", { maximumFractionDigits: 1 })}%
+                {formatPct(Math.abs((margin / totalValue) * 100))}
               </small>
             )}
           </span>

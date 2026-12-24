@@ -70,13 +70,14 @@ export function monthCells(month: string, weekStartsOn: number = 1): (string | n
   return cells;
 }
 
-const human = (day: string) => day.split("-").reverse().join(".");
+/** «2026-12-24» → «24.12.2026»: так день печатают на экране и на бумаге. */
+export const dayText = (day: string) => day.split("-").reverse().join(".");
 
 /** Подпись выбранного периода: «13.09.2026 — 13.10.2026», один день — одной датой. */
 export function rangeText(from: string, to: string): string {
-  if (from && to) return from === to ? human(from) : `${human(from)} — ${human(to)}`;
-  if (from) return `${human(from)} —`;
-  if (to) return `— ${human(to)}`;
+  if (from && to) return from === to ? dayText(from) : `${dayText(from)} — ${dayText(to)}`;
+  if (from) return `${dayText(from)} —`;
+  if (to) return `— ${dayText(to)}`;
   return "";
 }
 

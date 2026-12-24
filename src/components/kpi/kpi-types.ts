@@ -1,3 +1,4 @@
+import { formatPct } from "@/lib/format";
 /** Общее для страницы показателей: формы ответов, периоды, оценки. */
 
 export type KpiPeriod = "week" | "month" | "quarter";
@@ -73,4 +74,4 @@ export const periodText = (period: string) =>
     `${d1}.${m1}${y1 === y2 ? "" : `.${y1}`} — ${d2}.${m2}.${y2}`);
 
 /** «85,7%» — с запятой, как пишут по-русски и по-узбекски. */
-export const pct = (v: number) => `${v.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%`;
+export const pct = (v: number) => formatPct(v);

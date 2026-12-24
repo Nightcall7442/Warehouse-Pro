@@ -1,5 +1,7 @@
 import { startOfMonth, startOfWeek, subDays } from "date-fns";
 import { bizNow, format } from "@/lib/business-time";
+import { dayText, rangeText } from "@/lib/date-range";
+import { labelled, ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/entity-labels";
 import type { OrderSortKey, OrderSortDir } from "@contracts/order-list";
 import { CLOSED_ORDER_STATUSES, OPEN_ORDER_STATUSES } from "@contracts/constants";
 
@@ -175,10 +177,23 @@ export function shownMoney(v: OrdersView, report?: Totals, queue?: Totals, total
   return { sum, cancelled: cancelledCount, deleted: Math.max(0, total - deliveredCount - cancelledCount - returnedCount) };
 }
 
-/** Заголовок выгрузки — по-русски, это бумага. */
-export function exportTitle(v: OrdersView, p: Period): string {
-  const what = v.status === "money" ? "Ждут расчёта" : v.section === "archive" ? "Архив заказов" : "Активные заказы";
-  const when = p.dateFrom && p.dateTo ? `${p.dateFrom} — ${p.dateTo}`
-    : p.dateFrom ? `с ${p.dateFrom}` : p.dateTo ? `по ${p.dateTo}` : "без периода";
-  return `${what} · ${when}`;
+/**
+ * Заголовок выгрузки — по-русски, это бумага.
+ *
+ * Говорит всё, чем сужена таблица: файл одного агента или одних «Новых»
+ * назывался «Активные заказы · без периода», и его пересылали как все заказы.
+ * Имена берутся из самих строк: в условиях лежат только номера.
+ */
+export function exportTitle(v: OrdersView, list: ReturnType<typeof ordersQuery>["list"], rows: { agentName?: string | null; courierName?: string | null }[] = []): string {
+  const names = (key: "agentName" | "courierName") => [...new Set(rows.map(r => r[key]).filter(Boolean))].join(", ");
+  const { dateFrom: from, dateTo: to } = list;
+  return [
+    v.status === "money" ? "Ждут расчёта" : v.section === "archive" ? "Архив заказов" : "Активные заказы",
+    list.status && labelled(ORDER_STATUS_LABEL, list.status),
+    list.paymentMethod && labelled(PAYMENT_METHOD_LABEL, list.paymentMethod),
+    list.agentIds && names("agentName"),
+    list.courierId && names("courierName"),
+    list.search && `поиск «${list.search}»`,
+    from && to ? rangeText(from, to) : from ? `с ${dayText(from)}` : to ? `по ${dayText(to)}` : "без периода",
+  ].filter(Boolean).join(" · ");
 }

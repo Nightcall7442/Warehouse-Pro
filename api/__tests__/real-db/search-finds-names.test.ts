@@ -48,6 +48,13 @@ describe.skipIf(!hasRealDb)("поиск находит то, что видно �
     expect(await shopsFound("90 123 45 67")).toEqual(["Do'stlik savdo"]);
     expect(await shopsFound("8899")).toEqual(["Скидка 50% всегда"]);
   });
+  it("у магазина в списке названа его территория; без территории — пусто, строка не пропадает", async () => {
+    const [south] = await d().insert(schema.territories).values({ tenantId: s.tenantId, name: "Юг" });
+    await d().insert(schema.shops).values({ tenantId: s.tenantId, name: "Точка на юге", territoryId: Number(south.insertId) });
+    const { data } = await (await import("../../shop-router")).shopRouter.createCaller(ctxFor(db, s.tenantId, ceoId, "ceo")).list({ pageSize: 100 });
+    const place = (name: string) => data.find(x => x.name === name)?.territoryName;
+    expect([place("Точка на юге"), place("Do'stlik savdo")]).toEqual(["Юг", null]);
+  });
   it("сотрудник — по почте, телефону и имени с апострофом", async () => {
     expect(await peopleFound("oktam@")).toEqual(["Oʻktam Akbarov"]);
     expect(await peopleFound("915556677")).toEqual(["Oʻktam Akbarov"]);

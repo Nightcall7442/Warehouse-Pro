@@ -105,9 +105,11 @@ export default function AgentKpi() {
     const rows = (allKpi ?? []).map((a, i) => ({
       "#": i + 1, "Агент": a.agentName, "Балл": a.kpiScore, "Грейд": a.kpiGrade,
       "Заказы": a.orderCount, "Выручка": a.revenue,
-      "Визиты": `${a.visitedPlans}/${a.totalPlans}`, "Без GPS": noGps(a) ? "да" : "нет",
+      "Визиты": a.visitedPlans, "Визитов в плане": a.totalPlans, "Без GPS": noGps(a) ? "да" : "нет",
     }));
-    await exportToExcel(rows, `kpi-agents-${period}`, "KPI Агентов", `KPI ${period}`);
+    // «KPI month» — ключ программы, а не слово человека.
+    await exportToExcel(rows, `kpi-agents-${period}`, "KPI Агентов", `KPI агентов: ${PERIODS.find(p => p.value === period)?.ru.toLowerCase() ?? period}`,
+      { sum: ["Заказы", "Выручка", "Визиты", "Визитов в плане"] });
   }, [allKpi, isSupervisor, period]);
 
   const title = isSupervisor ? t("KPI Агентов", "Agentlar KPI") : isCourier ? t("Мои доставки", "Yetkazishlarim") : t("KPI Агента", "Agent KPI");

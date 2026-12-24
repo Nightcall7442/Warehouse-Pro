@@ -1,8 +1,9 @@
 import { escapeHtml, exportToPDF } from "@/lib/export";
 import { loadExcelJs } from "@/lib/excel-library";
-import { formatQty } from "@/lib/format";
+import { argb, brandHex } from "@/lib/excel-book";
+import { formatPct, formatQty } from "@/lib/format";
+import { saveXlsx } from "@/lib/save-file";
 import { unitShort } from "@/lib/units";
-import { cssVar } from "@/lib/css-var";
 import { readableInk } from "@/lib/contrast";
 import { bizDateText } from "@/lib/business-time";
 import { paymentLabel } from "@/components/pnl/styles";
@@ -42,13 +43,6 @@ export interface PnlFile {
 /** Дата из «2026-08-14» в «14.08.2026» — для шапок отчётов. */
 export const human = (iso: string) => iso.split("-").reverse().join(".");
 const span = (p: { from: string; to: string }) => `${human(p.from)} — ${human(p.to)}`;
-/** Цвет шапки в файле — арендатора: ExcelJS переменных темы не понимает, поэтому значение читается в момент выгрузки. */
-function brandHex(): string {
-  const hex = cssVar("--color-primary", "").trim();
-  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#5b6d8a";
-}
-const argb = (hex: string) => "FF" + hex.replace("#", "").toUpperCase();
-
 const purchaseOf = (c: Totals) => c.purchaseExpenses ?? c.operatingExpenses;
 
 /*
@@ -231,19 +225,13 @@ export async function exportPnlExcel(d: PnlFile) {
     autoWidth(ws4, head4.number);
   }
 
-  const blob = new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `Доходы-и-расходы-${d.from}-${d.to}.xlsx`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveXlsx(await wb.xlsx.writeBuffer(), `Доходы-и-расходы-${d.from}-${d.to}.xlsx`);
 }
 
 /** Печать: валюта — из настроек организации и в заголовке колонки, а не у каждого числа. */
 export function printPnl(d: PnlFile) {
   const num = (n: number) => n.toLocaleString("ru");
-  const pct = (n: number) => `${n.toFixed(1)}%`;
+  const pct = (n: number) => formatPct(n);
   const cur = escapeHtml(d.symbol);
   const c = d.current;
   const tr = (cells: Array<string | number>, cls = "") => `<tr${cls && ` class="${cls}"`}>${cells.map((x, i) => `<td${i ? ' class="right"' : ""}>${x}</td>`).join("")}</tr>`;
@@ -272,7 +260,7 @@ export function printPnl(d: PnlFile) {
     html += table(`Сравнение с прошлым периодом (${span(d.prevPeriod)})`, ["Показатель", `Текущий, ${cur}`, `Прошлый, ${cur}`, "Изменение"],
       COMPARED.map(([label, key]) => {
         const delta = d.deltas?.[key];
-        return tr([label, num(c[key]), num(prev[key]), delta == null ? "—" : `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(1)}%`]);
+        return tr([label, num(c[key]), num(prev[key]), formatPct(delta, { signed: true })]);
       }));
   }
 

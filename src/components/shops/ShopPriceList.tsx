@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast";
 import { KpiIcon } from "@/components/KpiIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { errorText } from "@/lib/error-text";
+import { formatPct } from "@/lib/format";
 
 /*
   Прайс-лист магазина — на его карточке, а не только в настройках.
@@ -30,7 +31,7 @@ export function ShopPriceList({ shopId }: { shopId: number }) {
   const canManage = (user?.role === "ceo" || user?.role === "operator") && can("prices.manage");
   if (!q.data) return null;
   if (q.data.lists.length === 0 && !q.data.current) return null;
-  const label = (l: { name: string; markupPct: string | null }) => l.markupPct != null ? `${l.name} (${Number(l.markupPct) > 0 ? "+" : ""}${Number(l.markupPct)}%)` : l.name;
+  const label = (l: { name: string; markupPct: string | null }) => l.markupPct != null ? `${l.name} (${formatPct(l.markupPct, { digits: 2, signed: true })})` : l.name;
   return (
     <section className="section-card" data-testid="shop-price-list">
       <div className="section-card-head">

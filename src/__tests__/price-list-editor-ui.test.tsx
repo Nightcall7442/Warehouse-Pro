@@ -100,7 +100,7 @@ describe("цены", () => {
     show();
     fireEvent.change(cell(1), { target: { value: "7000" } });
     expect(cell(1).getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByTestId("price-margin-1").textContent).toBe("-12.5%");
+    expect(screen.getByTestId("price-margin-1").textContent).toBe("−12,5%");
   });
 });
 

@@ -12,6 +12,7 @@ import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { PercentField } from "@/components/price-lists/PercentField";
 import { errorText } from "@/lib/error-text";
 import { plural } from "@/lib/plural";
+import { formatPct } from "@/lib/format";
 
 /**
  * Прайс-листы: свои цены для магазина, категории или объёма.
@@ -157,7 +158,7 @@ export function PriceListSettings() {
               <p><b>{l.name}</b>{!l.isActive && <span className="state-pill">{t("выключен", "o'chirilgan")}</span>}<ChevronRight size={16} /></p>
               <small>
                 {TYPE_LABEL[l.type as ListType] ?? l.type}
-                {l.markupPct != null && <>{" · "}<b>{Number(l.markupPct) > 0 ? "+" : ""}{Number(l.markupPct)}%</b> {t("к карточке", "kartaga")}</>}
+                {l.markupPct != null && <>{" · "}<b>{formatPct(l.markupPct, { digits: 2, signed: true })}</b> {t("к карточке", "kartaga")}</>}
                 {" · "}{t("приоритет", "ustuvorlik")} {l.priority}
                 {" · "}{Number(l.itemCount)} {t(plural(Number(l.itemCount), "товар", "товара", "товаров"), "mahsulot")}
                 {" · "}{Number(l.shopCount)} {t(plural(Number(l.shopCount), "магазин", "магазина", "магазинов"), "do'kon")}

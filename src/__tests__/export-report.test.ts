@@ -98,7 +98,7 @@ describe("выгрузка в PDF", () => {
   it("выводит строки товаров и оборачиваемость", () => {
     const html = buildPDFHtml(report());
     expect(html).toContain("Печенье овсяное");
-    expect(html).toContain("0.4");
+    expect(html, "число на бумаге — с запятой").toContain("0,4");
   });
 
   it("название товара с разметкой экранируется", () => {

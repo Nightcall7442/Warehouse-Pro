@@ -7,11 +7,9 @@ import {
   formatShopsForExport,
   formatStockValuationForExport,
   formatProductsForExport,
-  formatAgentsForExport,
   formatDeadStockForExport,
   formatReorderForExport,
   formatUsersForExport,
-  formatPnLForExport,
 } from "@/lib/excel";
 
 /**
@@ -172,10 +170,21 @@ describe("приходы в отчёте", () => {
 });
 
 describe("магазины и оценка склада", () => {
-  it("строки магазинов собираются без потерь полей", () => {
-    const rows = formatShopsForExport([{ name: "Магазин 1" }, { name: "Магазин 2" }]);
-    expect(rows).toHaveLength(2);
-    expect(Object.values(rows[0]).join(" ")).not.toMatch(/undefined|NaN/);
+  it("магазины — строка на магазин, территория в каждой, долг числом", () => {
+    // Территория стояла отдельной строкой, между группами — пустая, долг —
+    // текстом: такой файл не фильтровался и обратно не загружался.
+    const rows = formatShopsForExport([
+      { name: "Янги бозор", territoryName: null, debt: "1500.50" },
+      { name: "Рахмат", territoryName: "Чиланзар", debt: "0.00", vatPayer: true, taxId: "301234567" },
+      { name: "Барака", territoryName: "Чиланзар", debt: null },
+      { name: "Олма", territoryName: "Алмазар" },
+    ]);
+    expect(rows.map(r => [r["Территория"], r["Название"]])).toEqual([
+      ["Алмазар", "Олма"], ["Чиланзар", "Барака"], ["Чиланзар", "Рахмат"], ["", "Янги бозор"],
+    ]);
+    expect(rows.map(r => r["Долг"])).toEqual([0, 0, 0, 1500.5]);
+    expect([rows[2]["ИНН/ПИНФЛ"], rows[2]["Плательщик НДС"], rows[0]["Плательщик НДС"]]).toEqual(["301234567", "да", "нет"]);
+    expect(rows.flatMap(r => Object.values(r)).join(" ")).not.toMatch(/undefined|null|NaN/);
   });
 
   it("оценка склада не роняет строки без цены", () => {
@@ -185,7 +194,7 @@ describe("магазины и оценка склада", () => {
   });
 });
 
-describe("товары и агенты в отчёте", () => {
+describe("товары в отчёте", () => {
   it("вес показывается с тремя знаками, а порог целым", () => {
     // Вес в килограммах: 0.125 и 0.13 — разные упаковки, округление до сотых
     // склеило бы их. Порог заказа дробным не бывает.
@@ -201,20 +210,6 @@ describe("товары и агенты в отчёте", () => {
     expect(row["Цена"]).toBe(0);
     expect(row["Себестоимость"]).toBe(0);
     expect(Object.values(row).join(" ")).not.toMatch(/undefined|NaN/);
-  });
-
-  it("агент без имени показывается по номеру, а не пустой строкой", () => {
-    // Строка без подписи в отчёте по агентам не даёт понять, о ком речь.
-    const [row] = formatAgentsForExport([{ agentId: 7, visits: 3, orders: 2, revenue: "150000" }], 30);
-    expect(row["Агент"]).toBe("Agent #7");
-    expect(row["№"]).toBe(1);
-    expect(row["Период"]).toBe("30 дней");
-    expect(row["Выручка"]).toBe(150000);
-  });
-
-  it("нумерация в отчёте по агентам сквозная", () => {
-    const rows = formatAgentsForExport([{ agentId: 1 }, { agentId: 2 }, { agentId: 3 }], 7);
-    expect(rows.map(r => r["№"])).toEqual([1, 2, 3]);
   });
 });
 
@@ -251,41 +246,5 @@ describe("пользователи в отчёте", () => {
     const [row] = formatUsersForExport([{ name: "Новый", email: "a@b.uz", role: "agent" }]);
     expect(row["Последний вход"]).toBe("");
     expect(Object.values(row).join(" ")).not.toMatch(/Invalid|undefined|NaN/);
-  });
-});
-
-describe("отчёт о прибыли", () => {
-  const base = {
-    revenue: 1_000_000, cogs: 600_000, grossProfit: 400_000, grossMargin: 40,
-    transportExpenses: 50_000, netProfit: 350_000, netMargin: 35,
-  };
-
-  it("маржа выводится со знаком процента", () => {
-    const rows = formatPnLForExport({ ...base, products: [] });
-    const margin = rows.find(r => r["Показатель"] === "Валовая маржа");
-    expect(margin?.["Сумма"]).toBe("40.0%");
-  });
-
-  it("прибыль по товару считается как выручка минус себестоимость", () => {
-    // Значение не приходит с сервера — его вычисляют здесь, поэтому ошибка
-    // была бы незаметной: в отчёте просто стояло бы другое число.
-    const rows = formatPnLForExport({
-      ...base,
-      products: [{ productName: "Кетчуп", totalQty: "100", totalRevenue: "500000", totalCost: "300000" }],
-    });
-    const row = rows.find(r => r["Показатель"] === "Кетчуп");
-    expect(row?.["Прибыль"]).toBe("200000");
-    expect(row?.["Выручка"]).toBe("500000");
-  });
-
-  it("товар без выручки не даёт деления на ноль", () => {
-    // margin = profit / revenue; при нулевой выручке это NaN, и в отчёте
-    // появилось бы «NaN%» вместо числа.
-    const rows = formatPnLForExport({
-      ...base,
-      products: [{ productName: "Не продавался", totalQty: "0", totalRevenue: "0", totalCost: "0" }],
-    });
-    const row = rows.find(r => r["Показатель"] === "Не продавался");
-    expect(Object.values(row ?? {}).join(" ")).not.toMatch(/NaN|Infinity/);
   });
 });

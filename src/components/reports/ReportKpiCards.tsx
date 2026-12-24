@@ -2,6 +2,7 @@ import { memo } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { colorMix } from "@/lib/color-mix";
 import { F, COLORS } from "./report-constants";
+import { formatPct } from "@/lib/format";
 
 /**
  * Цвет плитки — имя из палитры темы, а не готовая строка стиля.
@@ -88,7 +89,7 @@ export const KpiCard = memo(function KpiCard({ label, value, icon, tone, compari
               fontSize: "12px", fontWeight: 700, fontVariantNumeric: "tabular-nums",
             }}>
               <DirIcon size={12} aria-hidden />
-              {pct > 0 ? "+" : ""}{pct.toFixed(pct > -10 && pct < 10 ? 1 : 0)}%
+              {formatPct(pct, { digits: Math.abs(pct) < 10 ? 1 : 0, signed: true })}
             </span>
           )}
           <span style={{ fontSize: "12px", color: COLORS.textSecondary, fontFamily: F.body }}>

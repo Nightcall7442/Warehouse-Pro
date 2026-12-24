@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, Cell,
 } from "recharts";
 import { compactNumber } from "@/lib/compact-number";
-import { formatQty } from "@/lib/format";
+import { formatPct, formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-width";
@@ -102,7 +102,7 @@ export const SalesTab = memo(function SalesTab({
                       но и «где на них зарабатываем» — долг даёт выручку и съедает прибыль. */}
                   <small>
                     {p.orderCount} {t("заказов", "buyurtma")}
-                    {p.grossMarginPct !== undefined && <> · {t("маржа", "marja")} <b>{p.grossMarginPct.toFixed(1)}%</b></>}
+                    {p.grossMarginPct !== undefined && <> · {t("маржа", "marja")} <b>{formatPct(p.grossMarginPct)}</b></>}
                   </small>
                 </div>
               );

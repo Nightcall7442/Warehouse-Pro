@@ -22,10 +22,15 @@
    замолчать тоже: отчёт, части которого не дают итог, хуже отсутствующего.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+import { formatQty } from "./format";
+
 /** Строка, какой её отдаёт shop.receivablesAging. */
 export interface DebtorRow {
   shopId: number;
   shopName: string;
+  /** Долг закрывается звонком — номер и агент стоят в той же строке. */
+  phone?: string | null;
+  agentName?: string | null;
   debt: number;
   buckets: Record<string, number>;
   unattributed: number;
@@ -39,6 +44,9 @@ export const DEBT_BUCKETS = [
   { key: "d31_60",  ru: "31–60 дней",  uz: "31–60 kun" },
   { key: "d60plus", ru: "больше 60",   uz: "60 kundan ko'p" },
 ] as const;
+
+/** Насколько плох долг такого возраста; свежий — просто число. */
+export const debtTone = (days: number | null) => ((days ?? 0) > 60 ? "danger" : (days ?? 0) > 30 ? "warning" : undefined);
 
 /** Корзина, в которую попадает самый старый долг магазина. */
 export function oldestBucket(days: number | null, lang = "ru"): string {
@@ -67,6 +75,8 @@ export function formatDebtorsForExport(shops: DebtorRow[], lang = "ru") {
     .sort((a, b) => b.debt - a.debt)
     .map(s => ({
       [L("Магазин", "Do'kon")]: s.shopName,
+      [L("Телефон", "Telefon")]: s.phone ?? "",
+      [L("Агент", "Agent")]: s.agentName ?? "",
       [L("Долг", "Qarz")]: s.debt,
       [L("Дней с самого старого", "Eng eskisidan kun")]: s.oldestDays ?? "—",
       [L("Возраст", "Yosh")]: oldestBucket(s.oldestDays, lang),
@@ -76,4 +86,25 @@ export function formatDebtorsForExport(shops: DebtorRow[], lang = "ru") {
       [L("больше 60", "60 kundan ko'p")]: s.buckets.d60plus ?? 0,
       [L("Не привязано к заказу", "Buyurtmaga bog'lanmagan")]: s.unattributed,
     }));
+}
+
+/**
+ * Те же строки — на бумагу.
+ *
+ * Печать пропускала через деньги всё, что число, и возраст долга выходил
+ * «47 сум». Валюта названа один раз, в строке под заголовком: одиннадцать
+ * столбцов с «сум» в каждой клетке на лист не помещались. Корзина словами
+ * лишняя — рядом стоят сами суммы по возрасту, а пустой столбец «не привязано»
+ * только отнимает место.
+ */
+export function debtorsForPrint(shops: DebtorRow[], lang: string): { headers: string[]; rows: string[][]; numericFrom: number } {
+  const uz = lang === "uz";
+  const drop = [uz ? "Yosh" : "Возраст"];
+  if (shops.every(s => s.unattributed === 0)) drop.push(uz ? "Buyurtmaga bog'lanmagan" : "Не привязано к заказу");
+  const rows = formatDebtorsForExport(shops, lang).map(r => Object.entries(r).filter(([title]) => !drop.includes(title)));
+  return {
+    headers: (rows[0] ?? []).map(([title]) => title),
+    rows: rows.map(r => r.map(([, v]) => (typeof v === "number" ? formatQty(v) : v))),
+    numericFrom: 3,
+  };
 }

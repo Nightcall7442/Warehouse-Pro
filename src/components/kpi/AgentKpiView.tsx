@@ -12,6 +12,7 @@ import { hasKpiData } from "@contracts/kpi-score";
 import { MyPayouts } from "./MyPayouts";
 import { MiniStat, PayRow, ScoreBar } from "./parts";
 import { GRADES, pct, type Fmt, type KpiData, type SalaryData, type Tr } from "./kpi-types";
+import { formatPct } from "@/lib/format";
 
 /** Показатели одного агента. `self` — экран смотрит он сам: только тогда уместны его выплаты и место в команде (запросы «про меня»). */
 export function AgentKpiView({ kpi, salary, self = false, fmt, t, lang }: {
@@ -155,8 +156,8 @@ function SalarySection({ salary, fmt, t }: { salary: SalaryData; fmt: Fmt; t: Tr
       */}
       <PayRow label={t("Комиссия", "Komissiya")} value={fmt(salary.commissionAmount)}
         note={salary.productRateCount > 0
-          ? <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)}, {t("ставка", "stavka")} {salary.commissionRate}%, {t(`по ${salary.productRateCount} товарам свой процент`, `${salary.productRateCount} tovarga o'z foizi`)}</>
-          : <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)} × {salary.commissionRate}%</>} />
+          ? <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)}, {t("ставка", "stavka")} {formatPct(salary.commissionRate, { digits: 2 })}, {t(`по ${salary.productRateCount} товарам свой процент`, `${salary.productRateCount} tovarga o'z foizi`)}</>
+          : <>{t("Выручка за период", "Davr uchun tushum")} {fmt(salary.salesAmount)} × {formatPct(salary.commissionRate, { digits: 2 })}</>} />
       {fraudDeduction < 0 && (
         <PayRow tone="danger" label={t("Штраф за фрод", "Frod uchun jazo")} value={fmt(fraudDeduction)}
           note={`${fmt(salary.baseSalary)} × ${Math.round((Math.abs(fraudDeduction) / salary.baseSalary) * 100)}%`} />

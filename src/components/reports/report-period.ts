@@ -9,7 +9,7 @@ import { useUrlState, type UrlCodec } from "@/hooks/useUrlState";
 */
 
 export const ymd = (d: Date) => format(d, "yyyy-MM-dd");
-export const dmy = (day: string) => day.split("-").reverse().join(".");
+export { dayText as dmy } from "@/lib/date-range";
 
 /** Дата из адреса: не дата — значение по умолчанию; умолчание в адрес не пишется. */
 export function dateCodec(fallback: string): UrlCodec<string> {

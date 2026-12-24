@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { ChevronDown, FileDown } from "lucide-react";
 import { COLORS } from "./report-constants";
 import { SectionError } from "./ReportCharts";
-import { formatQty } from "@/lib/format";
+import { formatPct, formatQty } from "@/lib/format";
 import { unitShort, qtyByUnit } from "@/lib/units";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { RowCard } from "@/components/RowCard";
@@ -122,7 +122,7 @@ export const AgentProductsTab = memo(function AgentProductsTab({
         <span>{t("Продано", "Sotildi")}: <b data-testid="agent-qty-by-unit">{qtyByUnit(agent.rows, lang)}</b></span>
         {agent.returnedAmount > 0 && <span>{t("Возвраты", "Qaytarish")}: <b style={red}>−{fmt(agent.returnedAmount)}</b></span>}
         <strong>{fmt(agent.totalRevenue)}</strong>
-        {share !== null && <span>({share.toFixed(1)}%)</span>}
+        {share !== null && <span>({formatPct(share)})</span>}
         {/* Отчёт сходится с P&L и потому уходит в минус; KPI и зарплата ниже
             нуля не опускаются. Сказать это здесь — иначе «−500 000» рядом с
             «KPI: 0» читается как ошибка. */}

@@ -2,6 +2,7 @@ import { memo } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { colorMix } from "@/lib/color-mix";
 import { F, COLORS } from "./report-constants";
+import { formatPct } from "@/lib/format";
 
 /**
  * Отказ одного блока — полосой внутри блока, а не пустотой.
@@ -165,7 +166,7 @@ export function Share({ pct }: { pct: number }) {
   return (
     <span className="report-share">
       <i aria-hidden><b style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></i>
-      {pct.toFixed(1)}%
+      {formatPct(pct)}
     </span>
   );
 }

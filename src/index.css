@@ -3234,8 +3234,8 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .line-row > svg { flex-shrink: 0; color: var(--color-text-tertiary); }
   .line-row[data-sum] { min-height: 46px; background: color-mix(in srgb, var(--color-text-primary) 3%, transparent); }
   .line-row[data-sum] b { font-weight: 700; }
-  button.line-row { cursor: pointer; transition: background .15s ease; }
-  button.line-row:hover { background: color-mix(in srgb, var(--color-primary) 5%, transparent); }
+  button.line-row, a.line-row { cursor: pointer; transition: background .15s ease; }
+  button.line-row:hover, a.line-row:hover { background: color-mix(in srgb, var(--color-primary) 5%, transparent); }
   .line-dot { width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%; }
   .line-empty { margin: 0; padding: 10px 20px 12px; font-size: 13px; color: var(--color-text-tertiary); }
   .line-more { display: block; width: 100%; min-height: 44px; font: 600 13px 'Manrope', sans-serif; color: var(--color-primary-text); border-top: 1px solid var(--color-border-subtle); cursor: pointer; }
@@ -3579,6 +3579,9 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .line-row b.line-note { font-weight: 500; white-space: pre-line; }
   .line-row small[data-tone="warning"], .orders-table td small[data-tone="warning"] { display: flex; align-items: center; gap: 5px; color: var(--color-warning-text); }
   .line-row small[data-tone="success"] { color: var(--color-success-text); }
+  .line-row small > i { font-style: normal; font-weight: 600; }
+  .line-row small > i[data-tone="warning"] { color: var(--color-warning-text); }
+  .line-row small > i[data-tone="danger"] { color: var(--color-danger-text); }
   .line-row small[data-tone="danger"] { font-weight: 600; color: var(--color-danger-text); }
   .line-row > strong > small[data-tone], .line-row > strong > small { display: block; font-weight: 600; }
   .line-row[data-tone="danger"] > svg, .line-row[data-tone="danger"] b { color: var(--color-danger-text); }
@@ -4460,6 +4463,7 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .report-agebar > i[data-tone] { opacity: 1; background: var(--color-danger); }
   .report-agebar > i[data-tone="warning"] { background: var(--color-warning); }
   .report-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .report-cells[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .report-cells > div { min-width: 0; padding: 12px 14px; border-radius: 14px; background: var(--color-surface-light); }
   .report-cells span { display: block; font-size: 12.5px; line-height: 1.35; color: var(--color-text-secondary); }
   .report-cells b { display: block; margin-top: 2px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }

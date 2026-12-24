@@ -68,7 +68,7 @@ describe("числа строки", () => {
     expect(markupPct("", "12000")).toBeNull();
     // Та же формула — маржа прайс-листа (числа) и сводка прихода.
     expect(markupPct(8000, 12000)).toBe(50);
-    expect([pctText(33.3), pctText(-7), pctText(null)]).toEqual(["+33.3%", "-7%", ""]);
+    expect([pctText(33.3), pctText(-7), pctText(null)]).toEqual(["+33,3%", "−7%", ""]);
   });
 
   it("итоги: единицы, вес, закупка, продажа, расхождения, не посчитано", () => {

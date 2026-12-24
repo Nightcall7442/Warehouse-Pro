@@ -17,7 +17,7 @@ import { SectionNotice } from "@/components/SectionNotice";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { errorText } from "@/lib/error-text";
 import { DateRangePicker } from "@/components/DateRangePicker";
-import { shiftDay } from "@/lib/date-range";
+import { dayText as dmy, shiftDay } from "@/lib/date-range";
 
 /**
  * Полный архив задолженности: кто когда взял в долг и кто когда погасил.
@@ -58,7 +58,6 @@ const KIND: Record<string, { ru: string; uz: string }> = {
 const PAGE_SIZE = 50;
 
 /** «2026-12-23» → «23.12.2026»: код базы на экране не показывается. */
-const dmy = (day: string) => day.split("-").reverse().join(".");
 
 type Kind = "order" | "payment" | "debt" | "return";
 
@@ -139,7 +138,8 @@ export function DebtJournalPanel() {
       "Погасил": r.amount < 0 ? -r.amount : "",
     }));
     await exportToExcel(rows, `debt-journal-${from || "all"}_${to || "now"}`, "Архив задолженности",
-      from || to ? `Архив задолженности за ${from || "начало"} — ${to || "сегодня"}` : "Архив задолженности за всё время");
+      from || to ? `Архив задолженности за ${from || "начало"} — ${to || "сегодня"}` : "Архив задолженности за всё время",
+      { sum: ["Взял в долг", "Погасил"] });
   };
 
   if (isLoadingError) {

@@ -220,6 +220,8 @@ export default function Returns() {
         { key: "author", header: "Завёл", width: 24 },
         { key: "notes", header: "Примечание", width: 30 },
       ],
+      // Во «Всех» рядом с проведёнными стоят отклонённые: их общая сумма не говорит ничего.
+      sum: status === "all" ? [] : ["Сумма"],
     }], "vozvraty");
   };
 

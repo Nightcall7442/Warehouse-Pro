@@ -63,21 +63,30 @@ export function useOrdersExport({ view, q }: Pick<OrdersViewState, "view" | "q">
     finally { setBusy(null); }
   };
 
+  /*
+    Итог файла — по правилу итога на экране (order.stats): отменённые в сумму не
+    входят, если их не просили отдельно. Строки остаются в таблице, а подпись
+    говорит, что в числе их нет.
+  */
+  const cancelled = labelled(ORDER_STATUS_LABEL, "cancelled");
+  const withoutCancelled = { apart: { row: (r: Record<string, unknown>) => r["Статус"] === cancelled, label: "ИТОГО без отменённых" } };
+
   const excel = () => run("excel", async () => {
     const rows = await fetchShown();
     // Пустой набор уходит в выгрузку, а не отсекается здесь: она называет его
     // отказом словами, а тихий выход неотличим от сломанной кнопки.
-    await exportToExcel(formatOrdersForExport(rows), `orders-${q.shown.dateFrom || "all"}-${q.shown.dateTo || "now"}`, "Заказы", exportTitle(view, q.list));
+    await exportToExcel(formatOrdersForExport(rows), `orders-${q.shown.dateFrom || "all"}-${q.shown.dateTo || "now"}`, "Заказы", exportTitle(view, q.list, rows),
+      q.list.status ? {} : withoutCancelled);
   });
 
   const selected = (ids: number[]) => run("selected", async () => {
     if (ids.length === 0) return;
-    await exportToExcel(formatOrdersForExport(await fetchSelected(ids)), "orders-selected", "Заказы", "Выбранные заказы");
+    await exportToExcel(formatOrdersForExport(await fetchSelected(ids)), "orders-selected", "Заказы", "Выбранные заказы", withoutCancelled);
   });
 
   const pdf = () => run("pdf", async () => {
     const rows = await fetchShown();
-    const title = exportTitle(view, q.list);
+    const title = exportTitle(view, q.list, rows);
     const num = (n: number) => n.toLocaleString("ru");
     /*
       Статус печатался значением колонки: «new», «processing» посреди русского

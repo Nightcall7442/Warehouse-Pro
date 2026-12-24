@@ -86,11 +86,12 @@ export function NoOrderVisitsTab({ hub }: { hub?: PageAction }) {
       [t("Город", "Shahar")]: s.city ?? "",
       [t("Визитов", "Tashriflar")]: s.visits,
       [t("Без заказа", "Buyurtmasiz")]: s.withoutOrder,
-      [t("Доля", "Ulush")]: pct(s.share),
+      [t("Доля, %", "Ulush, %")]: Math.round(s.share * 100),
       [t("Подряд", "Ketma-ket")]: s.streak ? `${s.streak.count} × ${reasonText(s.streak.reason)}` : "",
       [t("Последняя причина", "Oxirgi sabab")]: s.last ? reasonText(s.last.reason, s.last.note) : "",
       [t("Дата", "Sana")]: s.last ? dmy(s.last.day) : "",
-    })), `no-order-${from}_${to}`, t("Без заказа", "Buyurtmasiz"), t(`Визиты без заказа ${dmy(from)} — ${dmy(to)}`, `Buyurtmasiz tashriflar ${dmy(from)} — ${dmy(to)}`));
+    })), `no-order-${from}_${to}`, t("Без заказа", "Buyurtmasiz"), t(`Визиты без заказа ${dmy(from)} — ${dmy(to)}`, `Buyurtmasiz tashriflar ${dmy(from)} — ${dmy(to)}`),
+    { sum: [t("Визитов", "Tashriflar"), t("Без заказа", "Buyurtmasiz")] });
   };
 
   const ofVisits = (x: { withoutOrder: number; visits: number }) => t(`без заказа ${x.withoutOrder} из ${x.visits}`, `${x.visits} tadan ${x.withoutOrder} buyurtmasiz`);

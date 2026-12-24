@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { colorMix } from "@/lib/color-mix";
 import { KpiFigure } from "@/components/reports/ReportKpiCards";
 import { COLORS } from "./styles";
+import { formatPct } from "@/lib/format";
 
 interface KpiCardProps {
   label: string;
@@ -45,7 +46,7 @@ export function KpiCard({ label, value, delta, prev, icon, accent, higherIsBette
         {delta === null ? <span>{noBaseLabel}</span> : (
           <b style={{ color: ink, background: colorMix(ink, 12) }}>
             <Arrow size={13} aria-hidden />
-            {dir > 0 ? "+" : dir < 0 ? "−" : ""}{Math.abs(delta).toFixed(1)}%
+            {formatPct(delta, { signed: true })}
           </b>
         )}
         {prev && <span>{prevLabel} {prev}</span>}

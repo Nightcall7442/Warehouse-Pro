@@ -5,6 +5,7 @@ import { StatTile } from "@/components/StatTile";
 import { ShortageLine, type WithShortage } from "@/components/salaries/ShortageLine";
 import { PayRow } from "./parts";
 import { pct, type Fmt, type Tr } from "./kpi-types";
+import { formatPct } from "@/lib/format";
 
 /**
  * Показатели и зарплата курьера.
@@ -78,7 +79,7 @@ export function CourierKpiView({ stats, salary, fmt, t }: {
   const rateSet = percent ? (salary?.commissionRate ?? 0) > 0 : (salary?.deliveryRate ?? 0) > 0;
   const formula = !salary ? ""
     : percent
-      ? `${fmt(salary.deliveredAmount)} × ${salary.commissionRate}%`
+      ? `${fmt(salary.deliveredAmount)} × ${formatPct(salary.commissionRate, { digits: 2 })}`
       : `${salary.deliveredCount} × ${fmt(salary.deliveryRate)}`;
 
   return (

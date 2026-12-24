@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatPct } from "@/lib/format";
 
 /** Малый показатель внутри карточки раздела: подпись, число, пояснение. */
 export function MiniStat({ label, value, note, tone }: {
@@ -36,7 +37,7 @@ export function ScoreBar({ label, value, weight, color }: { label: string; value
     <div>
       <div className="score-line">
         <span>{label} <small>{weight}%</small></span>
-        <b>{value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</b>
+        <b>{formatPct(value)}</b>
       </div>
       <div className="meter"><span style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }} /></div>
     </div>

@@ -6,7 +6,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
-import { exportToExcel } from "@/lib/excel";
+import { exportToExcel, formatShopsForExport } from "@/lib/excel";
 import { ExcelImport } from "@/components/ExcelImport";
 import { useNavigate } from "react-router";
 import { FileDown, Map as MapIcon, Upload, Plus } from "lucide-react";
@@ -14,7 +14,6 @@ import { ActionBar } from "@/components/ActionBar";
 import { PageHead } from "@/components/PageHead";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
-import { labelled, ACTIVE_STATUS_LABEL } from "@/lib/entity-labels";
 import { canOperate } from "@/lib/permissions";
 import type { AppRouter } from "../../api/router";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -83,6 +82,7 @@ function DesktopShops() {
   const [territoryFilter, setTerritoryFilter] = useUrlState("territory", undefined, urlNumber);
   const [onlyDebtors, setOnlyDebtors] = useUrlState("debtors", false, urlBool);
   const [sortBy, setSortBy] = useUrlState("sort", "newest", SORT_CODEC);
+  const [exporting, setExporting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showTerritoryManager, setShowTerritoryManager] = useState(false);
@@ -96,7 +96,11 @@ function DesktopShops() {
   */
   const districtsQ = trpc.shop.districts.useQuery({ city });
 
-  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, search: search || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined, territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived }, {
+  const filters = {
+    search: search || undefined, city, district, agentId: agentFilter ? Number(agentFilter) : undefined,
+    territoryId: territoryFilter, onlyDebtors: onlyDebtors || undefined, sortBy, archived,
+  };
+  const { data, isLoading, isLoadingError, isPlaceholderData, refetch } = trpc.shop.list.useQuery({ page, pageSize: 25, ...filters }, {
     // Прошлый список остаётся на экране, пока грузится новый: без этого
     // смена запроса обнуляет data, и страница падает в скелетон на каждый
     // ввод — именно это и выглядело как перезагрузка.
@@ -249,56 +253,35 @@ function DesktopShops() {
     );
   }
 
-  /** Все магазины файлом, по территориям. */
-  const exportAll = async () => {
-    // Магазин берётся тем типом, каким его отдаёт сервер. Приведение к
-    // Record<string, unknown> появилось, когда вывод типов tRPC был
-    // сломан; оно же прятало опечатку в имени поля — колонка в файле
-    // молча выходила пустой.
-    const allShops: ShopListRow[] = [];
-    let page = 1;
-    while (true) {
-      const result = await utils.shop.list.fetch({ page, pageSize: 500, archived });
-      if (!result?.data?.length) break;
-      allShops.push(...result.data);
-      if (allShops.length >= (result?.total ?? 0)) break;
-      page++;
-    }
-    if (!allShops.length) {
-      notify.error(t("Нет магазинов для экспорта", "Eksport uchun do'konlar yo'q"));
-      return;
-    }
-    // Group by territory
-    const grouped = new Map<string, typeof allShops>();
-    for (const s of allShops) {
-      const territory = s.district || s.city || t("Другие", "Boshqalar");
-      if (!grouped.has(territory)) grouped.set(territory, []);
-      grouped.get(territory)!.push(s);
-    }
-    // Build rows with consistent columns
-    const rows: Record<string, string | number>[] = [];
-    for (const [territory, shops] of Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b, "ru"))) {
-      rows.push({ Территория: territory, Название: "", Владелец: "", Телефон: "", Город: "", Район: "", Адрес: "", Агент: "", Долг: "", Статус: "", "ИНН/ПИНФЛ": "", "Плательщик НДС": "" });
-      for (const shop of shops) {
-        rows.push({
-          Территория: "",
-          Название: shop.name ?? "",
-          Владелец: shop.ownerName ?? "",
-          Телефон: shop.phone ?? "",
-          Город: shop.city ?? "",
-          Район: shop.district ?? "",
-          Адрес: shop.address ?? "",
-          Агент: shop.agentName ?? "",
-          Долг: Number(shop.debt ?? 0).toFixed(0),
-          Статус: labelled(ACTIVE_STATUS_LABEL, shop.status),
-          // Реквизиты — теми же названиями, что понимает импорт.
-          "ИНН/ПИНФЛ": shop.taxId ?? "",
-          "Плательщик НДС": shop.vatPayer ? "да" : "нет",
-        });
+  /*
+    Файл — те магазины, что выбраны фильтрами, а не вся сеть: «Только должники»
+    на экране и пятьсот чужих точек в файле — это два разных ответа. Отказ
+    сервера называется словами: раньше нажатие кончалось ничем.
+  */
+  const exportShown = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const all: ShopListRow[] = [];
+      for (let p = 1; ; p++) {
+        const r = await utils.client.shop.list.query({ ...filters, page: p, pageSize: 1000 });
+        all.push(...r.data);
+        if (r.data.length === 0 || all.length >= r.total) break;
       }
-      rows.push({ Территория: "", Название: "", Владелец: "", Телефон: "", Город: "", Район: "", Адрес: "", Агент: "", Долг: "", Статус: "", "ИНН/ПИНФЛ": "", "Плательщик НДС": "" });
+      const chosen = [
+        search && `«${search}»`, city, district,
+        territoryFilter != null && realTerritories?.find(x => x.id === territoryFilter)?.name,
+        agentFilter && agents.find(a => a.id === Number(agentFilter))?.name,
+        onlyDebtors && "только с долгом",
+        archived === "only" ? "архив" : archived === "all" && "вместе с архивом",
+      ].filter(Boolean).join(", ");
+      await exportToExcel(formatShopsForExport(all), chosen ? "shops-filtered" : "shops-all", "Магазины",
+        `${chosen ? `Магазины: ${chosen}` : "Все магазины"} (${all.length})`);
+    } catch (e) {
+      notify.error(errorText(e, t("Файл не собрался. Повторите", "Fayl yig'ilmadi. Qayta urinib ko'ring")));
+    } finally {
+      setExporting(false);
     }
-    await exportToExcel(rows, `shops-all`, "Магазины", `Магазины по территориям`);
   };
 
   return (
@@ -306,7 +289,7 @@ function DesktopShops() {
       <div key="confirm-dialog">{dialog}</div>
       <PageHead title={t("Магазины", "Do'konlar")} subtitle={t("Управление точками продаж", "Savdo nuqtalarini boshqarish")}
         actions={<ActionBar actions={[
-          { icon: FileDown, label: "Excel", onClick: exportAll },
+          { icon: FileDown, label: "Excel", onClick: () => void exportShown(), busy: exporting },
           canEdit && can("import.run") && { icon: Upload, label: t("Импорт", "Import"), onClick: () => setShowImport(v => !v), pressed: showImport },
           // Территории супервайзеру открыты: territory.create и соседи — supervisorQuery, это его работа.
           { icon: MapIcon, label: t("Территории", "Territoriyalar"), onClick: () => setShowTerritoryManager(true) },

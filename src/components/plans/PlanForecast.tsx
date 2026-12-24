@@ -15,6 +15,7 @@ import {
   FORECAST_RULES, FORECAST_TONE_COLOR, forecastToneLabel, needPerDayText,
   type ForecastLine, type ForecastTone, type WorkDays,
 } from "@contracts/plan-forecast";
+import { formatPct } from "@/lib/format";
 
 /*
   Прогноз выполнения месячного плана — три места, одна ручка
@@ -29,7 +30,6 @@ import {
 */
 
 type Fmt = (n: number) => string;
-const pctText = (v: number | null) => (v == null ? "—" : `${String(v).replace(".", ",")}%`);
 
 /** Прогноз одной строкой: «41,2 млн · 96%» цветом тона, «рано судить» — серым. */
 export function ForecastCell({ line, lang, fmt }: { line: ForecastLine; lang: string; fmt: Fmt }) {
@@ -37,7 +37,7 @@ export function ForecastCell({ line, lang, fmt }: { line: ForecastLine; lang: st
   return (
     <span className="inline-flex flex-col items-end" data-testid="forecast-cell" data-tone={line.tone}>
       <span className="font-data" style={{ fontWeight: 700, color: line.tone === "none" || line.tone === "early" ? COLORS.textPrimary : color, whiteSpace: "nowrap" }}>
-        {fmt(line.forecast)}{line.forecastPct != null && ` · ${pctText(line.forecastPct)}`}
+        {fmt(line.forecast)}{line.forecastPct != null && ` · ${formatPct(line.forecastPct)}`}
       </span>
       {(line.tone === "early" || line.tone === "none") && (
         <span style={{ fontSize: 12, color }}>{forecastToneLabel(line.tone, lang)}</span>
@@ -48,10 +48,9 @@ export function ForecastCell({ line, lang, fmt }: { line: ForecastLine; lang: st
 
 function daysText(d: WorkDays, lang: string): string {
   return lang === "uz"
-    ? `ish kuni ${d.passed} / ${d.total}, qoldi ${d.left}`
-    : `рабочий день ${d.passed} из ${d.total}, осталось ${d.left}`;
+    ? `Ish kuni ${d.passed} / ${d.total}, qoldi ${d.left}`
+    : `Рабочий день ${d.passed} из ${d.total}, осталось ${d.left}`;
 }
-
 
 /** Полоса «факт → прогноз» относительно плана. */
 function PlanBar({ line }: { line: ForecastLine }) {
@@ -67,27 +66,32 @@ function PlanBar({ line }: { line: ForecastLine }) {
   );
 }
 
-function CompanyLine({ line, days, early, lang, fmt }: { line: ForecastLine; days: WorkDays; early: boolean; lang: string; fmt: Fmt }) {
+/** `tight` — карточка на пол-экрана: четыре числа в ряд в неё не встают. */
+function CompanyLine({ line, days, early, lang, fmt, tight }: { line: ForecastLine; days: WorkDays; early: boolean; lang: string; fmt: Fmt; tight?: boolean }) {
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  // Подпись над числом, а не перед ним: «Факт: 352,6 млн сум» на телефоне рвалось посередине суммы.
+  const cells = [
+    [t("Факт", "Fakt"), fmt(line.fact)],
+    [t("План", "Reja"), line.plan != null ? fmt(line.plan) : "—"],
+    [t("Прогноз", "Prognoz"), fmt(line.forecast)],
+    [t("Нужно в день", "Kuniga kerak"), line.needPerDay ? fmt(line.needPerDay) : needPerDayText(line, lang, fmt)],
+  ];
   const color = FORECAST_TONE_COLOR[line.tone];
   return (
     <div data-testid="forecast-company" data-tone={line.tone}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="font-data" style={{ fontFamily: F.display, fontSize: 26, fontWeight: 800, color: line.tone === "early" || line.tone === "none" ? COLORS.textPrimary : color, letterSpacing: "-0.03em" }}>
-          {line.forecastPct != null ? pctText(line.forecastPct) : fmt(line.forecast)}
+          {line.forecastPct != null ? formatPct(line.forecastPct) : fmt(line.forecast)}
         </span>
         <span style={{ fontSize: 12, fontWeight: 700, color }}>
           {forecastToneLabel(line.tone, lang)}
         </span>
       </div>
       <div style={{ margin: "10px 0 8px" }}><PlanBar line={line} /></div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1" style={{ fontSize: 12, color: COLORS.textSecondary }}>
-        <span>{t("Факт", "Fakt")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{fmt(line.fact)}</b></span>
-        <span>{t("План", "Reja")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{line.plan != null ? fmt(line.plan) : "—"}</b></span>
-        <span>{t("Прогноз", "Prognoz")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{fmt(line.forecast)}</b></span>
-        <span>{t("Нужно", "Kerak")}: <b className="font-data" style={{ color: COLORS.textPrimary }}>{needPerDayText(line, lang, fmt)}</b></span>
+      <div className="report-cells" data-two={tight || undefined}>
+        {cells.map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}
       </div>
-      <p style={{ fontSize: 12, color: COLORS.textTertiary, margin: "8px 0 0" }}>
+      <p className="report-hint" style={{ marginTop: 10 }}>
         {daysText(days, lang)}
         {early && t(` · первые ${FORECAST_RULES.EARLY_WORKDAYS} рабочих дня — рано судить`, ` · birinchi ${FORECAST_RULES.EARLY_WORKDAYS} ish kuni — hukm qilishga erta`)}
       </p>
@@ -119,7 +123,7 @@ export function PlanForecastCompact({ to = "/reports?tab=agents" }: { to?: strin
         </button>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-4">
-      <CompanyLine line={f.company} days={f.days} early={f.early} lang={lang} fmt={money} />
+      <CompanyLine line={f.company} days={f.days} early={f.early} lang={lang} fmt={money} tight />
       {f.early && (
         <p data-testid="forecast-early-note" style={{ fontSize: 13, color: COLORS.textSecondary, margin: 0, alignSelf: "center", lineHeight: 1.5 }}>
           {t(`Первые ${FORECAST_RULES.EARLY_WORKDAYS} рабочих дня месяца темп — это один-два дня продаж, умноженные на все рабочие дни. Кто не дотягивает — покажем с ${FORECAST_RULES.EARLY_WORKDAYS + 1}-го рабочего дня.`,
@@ -137,7 +141,7 @@ export function PlanForecastCompact({ to = "/reports?tab=agents" }: { to?: strin
             <div key={a.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5" style={{ padding: "7px 0", fontSize: 13 }} data-testid="forecast-lagging-row">
               <span className="min-w-0" style={{ color: COLORS.textPrimary, fontWeight: 600, overflowWrap: "anywhere" }}>{a.name}</span>
               <span className="font-data flex-shrink-0" style={{ color: FORECAST_TONE_COLOR[a.tone], fontWeight: 700 }}>
-                {pctText(a.forecastPct)} <span style={{ color: COLORS.textTertiary, fontWeight: 500 }}>· {t("нужно", "kerak")} {needPerDayText(a, lang, money)}</span>
+                {formatPct(a.forecastPct)} <span style={{ color: COLORS.textTertiary, fontWeight: 500 }}>· {t("нужно", "kerak")} {needPerDayText(a, lang, money)}</span>
               </span>
             </div>
           ))}
@@ -168,7 +172,9 @@ export function PlanForecastCard() {
   // План начали не с этого месяца — дата видна: иначе «плана не меняли» неотличимо от «план поставили сейчас».
   const since = (a: (typeof rows)[number]) => a.planStart && a.planStart.slice(0, 7) !== f.month
     ? t(`план с ${a.planStart.split("-").reverse().join(".")}`, `reja ${a.planStart.split("-").reverse().join(".")} dan`) : null;
-  const plan = (a: (typeof rows)[number], money: Fmt) => a.plan != null ? money(a.plan) : t("нет плана", "reja yo'q");
+  const noPlan = t("нет плана", "reja yo'q");
+  /** «план 2,6 млн» или просто «нет плана»: «план нет плана» — это не фраза. */
+  const planNote = (a: (typeof rows)[number]) => a.plan != null ? `${t("план", "reja")} ${short(a.plan)}` : noPlan;
   return (
     <section className="section-card" data-testid="forecast-card">
       <div className="section-card-head">
@@ -196,8 +202,8 @@ export function PlanForecastCard() {
         {f.agents.length > 0 && phone && (
           <div className="list-stack" style={{ marginTop: 12 }}>
             {rows.map(a => (
-              <RowCard key={a.userId} testId="forecast-row" title={a.name} value={pctText(a.forecastPct)} strip={FORECAST_TONE_COLOR[a.tone]}
-                note={`${t("Факт", "Fakt")} ${short(a.fact)} · ${t("План", "Reja").toLowerCase()} ${plan(a, short)}`}>
+              <RowCard key={a.userId} testId="forecast-row" title={a.name} value={formatPct(a.forecastPct)} strip={FORECAST_TONE_COLOR[a.tone]}
+                note={`${t("Факт", "Fakt")} ${short(a.fact)} · ${planNote(a)}`}>
                 <span className="state-pill" data-plain="" style={{ "--pill": FORECAST_TONE_COLOR[a.tone] } as CSSProperties}>{t("прогноз", "prognoz")} {short(a.forecast)}</span>
                 {a.needPerDay != null && <span className="state-pill" data-plain="">{t("нужно", "kerak")} {needPerDayText(a, lang, short)}</span>}
               </RowCard>
@@ -219,11 +225,11 @@ export function PlanForecastCard() {
               <tr key={a.userId} data-testid="forecast-row" data-tone={a.tone} style={{ cursor: "default" }}>
                 <td data-col="shopName">
                   <b className="cell-name">{a.name}</b>
-                  {tablet ? <span className="cell-sub">{t("факт", "fakt")} {short(a.fact)} · {t("план", "reja")} {plan(a, short)}</span>
+                  {tablet ? <span className="cell-sub">{t("факт", "fakt")} {short(a.fact)} · {planNote(a)}</span>
                     : since(a) && <span className="cell-sub">{since(a)}</span>}
                 </td>
                 {!tablet && <td className="cell-sum" style={right}>{fmt(a.fact)}</td>}
-                {!tablet && <td className="cell-sum" style={right}>{plan(a, fmt)}</td>}
+                {!tablet && <td className="cell-sum" style={right}>{a.plan != null ? fmt(a.plan) : noPlan}</td>}
                 <td className="cell-sum" style={right}><ForecastCell line={a} lang={lang} fmt={tablet ? short : fmt} /></td>
                 <td className="tabular-nums" style={{ ...right, whiteSpace: "nowrap" }}>{needPerDayText(a, lang, tablet ? short : fmt)}</td>
               </tr>

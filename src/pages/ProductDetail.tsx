@@ -261,7 +261,7 @@ export default function ProductDetail() {
               // Имя товара уходит ЗАГОЛОВКОМ файла, а не колонкой: история одного
               // товара, и повторять его название в каждой строке незачем.
               <button type="button" className="tool-btn tool-btn-wide"
-                onClick={() => exportToExcel(formatMovementsForExport(movements, lang), `movements-${product.name}`, undefined, tr(`История движений: ${product.name}`, `Harakatlar tarixi: ${product.name}`))}>
+                onClick={() => exportToExcel(formatMovementsForExport(movements, lang), `movements-${product.name}`, undefined, tr(`История движений: ${product.name}`, `Harakatlar tarixi: ${product.name}`), { sum: [] })}>
                 <FileDown size={16} />Excel
               </button>
             )}

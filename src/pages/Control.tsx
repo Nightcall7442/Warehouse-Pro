@@ -48,6 +48,7 @@ export default function Control() {
   const shortages = trpc.control.shortages.useQuery(range, { enabled: on });
   const d = overview.data;
 
+  // Кнопка ждёт все четыре ответа: лист, который не приехал, лёг бы в файл словами «Записей нет».
   const excel = () => exportToExcel([{
     name: "Индекс риска",
     data: (d?.employees ?? []).map(e => ({
@@ -60,14 +61,17 @@ export default function Control() {
       { key: "factors", header: "Факторы", width: 70 }, { key: "delivered", header: "Доставлено", width: 11 }, { key: "confirmed", header: "Подтверждено", width: 13 }, { key: "disputed", header: "Спорных", width: 9 },
       { key: "onHand", header: "На руках", width: 14 }, { key: "shortage", header: "Недостача", width: 14 },
     ],
+    sum: ["Доставлено", "Подтверждено", "Спорных", "На руках", "Недостача"],
   }, {
     name: "На руках",
     data: (money.data?.onHands ?? []).map(h => ({ name: h.name, amount: h.amount, orders: h.orders, since: format(new Date(h.since), "dd.MM.yyyy HH:mm"), hours: h.hours })),
     columns: [{ key: "name", header: "Сотрудник", width: 26 }, { key: "amount", header: "На руках", width: 14 }, { key: "orders", header: "Заказов", width: 9 }, { key: "since", header: "С какого часа", width: 18 }, { key: "hours", header: "Часов", width: 8 }],
+    sum: ["На руках", "Заказов"],
   }, {
     name: "Недостачи",
     data: (shortages.data ?? []).map(x => ({ number: x.number, shop: x.shopName, who: x.userName ?? "", at: x.closedAt ? format(new Date(x.closedAt), "dd.MM.yyyy HH:mm") : "", amount: x.amount, note: x.note ?? "", by: x.closedByName ?? "" })),
     columns: [{ key: "number", header: "Заказ", width: 10 }, { key: "shop", header: "Магазин", width: 26 }, { key: "who", header: "На ком", width: 20 }, { key: "at", header: "Когда", width: 16 }, { key: "amount", header: "Недостача", width: 14 }, { key: "note", header: "Заметка", width: 40 }, { key: "by", header: "Принял", width: 18 }],
+    sum: ["Недостача"],
   }, {
     name: "Спорные доставки",
     data: (disputes.data ?? []).map(x => ({ number: x.number, shop: x.shopName, courier: x.courierName ?? "", at: x.disputedAt ? format(new Date(x.disputedAt), "dd.MM.yyyy HH:mm") : "", note: x.note ?? "", total: x.total })),
@@ -90,7 +94,7 @@ export default function Control() {
             {DAYS.map(o => <button type="button" key={o.value} onClick={() => setDays(o.value)} aria-pressed={days === o.value} className={"range-pill tap" + (days === o.value ? " active" : "")}>{o.label}</button>)}
           </div>
         </div>
-        <ActionBar actions={[{ icon: FileSpreadsheet, label: "Excel", onClick: excel, disabled: !d, testId: "control-excel" }]} />
+        <ActionBar actions={[{ icon: FileSpreadsheet, label: "Excel", onClick: excel, disabled: !d || !money.data || !shortages.data || !disputes.data, testId: "control-excel" }]} />
       </div>
 
       {status.isLoadingError ? <QueryErrorFallback onRetry={() => status.refetch()} />

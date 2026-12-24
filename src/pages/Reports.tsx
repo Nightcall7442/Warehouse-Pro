@@ -7,13 +7,14 @@ import { differenceInCalendarDays, subDays } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
 import { ChevronDown, FileDown, Printer, LayoutDashboard, ShoppingCart, Award, LayoutGrid, Wallet, CircleSlash, TrendingUp, ChartBarStacked, MapPinned } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
+import { saveBook } from "@/lib/excel-book";
 import { exportToPDF } from "@/lib/export";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ActionBar, type PageAction } from "@/components/ActionBar";
 import { PageHead } from "@/components/PageHead";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import type { TabKey } from "@/components/reports/report-constants";
-import { agentProductRows, ownNote, snapshotHtml, snapshotRows, totalsOf } from "@/components/reports/report-snapshot";
+import { agentProductRows, ownNote, snapshotHtml, snapshotSheets, totalsOf } from "@/components/reports/report-snapshot";
 import { PeriodPicker } from "@/components/reports/ReportCharts";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { parseDay, rangeText, shiftDay } from "@/lib/date-range";
@@ -290,7 +291,7 @@ export default function Reports() {
     agentProductRows(agentProductsQ.data ?? [], agent, lang, t("Не назначен", "Tayinlanmagan")),
     `agent-products-${from}_${to}${agent ? `-agent-${agent.id ?? 0}` : ""}`,
     t("Агент-Товар", "Agent-Mahsulot"),
-    `${t("Продажи по агентам и товарам", "Agent va mahsulot bo'yicha sotuvlar")}${agent ? ` — ${agent.name}` : ""} — ${from} — ${to}`,
+    `${t("Продажи по агентам и товарам", "Agent va mahsulot bo'yicha sotuvlar")}${agent ? `: ${agent.name}` : ""} (${rangeText(from, to)})`,
   );
 
   const snapshot = () => ({
@@ -300,8 +301,7 @@ export default function Reports() {
   });
   const snapshotTitle = () => `${t("Сводный отчёт", "Yig'ma hisobot")} — ${format(new Date(), "dd.MM.yyyy")}`;
   // Имя файла — как у файлов каталога: что это и за какой период.
-  const handleExport = () => exportToExcel(snapshotRows(snapshot()),
-    custom ? `summary-${from}_${to}` : `summary-last${days}d-${bizToday()}`, t("Отчёт", "Hisobot"), snapshotTitle());
+  const handleExport = () => saveBook(snapshotSheets(snapshot()), custom ? `summary-${from}_${to}` : `summary-last${days}d-${bizToday()}`);
   const handleExportPDF = () => exportToPDF(snapshotTitle(), snapshotHtml(snapshot()));
 
   // На телефоне лента разделов уезжает вбок: выбранный раздел должен быть виден

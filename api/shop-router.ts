@@ -286,9 +286,11 @@ export const shopRouter = createRouter({
           vatPayer:  shops.vatPayer,
           createdAt: shops.createdAt,
           agentName: users.name,
+          territoryName: territories.name,
         })
           .from(shops)
           .leftJoin(users, and(eq(shops.agentId, users.id), eq(users.tenantId, tenantId)))
+          .leftJoin(territories, and(eq(shops.territoryId, territories.id), eq(territories.tenantId, tenantId)))
           .where(where)
           .limit(pageSize)
           .offset(offset)

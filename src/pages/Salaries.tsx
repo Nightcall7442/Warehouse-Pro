@@ -177,7 +177,13 @@ export default function Salaries() {
   const when = periodLabel(period, offset, lang);
 
   const exportSheet = () => {
-    exportToExcel(
+    // «ИТОГО» ведомости складывало один «Остаток»; на узбекском — ничего.
+    const MONEY = [
+      t("Оклад", "Maosh"), t("Комиссия", "Komissiya"), t("За доставки", "Yetkazish uchun"), t("Обед и дорожные", "Tushlik va yo'l"),
+      t("Вычет за визиты", "Tashriflar uchun ushlab qolish"), t("Недостача, удержано", "Kamomad, ushlab qolindi"),
+      t("Начислено", "Hisoblangan"), t("Выплачено", "To'langan"), t("Остаток", "Qoldiq"),
+    ];
+    void exportToExcel(
       rows.map(r => ({
         [t("Сотрудник", "Xodim")]: r.agentName,
         [t("Роль", "Lavozim")]: labelled(ROLE_LABEL, r.role, lang),
@@ -194,6 +200,7 @@ export default function Salaries() {
       `salaries-${period}-${offset}`,
       t("Зарплаты", "Ish haqi"),
       `${t("Ведомость", "Vedomost")} — ${when}`,
+      { sum: MONEY },
     );
   };
 

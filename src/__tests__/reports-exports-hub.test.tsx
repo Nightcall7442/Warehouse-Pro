@@ -38,7 +38,9 @@ import { pickRange } from "./pick-range";
 const h = vi.hoisted(() => ({
   calls: [] as Array<{ path: string; input: unknown }>,
   role: "ceo",
-  exported: [] as Array<{ rows: unknown[]; filename: string }>,
+  exported: [] as Array<{ rows: unknown[]; filename: string; title: string }>,
+  said: [] as string[],
+  refusal: null as Error | null,
 }));
 
 vi.mock("recharts", () => {
@@ -49,7 +51,10 @@ vi.mock("@/i18n", () => ({ useLang: () => ({ lang: "ru" }), useTranslate: () => 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1, role: h.role } }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: unknown) => String(v) }) }));
-vi.mock("@/lib/excel", () => ({ exportToExcel: vi.fn(async (rows: unknown[], filename: string) => { h.exported.push({ rows, filename }); }) }));
+vi.mock("@/lib/excel", () => ({
+  exportToExcel: vi.fn(async (rows: unknown[], filename: string, _sheet: string, title: string) => { h.exported.push({ rows, filename, title }); }),
+}));
+vi.mock("@/lib/toast", () => ({ notify: { info: (m: string) => h.said.push(m), error: (m: string) => h.said.push(m), success: () => {} } }));
 
 /*
   trpc — заглушка на любой путь: каждый вызов use*() записывается, ответ —
@@ -59,7 +64,8 @@ vi.mock("@/lib/excel", () => ({ exportToExcel: vi.fn(async (rows: unknown[], fil
 vi.mock("@/providers/trpc", () => {
   const idle = (path: string) => ({
     data: undefined, isLoading: false, isFetching: false, isError: false, isLoadingError: false, error: null,
-    refetch: async () => ({ data: path === "analytics.topProducts" ? [{ productName: "Чай", productCode: "T1", totalQty: "3", totalRevenue: "300" }] : [] }),
+    refetch: async () => h.refusal ? { data: undefined, error: h.refusal }
+      : { data: path === "analytics.topProducts" ? [{ productName: "Чай", productCode: "T1", totalQty: "3", totalRevenue: "300" }] : [], error: null },
   });
   const deep = (path: string[]): unknown => new Proxy(() => {}, {
     get: (_t, k) => (typeof k === "symbol" || k === "then" ? undefined : deep([...path, k])),
@@ -97,7 +103,7 @@ const hub = (role: string) => render(<MemoryRouter><ReportsHub role={role} t={t}
 const headings = () => screen.getAllByRole("heading", { level: 3 }).map(e => e.textContent);
 const row = (id: string) => screen.getByTestId(`export-${id}`);
 
-afterEach(() => { cleanup(); h.calls = []; h.exported = []; h.role = "ceo"; });
+afterEach(() => { cleanup(); h.calls = []; h.exported = []; h.said = []; h.refusal = null; h.role = "ceo"; });
 
 describe("каталог выгрузок", () => {
   it("1. группы по смыслу, по одной кнопке на выгрузку, период один", () => {
@@ -124,8 +130,19 @@ describe("каталог выгрузок", () => {
     fireEvent.click(within(row("sales-by-product")).getByRole("button", { name: /^Скачать Excel/ }));
     await waitFor(() => expect(h.exported).toHaveLength(1));
     expect(h.exported[0].filename).toBe("sales-by-product-2026-09-01_2026-09-15");
+    // Имя файла при пересылке меняют; срок стоит и в самой таблице.
+    expect(h.exported[0].title).toBe("Продажи по товарам · 01.09.2026 — 15.09.2026");
     expect(h.calls.filter(c => c.path === "analytics.topProducts").at(-1)?.input)
       .toMatchObject({ dateFrom: "2026-09-01", dateTo: "2026-09-15" });
+  });
+
+  it("сбой сервера — отказ, а не «данных за период нет»", async () => {
+    hub("ceo");
+    h.refusal = new Error("Сервер занят, повторите");
+    fireEvent.click(within(row("sales-by-product")).getByRole("button", { name: /^Скачать Excel/ }));
+    await waitFor(() => expect(h.said).toHaveLength(1));
+    expect(h.said[0]).not.toMatch(/данных нет/i);
+    expect(h.exported).toHaveLength(0);
   });
 
   it("3. оператору — без денег директора и без сотрудников, пустых групп нет", () => {

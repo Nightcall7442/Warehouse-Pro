@@ -21,6 +21,7 @@ import { CARD, orderTone, orderStatusWord } from "./tones";
 import { PlanForecastCompact } from "@/components/plans/PlanForecast";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { homeRangeDates } from "@/lib/date-range";
+import { formatPct } from "@/lib/format";
 
 /*
   Главная надзорных ролей на телефоне — SupervisorHome мобилки v8
@@ -84,7 +85,7 @@ export function OversightHome() {
               {revenueDelta !== 0 && (
                 <span className={`delta ${revenueDelta > 0 ? "delta-up" : "delta-down"}`}>
                   {revenueDelta > 0 ? <ArrowUpRight size={12} strokeWidth={2.5} /> : <ArrowDownRight size={12} strokeWidth={2.5} />}
-                  {Math.abs(revenueDelta).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%
+                  {formatPct(Math.abs(revenueDelta))}
                 </span>
               )}
             </span>

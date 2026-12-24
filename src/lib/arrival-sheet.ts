@@ -8,6 +8,7 @@
  */
 import { normalizeNumber, normalizeSum } from "./grid-nav";
 import { bizDay } from "@/lib/business-time";
+import { formatPct } from "@/lib/format";
 
 export type SheetRow = {
   productId: number;
@@ -120,8 +121,8 @@ export function markupPct(cost: string | number, sale: string | number): number 
   return Math.round((s / c - 1) * 1000) / 10;
 }
 
-/** «+33.3%», «-7%»; нет процента — пусто. */
-export const pctText = (p: number | null) => (p == null ? "" : `${p > 0 ? "+" : ""}${p}%`);
+/** «+33,3%», «−7%»; нет процента — пусто. */
+export const pctText = (p: number | null) => (p == null ? "" : formatPct(p, { digits: 2, signed: true }));
 
 export type SheetTotals = {
   positions: number; units: number; expectedUnits: number; weightKg: number;

@@ -56,21 +56,38 @@ export function orderDocData(order: Order, { seller, footerNote, currency, lang 
   };
 }
 
-/** Кнопка «Excel» в карточке заказа: строка на товар. */
+/**
+ * Кнопка «Excel» в карточке заказа: строка на товар.
+ *
+ * Единица стояла в НАЗВАНИИ колонки («Кол-во (шт)»), а колонки берутся по
+ * первой строке: у заказа, где рядом штуки и килограммы, количество всего, что
+ * не в штуках, в файл не попадало. Числа уходили текстом — ни сложить, ни
+ * отсортировать.
+ */
 export async function exportOrder(order: Order, lang: "ru" | "uz") {
-  const rows = (order.items ?? []).map((i) => {
-    const ul = { ru: unitShort(i.unit, "ru"), uz: unitShort(i.unit, "uz") };
-    return {
-      [lang === "uz" ? "Buyurtma" : "Заказ"]:    order.orderNumber,
-      [lang === "uz" ? "Do'kon" : "Магазин"]:     order.shop?.name ?? "",
-      [lang === "uz" ? "Agent" : "Агент"]:         order.agent?.name ?? "",
-      [lang === "uz" ? "Holat" : "Статус"]:        labelled(ORDER_STATUS_LABEL, order.status, lang),
-      [lang === "uz" ? "Mahsulot" : "Товар"]:      i.productName ?? "",
-      [lang === "uz" ? "Kod" : "Код"]:             i.productCode ?? "",
-      [lang === "uz" ? `Miqdor (${ul.uz})` : `Кол-во (${ul.ru})`]: cleanNum(i.quantity),
-      "Цена":   cleanNum(i.unitPrice),
-      [lang === "uz" ? "Summa" : "Сумма"]:         cleanNum(i.subtotal),
-    };
-  });
-  await exportToExcel(rows, `order-${order.orderNumber}`);
+  const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const items = order.items ?? [];
+  const brought = items.some(i => i.deliveredQuantity != null);
+  const sum = t("Сумма", "Summa");
+  const rows = items.map(i => ({
+    [t("Заказ", "Buyurtma")]:  order.orderNumber,
+    [t("Магазин", "Do'kon")]:  order.shop?.name ?? "",
+    [t("Агент", "Agent")]:     order.agent?.name ?? "",
+    [t("Статус", "Holat")]:    labelled(ORDER_STATUS_LABEL, order.status, lang),
+    [t("Товар", "Mahsulot")]:  i.productName ?? "",
+    [t("Код", "Kod")]:         i.productCode ?? "",
+    [t("Ед.", "Birlik")]:      unitShort(i.unit, lang),
+    [t("Заказано", "Buyurtma qilingan")]: Number(i.quantity),
+    ...(brought ? { [t("Доставлено", "Yetkazilgan")]: Number(i.deliveredQuantity ?? i.quantity) } : {}),
+    [t("Цена", "Narx")]:       Number(i.unitPrice),
+    [sum]:                     Number(i.subtotal),
+  }));
+  const discount = Number(order.discount ?? 0);
+  const money = (n: number) => cleanNum(n);
+  await exportToExcel(rows, `order-${order.orderNumber}`, t("Заказ", "Buyurtma"), [
+    `${t("Заказ", "Buyurtma")} ${order.orderNumber}`,
+    order.shop?.name,
+    // Скидка — на весь заказ, в строках её нет: без этих слов «ИТОГО» не сходилось с накладной.
+    discount > 0 && t(`скидка ${money(discount)}, к оплате ${money(Number(order.total))}`, `chegirma ${money(discount)}, to'lanadi ${money(Number(order.total))}`),
+  ].filter(Boolean).join(" · "), { sum: [sum] });
 }

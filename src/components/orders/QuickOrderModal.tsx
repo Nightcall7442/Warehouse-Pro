@@ -18,6 +18,7 @@ import { PickSearch, QuickProductPick, QuickShopPick } from "./QuickOrderPick";
 import { QuickOrderCart } from "./QuickOrderCart";
 import { QuickOrderReview, type QuickPayment } from "./QuickOrderReview";
 import { plural } from "@/lib/plural";
+import { formatPct } from "@/lib/format";
 
 type CartItem = QuickOrderLine;
 
@@ -321,7 +322,7 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
                   onChange={v => setPriceListId(v ? Number(v) : null)}
                   options={[
                     { value: "", label: t("По карточке товара", "Tovar kartasi bo'yicha") },
-                    ...(priceLists.data?.lists ?? []).map(l => ({ value: String(l.id), label: l.markupPct != null ? `${l.name} (${Number(l.markupPct) > 0 ? "+" : ""}${Number(l.markupPct)}%)` : l.name })),
+                    ...(priceLists.data?.lists ?? []).map(l => ({ value: String(l.id), label: l.markupPct != null ? `${l.name} (${formatPct(l.markupPct, { digits: 2, signed: true })})` : l.name })),
                   ]}
                   width="100%"
                 />

@@ -6,6 +6,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { colorMix } from "@/lib/color-mix";
 import { rangeText } from "@/lib/date-range";
 import { COLORS, profitInk } from "./styles";
+import { formatPct } from "@/lib/format";
 
 type T = (ru: string, uz: string) => string;
 
@@ -52,7 +53,7 @@ function MarginMeter({ pct, label, delta, size, t }: { pct: number; label: strin
   const change = delta == null ? COLORS.textTertiary : delta >= 0 ? "var(--color-success-text)" : "var(--color-danger-text)";
   return (
     <div className="pnl-ring">
-      <ProgressRing value={Math.max(0, Math.min(100, pct))} color={ink} trackColor={colorMix(ink, 14)} size={size} strokeWidth={6} label={`${pct.toFixed(0)}%`} />
+      <ProgressRing value={Math.max(0, Math.min(100, pct))} color={ink} trackColor={colorMix(ink, 14)} size={size} strokeWidth={6} label={formatPct(pct, { digits: 0 })} />
       <div>
         <span className="kpi-box-label">{label}</span>
         <b style={{ color: change }}>
@@ -99,7 +100,7 @@ function CompositionBar({ revenue, cogs, purchase, payroll, profit, fmt, t }: {
           <div key={s.key} style={{ "--dot": s.color } as CSSProperties}>
             <span>{s.label}</span>
             <b>{fmt(s.value)}</b>
-            <small>{revenue > 0 ? `${((s.value / revenue) * 100).toFixed(0)}%` : "—"}</small>
+            <small>{revenue > 0 ? formatPct((s.value / revenue) * 100, { digits: 0 }) : "—"}</small>
           </div>
         ))}
         {profit < 0 && <div data-mark><span>{t("Выручка кончилась здесь", "Tushum shu yerda tugadi")}</span></div>}
@@ -136,7 +137,7 @@ export function PnLHeadline({ current, previous, deltas, prevPeriod, fmt, t, lan
             <p>{t("Не с чем сравнивать: за прошлый период данных нет", "Oldingi davr ma'lumoti yo'q")}</p>
           ) : (
             <p>
-              <b style={{ color: deltaInk }}><Arrow size={15} aria-hidden />{dir > 0 ? "+" : dir < 0 ? "−" : ""}{Math.abs(delta).toFixed(1)}%</b>
+              <b style={{ color: deltaInk }}><Arrow size={15} aria-hidden />{formatPct(delta, { signed: true })}</b>
               <span>
                 {t("к прошлому периоду", "oldingi davrga")}
                 {previous && <>, {t("было", "edi")} <span className="whitespace-nowrap">{fmt(previous.netProfit ?? 0)}</span></>}

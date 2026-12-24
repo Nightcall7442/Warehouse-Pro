@@ -9,7 +9,7 @@ import { useCan } from "@/hooks/useCan";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { notify } from "@/lib/toast";
-import { formatQty } from "@/lib/format";
+import { formatPct, formatQty } from "@/lib/format";
 import { labelled, ARRIVAL_STATUS_LABEL } from "@/lib/entity-labels";
 import { printArrivalReceipt, printLabels } from "@/lib/documents";
 import { focusCell } from "@/lib/grid-nav";
@@ -381,7 +381,7 @@ export default function ArrivalEditor() {
         <StatTile icon={ShoppingCart} color="orange" label={t("Закупка", "Xarid")} value={<Amount value={sum.costSum} />} testId="arrival-stat-cost"
           note={expense > 0 ? t(`+ доставка ${fmt(expense)}`, `+ yetkazish ${fmt(expense)}`) : undefined} />
         <StatTile icon={TrendingUp} color="green" label={t("В ценах продажи", "Sotuv narxida")} value={<Amount value={sum.saleSum} />}
-          note={markup != null ? t(`наценка ${markup}%`, `ustama ${markup}%`) : undefined} />
+          note={markup != null ? t(`наценка ${formatPct(markup)}`, `ustama ${formatPct(markup)}`) : undefined} />
       </div>}
 
       <ArrivalHead head={head} setHead={setHead} readOnly={readOnly} draft={isNew ? draft : undefined} setDraft={setDraft} suppliers={suppliersQ.data ?? []} costSum={sum.costSum} />
