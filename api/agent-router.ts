@@ -310,8 +310,15 @@ export const agentRouter = createRouter({
   // Same reasoning as listAgents — supervisor only needs name+city for the
   // shop picker, not the full shop.list (operator-only) response.
   listShopsForPlan: supervisorQuery.query(async ({ ctx }) => {
-    return getDb().select({ id: shops.id, name: shops.name, city: shops.city })
+    return getDb().select({
+      id: shops.id, name: shops.name, city: shops.city,
+      // Телефон собирает магазины по территориям, как сайт. Без них он делил их
+      // по городу: вся сеть одной кучей, и район назначить было нечем. Адрес —
+      // отличить два «Анжира» на соседних улицах.
+      district: shops.district, address: shops.address, territoryName: territories.name,
+    })
       .from(shops)
+      .leftJoin(territories, and(eq(territories.id, shops.territoryId), eq(territories.tenantId, ctx.tenant.id)))
       .where(and(eq(shops.tenantId, ctx.tenant.id), eq(shops.status, "active")));
   }),
 

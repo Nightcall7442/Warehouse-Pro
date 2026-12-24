@@ -13,6 +13,8 @@
  *   · План дня отдавал сто строк без порядка — у команды в десять человек
  *     часть визитов пропадала.
  *   · Список заказов не говорил, почему заказ ждёт подтверждения.
+ *   · Магазины для назначения визита приезжали без территории и адреса: телефон
+ *     складывал всю сеть в одну кучу по городу.
  *
  * Запросы выполняет база (helpers/memory-db).
  *
@@ -153,6 +155,22 @@ describe("план дня", () => {
     expect(own.shopPhotoUrl).toMatch(/^\/api\/photos\/shop\/1\?v=/);
     expect(foreign).toMatchObject({ shopName: null, shopPhone: null, shopPhotoUrl: null });
   });
+});
+
+it("магазины для назначения — с территорией и адресом; архивных и чужих нет", async () => {
+  base.put(territories, { id: 9, tenantId: 2, name: "ЧУЖАЯ" });
+  place(1, { name: "Анжир", territoryId: 5, district: "Чиланзар-3", address: "Бунёдкор, 12" });
+  place(2, { name: "Без района" });
+  place(3, { name: "Закрыт", status: "inactive" });
+  // Ссылка на территорию чужой организации могла остаться со времён, когда её не проверяли.
+  place(4, { name: "Чужая ссылка", territoryId: 9 });
+  place(5, { name: "ЧУЖОЙ", tenantId: 2 });
+  const got = await (await agentApi("supervisor")).listShopsForPlan();
+  expect(got.map(s => [s.name, s.territoryName, s.district, s.address])).toEqual([
+    ["Анжир", "Чиланзар", "Чиланзар-3", "Бунёдкор, 12"],
+    ["Без района", null, null, null],
+    ["Чужая ссылка", null, null, null],
+  ]);
 });
 
 it("список заказов говорит, почему заказ ждёт офиса", async () => {

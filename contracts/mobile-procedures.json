@@ -50,6 +50,16 @@
     "kind": "query"
   },
   {
+    "fn": "getVisitors",
+    "path": "agent.listVisitors",
+    "kind": "query"
+  },
+  {
+    "fn": "movePlans",
+    "path": "agent.movePlans",
+    "kind": "mutation"
+  },
+  {
     "fn": "getMyDebts",
     "path": "agent.myDebts",
     "kind": "query"
@@ -63,6 +73,11 @@
     "fn": "getMyWorkZones",
     "path": "agent.myWorkZones",
     "kind": "query"
+  },
+  {
+    "fn": "removePlans",
+    "path": "agent.removePlans",
+    "kind": "mutation"
   },
   {
     "fn": "saveLocation",
