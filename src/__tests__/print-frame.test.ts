@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ notify: { error: h.error, success: vi.fn(), info: vi.fn() } }));
@@ -101,6 +101,51 @@ describe("печать из рамки", () => {
     Object.defineProperty(frame().contentWindow!, "print", { value: undefined, configurable: true });
     await vi.waitFor(() => expect(h.error).toHaveBeenCalledTimes(1));
     expect(h.error.mock.calls[0][0]).toMatch(/не умеет печатать/);
+  });
+});
+
+/**
+ * Логотип лежит в хранилище. Не отвечает оно — рамка «грузится» минутами, и
+ * «Печать» выглядит сломанной: нажали, а окна печати нет.
+ */
+describe("картинка документа не отвечает", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const hung = () => {
+    vi.useFakeTimers();
+    printDocument('<h1>Накладная № 7</h1><img src="https://storage.example/logo.png">');
+    const w = frame().contentWindow!;
+    const print = vi.fn(), stop = vi.fn();
+    Object.defineProperty(w, "print", { value: print, configurable: true });
+    Object.defineProperty(w, "stop", { value: stop, configurable: true });
+    return { print, stop };
+  };
+
+  it("через шесть секунд печатаем без неё, прервав загрузку", async () => {
+    const { print, stop } = hung();
+    frame().onload = null;                      // событие load так и не пришло
+    await vi.advanceTimersByTimeAsync(5_900);
+    expect(print).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    // Порядок важен: печать во время загрузки Chrome откладывает до её конца.
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(print.mock.invocationCallOrder[0]);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(h.error).not.toHaveBeenCalled();
+  });
+
+  it("картинки успели — печать одна, а не вторая вдогонку", async () => {
+    const { print, stop } = hung();
+    frame().dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("за это время нажали «Печать» ещё раз — первый документ не печатается", async () => {
+    const { print } = hung();
+    frame().onload = null;
+    printDocument("<p>вторая</p>");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(print).not.toHaveBeenCalled();
   });
 });
 

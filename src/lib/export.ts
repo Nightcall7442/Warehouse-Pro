@@ -1,6 +1,7 @@
 import { unitShort } from "./units";
 import { printDocument } from "./print";
 import { notify } from "./toast";
+import { loadExcelJs } from "./excel-library";
 import { tt } from "@/i18n";
 import { errorText } from "@/lib/error-text";
 import { bizDateText, bizToday } from "@/lib/business-time";
@@ -34,7 +35,7 @@ export async function exportToExcel(sheets: Array<{
   // Библиотека (~900 КБ) грузится по нажатию, а не вместе со страницей:
   // статический import ставил её в предзагрузку каждой страницы с кнопкой
   // выгрузки — агент качал её, открывая «KPI» или «Магазины» на телефоне.
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = await loadExcelJs();
   const wb = new ExcelJS.Workbook();
 
   for (const sheet of sheets) {

@@ -1,5 +1,5 @@
 /**
- * Новая версия приложения — по кнопке, а не перезагрузкой посреди работы.
+ * Новая версия приложения — сама, но не перезагрузкой посреди работы.
  *
  * ── Что было ────────────────────────────────────────────────────────────────
  *
@@ -10,35 +10,59 @@
  * оператор терял набранное в самый рабочий час, и это выглядело как
  * «программа сама перезагружается».
  *
- * Теперь режим prompt: новая версия ждёт, пока человек нажмёт «Обновить».
- * Тост не исчезает сам и не мешает работать; обновиться можно и позже —
- * при следующем открытии вкладки новая версия встанет сама.
+ * Потом версия ждала кнопки «Обновить» в сообщении — и не дожидалась: сообщение
+ * закрывали, а F5 возвращал старую. Починенная печать накладных на следующий
+ * день у арендатора всё ещё «не работала» (24.12.2026).
+ *
+ * Теперь новая версия включается сама, когда человек перешёл в другой раздел
+ * или ещё ничего не трогал. Если он занят, показывается сообщение с кнопкой.
+ * Все правила — в lib/app-update.ts, здесь только подключение и сообщение.
  */
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { useTranslate } from "@/i18n";
+import { createAppUpdate } from "@/lib/app-update";
+import { queryClient } from "@/providers/trpc";
 
 const TOAST_ID = "app-update";
 
+const update = createAppUpdate({
+  reload: () => window.location.reload(),
+  // Открытое окно — тоже работа: быстрый заказ живёт поверх любой страницы и
+  // переход в другой раздел его не закрывает.
+  busy: () => queryClient.isMutating() > 0 || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null,
+});
+
 export function UpdatePrompt() {
   const t = useTranslate();
-  const { needRefresh: [needRefresh, setNeedRefresh], updateServiceWorker } = useRegisterSW();
+  const { pathname } = useLocation();
+  const ready = useSyncExternalStore(update.subscribe, update.isReady);
+
+  useRegisterSW({
+    onRegisteredSW: (_url, registration) => update.follow(registration),
+    // Своя перезагрузка библиотеки не нужна: она обновляет сразу ВСЕ открытые
+    // вкладки, в том числе ту, где заполняют приход.
+    onNeedReload: () => {},
+  });
+
+  useEffect(() => update.start(), []);
+  useEffect(() => { update.pageOpened(pathname); }, [pathname]);
 
   useEffect(() => {
-    if (!needRefresh) return;
+    if (!ready) return;
     toast.info(t("Доступна новая версия", "Yangi versiya mavjud"), {
       id: TOAST_ID,
       duration: Infinity,
-      description: t("Обновите, когда закончите текущее действие.", "Joriy amalni tugatgach yangilang."),
-      action: {
-        label: t("Обновить", "Yangilash"),
-        onClick: () => { void updateServiceWorker(true); },
-      },
-      onDismiss: () => setNeedRefresh(false),
+      description: t(
+        "Включится сама, когда откроете другой раздел. Или нажмите «Обновить».",
+        "Boshqa bo'limni ochganingizda o'zi yoqiladi. Yoki «Yangilash»ni bosing.",
+      ),
+      action: { label: t("Обновить", "Yangilash"), onClick: () => update.now() },
     });
     return () => { toast.dismiss(TOAST_ID); };
-  }, [needRefresh, setNeedRefresh, updateServiceWorker, t]);
+  }, [ready, t]);
 
   return null;
 }
