@@ -241,6 +241,35 @@ describe("расписание и отчёты", () => {
     expect(document.body.textContent).toContain("Нет связи с сервером");
     expect(document.body.textContent).not.toMatch(/отчётов (ещё )?нет/i);
   });
+
+  describe("отчёты о визитах", () => {
+    const report = (id: number, userId: number, userName: string) => ({
+      id, userId, userName, shopName: `Точка ${id}`, createdAt: new Date("2026-12-10T10:00:00Z"), photoCount: 0, checklist: [], competitorNotes: null,
+    });
+    const month = (...rows: unknown[]) => { state.queries["merchandiser.getReportsByDateRange"] = { data: { data: rows, total: rows.length } }; };
+
+    it("выбранный в этом месяце ничего не сдавал — видны все, а не «отчётов нет» под чужим именем", () => {
+      month(report(1, 13, "Мадина"), report(2, 14, "Собир"));
+      const view = render(<MemoryRouter><VisitReports month="2026-12" lang="ru" /></MemoryRouter>);
+      fireEvent.change(screen.getByLabelText("Сотрудник"), { target: { value: "13" } });
+      expect(screen.queryByText("Точка 2")).toBeNull();
+      month(report(3, 14, "Собир"));
+      view.rerender(<MemoryRouter><VisitReports month="2026-11" lang="ru" /></MemoryRouter>);
+      expect(screen.getByText("Точка 3")).toBeTruthy();
+      expect((screen.getByLabelText("Сотрудник") as HTMLSelectElement).value).toBe("0");
+    });
+
+    it("отчёт не открылся из-за связи — «Повторить», а не «Отчёт не найден»", () => {
+      month(report(1, 13, "Мадина"));
+      state.queries["merchandiser.getReportById"] = failed;
+      show(<VisitReports month="2026-12" lang="ru" />);
+      fireEvent.click(screen.getByText("Точка 1"));
+      expect(document.body.textContent).toContain("Нет связи с сервером");
+      expect(document.body.textContent).not.toContain("Отчёт не найден");
+      press("Повторить");
+      expect(state.refetched).toEqual(["merchandiser.getReportById"]);
+    });
+  });
 });
 
 describe("день на рабочем месте сотрудника", () => {

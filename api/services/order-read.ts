@@ -12,6 +12,8 @@ import type { OrderSortKey, OrderSortDir } from "@contracts/order-list";
 import { sinceDay, untilDay } from "../lib/date-range";
 import { photoRef } from "../lib/photo-url";
 
+type OrderStatus = (typeof orders.$inferSelect)["status"];
+
 /*
   opts обязателен, а не необязателен.
 
@@ -20,7 +22,7 @@ import { photoRef } from "../lib/photo-url";
   звёздочкой это ловил бы только тест; без неё не собирается сборка.
 */
 export async function list(db: Db, tenantId: number, filters: Record<string, unknown>, viewer: OrderViewer) {
-  const f = filters as { status?: string; archived?: boolean; agentId?: number; agentIds?: number[]; shopId?: number; courierId?: number; ids?: number[]; page?: number; pageSize?: number; search?: string; showDeleted?: boolean; dateFrom?: string; dateTo?: string; paymentMethod?: string; awaitingMoney?: boolean; sortBy?: OrderSortKey; sortDir?: OrderSortDir };
+  const f = filters as { status?: string; statuses?: OrderStatus[]; archived?: boolean; agentId?: number; agentIds?: number[]; shopId?: number; courierId?: number; ids?: number[]; page?: number; pageSize?: number; search?: string; showDeleted?: boolean; dateFrom?: string; dateTo?: string; paymentMethod?: string; awaitingMoney?: boolean; sortBy?: OrderSortKey; sortDir?: OrderSortDir };
   /*
     «Ждут расчёта» — очередь поперёк вкладок: доставленный заказ по статусу
     архивный, а деньги по нему ещё в поле. Экран шлёт очередь вместе с
@@ -36,8 +38,9 @@ export async function list(db: Db, tenantId: number, filters: Record<string, unk
 
   const conditions = [eq(orders.tenantId, tenantId)];
   if (f.status) {
-    conditions.push(eq(orders.status, f.status as "new" | "processing" | "shipped" | "pending" | "delivered" | "cancelled" | "returned"));
+    conditions.push(eq(orders.status, f.status as OrderStatus));
   }
+  if (f.statuses?.length) conditions.push(inArray(orders.status, f.statuses));
   if (archived !== undefined) {
     // Archive holds everything that is out of play, so nothing can fall out
     // of both tabs: orders that reached an end state, and deleted ones

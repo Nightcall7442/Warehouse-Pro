@@ -1,5 +1,6 @@
 import { Fragment, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router";
+import { useLastPage } from "@/hooks/useLastPage";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-width";
@@ -117,6 +118,8 @@ export default function Returns() {
     ...(status === "all" ? {} : { status }),
     page, pageSize: 25,
   });
+  // Последний возврат страницы одобрили — он ушёл из «На рассмотрении», а с ним и страница.
+  useLastPage(page, 25, listQ.data?.total, setPage);
   const summaryQ = trpc.returns.summary.useQuery();
   const detailQ = trpc.returns.getById.useQuery(
     { id: openId ?? 0 },

@@ -56,10 +56,21 @@ describe("запись заказа будит экраны", () => {
   });
 
   it("товары, приходы, зарплата, 1С — события заказа нет", async () => {
-    for (const reason of ["product", "arrival", "arrival.completed", "commission", "salary.payout", "import", "onec.sync", "onec.payment", "stock.adjust", undefined]) {
+    for (const reason of ["product", "arrival", "arrival.completed", "commission", "salary.payout", "import", "onec.sync", "onec.payment", undefined]) {
       await invalidateReports(7, reason);
     }
     expect(h.emitted).toEqual([]);
+  });
+
+  /*
+    Пересчёт провёл кладовщик — у директора с открытым «Складом» и у агента в
+    новом заказе стояло прежнее, пока не уйдут со страницы и не вернутся.
+  */
+  it("остаток двинули без заказа — stock.changed, и только он", async () => {
+    for (const reason of ["stock.adjust", "stock.transfer", "stock_count.apply", "supplier.return", "onec.stock"]) {
+      await invalidateReports(7, reason);
+    }
+    expect(h.emitted).toEqual(Array.from({ length: 5 }, () => ({ type: "stock.changed", tenantId: 7, data: {} })));
   });
 
   it("событие — после сброса версии: экран, перечитав по нему, получает новое", async () => {

@@ -1,12 +1,13 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Building2, Users as UsersIcon, ShoppingCart, TrendingUp, Plus, Search, X, PhoneCall, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
+import { Building2, Users as UsersIcon, ShoppingCart, TrendingUp, Plus, PhoneCall, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { formatUzPhone } from "@contracts/signup";
 import { CreateTenantModal } from "@/components/superadmin/CreateTenantModal";
 import { FILTERS, daysLeft, endsAt, inFilter, matches, planOf, readListParams, sortOrgs, statusOf, type FilterKey, type OrgRow, type SortKey } from "@/components/superadmin/console/orgs";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { Chip, Empty, PageHead, Pill, PlanPill, Tile } from "@/components/superadmin/console/ui";
+import { SearchInput } from "@/components/SearchInput";
+import { Chip, Empty, Failed, PageHead, Pill, PlanPill, Tile } from "@/components/superadmin/console/ui";
 import { ago, day, money } from "@/components/superadmin/console/format";
 import { HealthPill } from "@/components/superadmin/console/health";
 
@@ -39,8 +40,9 @@ const COLS: Array<{ key: SortKey; label: string; numeric?: boolean }> = [
   { key: "plan",      label: "Тариф" },
   { key: "ends",      label: "Срок до" },
   { key: "users",     label: "Польз.", numeric: true },
-  { key: "orders30",  label: "Заказы 30 дн", numeric: true },
-  { key: "revenue30", label: "Выручка 30 дн", numeric: true },
+  // Перенос — между словом и сроком: «Заказы 30 / дн» читалось оборванным.
+  { key: "orders30",  label: "Заказы 30\u00a0дн", numeric: true },
+  { key: "revenue30", label: "Выручка 30\u00a0дн", numeric: true },
   { key: "activity",  label: "Активность" },
 ];
 /** Направление по умолчанию: имя и срок — по возрастанию, числа и активность — сверху большие и свежие. */
@@ -65,7 +67,8 @@ export default function Orgs() {
   const [creating, setCreating] = useState(false);
   const utils = trpc.useUtils();
 
-  const { data, isLoading } = trpc.tenant.list.useQuery();
+  const listQ = trpc.tenant.list.useQuery();
+  const { data, isLoading } = listQ;
   const { data: stats } = trpc.tenant.platformStats.useQuery();
   const { data: usage } = trpc.tenant.featureUsage.useQuery();
   const overreach = useMemo(() => new Set((usage ?? []).filter(r => r.overreach.length > 0).map(r => r.tenantId)), [usage]);
@@ -97,7 +100,7 @@ export default function Orgs() {
     <div>
       {creating && <CreateTenantModal onClose={() => setCreating(false)} onCreated={() => { utils.tenant.list.invalidate(); utils.tenant.platformStats.invalidate(); }} />}
       <PageHead title="Организации"
-        subtitle={data ? `${all.length} всего · показано ${rows.length}` : "Загрузка…"}
+        subtitle={data ? `${all.length} всего · показано ${rows.length}` : listQ.isLoadingError ? "Список не загрузился" : "Загрузка…"}
         actions={<>
           <button type="button" className="neo-btn" aria-label="Обновить" title="Обновить" data-testid="orgs-refresh" style={{ minHeight: 44, minWidth: 44, padding: "0 12px" }}
             onClick={() => { void utils.tenant.list.invalidate(); void utils.tenant.platformStats.invalidate(); void utils.tenant.featureUsage.invalidate(); }}>
@@ -128,18 +131,8 @@ export default function Orgs() {
       {/* Поиск и фильтры. */}
       <div className="flex flex-col gap-3" style={{ marginBottom: 14 }}>
         <div className="flex gap-2 items-center flex-wrap">
-        <div className="relative flex-1" style={{ maxWidth: 520, minWidth: 220 }}>
-          <Search size={17} className="absolute" style={{ left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)" }} />
-          <input className="neo-input w-full" value={q} onChange={e => set({ q: e.target.value })} data-testid="orgs-search"
-            placeholder="Название, slug, ИНН или телефон" aria-label="Поиск организаций"
-            style={{ paddingLeft: 42, paddingRight: q ? 44 : 14, minHeight: 46, fontSize: 14 }} />
-          {q && (
-            <button type="button" onClick={() => set({ q: null })} aria-label="Очистить поиск" className="absolute flex items-center justify-center"
-              style={{ right: 2, top: "50%", transform: "translateY(-50%)", width: 44, height: 44, color: "var(--color-text-tertiary)" }}>
-              <X size={17} />
-            </button>
-          )}
-        </div>
+        <SearchInput testId="orgs-search" value={q} onSearch={v => set({ q: v || null })} placeholder="Название, код, ИНН или телефон" label="Поиск организаций"
+          style={{ flex: "1 1 220px", maxWidth: 520 }} />
         <div className="console-form w-full md:w-[170px]" data-testid="orgs-plan">
           <PremiumSelect value={plan} onChange={v => set({ plan: v || null })} aria-label="Тариф" width="100%"
             options={[{ value: "", label: "Все тарифы" }, { value: "trial", label: "Пробный" }, { value: "standard", label: "Стандарт" }, { value: "basic", label: "Базовый" }, { value: "pro", label: "Про" }, { value: "exclusive", label: "Эксклюзив" }]} />
@@ -162,10 +155,10 @@ export default function Orgs() {
         <div className="neo-card neo-card-static" style={{ padding: 20, borderRadius: 20 }}>
           {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 18, borderRadius: 8, background: "var(--color-surface-light)", margin: "12px 0" }} />)}
         </div>
-      ) : rows.length === 0 ? (
+      ) : listQ.isLoadingError ? <Failed q={listQ} /> : rows.length === 0 ? (
         <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }} data-testid="orgs-empty">
           <Empty icon={Building2} title={q ? "Никого не нашли" : "В этом фильтре пусто"}
-            hint={q ? "Ищется по названию, slug, ИНН, телефону и почте владельца." : "Выберите «Все», чтобы увидеть остальные организации."} />
+            hint={q ? "Ищется по названию, коду, ИНН, телефону и почте владельца." : "Выберите «Все», чтобы увидеть остальные организации."} />
         </div>
       ) : (
         <>

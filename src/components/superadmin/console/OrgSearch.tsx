@@ -5,7 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { useOverlay } from "@/lib/overlay";
 import { formatUzPhone } from "@contracts/signup";
 import { matches, statusOf, type OrgRow } from "./orgs";
-import { PlanPill, Pill } from "./ui";
+import { Failed, PlanPill, Pill } from "./ui";
 import { OPEN_EVENT, isOrgSearchKey, openOrgSearch } from "./org-search-events";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -32,7 +32,7 @@ export function OrgSearchBar() {
       className="flex items-center gap-3 w-full text-left"
       style={{ minHeight: 44, maxWidth: 520, padding: "0 14px", borderRadius: 14, background: "var(--color-field, var(--color-surface))", boxShadow: "var(--shadow-pressed)", color: "var(--color-text-tertiary)" }}>
       <Search size={17} className="flex-shrink-0" />
-      <span className="flex-1 truncate" style={{ fontSize: 13.5 }}>Найти организацию — название, slug, ИНН, телефон</span>
+      <span className="flex-1 truncate" style={{ fontSize: 13.5 }}>Найти организацию — название, код, ИНН, телефон</span>
       <kbd className="hidden xl:inline" style={{ fontSize: 11, fontWeight: 700, padding: "3px 7px", borderRadius: 7, background: "var(--color-surface)", boxShadow: "var(--shadow-xs)", color: "var(--color-text-secondary)", fontFamily: "inherit" }}>
         {mac ? "⌘K" : "Ctrl K"}
       </kbd>
@@ -50,7 +50,8 @@ export function OrgSearchPalette() {
   useOverlay({ open, onClose: close });
 
   // Данные — тот же список, что в «Организациях»: обычно он уже в кеше.
-  const { data, isLoading } = trpc.tenant.list.useQuery(undefined, { enabled: open, staleTime: 60_000 });
+  const listQ = trpc.tenant.list.useQuery(undefined, { enabled: open, staleTime: 60_000 });
+  const { data, isLoading } = listQ;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -104,7 +105,7 @@ export function OrgSearchPalette() {
               else if (e.key === "ArrowUp") { e.preventDefault(); setCursor(c => Math.max(c - 1, 0)); }
               else if (e.key === "Enter") { e.preventDefault(); pick(results[cursor]); }
             }}
-            placeholder="Название, slug, ИНН, телефон или почта"
+            placeholder="Название, код, ИНН, телефон или почта"
             autoComplete="off" spellCheck={false}
             style={{ flex: 1, minWidth: 0, minHeight: 44, border: "none", outline: "none", background: "transparent", fontSize: 16, color: "var(--color-text-primary)" }} />
           <button type="button" onClick={close} aria-label="Закрыть поиск" className="neo-btn flex-shrink-0" style={{ minHeight: 44, minWidth: 44, padding: "0 12px", fontSize: 12 }}>
@@ -118,7 +119,7 @@ export function OrgSearchPalette() {
           )}
           {isLoading ? (
             <p style={{ padding: 20, fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>Загрузка…</p>
-          ) : results.length === 0 ? (
+          ) : listQ.isLoadingError ? <Failed q={listQ} bare /> : results.length === 0 ? (
             <p style={{ padding: 20, fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }} data-testid="org-search-empty">Ничего не найдено — проверьте название, ИНН или номер.</p>
           ) : results.map((o, i) => {
             const st = statusOf(o);

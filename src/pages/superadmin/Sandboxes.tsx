@@ -1,7 +1,7 @@
 import { FlaskConical } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { SandboxSection } from "@/components/superadmin/SandboxSection";
-import { Line, PageHead, Panel, Row } from "@/components/superadmin/console/ui";
+import { Failed, Line, PageHead, Panel, Row } from "@/components/superadmin/console/ui";
 import { ago, day } from "@/components/superadmin/console/format";
 
 /*
@@ -11,7 +11,8 @@ import { ago, day } from "@/components/superadmin/console/format";
   общем списке их не отличить. Теперь они перечислены рядом с формой.
 */
 export default function Sandboxes() {
-  const { data } = trpc.tenant.list.useQuery();
+  const listQ = trpc.tenant.list.useQuery();
+  const { data } = listQ;
   const sandboxes = (data ?? []).filter(o => o.isSandbox)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   return (
@@ -20,7 +21,7 @@ export default function Sandboxes() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
         <SandboxSection />
         <Panel title="Выданные песочницы" count={data ? sandboxes.length : undefined} flush testId="sandbox-list">
-          {sandboxes.length === 0
+          {listQ.isLoadingError ? <Failed q={listQ} bare /> : sandboxes.length === 0
             ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>{data ? "Песочниц пока нет." : "Загрузка…"}</p>
             : (
               <>

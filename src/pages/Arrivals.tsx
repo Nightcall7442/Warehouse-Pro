@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
+import { useLastPage } from "@/hooks/useLastPage";
 import { useScrollTopOnChange } from "@/hooks/useScrollTopOnChange";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
@@ -57,6 +58,7 @@ export default function Arrivals() {
   const { confirm, dialog } = useConfirm();
 
   const { data, isLoading, isLoadingError, refetch } = trpc.arrival.list.useQuery({ page, pageSize: 25, status: (status || undefined) as "pending" | "unloading" | "completed" | undefined });
+  useLastPage(page, 25, data?.total, setPage);
   const utils = trpc.useUtils();
   /*
     Выгрузка — по нажатию, а не на каждое открытие страницы.

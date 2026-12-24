@@ -35,8 +35,9 @@ export function SupplierDebtSection({ arrivalId }: { arrivalId: number }) {
 
   const payMutation = trpc.supplier.pay.useMutation({
     onSuccess: () => {
-      utils.supplier.getSupplyByArrival.invalidate({ arrivalId });
-      utils.supplier.list.invalidate();
+      // Долг меняется и в карточке поставщика, и в столбце списка приходов.
+      void utils.supplier.invalidate();
+      void utils.arrival.list.invalidate();
       setShowPayForm(false);
       setPayAmount("");
       setPayNotes("");

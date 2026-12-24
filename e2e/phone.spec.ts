@@ -114,12 +114,11 @@ test.describe("телефон", () => {
     await login(page, "ceo");
     for (const path of ["/users", "/arrivals", "/agent/kpi", "/control", "/pnl"]) {
       await page.goto(path);
-      // Карточка строки — либо таблица, сложенная стилями (.card-table), либо своя вёрстка (.row-card).
-      const cards = page.locator(".card-table td[data-label], .row-card");
+      const cards = page.locator(".row-card");
       await expect(cards.first(), `${path}: таблица не стала карточками`).toBeVisible();
       expect(await sidewaysOverflow(page), `${path} шире экрана`).toBeLessThanOrEqual(0);
       // Ни одна ячейка и ни одна строка карточки не уходит за правый край экрана.
-      const over = await page.evaluate(() => Array.from(document.querySelectorAll(".card-table td, .row-card, .row-card-body > *")).filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).length);
+      const over = await page.evaluate(() => Array.from(document.querySelectorAll(".row-card, .row-card-body > *")).filter(el => el.getBoundingClientRect().right > window.innerWidth + 1).length);
       expect(over, `${path}: за краем экрана — ${over}`).toBe(0);
     }
   });

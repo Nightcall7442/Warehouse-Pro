@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
+import { SectionNotice } from "@/components/SectionNotice";
 import { StatTile } from "@/components/StatTile";
+import { errorText } from "@/lib/error-text";
 import type { KpiColor } from "@/components/KpiIcon";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -64,6 +66,12 @@ export function Panel({ title, count, action, children, testId, flush, style }: 
       <div style={{ padding: flush ? "8px 0 8px" : "14px 20px 20px" }}>{children}</div>
     </section>
   );
+}
+
+/** Ответ не пришёл — так и сказано, с повтором: «организаций нет» и «сервер не ответил» — разные новости. */
+export function Failed({ q, bare }: { q: { error?: unknown; refetch: () => unknown }; /** Внутри панели своя карточка не нужна. */ bare?: boolean }) {
+  const notice = <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />;
+  return bare ? <div style={{ padding: "4px 20px 14px" }}>{notice}</div> : <div className="neo-card neo-card-static" style={{ padding: 20, borderRadius: 20 }}>{notice}</div>;
 }
 
 /**
@@ -154,7 +162,7 @@ export function Group({ children, testId }: { children: ReactNode; testId?: stri
   return <div data-testid={testId} style={{ background: "var(--color-surface)", boxShadow: "var(--shadow-sm)", borderRadius: 20, overflow: "hidden" }}>{children}</div>;
 }
 export function GroupLabel({ children }: { children: ReactNode }) {
-  return <p style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-tertiary)", letterSpacing: "0.07em", textTransform: "uppercase", margin: "0 0 8px 4px" }}>{children}</p>;
+  return <h2 style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 8px 4px" }}>{children}</h2>;
 }
 export function Line({ inset = 64 }: { inset?: number }) {
   return <div style={{ height: 1, background: "var(--color-border-subtle)", marginLeft: inset }} />;

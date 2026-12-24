@@ -7,7 +7,7 @@ import { AccessTab, DangerTab, JournalTab, OverviewTab, SubscriptionTab } from "
 import { UsersTab } from "@/components/superadmin/console/OrgUsersTab";
 import { rowFromDetail } from "@/components/superadmin/console/detail";
 import { day } from "@/components/superadmin/console/format";
-import { Empty, Loading, Pill, PlanPill, TabBar } from "@/components/superadmin/console/ui";
+import { Empty, Failed, Loading, Pill, PlanPill, TabBar } from "@/components/superadmin/console/ui";
 import { HealthPill } from "@/components/superadmin/console/health";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -58,6 +58,8 @@ export default function OrgCard() {
   };
 
   if (detail.isLoading) return <Loading />;
+  // «Её могли удалить» — только когда сервер так и ответил, а не когда он не ответил вовсе.
+  if (detail.isLoadingError && detail.error.data?.code !== "NOT_FOUND") return <Failed q={detail} />;
   if (!detail.data) {
     return (
       <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }}>

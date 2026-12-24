@@ -323,6 +323,8 @@ export const orderRouter = createRouter({
       pageSize:    z.number().int().min(1).max(5000).default(25),
       search:      z.string().max(200).optional(),
       status:      z.enum(["new", "processing", "shipped", "pending", "delivered", "cancelled", "returned"]).optional(),
+      // Несколько состояний сразу: «В работе» у агента — это и собирают, и везут.
+      statuses:    z.array(z.enum(["new", "processing", "shipped", "pending", "delivered", "cancelled", "returned"])).max(7).optional(),
       archived:    z.boolean().optional(),
       agentId:     z.number().int().positive().optional(),
       // Plural form for the toolbar filter, which compares several agents at

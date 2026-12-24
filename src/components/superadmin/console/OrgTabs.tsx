@@ -24,7 +24,7 @@ import { describeSignupSource } from "@contracts/signup";
 import { endsAt, daysLeft, statusOf, type OrgRow } from "./orgs";
 import { rowFromDetail, subOf, type Detail } from "./detail";
 import { ago, day, money, monthOf } from "./format";
-import { Empty, FieldLabel, Panel, Pill, PlanPill, Tile } from "./ui";
+import { Empty, Failed, FieldLabel, Panel, Pill, PlanPill, Tile } from "./ui";
 import { HealthPanel } from "./health";
 import { PaymentForm, PaymentsList } from "./Payments";
 import { JournalList } from "./JournalList";
@@ -324,6 +324,7 @@ export function JournalTab({ d }: { d: Detail }) {
       <Panel title="Действия консоли" count={journal.data?.rows.length} flush testId="org-platform-journal"
         action={<Link to={`/super-admin/journal?org=${d.tenant.id}`} style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary-text)", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center" }}>Весь журнал</Link>}>
         {journal.isLoading ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>Загрузка…</p>
+          : journal.isLoadingError ? <Failed q={journal} bare />
           : !journal.data || journal.data.rows.length === 0
             ? <Empty icon={ScrollText} title="Пока ничего" hint="Здесь появятся тарифы, оплаты, продления, сброс паролей и другие действия консоли над этой организацией." />
             : <JournalList rows={journal.data.rows} showOrg={false} alive={() => true} />}
@@ -451,6 +452,7 @@ export function DangerTab({ d, onChanged, onGone }: { d: Detail; onChanged: () =
         <div className="flex flex-col gap-3">
           <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.6 }} data-testid="offboard-preview">
             {preview.isLoading && "Считаю строки…"}
+            {preview.isLoadingError && <>Не удалось посчитать, сколько будет стёрто. <button type="button" className="quiet-link" onClick={() => void preview.refetch()}>Повторить</button></>}
             {preview.data && (preview.data.total === 0
               ? "В базе нет ни одной строки этой организации, кроме неё самой."
               : <>Будет стёрто <b>{preview.data.total}</b> строк: {Object.entries(preview.data.rows).map(([k, n]) => `${k} — ${n}`).join(", ")}.</>)}

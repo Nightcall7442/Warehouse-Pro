@@ -602,16 +602,6 @@
   .neo-card-static { transition: none; }
 
   /* Pressed/inset card variant */
-  .neo-card-pressed {
-    background: var(--color-surface);
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: var(--shadow-pressed);
-    border: 1px solid rgba(255,255,255,0.05);
-  }
-  .dark .neo-card-pressed {
-    border-color: rgba(255,255,255,0.02);
-  }
 
   /* Small card variant */
   .neo-card-sm {
@@ -716,7 +706,6 @@
   .neo-btn-sm { padding: 7px 13px; font-size: 12.5px; }
   .neo-btn-md { padding: 10px 20px; font-size: 13px; }
   .neo-btn-lg { padding: 14px 28px; font-size: 15px; }
-  .neo-btn-xs { padding: 5px 10px; font-size: 11.5px; }
 
   /* Icon button (circular) */
   .neo-btn-icon {
@@ -857,22 +846,6 @@
   /* ══════════════════════════════════════════════════════════════════════
      PROGRESS RING — Neumorphic
      ══════════════════════════════════════════════════════════════════════ */
-  .neo-progress-ring {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    box-shadow: var(--shadow-raised);
-    padding: 4px;
-  }
-  .neo-progress-ring-inner {
-    position: absolute;
-    font-family: 'Manrope', sans-serif;
-    font-weight: 700;
-    color: var(--color-text-primary);
-    pointer-events: none;
-  }
 
   /* ══════════════════════════════════════════════════════════════════════
      KPI CARD — Neumorphic Hero
@@ -977,16 +950,6 @@
      solid fill — six saturated tiles in a row outshouted the numbers they
      labelled. Call sites still hand lucide a `color="#fff"` prop, which lands
      as a stroke attribute; the rule below outranks it. */
-  .kpi-tile {
-    width: 44px; height: 44px;
-    border-radius: 12px;
-    display: flex; align-items: center; justify-content: center;
-    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  }
-  .kpi-tile svg {
-    stroke: currentColor;
-    color: currentColor;
-  }
 
   /* ══════════════════════════════════════════════════════════════════════
      НОВЫЙ ЗАКАЗ — шаги, магазин, товары с корзиной, итог
@@ -1256,6 +1219,8 @@
   @media (hover: hover) { .console-row:hover { background: var(--color-surface-light); } }
   .console-row:active { background: var(--color-surface-hover, var(--color-surface-light)); }
   .console-form .neo-input, .console-form .premium-select-trigger { height: 46px; min-height: 46px; }
+  /* Полширины телефона: «Перечисление» помещается целиком. */
+  @media (max-width: 767.98px) { .console-form .premium-select-trigger { padding: 10px 11px; gap: 4px; } }
   /* Фильтры отчёта (reports/NoOrderVisitsTab): поле и выбор — не ниже цели касания. */
   .report-filters .neo-input, .report-filters .premium-select-trigger { min-height: 44px; }
 
@@ -1411,7 +1376,7 @@
   .drp-grid { display: grid; grid-template-columns: repeat(7, 36px); row-gap: 2px; }
   .drp-wd {
     height: 28px; display: flex; align-items: center; justify-content: center;
-    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+    font-size: 12px; font-weight: 600;
     color: var(--color-text-tertiary);
   }
   .drp-day {
@@ -1460,44 +1425,10 @@
   /* ══════════════════════════════════════════════════════════════════════
      DATA TABLE — Neumorphic
      ══════════════════════════════════════════════════════════════════════ */
-  .data-table { width: 100%; border-collapse: collapse; }
-  .data-table th {
-    background: var(--color-surface, #efedea);
-    color: var(--color-text-tertiary, #6b6760);
-    font-size: 11px; font-weight: 700; white-space: nowrap;
-    text-transform: uppercase; letter-spacing: .05em;
-    padding: 12px 16px; text-align: left;
-    box-shadow: 0 1px 0 var(--color-border, #d8d5cd);
-  }
-  .data-table td {
-    padding: 12px 16px; font-size: 13px;
-    color: var(--color-text-primary, #2b2a28);
-    border-bottom: 1px solid var(--color-border-subtle, #e0ddd7);
-  }
-  .data-table tbody tr {
-    transition: background 0.15s ease;
-  }
-  .data-table tbody tr:hover {
-    background: color-mix(in srgb, var(--color-primary) 4%, transparent);
-  }
-  .data-table tbody tr:last-child td { border-bottom: none; }
 
   /* ══════════════════════════════════════════════════════════════════════
      GLASS PANEL (for Login, modals)
      ══════════════════════════════════════════════════════════════════════ */
-  .glass-panel {
-    background: rgba(224,229,236,.7);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border-radius: 28px;
-    box-shadow: var(--shadow-lg);
-    border: 1px solid rgba(255,255,255,.3);
-  }
-  .dark .glass-panel {
-    background: rgba(26,31,46,.75);
-    border-color: rgba(255,255,255,.04);
-    box-shadow: var(--shadow-lg);
-  }
 
   /* ══════════════════════════════════════════════════════════════════════
      LANGUAGE TOGGLE
@@ -1575,25 +1506,6 @@
   }
   .premium-select-option-label {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-
-  .lang-btn {
-    flex: 1; padding: 6px;
-    font-size: 11px; font-family: 'Manrope', sans-serif; font-weight: 600;
-    border-radius: 10px; border: none;
-    cursor: pointer; transition: all .2s;
-    color: var(--color-text-secondary, #5e5b54);
-    background: transparent;
-    text-transform: uppercase; letter-spacing: .06em;
-  }
-  .lang-btn:hover {
-    color: var(--color-primary);
-    background: var(--color-primary-subtle);
-  }
-  .lang-btn.active {
-    background: var(--color-primary);
-    color: var(--color-on-primary, #ffffff);
-    box-shadow: 2px 2px 4px color-mix(in srgb, var(--color-primary) 30%, transparent);
   }
 
   /* ══════════════════════════════════════════════════════════════════════
@@ -1806,15 +1718,6 @@
   /* ══════════════════════════════════════════════════════════════════════
      STATUS BADGE — Soft UI
      ══════════════════════════════════════════════════════════════════════ */
-  .status-badge {
-    display: inline-flex; align-items: center; gap: 5px;
-    font-size: 11px; font-weight: 600;
-    padding: 4px 12px;
-    border-radius: 9999px;
-    border: none;
-    white-space: nowrap;
-    box-shadow: var(--shadow-xs);
-  }
 
   /* Avatar */
   .avatar-premium {
@@ -1843,11 +1746,9 @@
 }
 .recharts-tooltip-label {
   color: var(--color-text-tertiary, #6b6760) !important;
-  font-size: 10px !important;
+  font-size: 12px !important;
   margin-bottom: 8px !important;
   font-weight: 600 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.08em !important;
 }
 .recharts-tooltip-item {
   color: var(--color-text-primary, #2b2a28) !important;
@@ -1951,7 +1852,6 @@ textarea:focus-visible {
 .dark .recharts-bar-rectangle {
   filter: drop-shadow(1px 1px 3px rgba(0,0,0,0.2));
 }
-.dark .progress-ring-label { color: var(--color-text-primary); }
 
 /* ── Light mode text visibility fix ──────────────────────────────────────────── */
 .light .text-primary, :root .text-primary { color: var(--color-text-primary) !important; }
@@ -2046,7 +1946,7 @@ textarea:focus-visible {
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
   body { background: white !important; color: black !important; }
-  .neo-card, .kpi-hero, .neo-card-sm, .glass-panel { box-shadow: none !important; border: 1px solid #ddd !important; }
+  .neo-card, .kpi-hero, .neo-card-sm { box-shadow: none !important; border: 1px solid #ddd !important; }
 }
 
 /*
@@ -2490,9 +2390,6 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   --overlay-veil:   rgba(0, 0, 0, 0.34);
 }
 
-.row-hover { transition: background 0.15s ease; }
-.row-hover:hover { background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
-
 /* Свёртываемый раздел «Расписание визитов»: стрелка поворачивается, подпись
    меняется — раздел читается как то, что открывают и закрывают. */
 .schedule-panel .schedule-panel-chevron { transition: transform 0.15s; }
@@ -2500,35 +2397,6 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
 .schedule-panel .schedule-panel-open-label { display: none; }
 .schedule-panel[open] .schedule-panel-open-label { display: inline; }
 .schedule-panel[open] .schedule-panel-closed-label { display: none; }
-
-/* ── Таблица → карточки на телефоне (components/CardTable.tsx) ─────────────
-   Заголовок прячется, строка — карточка, ячейка — «подпись · значение».
-   Подпись — data-label из заголовка колонки; ячейки без подписи (кнопки) и
-   на всю строку (colspan) идут как есть. !important — потому что у таблиц
-   отступы и выравнивание заданы инлайном. ─────────────────────────────── */
-@media (max-width: 767px) {
-  .card-table { overflow-x: visible !important; overflow-y: visible !important; }
-  .card-table table { display: block; width: 100% !important; min-width: 0 !important; }
-  .card-table thead { display: none; }
-  .card-table tbody, .card-table tfoot { display: block; width: 100%; }
-  .card-table tr { display: block; width: 100%; padding: 10px 14px; border-bottom: 1px solid var(--color-border-subtle); }
-  .card-table tbody tr:last-child { border-bottom: 0; }
-  .card-table td, .card-table th {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-    width: 100%; min-width: 0; padding: 4px 0 !important; text-align: right !important; border: 0 !important;
-    white-space: normal !important;
-  }
-  .card-table td[data-label]::before {
-    content: attr(data-label);
-    flex: 0 0 auto; max-width: 45%;
-    font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--color-text-tertiary); text-align: left;
-  }
-  .card-table td:not([data-label]) { justify-content: flex-end; }
-  .card-table td[colspan] { justify-content: center; text-align: center !important; }
-  .card-table td > * { min-width: 0; }
-  .card-table colgroup { display: none; }
-}
 
 /* ── Телефон (PWA) = мобилка v8: поверхности ─────────────────────────────
    Токены выше уже перекрасили всё; здесь снимается то, что жило помимо них:
@@ -2910,6 +2778,9 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .dark .seg { background: var(--color-canvas, var(--color-bg)); }
   .seg > button { min-height: 36px; padding: 0 16px; border-radius: 10px; font: 600 13px 'Manrope', sans-serif; color: var(--color-text-secondary); cursor: pointer; }
   .seg > button[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-primary); }
+  /* Тема и язык в «Профиле» телефона: справа в строке на 360 точек помещаются оба слова. */
+  .profile-seg { flex-shrink: 0; padding: 3px; }
+  .profile-seg > button { min-height: 40px; padding: 0 12px; }
 
   /* Счётчики статусов — они же фильтры. */
   .status-strip { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -6219,6 +6090,8 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
         var(--color-surface);
     }
     .stat-value { font-size: 24px; }
+    /* Экран 360: семизначная сумма со словом «сум» вставала вплотную к краю плитки. */
+    @container stat (max-width: 140px) { .stat-value { font-size: 21px; } }
     .stat-label { font-size: 12.5px; }
     .stat-note { letter-spacing: -0.01em; }
     .stat-wide { grid-column: 1 / -1; }
@@ -6484,4 +6357,38 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
   .import-cards b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .import-cards p { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 3px 0 0; font-size: 12.5px; color: var(--color-text-tertiary); }
   .import-cards em { font-style: normal; font-weight: 600; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+
+  /* ── «Мои заказы» агента (pages/AgentOrders.tsx): отбор, дни, заказы строками одной карточки ── */
+  .agent-orders { display: grid; gap: 14px; max-width: 560px; margin: 0 auto; }
+  .agent-orders > section { min-width: 0; }
+  .agent-orders-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .agent-orders-top > .goods-chips { flex: 1; min-width: 0; }
+  .agent-orders-top > .row-btn { width: 44px; height: 44px; padding: 0; border-radius: 14px; flex-shrink: 0; }
+  .agent-orders-top .pick-chip > i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .agent-orders-top .pick-chip > b { font-weight: 700; font-variant-numeric: tabular-nums; opacity: .7; }
+  button.notice { width: 100%; align-items: center; text-align: left; cursor: pointer; }
+  button.notice small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-primary-text); }
+  .order-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 4px; font-size: 14.5px; font-weight: 700; color: var(--color-text-primary); }
+  .order-day-head small { font-size: 12.5px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+  .order-day { overflow: hidden; border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-sm); }
+  .order-day-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; cursor: pointer; }
+  .order-day-row + .order-day-row { border-top: 1px solid var(--color-border-subtle); }
+  .order-day-row:active { background: color-mix(in srgb, var(--color-text-primary) 4%, transparent); }
+  .order-day-row > span { display: grid; gap: 4px; min-width: 0; }
+  .order-day-row > span:last-child { flex-shrink: 0; justify-items: end; }
+  .order-day-row b { font-size: 14.5px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); }
+  .order-day-row > span:first-child > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; font-weight: 600; }
+  .order-day-row > span:last-child > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .order-day-row small { font-size: 12.5px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--color-text-tertiary); }
+  .order-day-row .state-pill { font-style: normal; }
+  /* Круглая кнопка главного действия над нижней панелью телефона. */
+  .page-fab { position: fixed; right: 20px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; color: var(--color-on-primary); background: var(--color-primary); box-shadow: var(--shadow-lg); transition: transform .15s ease; }
+  .page-fab:active { transform: scale(.95); }
+  @media (max-width: 767.98px) {
+    /* Место под круглую кнопку: иначе она закрывала бы сумму последнего заказа. */
+    .agent-orders { padding-bottom: 80px; }
+    .agent-orders-top > .goods-chips { margin-right: 0; padding-right: 0; }
+    /* День прилипает к шапке, пока листаешь его заказы: видно, за какой он день и на сколько. */
+    .order-day-head { position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); z-index: 5; margin: 0 -4px; padding: 8px; background: var(--color-canvas, var(--color-bg)); }
+  }
 }

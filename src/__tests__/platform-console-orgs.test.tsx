@@ -96,6 +96,12 @@ const show = (url = "/super-admin/orgs") => render(
   </MemoryRouter>,
 );
 const names = () => within(screen.getByTestId("orgs-table")).getAllByTestId("org-row").map(r => r.querySelector("a")?.textContent);
+/** Набрали и нажали «Найти»: до паузы в наборе список не трогается. */
+const find = (value: string) => {
+  const box = screen.getByTestId("orgs-search");
+  fireEvent.change(box, { target: { value } });
+  fireEvent.keyDown(box, { key: "Enter" });
+};
 const params = () => new URLSearchParams(screen.getByTestId("where").textContent!.split("?")[1] ?? "");
 
 beforeEach(() => {
@@ -144,16 +150,22 @@ describe("чипы", () => {
 describe("поиск — в адресе", () => {
   it("по ИНН, куску телефона, почте, «ё» как «е»", () => {
     show();
-    const box = screen.getByTestId("orgs-search");
-    fireEvent.change(box, { target: { value: "306 554" } });
+    find("306 554");
     expect(params().get("q")).toBe("306 554");
     expect(names()).toEqual(["Бухара Сок"]);
-    fireEvent.change(box, { target: { value: "91 333 44" } });
+    find("91 333 44");
     expect(names()).toEqual(["Фергана Фуд Сервис"]);
-    fireEvent.change(box, { target: { value: "boss@yolka" } });
+    find("boss@yolka");
     expect(names()).toEqual(["Ёлка Маркет"]);
-    fireEvent.change(box, { target: { value: "елка" } });
+    find("елка");
     expect(names()).toEqual(["Ёлка Маркет"]);
+  });
+
+  it("апостроф с телефона и с компьютера — одно имя", () => {
+    h.state.data["tenant.list"] = [org(1, "O\u02BBtkir Savdo"), org(2, "Бухара Сок")];
+    show();
+    find("o'tkir");
+    expect(names()).toEqual(["O\u02BBtkir Savdo"]);
   });
 
   it("тариф — отдельным выбором из адреса (как «Все тарифы» прежнего списка)", () => {
@@ -169,7 +181,7 @@ describe("поиск — в адресе", () => {
     expect(names()).toEqual(["Самарканд Дистрибьюшн"]);
     // Счётчики чипов — внутри найденного.
     expect(screen.getByTestId("filter-paying").textContent).toBe("Платят1");
-    fireEvent.change(screen.getByTestId("orgs-search"), { target: { value: "нет такой" } });
+    find("нет такой");
     expect(screen.getByTestId("orgs-empty").textContent).toContain("Никого не нашли");
   });
 });

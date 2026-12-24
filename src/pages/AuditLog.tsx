@@ -5,7 +5,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { bizDay, bizDayStart, bizToday, format } from "@/lib/business-time";
-import { shiftDay } from "@/lib/date-range";
+import { rangeText, shiftDay } from "@/lib/date-range";
 import { dateLocale } from "@/lib/date-locale";
 import {
   Shield, Filter, Search, BookOpen,
@@ -343,7 +343,7 @@ export default function AuditLog() {
         </div>
       </div>
 
-      {phone && data && <div className="list-line"><span>{t("Записей", "Yozuvlar")}: {data.total}</span><span>{period === "custom" ? `${dateFrom || "…"} — ${dateTo || "…"}` : PERIODS.find(p => p.key === period)?.label[L]}</span></div>}
+      {phone && data && <div className="list-line"><span>{t("Записей", "Yozuvlar")}: {data.total}</span><span>{period === "custom" ? rangeText(dateFrom, dateTo) : PERIODS.find(p => p.key === period)?.label[L]}</span></div>}
 
       {isLoadingError ? (
         <QueryErrorFallback onRetry={refetch} />

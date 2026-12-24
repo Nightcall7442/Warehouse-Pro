@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactElement } from "react";
 import { useSearchParams } from "react-router";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useChosenInView } from "@/hooks/useChosenInView";
 import { ROLES } from "@contracts/types";
 import {
   User, Bell, Building2, SunMoon, Database, Warehouse, Palette, ShieldCheck, Tags, KeyRound, FileText, Truck,
@@ -235,13 +236,7 @@ function FullSettings() {
   };
 
   // Телефон: лента разделов длиннее экрана — открытый раздел ставится на виду.
-  const strip = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = strip.current, on = nav?.querySelector("[aria-current]");
-    if (!nav || !on) return;
-    const a = nav.getBoundingClientRect(), b = on.getBoundingClientRect();
-    nav.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
-  }, [active]);
+  const strip = useChosenInView<HTMLElement>(active);
 
   return (
     <div className="page-stack animate-fade-up">

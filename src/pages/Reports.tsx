@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useChosenInView } from "@/hooks/useChosenInView";
 import { differenceInCalendarDays, subDays } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
 import { ChevronDown, FileDown, Printer, LayoutDashboard, ShoppingCart, Award, LayoutGrid, Wallet, CircleSlash, TrendingUp, ChartBarStacked, MapPinned } from "lucide-react";
@@ -306,10 +307,7 @@ export default function Reports() {
 
   // На телефоне лента разделов уезжает вбок: выбранный раздел должен быть виден
   // и тогда, когда страницу открыли по ссылке на «Карту продаж».
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: "center", block: "nearest" });
-  }, [tab, phone]);
+  const strip = useChosenInView(tab, phone);
 
   // Сводка — единственный запрос, без которого страницы нет вовсе: остальные
   // разделы объясняют свой отказ сами и не уносят с собой соседей.

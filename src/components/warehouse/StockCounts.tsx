@@ -51,7 +51,7 @@ export function StockCounts({ warehouses }: { warehouses: Warehouse[] }) {
   });
 
   if (openId != null) {
-    return <StockCountSheet key={openId} id={openId} warehouses={warehouses} onBack={() => { show(null); utils.stockCount.list.invalidate(); }} />;
+    return <StockCountSheet key={openId} id={openId} warehouses={warehouses} onBack={() => show(null)} />;
   }
 
   const rows = listQ.data ?? [];

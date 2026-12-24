@@ -1,5 +1,6 @@
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../../api/router";
+import { finder } from "@contracts/search-text";
 import { subscriptionEndsAt, subscriptionAccess, formatCloseTime } from "@contracts/subscription-access";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -44,15 +45,12 @@ export function inFilter(o: OrgRow, f: FilterKey): boolean {
 const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
 
 /**
- * Совпадает ли организация с запросом: название, slug, ИНН, телефон или
- * почта владельца. Регистр и «ё/е» не важны; в номере — только цифры, и
- * «90 123» находит «+998 90 123 45 67».
+ * Совпадает ли организация с запросом: название, код, ИНН, телефон или
+ * почта владельца. Регистр, «ё/е» и вид апострофа не важны; в номере — только
+ * цифры, и «90 123» находит «+998 90 123 45 67».
  */
 export function matches(o: OrgRow, query: string): boolean {
-  const q = norm(query.trim());
-  if (!q) return true;
-  const text = [o.name, o.slug, o.contactEmail, o.ownerEmail].map(norm).join("\n");
-  if (text.includes(q)) return true;
+  if (finder(query)(o.name, o.slug, o.contactEmail, o.ownerEmail)) return true;
   const d = digits(query);
   if (d.length >= 3) {
     if (digits(o.inn).includes(d)) return true;
@@ -60,7 +58,6 @@ export function matches(o: OrgRow, query: string): boolean {
   }
   return false;
 }
-const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/ё/g, "е");
 
 export const SORTS = ["name", "health", "plan", "ends", "users", "orders30", "revenue30", "activity"] as const;
 export type SortKey = (typeof SORTS)[number];

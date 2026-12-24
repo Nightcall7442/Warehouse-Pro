@@ -4,7 +4,7 @@ import { trpc } from "@/providers/trpc";
 import Monitoring from "@/pages/Monitoring";
 import { BackupSection } from "@/components/superadmin/BackupSection";
 import { JOB_LABEL, OUTCOME, backupState, duration, jobSchedule, type JobRow } from "@/components/superadmin/console/jobs";
-import { Empty, Loading, PageHead, Pill, TabBar } from "@/components/superadmin/console/ui";
+import { Empty, Failed, Loading, PageHead, Pill, TabBar } from "@/components/superadmin/console/ui";
 import { ago, day } from "@/components/superadmin/console/format";
 import { bizTimeText } from "@/lib/business-time";
 
@@ -44,24 +44,28 @@ export default function System() {
 }
 
 function Backup() {
-  const { data } = trpc.system.jobs.useQuery();
+  const jobsQ = trpc.system.jobs.useQuery();
+  const { data } = jobsQ;
   const b = backupState(data?.jobs);
   return (
     <div className="flex flex-col gap-4">
-      <div className="neo-card neo-card-static flex items-center gap-3 flex-wrap" style={{ padding: "14px 18px", borderRadius: 20 }} data-testid="backup-last">
+      {/* Не узнали — не «не было»: по этой строке решают, цела ли база. */}
+      {jobsQ.isLoadingError ? <Failed q={jobsQ} /> : <div className="neo-card neo-card-static flex items-center gap-3 flex-wrap" style={{ padding: "14px 18px", borderRadius: 20 }} data-testid="backup-last">
         <Pill tone={!data ? "neutral" : b.stale ? "danger" : "success"}>{!data ? "…" : b.stale ? "Старше 26 часов" : "Свежая"}</Pill>
         <span style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
-          Последняя удачная ночная копия: {b.at ? <b style={{ color: "var(--color-text-primary)" }}>{day(b.at)} {bizTimeText(b.at, "ru-RU", { hour: "2-digit", minute: "2-digit" })} · {ago(b.at)}</b> : "не было"}
+          Последняя удачная ночная копия: {b.at ? <b style={{ color: "var(--color-text-primary)" }}>{day(b.at)} {bizTimeText(b.at, "ru-RU", { hour: "2-digit", minute: "2-digit" })} · {ago(b.at)}</b> : data ? "не было" : "…"}
         </span>
-      </div>
+      </div>}
       <BackupSection />
     </div>
   );
 }
 
 function Jobs() {
-  const { data, isLoading } = trpc.system.jobs.useQuery(undefined, { refetchInterval: 60_000 });
+  const jobsQ = trpc.system.jobs.useQuery(undefined, { refetchInterval: 60_000 });
+  const { data, isLoading } = jobsQ;
   if (isLoading) return <Loading />;
+  if (jobsQ.isLoadingError) return <Failed q={jobsQ} />;
   const jobs = data?.jobs ?? [];
   if (jobs.length === 0) return <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }}><Empty icon={Clock3} title="Задач нет" /></div>;
   // Сначала то, что требует внимания: упавшие и просроченные.

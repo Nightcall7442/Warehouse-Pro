@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useCan } from "@/hooks/useCan";
+import { useChosenInView } from "@/hooks/useChosenInView";
 import { keepPreviousData } from "@tanstack/react-query";
 import { trpc } from "@/providers/trpc";
 import { useWarehouse } from "@/providers/WarehouseContext";
@@ -199,8 +200,7 @@ export default function Warehouse() {
   const openTab = useCallback((tab: Tab) => setSearchParams(tab === "stock" ? {} : { tab }, { replace: true }), [setSearchParams]);
 
   // Лента вкладок на телефоне прокручивается: выбранная должна быть на виду, а не за краем.
-  const tabsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { tabsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ inline: "center", block: "nearest" }); }, [activeTab]);
+  const strip = useChosenInView(activeTab, tabs.length);
 
   if (stockQ.isLoadingError) return <QueryErrorFallback onRetry={stockQ.refetch} />;
 
@@ -294,8 +294,8 @@ export default function Warehouse() {
         />
       </div>
 
-      <div className="tabs-strip">
-        <div role="tablist" className="range-pills" ref={tabsRef}>
+      <div className="tabs-strip" ref={strip}>
+        <div role="tablist" className="range-pills">
           {tabs.map(tab => (
             <button key={tab.key} type="button" role="tab" aria-selected={activeTab === tab.key} onClick={() => openTab(tab.key)}
               className={"range-pill tap flex items-center gap-2" + (activeTab === tab.key ? " active" : "")}>

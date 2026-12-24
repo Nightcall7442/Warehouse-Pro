@@ -55,7 +55,11 @@ export function StockCountSheet({ id, warehouses, onBack }: { id: number; wareho
     складе в две тысячи товаров телефон качал их заново на каждый писк.
   */
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(pause.current), []);
+  // Ушли с листа любой дорогой, хоть кнопкой «Назад» телефона, — список показывает, сколько насчитано и чем кончилось.
+  useEffect(() => () => {
+    clearTimeout(pause.current);
+    void utils.stockCount.list.invalidate();
+  }, [utils]);
   const setCounted = trpc.stockCount.setCounted.useMutation({
     onSuccess: (r, sent) => {
       utils.stockCount.get.setData({ id }, old => old && {

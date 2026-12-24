@@ -10,7 +10,7 @@ import {
   RawErrorLog, RealTimeMetrics, Section, SystemStatusBanner,
 } from "@/components/monitoring";
 import { StatTile } from "@/components/StatTile";
-import { Loading } from "@/components/superadmin/console/ui";
+import { Failed, Loading } from "@/components/superadmin/console/ui";
 import { buildMetricGrid } from "@/lib/metric-grid";
 import { errorText } from "@/lib/error-text";
 import { plural } from "@/lib/plural";
@@ -35,10 +35,11 @@ export default function Monitoring() {
   const [selectedErrorId, setSelectedErrorId] = useState<string | null>(null);
   const utils = trpc.useUtils();
 
-  const { data, isLoading, refetch, isRefetching } = trpc.system.status.useQuery(undefined, {
+  const statusQ = trpc.system.status.useQuery(undefined, {
     refetchInterval: autoRefresh ? REFRESH_INTERVAL : false,
     refetchOnWindowFocus: true,
   });
+  const { data, isLoading, refetch, isRefetching } = statusQ;
 
   const { data: errorStats, refetch: refetchErrorStats } = trpc.system.errorStats.useQuery(undefined, {
     refetchInterval: autoRefresh ? 10_000 : false,
@@ -113,6 +114,8 @@ export default function Monitoring() {
   );
 
   if (isLoading) return <Loading />;
+  // Без ответа плитки показывали «0 мс» и «Ошибки 0%» — здоровый с виду сервер, который не отвечает.
+  if (statusQ.isLoadingError) return <Failed q={statusQ} />;
 
   const server = data?.server;
   const db = data?.database;

@@ -124,7 +124,7 @@ function ReportCard({ report, onOpen, lang }: { report: Report; onOpen: () => vo
 // ── Развёрнутый отчёт ─────────────────────────────────────────────────────────
 function ReportModal({ reportId, onClose, lang }: { reportId: number; onClose: () => void; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const { data, isLoading } = trpc.merchandiser.getReportById.useQuery({ id: reportId });
+  const { data, isLoading, error, refetch } = trpc.merchandiser.getReportById.useQuery({ id: reportId });
   const p = presence((data?.checklist ?? null) as Checklist | null);
 
   return (
@@ -132,7 +132,7 @@ function ReportModal({ reportId, onClose, lang }: { reportId: number; onClose: (
       title={data?.shopName ?? t("Отчёт о визите", "Tashrif hisoboti")}
       subtitle={data ? `${data.userName ?? "—"} · ${fmtWhen(data.createdAt)}${data.shopAddress ? ` · ${data.shopAddress}` : ""}` : undefined}>
       {isLoading ? waiting : !data ? (
-        <p className="quiet-line" style={{ textAlign: "center", padding: "24px 0" }}>{t("Отчёт не найден", "Hisobot topilmadi")}</p>
+        <SectionNotice kind="error" message={error ? errorText(error) : t("Отчёт не найден", "Hisobot topilmadi")} onRetry={() => void refetch()} />
       ) : (
         <div className="flex flex-col" style={{ gap: 20 }}>
           {/* Снимки во всю ширину — ради них отчёт и открывают. */}
@@ -198,7 +198,7 @@ function ReportModal({ reportId, onClose, lang }: { reportId: number; onClose: (
 export function VisitReports({ month, lang }: { month: string; lang: string }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const [openId, setOpenId] = useState<number | null>(null);
-  const [agentId, setAgentId] = useState(0);
+  const [picked, setPicked] = useState(0);
 
   const { data, isLoading, error, refetch } = trpc.merchandiser.getReportsByDateRange.useQuery({
     dateFrom: `${month}-01`,
@@ -206,6 +206,19 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
     page: 1,
     pageSize: 200,
   });
+
+  /*
+    В отборе — те, кто сдавал отчёты в этом месяце.
+
+    Список брали из агентов, а отчёты сдают мерчандайзеры: выбрать того, чьи
+    отчёты на экране, было нельзя, а любой выбранный давал «отчётов нет».
+  */
+  const people = useMemo(() => {
+    const names = new Map(((data?.data ?? []) as Report[]).map(r => [r.userId, r.userName ?? `#${r.userId}`]));
+    return [...names].map(([id, name]) => ({ value: String(id), label: name })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [data]);
+  // Перелистнули на месяц, где выбранный ничего не сдавал, — показываем всех, а не «отчётов нет» под его невидимым именем.
+  const agentId = people.some(p => p.value === String(picked)) ? picked : 0;
 
   /*
     Отбор по сотруднику — на экране, а не запросом.
@@ -218,16 +231,6 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
     const all = (data?.data ?? []) as Report[];
     return agentId > 0 ? all.filter(r => r.userId === agentId) : all;
   }, [data, agentId]);
-  /*
-    В отборе — те, кто сдавал отчёты в этом месяце.
-
-    Список брали из агентов, а отчёты сдают мерчандайзеры: выбрать того, чьи
-    отчёты на экране, было нельзя, а любой выбранный давал «отчётов нет».
-  */
-  const people = useMemo(() => {
-    const names = new Map(((data?.data ?? []) as Report[]).map(r => [r.userId, r.userName ?? `#${r.userId}`]));
-    return [...names].map(([id, name]) => ({ value: String(id), label: name })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [data]);
   const cut = data && data.total > data.data.length ? data.total : null;
 
   const totals = useMemo(() => {
@@ -255,7 +258,7 @@ export function VisitReports({ month, lang }: { month: string; lang: string }) {
         <div className="head-select">
           <PremiumSelect
             value={String(agentId)}
-            onChange={v => setAgentId(Number(v))}
+            onChange={v => setPicked(Number(v))}
             width="100%"
             aria-label={t("Сотрудник", "Xodim")}
             options={[

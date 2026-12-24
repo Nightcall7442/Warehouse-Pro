@@ -115,7 +115,7 @@ describe("что перечитать по событию", () => {
     expect(probe.getQueryCache().getAll().every(q => q.state.isInvalidated)).toBe(true);
   });
 
-  it("arrival.completed — склад и товары; чужие виды — ничего", async () => {
+  it("arrival.completed — склад, товары, приходы и долг поставщику; чужие виды — ничего", async () => {
     vi.useFakeTimers();
     const { refreshFor, REFRESH_WINDOW_MS } = await import("@/lib/live-events");
     const qc = new QueryClient();
@@ -123,6 +123,18 @@ describe("что перечитать по событию", () => {
     refreshFor(qc, { type: "arrival.completed" });
     refreshFor(qc, { type: "notification.new" });
     refreshFor(qc, { type: "connected" });
+    vi.advanceTimersByTime(REFRESH_WINDOW_MS);
+    expect(spy.mock.calls.map(c => JSON.stringify(c[0]?.queryKey)).sort()).toEqual(
+      [[["arrival"]], [["product"]], [["supplier"]], [["warehouse"]], [["warehouseMulti"]], [["warehouseReports"]]].map(k => JSON.stringify(k)).sort(),
+    );
+  });
+
+  it("stock.changed — всё, где виден остаток, и больше ничего", async () => {
+    vi.useFakeTimers();
+    const { refreshFor, REFRESH_WINDOW_MS } = await import("@/lib/live-events");
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries").mockResolvedValue();
+    refreshFor(qc, { type: "stock.changed" });
     vi.advanceTimersByTime(REFRESH_WINDOW_MS);
     expect(spy.mock.calls.map(c => JSON.stringify(c[0]?.queryKey)).sort()).toEqual(
       [[["product"]], [["warehouse"]], [["warehouseMulti"]], [["warehouseReports"]]].map(k => JSON.stringify(k)).sort(),

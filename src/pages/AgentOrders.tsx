@@ -1,240 +1,192 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
-import { bizTime, format, isBizToday, isBizYesterday } from "@/lib/business-time";
-import { dateLocale } from "@/lib/date-locale";
-import { ChevronRight, Clipboard, ClipboardList, RefreshCw, Plus, WifiOff } from "lucide-react";
-import { trpc } from "@/providers/trpc";
-import { useLang } from "@/i18n";
+import { ChevronRight, ClipboardList, Plus, RefreshCw, WifiOff } from "lucide-react";
+import { ActionBar } from "@/components/ActionBar";
+import { PageHead } from "@/components/PageHead";
+import { SectionNotice } from "@/components/SectionNotice";
+import { ShowMore } from "@/components/ShowMore";
+import { STATUS } from "@/components/orders/theme-tokens";
+import { orderStatusWord } from "@/components/phone/tones";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
+import { useChosenInView } from "@/hooks/useChosenInView";
 import { useCurrency } from "@/hooks/useCurrency";
+import { usePendingOrderCount } from "@/hooks/usePendingOrderCount";
+import { urlEnum, useUrlState } from "@/hooks/useUrlState";
+import { useLang, useTranslate } from "@/i18n";
+import { bizNow, format, isBizToday, isBizYesterday } from "@/lib/business-time";
+import { dateLocale } from "@/lib/date-locale";
+import { FILTER_STATUSES, ORDER_FILTERS, ordersByDay, type OrderFilter } from "@/lib/order-days";
 import { plural } from "@/lib/plural";
-import { getPendingOrders } from "@/pages/OfflineOrders.helpers";
-import { Donut, ProgressBar, EmptyState } from "@/components/phone/kit";
-import { CARD, orderTone, orderStatusWord } from "@/components/phone/tones";
+import { trpc } from "@/providers/trpc";
 
 /**
- * «Мои заказы» для агента — экран «Заказы» мобилки v8 (Warehouse-Pro-Mobile,
- * app/(tabs)/orders.tsx): сводка и кнопка «Новый», три кольца (всего, новые,
- * выполнены), полоса выполнения, список по дням («Сегодня», «Вчера») и
- * круглая «+» внизу. Владелец, 25.09.2026: «все сделай абсолютно».
+ * «Мои заказы» агента: отбор по состоянию, лента по дням, сверху — то, что ещё
+ * не ушло. Экран «Заказы» приложения (Warehouse-Pro-Mobile, app/(tabs)/orders.tsx).
  *
- * Раньше агент попадал на общую страницу заказов — ту же, что оператор и
- * руководитель: выгрузки, диапазон дат, полтора экрана плиток с нулями. Ничем
- * из этого он не пользуется.
+ * ── Что было ────────────────────────────────────────────────────────────────
  *
- * Неотправленное без связи — плашкой сверху, как в мобилке: заказ,
- * оформленный в подвале магазина, не должен выглядеть пропавшим.
+ * Верх экрана занимали три кольца («Всего» — всегда полное) и полоса без
+ * подписи; кнопок «новый заказ» было две, и круглая закрывала сумму. Числа
+ * считались по загруженным двумстам строкам: у агента с тысячей заказов стояло
+ * «200 заказов», а старше двухсотого он не видел ничего.
+ *
+ * ── Что теперь ──────────────────────────────────────────────────────────────
+ *
+ * Числа в отборе считает сервер по всем заказам агента, он же и отбирает.
+ * Список дочитывается страницами: не загрузилась следующая — загруженное
+ * остаётся на экране.
  */
+const PAGE = 100;
+const SHOW = urlEnum<OrderFilter>(ORDER_FILTERS, "all");
 
-type Order = {
-  id: number;
-  orderNumber: string;
-  shopName: string | null;
-  status: string;
-  total: string | number | null;
-  createdAt: string | Date | null;
-};
-
-/** «Сегодня», «Вчера» или «5 сентября» — как в мобильном приложении. */
-function dayLabel(value: string | Date, uz: boolean): string {
-  const d = bizTime(value);
-  if (isBizToday(d)) return uz ? "Bugun" : "Сегодня";
-  if (isBizYesterday(d)) return uz ? "Kecha" : "Вчера";
-  return format(d, "d MMMM", { locale: dateLocale(uz ? "uz" : "ru") });
-}
-
-const asDate = (v: string | Date) => bizTime(v);
-
-function Ring({ value, total, color, label }: { value: number; total: number; color: string; label: string }) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="flex-1 min-w-0 flex flex-col items-center" style={{ ...CARD, borderRadius: 20, padding: 12 }}>
-      <Donut size={56} stroke={6} segments={[{ value: pct, color }, { value: 100 - pct, color: "transparent" }]} />
-      <span className="font-data" style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginTop: 6 }}>{value}</span>
-      <span style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{label}</span>
-    </div>
-  );
+/** «Сегодня», «Вчера», «22 декабря, вт»; прошлый год — с годом. */
+function dayTitle(at: string | Date | null, lang: "ru" | "uz"): string {
+  if (!at) return lang === "uz" ? "Sanasiz" : "Без даты";
+  if (isBizToday(at)) return lang === "uz" ? "Bugun" : "Сегодня";
+  if (isBizYesterday(at)) return lang === "uz" ? "Kecha" : "Вчера";
+  const thisYear = format(at, "yyyy") === format(bizNow(), "yyyy");
+  return format(at, thisYear ? "d MMMM, EEEEEE" : "d MMMM yyyy", { locale: dateLocale(lang) });
 }
 
 export default function AgentOrders() {
   const navigate = useNavigate();
   const { lang } = useLang();
+  const t = useTranslate();
   const { user } = useAuth();
   const { fmt } = useCurrency();
-  const t = (r: string, u: string) => (lang === "uz" ? u : r);
+  const phone = useIsMobile();
+  const pending = usePendingOrderCount();
+  // Мерчандайзер не продаёт — как на «Моём дне» и в приложении.
+  const sells = user?.role !== "merchandiser";
 
-  const { data, isLoading, isError, refetch, isFetching } = trpc.order.list.useQuery(
-    { page: 1, pageSize: 200 },
-    // Сервер сам сужает выборку до заказов агента (api/services/order.ts),
-    // поэтому фильтр по себе тут не нужен и подделать его нельзя.
+  // Отбор — в адресе: «назад» из карточки заказа возвращает в тот же список.
+  const [show, setShow] = useUrlState<OrderFilter>("show", "all", SHOW);
+  const [pages, setPages] = useState({ show, count: 1 });
+  const count = pages.show === show ? pages.count : 1;
+
+  // Чужих заказов здесь нет: сервер сам сужает и список, и числа до своих (services/order-shared.ts, viewerScope).
+  const stats = trpc.order.stats.useQuery(undefined, { staleTime: 30_000 });
+  const asked = trpc.useQueries(q => Array.from({ length: count }, (_, i) => q.order.list(
+    { page: i + 1, pageSize: PAGE, statuses: show === "all" ? undefined : FILTER_STATUSES[show] },
     { staleTime: 30_000 },
-  );
-  const orders = useMemo(() => (data?.data ?? []) as Order[], [data]);
+  )));
+  const first = asked[0], last = asked[asked.length - 1];
+  const busy = asked.some(p => p.isFetching);
+  const refresh = () => { for (const p of asked) void p.refetch(); void stats.refetch(); };
 
-  // Неотправленное лежит в браузере (IndexedDB) — читаем при открытии.
-  const [pending, setPending] = useState(0);
-  useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    getPendingOrders(user.id).then(list => { if (alive) setPending(list.length); }).catch(() => {});
-    return () => { alive = false; };
-  }, [user]);
+  // Между страницами мог появиться новый заказ — последний с прошлой страницы придёт второй раз.
+  const orders = [...new Map(asked.flatMap(p => p.data?.data ?? []).map(o => [o.id, o])).values()];
+  const left = Math.max(0, (first.data?.total ?? 0) - count * PAGE);
+  const days = ordersByDay(orders);
 
-  const stats = useMemo(() => ({
-    total: orders.length,
-    fresh: orders.filter(o => o.status === "new").length,
-    done: orders.filter(o => o.status === "delivered").length,
-  }), [orders]);
+  const s = stats.data;
+  const chips: Array<{ key: OrderFilter; label: string; dot?: string; n?: number }> = [
+    { key: "all", label: t("Все", "Barchasi"), n: s?.total },
+    { key: "new", label: t("Новые", "Yangi"), dot: STATUS.new.dot, n: s?.newCount },
+    { key: "hold", label: t("Ждут офиса", "Ofisni kutmoqda"), dot: STATUS.pending.dot, n: s?.pendingCount },
+    { key: "work", label: t("В работе", "Jarayonda"), dot: STATUS.processing.dot, n: s && s.processingCount + s.shippedCount },
+    { key: "done", label: t("Доставлены", "Yetkazilgan"), dot: STATUS.delivered.dot, n: s?.deliveredCount },
+    { key: "off", label: t("Отменены", "Bekor qilingan"), dot: STATUS.cancelled.dot, n: s && s.cancelledCount + s.returnedCount },
+  ];
+  // Пустые состояния не предлагаем. Чисел нет (сбой) — предлагаем все: отбор работает и без них.
+  const offered = chips.filter(c => c.key === "all" || c.key === show || (s ? (c.n ?? 0) > 0 : stats.isError));
 
-  /*
-    Группировка по дню. Порядок дней берём из самого списка, а не сортируем
-    заново: сервер уже отдал заказы от свежих к старым, и повторная сортировка
-    по дате разошлась бы с ним на заказах, оформленных в одну минуту.
-  */
-  const days = useMemo(() => {
-    const out: { key: string; label: string; items: Order[] }[] = [];
-    for (const o of orders) {
-      if (!o.createdAt) continue;
-      const key = format(asDate(o.createdAt), "yyyy-MM-dd");
-      const last = out[out.length - 1];
-      if (last && last.key === key) last.items.push(o);
-      else out.push({ key, label: dayLabel(o.createdAt, lang === "uz"), items: [o] });
-    }
-    return out;
-  }, [orders, lang]);
-
-  const donePct = stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0;
+  // Вернулись из карточки с отбором, который стоит за краем экрана, — он должен быть виден.
+  const strip = useChosenInView(show, offered.length);
 
   return (
-    <div className="space-y-4 max-w-lg mx-auto pb-20" data-testid="agent-orders">
-      {/* ── Сводка и «Новый» ── */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="hidden md:block font-display" style={{ fontSize: 24, fontWeight: 800, color: "var(--color-text-primary)", margin: 0 }}>
-            {t("Мои заказы", "Buyurtmalarim")}
-          </h1>
-          <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>
-            {isLoading
-              ? t("Загружаем…", "Yuklanmoqda…")
-              : t(`${stats.total} ${plural(stats.total, "заказ", "заказа", "заказов")} · ${stats.fresh} ${plural(stats.fresh, "новый", "новых", "новых")}`, `${stats.total} ta buyurtma · ${stats.fresh} ta yangi`)}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Обновить вручную: связь в магазине рвётся, а потянуть список вниз, как в приложении, браузер не даёт. */}
-          <button
-            onClick={() => refetch()}
-            aria-label={t("Обновить", "Yangilash")}
-            className="flex items-center justify-center rounded-full"
-            style={{ width: 40, height: 40, background: "var(--color-surface)", boxShadow: "var(--shadow-sm)", color: "var(--color-text-secondary)" }}
-          >
-            <RefreshCw size={16} className={isFetching ? "animate-spin" : ""} />
-          </button>
-          <button
-            onClick={() => navigate("/orders/new")}
-            className="flex items-center gap-1.5 rounded-xl"
-            style={{ padding: "10px 14px", background: "var(--color-primary)", color: "var(--color-on-primary)", fontSize: 13, fontWeight: 700 }}
-          >
-            <Plus size={14} /> {t("Новый", "Yangi")}
-          </button>
-        </div>
-      </div>
+    <div className="agent-orders" data-testid="agent-orders">
+      <PageHead quiet title={t("Мои заказы", "Buyurtmalarim")} actions={!phone && (
+        <ActionBar actions={[
+          { icon: RefreshCw, label: t("Обновить", "Yangilash"), onClick: refresh, busy, iconOnly: true },
+          sells && { icon: Plus, label: t("Новый заказ", "Yangi buyurtma"), to: "/orders/new", primary: true },
+        ]} />
+      )} />
 
-      {/* ── Неотправленное без связи ── */}
+      {/* Заказ, оформленный в подвале магазина, не должен выглядеть пропавшим. */}
       {pending > 0 && (
-        <button
-          type="button"
-          onClick={() => navigate("/offline-orders")}
-          data-testid="agent-orders-pending"
-          className="w-full flex items-center gap-3 text-left"
-          style={{ borderRadius: 20, padding: 14, background: "var(--color-warning-subtle)", border: "1px solid var(--color-warning)" }}
-        >
-          <WifiOff size={18} color="var(--color-warning-text)" className="flex-shrink-0" />
-          <span className="flex-1 min-w-0">
-            <span className="block" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)" }}>
-              {t(`${pending} ${plural(pending, "заказ не отправлен", "заказа не отправлены", "заказов не отправлены")}`, `${pending} ta buyurtma yuborilmadi`)}
-            </span>
-            <span className="block" style={{ fontSize: 12, fontWeight: 600, color: "var(--color-primary-text)", marginTop: 2 }}>
-              {t("Открыть очередь отправки", "Yuborish navbatini ochish")}
-            </span>
+        <button type="button" className="notice" data-tone="warning" onClick={() => navigate("/offline-orders")} data-testid="agent-orders-pending">
+          <WifiOff size={18} aria-hidden />
+          <span>
+            {t(`${pending} ${plural(pending, "заказ не отправлен", "заказа не отправлены", "заказов не отправлены")}`, `${pending} ta buyurtma yuborilmadi`)}
+            <small>{t("Открыть очередь отправки", "Yuborish navbatini ochish")}</small>
           </span>
-          <ChevronRight size={16} color="var(--color-text-tertiary)" />
+          <ChevronRight size={16} aria-hidden />
         </button>
       )}
 
-      {/* ── Кольца и полоса выполнения ── */}
-      {isLoading ? (
-        <div className="flex gap-2">{[0, 1, 2].map(i => <div key={i} className="flex-1 h-[120px] rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}</div>
-      ) : (
-        <>
-          <div className="flex gap-2">
-            <Ring value={stats.total} total={stats.total} color="var(--color-info)" label={t("Всего", "Jami")} />
-            <Ring value={stats.fresh} total={stats.total} color="var(--color-primary)" label={t("Новые", "Yangi")} />
-            <Ring value={stats.done} total={stats.total} color="var(--color-success)" label={t("Выполнены", "Bajarildi")} />
-          </div>
-          {stats.total > 0 && <ProgressBar value={donePct} height={6} color="var(--color-success)" />}
-        </>
-      )}
-
-      {isError && (
-        <div className="text-center space-y-3" style={{ ...CARD, borderRadius: 20, padding: 20 }}>
-          <p style={{ color: "var(--color-text-secondary)", margin: 0 }}>{t("Не удалось загрузить заказы", "Buyurtmalarni yuklab bo'lmadi")}</p>
-          <button onClick={() => refetch()} className="neo-btn-primary">{t("Повторить", "Qayta urinish")}</button>
+      <div className="agent-orders-top">
+        <div ref={strip} className="goods-chips" role="group" aria-label={t("Состояние заказа", "Buyurtma holati")}>
+          {offered.map(c => (
+            <button key={c.key} type="button" className="pick-chip" aria-pressed={c.key === show} data-testid={`agent-orders-${c.key}`}
+              onClick={() => setShow(c.key === show ? "all" : c.key)}>
+              {c.dot && <i style={{ background: c.dot }} />}{c.label}{c.n !== undefined && <b>{c.n}</b>}
+            </button>
+          ))}
         </div>
-      )}
+        {/* Связь в магазине рвётся, а потянуть список вниз, как в приложении, браузер не даёт. */}
+        {phone && (
+          <button type="button" className="row-btn tap" onClick={refresh} disabled={busy} aria-label={t("Обновить", "Yangilash")}>
+            <RefreshCw size={17} className={busy ? "animate-spin" : undefined} />
+          </button>
+        )}
+      </div>
 
-      {!isLoading && !isError && days.length === 0 && (
-        <div style={{ ...CARD, borderRadius: 20 }}>
-          <EmptyState icon={ClipboardList} title={t("Заказов пока нет", "Hozircha buyurtma yo'q")} hint={t("Оформленные заказы появятся здесь", "Rasmiylashtirilgan buyurtmalar shu yerda ko'rinadi")} />
-        </div>
-      )}
-
-      {days.map((day) => (
-        <div key={day.key} className="space-y-2">
-          <p className="px-1" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>{day.label}</p>
-          {day.items.map((o) => {
-            const tone = orderTone(o.status);
-            const time = o.createdAt ? format(asDate(o.createdAt), "HH:mm") : "";
-            return (
-              <button
-                key={o.id}
-                onClick={() => navigate(`/orders/${o.id}`)}
-                className="w-full text-left flex items-center gap-3 transition-transform active:scale-[.99]"
-                style={{ ...CARD, borderRadius: 20, padding: 14 }}
-                data-testid="agent-order-row"
-              >
-                <span className="flex items-center justify-center flex-shrink-0" style={{ width: 36, height: 36, borderRadius: 10, background: "var(--color-primary-subtle)" }}>
-                  <Clipboard size={16} color="var(--color-primary-text)" />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="line-clamp-2" style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)" }}>
-                    {o.shopName ?? o.orderNumber}
+      {days.map((day, i) => {
+        // Последний день дочитан не весь — его число было бы меньше настоящего.
+        const whole = left === 0 || i < days.length - 1;
+        const n = day.items.length;
+        return (
+          <section key={day.day}>
+            <h2 className="order-day-head">
+              <span>{dayTitle(day.items[0].createdAt, lang)}</span>
+              {whole && <small>{t(`${n} ${plural(n, "заказ", "заказа", "заказов")}`, `${n} ta`)}{day.sum > 0 && ` · ${fmt(day.sum)}`}</small>}
+            </h2>
+            <div className="order-day">
+              {day.items.map(o => (
+                <button key={o.id} type="button" className="order-day-row" onClick={() => navigate(`/orders/${o.id}`)} data-testid="agent-order-row">
+                  <span>
+                    <b>{o.shopName ?? o.orderNumber}</b>
+                    <small>{o.createdAt && `${format(o.createdAt, "HH:mm")} · `}{o.orderNumber}</small>
                   </span>
-                  <span className="flex items-center gap-1.5 flex-wrap" style={{ fontSize: 12, marginTop: 2 }}>
-                    <span style={{ color: "var(--color-text-tertiary)" }}>{o.orderNumber} · {time}</span>
-                    <span style={{ fontWeight: 600, color: tone.text }}>
+                  <span>
+                    <b>{fmt(Number(o.total ?? 0))}</b>
+                    <i className="state-pill" style={{ "--pill": STATUS[o.status]?.dot } as React.CSSProperties}>
                       {o.status === "pending" ? t("Ждёт офиса", "Ofisni kutmoqda") : orderStatusWord(o.status, lang)}
-                    </span>
+                    </i>
                   </span>
-                </span>
-                <span className="font-data flex-shrink-0" style={{ fontSize: 15, fontWeight: 700, color: "var(--color-text-primary)" }}>{fmt(Number(o.total ?? 0))}</span>
-                <ChevronRight size={16} color="var(--color-text-tertiary)" className="flex-shrink-0" />
-              </button>
-            );
-          })}
-        </div>
-      ))}
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
 
-      {/* ── «+» над нижней панелью — как в мобилке ── */}
-      <button
-        type="button"
-        onClick={() => navigate("/orders/new")}
-        aria-label={t("Новый заказ", "Yangi buyurtma")}
-        data-testid="agent-orders-fab"
-        className="md:hidden fixed right-5 z-30 flex items-center justify-center rounded-full active:scale-95 transition-transform"
-        style={{ bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", width: 56, height: 56, background: "var(--color-primary)", color: "var(--color-on-primary)", boxShadow: "var(--shadow-lg)" }}
-      >
-        <Plus size={26} />
-      </button>
+      {last.isLoading && <div className="rows-wait" aria-busy>{Array.from({ length: count === 1 ? 6 : 2 }, (_, i) => <i key={i} />)}</div>}
+
+      {/* Сбой связи и пустой день — разные вещи: иначе агент решит, что ничего не оформил, и закажет заново. */}
+      {last.isError && !last.data && (
+        <SectionNotice kind="error" message={t("Не удалось загрузить заказы", "Buyurtmalarni yuklab bo'lmadi")} onRetry={() => void last.refetch()} />
+      )}
+
+      {last.isSuccess && <ShowMore win={{ hidden: left, step: PAGE, more: () => setPages({ show, count: count + 1 }) }} testId="agent-orders-more" />}
+
+      {last.isSuccess && orders.length === 0 && (
+        <div className="empty-card" data-testid="agent-orders-empty">
+          <ClipboardList size={28} aria-hidden />
+          <p>{show === "all" ? t("Заказов пока нет", "Hozircha buyurtma yo'q") : t("Таких заказов нет", "Bunday buyurtma yo'q")}</p>
+          {show === "all"
+            ? <small>{t("Оформленные заказы появятся здесь", "Rasmiylashtirilgan buyurtmalar shu yerda ko'rinadi")}</small>
+            : <button type="button" className="row-btn" onClick={() => setShow("all")}>{t("Показать все", "Barchasini ko'rsatish")}</button>}
+        </div>
+      )}
+
+      {phone && sells && (
+        <button type="button" className="page-fab" onClick={() => navigate("/orders/new")} aria-label={t("Новый заказ", "Yangi buyurtma")} data-testid="agent-orders-fab">
+          <Plus size={26} />
+        </button>
+      )}
     </div>
   );
 }

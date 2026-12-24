@@ -141,6 +141,11 @@ describe("поле ввода не берёт значение прямо из �
     const offenders = walk(join(process.cwd(), "src")).flatMap(file => {
       const src = readFileSync(file, "utf8");
       const fromUrl = [...src.matchAll(/const \[(\w+)[^\]]*\] = useUrlState\(/g)].map(m => m[1]);
+      // «Организации» и «Журнал» консоли брали строку из адреса напрямую — и теряли буквы так же.
+      if (src.includes("useSearchParams(")) {
+        fromUrl.push(...[...src.matchAll(/const (\w+) = \w*[pP]arams\.get\(/g)].map(m => m[1]));
+        for (const m of src.matchAll(/const \{([^}]*)\} = \w+\(params\)/g)) fromUrl.push(...m[1].split(",").map(x => x.split(":").pop()!.trim()).filter(Boolean));
+      }
       return fromUrl.filter(name => new RegExp(`<(input|textarea)\\b[^>]*\\bvalue=\\{${name}\\}`).test(src)).map(name => `${file}: ${name}`);
     });
     expect(offenders).toEqual([]);

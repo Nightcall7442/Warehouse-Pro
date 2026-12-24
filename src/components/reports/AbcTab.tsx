@@ -87,7 +87,7 @@ export function AbcTab({ hub }: { hub?: PageAction }) {
       "Накопленная доля, %": x.cumShare,
       ...(of === "product" ? { "Остаток на основном складе": x.stockQty ?? 0 } : {}),
     })), `abc-${of}-${metric}-${from}_${to}`, "ABC",
-    `ABC-анализ ${of === "product" ? "товаров" : "магазинов"} по ${metric === "profit" ? "прибыли" : "выручке"} ${dmy(from)} — ${dmy(to)}`);
+    `ABC-анализ ${of === "product" ? "товаров" : "магазинов"} по ${metric === "profit" ? "прибыли" : "выручке"} ${dmy(from)} — ${dmy(to)}`, { sum: ["Выручка", "Прибыль"] });
   };
 
   const classTile = (c: AbcClass) => {
