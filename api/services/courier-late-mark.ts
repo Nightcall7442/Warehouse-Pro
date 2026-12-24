@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { debtReminders, orderItems, orders, payments, returnItems, returns, users } from "@db/schema";
+import { handbackReason } from "@contracts/entity-labels";
 import { badRequest } from "../lib/errors";
 import { eventTime } from "../lib/event-time";
 import { logger } from "../lib/logger";
@@ -146,17 +147,18 @@ async function recordMoney(tx: Tx, tenantId: number, courierId: number, order: C
   const dueDate = left > 0 && mark.result !== "returned" ? await acceptableDueDate(tx, tenantId, order, mark) : null;
 
   if (paid > 0) {
+    const at = eventTime(mark.recordedAt);
     await tx.insert(payments).values({
       tenantId, shopId: order.shopId, orderId: order.id,
       amount: onOrder.toFixed(2), type: "payment", paymentMethod: mark.method,
       status: left > 0 ? "partially_paid" : "paid",
       totalOrderAmount: total.toFixed(2), paidAmount: onOrder.toFixed(2), debtAmount: Math.max(0, left).toFixed(2),
       debtDueDate: dueDate ? sql`${dueDate}` : null,
-      paidAt: eventTime(mark.recordedAt),
+      paidAt: at,
       notes: mark.notes ? sanitizeString(mark.notes) : `Доставка ${order.orderNumber} — отметка курьера пришла после закрытия заказа`,
       createdBy: courierId,
     });
-    if (excess > 0) await recordExcess(tx, tenantId, order.shopId, order, excess, courierId);
+    if (excess > 0) await recordExcess(tx, tenantId, order.shopId, order, excess, courierId, at);
     // Наличные теперь на руках у курьера, и офису ещё предстоит их принять:
     // расчёт по заказу снова открыт, даже если его уже закрыли «в долг»
     // (то же правило, что у полевой оплаты в applyPartialPayment).
@@ -225,7 +227,7 @@ async function askReturn(tx: Tx, tenantId: number, courierId: number, order: Clo
   if (items.length === 0) return null;
 
   const returnNumber = newReturnNumber();
-  const reason = mark.returnReason ? sanitizeString(mark.returnReason) : "";
+  const reason = handbackReason(sanitizeString(mark.returnReason ?? ""));
   const [made] = await tx.insert(returns).values({
     tenantId, orderId: order.id, shopId: order.shopId, agentId: order.agentId ?? courierId, returnNumber, reason: "other",
     notes: `Товар привёз обратно курьер${reason ? `: ${reason}` : ""}. Его отметка пришла после закрытия заказа.`,

@@ -15,6 +15,7 @@ import { orderWarehouseId, upsertDebtReminder, assertFieldDueDate, type Db } fro
 import { eventTime } from "../lib/event-time";
 import { acceptLateMark, type LateMark } from "./courier-late-mark";
 import { recordFailure } from "./delivery-failures";
+import { tellClosed } from "./delivery-news";
 
 /*
   Доставка глазами курьера: довёз, довёз с расчётом, не довёз.
@@ -63,7 +64,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     success: true,
     ...await closedAlready(db, tenantId, courierId, { orderId: input.orderId, recordedAt: input.recordedAt, paid: Number(input.cashAmount ?? 0), method: "cash" }, meanwhile),
   });
-  const [order] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, shopId: orders.shopId, status: orders.status, deliveryStatus: orders.deliveryStatus, total: orders.total, warehouseId: orders.warehouseId }).from(orders)
+  const [order] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, shopId: orders.shopId, agentId: orders.agentId, status: orders.status, deliveryStatus: orders.deliveryStatus, total: orders.total, warehouseId: orders.warehouseId }).from(orders)
     .where(and(
       eq(orders.id, input.orderId),
       eq(orders.tenantId, tenantId),
@@ -100,6 +101,9 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     переплату молча съедала.
   */
 
+  // Когда это было на телефоне: и доставка, и деньги, взятые у двери.
+  const at = eventTime(input.recordedAt);
+  let taken = 0, debt = 0;
   const closed = await db.transaction(async (tx) => {
     // Lock and re-check inside the transaction — the select above ran
     // outside it, so two concurrent taps (or the mobile app's offline
@@ -109,7 +113,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
     // behind the first and then see the order already delivered, so it
     // fails here instead of deducting stock a second time.
     const [statusUpdateResult] = await tx.update(orders)
-      .set({ deliveryStatus: "delivered", deliveredAt: eventTime(input.recordedAt), status: "delivered" })
+      .set({ deliveryStatus: "delivered", deliveredAt: at, status: "delivered" })
       .where(and(
         eq(orders.id, input.orderId), eq(orders.tenantId, tenantId),
         inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
@@ -163,11 +167,11 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
       });
     }
 
+    // Уже принятое читается ПОСЛЕ смены статуса выше, то есть под её
+    // блокировкой: иначе два одновременных нажатия прочитали бы одно и
+    // то же «уже принято» и оба сочли, что место есть.
+    const priorPaid = await paidForOrder(tx, tenantId, order.id);
     if (input.cashAmount && Number(input.cashAmount) > 0) {
-      // Уже принятое читается ПОСЛЕ смены статуса выше, то есть под её
-      // блокировкой: иначе два одновременных нажатия прочитали бы одно и
-      // то же «уже принято» и оба сочли, что место есть.
-      const priorPaid = await paidForOrder(tx, tenantId, order.id);
       assertFitsRemainder(Number(order.total), priorPaid, Number(input.cashAmount));
       const { onOrder, excess } = splitExcess(Number(order.total), priorPaid, Number(input.cashAmount));
 
@@ -182,9 +186,12 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
         type: "payment",
         notes: `Доставка ${order.orderNumber} — наличные от курьера`,
         createdBy: courierId,
+        paidAt: at,
       });
-      if (excess > 0) await recordExcess(tx, tenantId, order.shopId, order, excess, courierId);
+      if (excess > 0) await recordExcess(tx, tenantId, order.shopId, order, excess, courierId, at);
+      taken = onOrder;
     }
+    debt = Number((Number(order.total) - priorPaid - taken).toFixed(2));
 
     // The order is now delivered and the cash (if any) is recorded, so
     // whatever is still unpaid is owed. Re-derive rather than subtracting
@@ -196,30 +203,7 @@ export async function markDelivered(db: Db, tenantId: number, courierId: number,
   // «Довезено сегодня», выручка, долг, остаток — после коммита, до уведомлений.
   await invalidateReports(tenantId, "delivery");
 
-  const [ceo] = await db.select({ id: users.id }).from(users)
-    .where(and(eq(users.tenantId, tenantId), eq(users.role, "ceo")))
-    .limit(1);
-
-  if (ceo) {
-    await NotificationService.create(db, {
-      tenantId: tenantId,
-      userId: ceo.id,
-      type: "order",
-      title: { ru: "Заказ доставлен", uz: "Buyurtma yetkazildi" },
-      message: {
-        ru: `Заказ ${order.orderNumber} доставлен${input.cashAmount ? `, наличные: ${input.cashAmount}` : ""}`,
-        uz: `Buyurtma ${order.orderNumber} yetkazildi${input.cashAmount ? `, naqd: ${input.cashAmount}` : ""}`,
-      },
-      link: `/orders/${order.id}`,
-    });
-
-    // Push notification to CEO
-    inBackground(sendPushToUser(ceo.id, {
-      title: "Заказ доставлен",
-      body: `Заказ ${order.orderNumber} доставлен${input.cashAmount ? `, наличные: ${input.cashAmount}` : ""}`,
-      data: { type: "order.delivered", orderId: input.orderId },
-    }).catch(() => {}));
-  }
+  await tellClosed(db, tenantId, { order, courierId, total: Number(order.total), taken, debt });
 
   logger.info("order delivered", { orderId: input.orderId, courierId, cashAmount: input.cashAmount });
 
@@ -278,6 +262,14 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
   if (order.status === "delivered" || order.status === "cancelled" || order.status === "returned") {
     throw new Error(`Заказ уже завершён (статус «${ORDER_STATUS_LABELS[order.status]}») — повторное списание невозможно`);
   }
+
+  // Когда это было на телефоне: и доставка, и деньги, взятые у двери.
+  const at = eventTime(input.recordedAt);
+  // Причина возврата: код телефона или свои слова. На строке заказа под неё
+  // сто знаков (order_items.return_reason), а прислать можно двести: длинная
+  // роняла доставку отказом базы. Целиком она остаётся в журнале правок.
+  const reason = sanitizeString(input.returnReason ?? "");
+  const lineReason = reason.slice(0, 100) || null;
 
   // Declared here, not inside the transaction below, so the notification
   // text and the return value after the transaction commits can still
@@ -412,6 +404,9 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
           items: [{ productId: item.productId, quantity: qty }],
         });
       }
+      // Почему отказались — на строках, как и при частичном возврате: иначе это
+      // знало только сообщение, а карточка возвращённого заказа молчала.
+      if (lineReason) await tx.update(orderItems).set({ returnReason: lineReason }).where(eq(orderItems.orderId, order.id));
     } else if (input.result === "partial_returned") {
       // Условие ветки требовало ещё и input.returnedItems, и запрос без
       // списка просто проваливался мимо всех трёх веток: склад не
@@ -510,7 +505,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
         await tx.update(orderItems)
           .set({
             deliveredQuantity: String(deliveredQty),
-            returnReason: input.returnReason ?? null,
+            returnReason: lineReason,
             subtotal: newLineSubtotal.toFixed(2),
           })
           .where(eq(orderItems.id, item.id));
@@ -523,7 +518,9 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
       const originalSubtotal = Number(order.subtotal);
       const discountPct = originalSubtotal > 0 ? (Number(order.discount) / originalSubtotal) * 100 : 0;
       const newDiscount = newSubtotal * (discountPct / 100);
-      orderTotal = Math.max(0, newSubtotal - newDiscount);
+      // До тийина, как и в базе: скидка считается процентом, и от «остатка» в
+      // 0,003 полная оплата записывалась частичной.
+      orderTotal = Number(Math.max(0, newSubtotal - newDiscount).toFixed(2));
       await tx.update(orders).set({
         subtotal: newSubtotal.toFixed(2),
         discount: newDiscount.toFixed(2),
@@ -547,7 +544,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
         type: "partial_delivery",
         oldValue: { total: totalBeforeDelivery, items: oldLines },
         newValue: { total: orderTotal.toFixed(2), items: newLines },
-        reason: input.returnReason ?? null,
+        reason: reason || null,
         // Фотографий у курьерского пути нет: мобильное приложение их при
         // завершении доставки не шлёт (CompleteDeliveryInput). Ставить сюда
         // что-то другое значило бы выдать за доказательство то, чем оно не
@@ -581,7 +578,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
 
     // Долг считается от того, что осталось неоплаченным ПО ЗАКАЗУ ЦЕЛИКОМ,
     // а не только по этой доставке.
-    debtAmount = orderTotal - priorPaid - paidAmount;
+    debtAmount = Number((orderTotal - priorPaid - paidAmount).toFixed(2));
 
     // ── Determine final order status ──
     const deliveryResult = input.result;
@@ -596,7 +593,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     await tx.update(orders).set({
       status: finalStatus as "new" | "processing" | "shipped" | "pending" | "delivered" | "cancelled" | "returned",
       deliveryStatus: "delivered",
-      deliveredAt: eventTime(input.recordedAt),
+      deliveredAt: at,
       deliveryResult,
       deliveryNotes: input.notes ? sanitizeString(input.notes) : null,
     }).where(and(eq(orders.id, input.orderId), eq(orders.tenantId, tenantId)));
@@ -615,11 +612,11 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
         paidAmount: String(paidAmount),
         debtAmount: String(Math.max(0, debtAmount)),
         debtDueDate,
-        paidAt: new Date(),
+        paidAt: at,
         notes: input.notes ? sanitizeString(input.notes) : null,
         createdBy: courierId,
       });
-      if (split.excess > 0) await recordExcess(tx, tenantId, order.shopId, order, split.excess, courierId);
+      if (split.excess > 0) await recordExcess(tx, tenantId, order.shopId, order, split.excess, courierId, at);
     }
 
     // Status and payment are both written; re-derive what the shop owes.
@@ -628,7 +625,7 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
     // ── Create debt reminder if partial payment ──
     if (debtAmount > 0 && debtDueDate && input.debtDueDate) {
       // Курьер — полевой: срок в пределах отсрочки и не позже уже назначенного.
-      await assertFieldDueDate(tx, tenantId, { shopId: order.shopId, orderId: order.id, dueDate: input.debtDueDate }, eventTime(input.recordedAt));
+      await assertFieldDueDate(tx, tenantId, { shopId: order.shopId, orderId: order.id, dueDate: input.debtDueDate }, at);
       await upsertDebtReminder(tx, tenantId, { shopId: order.shopId, orderId: order.id, amount: String(debtAmount), dueDate: debtDueDate });
     }
     return false;
@@ -636,83 +633,8 @@ export async function completeDelivery(db: Db, tenantId: number, courierId: numb
   if (closed) return late(true);
   await invalidateReports(tenantId, "delivery");
 
-  // ── Notifications ──
-  /*
-    Заказ, от которого магазин отказался целиком, — не «доставлен», и долга по
-    нему нет: Telegram писал «✅ доставлен… В долг: 1 500 000». Долг — остаток
-    после ВСЕХ оплат: предоплату сообщение не вычитало.
-  */
-  const refused = input.result === "returned";
-  const debt = refused ? 0 : Math.max(0, debtAmount);
-  const sum = (n: number) => n.toLocaleString("ru");
-  const inDebt = { ru: debt > 0 ? `, в долг ${sum(debt)}` : "", uz: debt > 0 ? `, qarzga ${sum(debt)}` : "" };
-  const resultLabels: Record<string, string> = {
-    paid: "100% оплачен",
-    partial_paid: `частично оплачен: взято ${sum(paidAmount)}${inDebt.ru}`,
-    returned: "товар вернулся на склад",
-    partial_returned: `частичный возврат${inDebt.ru}`,
-  };
-  const resultLabelsUz: Record<string, string> = {
-    paid: "100% to'langan",
-    partial_paid: `qisman to'langan: ${sum(paidAmount)} olindi${inDebt.uz}`,
-    returned: "tovar omborga qaytdi",
-    partial_returned: `qisman qaytarish${inDebt.uz}`,
-  };
-  const delivered = {
-    title: refused ? { ru: "Магазин вернул заказ", uz: "Do'kon buyurtmani qaytardi" } : { ru: "Заказ доставлен", uz: "Buyurtma yetkazildi" },
-    message: { ru: `Заказ ${order.orderNumber} — ${resultLabels[input.result]}`, uz: `Buyurtma ${order.orderNumber} — ${resultLabelsUz[input.result]}` },
-  };
-
-  // Notify agent
-  if (order.agentId) {
-    await NotificationService.create(db, {
-      tenantId: tenantId,
-      userId: order.agentId,
-      type: "order",
-      title: delivered.title,
-      message: delivered.message,
-      link: `/orders/${order.id}`,
-    });
-    inBackground(sendPushToUser(order.agentId, {
-      title: delivered.title.ru,
-      body: `${order.orderNumber} — ${resultLabels[input.result]}`,
-      data: { type: "order.delivered", orderId: input.orderId },
-    }).catch(() => {}));
-  }
-
-  // Notify CEO
-  const [ceo] = await db.select({ id: users.id }).from(users)
-    .where(and(eq(users.tenantId, tenantId), eq(users.role, "ceo"))).limit(1);
-  if (ceo) {
-    await NotificationService.create(db, {
-      tenantId: tenantId,
-      userId: ceo.id,
-      type: "order",
-      title: delivered.title,
-      message: delivered.message,
-      link: `/orders/${order.id}`,
-    });
-  }
-
-  /*
-    И в Telegram — агенту магазина: это ЕГО заказ закрылся, и по нему ему
-    отвечать перед магазином. Офису — по правилам событий (умолчание: никому:
-    полсотни закрытых заказов в день — это шум; директор видит их в вечерней
-    сводке). После ответа: Telegram не на пути курьера.
-  */
-  inBackground((async () => {
-    const [{ notifyEvent }, { tgMessages, fmtMoney }] = await Promise.all([import("./telegram-notify"), import("../lib/telegram")]);
-    const [shop] = await db.select({ name: shops.name }).from(shops).where(eq(shops.id, order.shopId)).limit(1);
-    const [courier] = await db.select({ name: users.name }).from(users).where(eq(users.id, courierId)).limit(1);
-    const about = { number: order.orderNumber, shop: shop?.name ?? "Магазин", total: fmtMoney(orderTotal), courier: courier?.name };
-    await notifyEvent({
-      tenantId, event: "order.delivered", agentOnly: order.agentId ?? undefined,
-      text: refused ? tgMessages.orderReturned({ ...about, reason: input.returnReason }) : tgMessages.orderDelivered({
-        ...about, result: input.result === "partial_returned" ? "частичный возврат" : debt > 0 ? "частично оплачен" : "100% оплачен",
-        paid: paidAmount > 0 ? fmtMoney(paidAmount) : null, debt: debt > 0 ? fmtMoney(debt) : null,
-      }),
-    });
-  })().catch(e => logger.warn("order.delivered notify failed", { error: String(e) })));
+  const back = input.result === "returned" ? "all" : input.result === "partial_returned" ? "part" : undefined;
+  await tellClosed(db, tenantId, { order, courierId, total: orderTotal, taken: paidAmount, debt: debtAmount, back, reason });
 
   logger.info("delivery completed", { orderId: input.orderId, courierId, result: input.result, paidAmount });
 

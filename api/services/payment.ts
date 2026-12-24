@@ -288,6 +288,8 @@ export function splitExcess(orderTotal: number, priorPaid: number, amount: numbe
 
 export async function recordExcess(
   tx: Tx, tenantId: number, shopId: number, order: { id: number; orderNumber: string }, excess: number, createdBy: number,
+  /** Те же деньги, что и в строке по заказу, — и время у них одно. */
+  paidAt: Date,
 ): Promise<void> {
   const orderNumber = order.orderNumber;
   await tx.insert(payments).values({
@@ -295,7 +297,7 @@ export async function recordExcess(
     amount: excess.toFixed(2), type: "payment",
     notes: `Излишек сверх остатка по заказу ${orderNumber}`,
     createdBy,
-    paidAt: new Date(),
+    paidAt,
   });
 }
 

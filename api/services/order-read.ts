@@ -220,6 +220,9 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
     shopId: orders.shopId, agentId: orders.agentId,
     courierId: orders.courierId, deliveryStatus: orders.deliveryStatus,
     deliveredAt: orders.deliveredAt, deletedAt: orders.deletedAt,
+    // Чем кончилось у двери и что написал курьер: в базу это ложилось всегда,
+    // а карточка заказа молчала.
+    deliveryResult: orders.deliveryResult, deliveryNotes: orders.deliveryNotes,
     // Обещанный срок. Пусто — значит срок магазину не называли; это
     // законное значение, а не «нет данных».
     promisedDeliveryAt: orders.promisedDeliveryAt,

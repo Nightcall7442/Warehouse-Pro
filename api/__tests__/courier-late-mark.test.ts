@@ -75,6 +75,13 @@ describe("деньги, взятые у двери", () => {
     expect(String(payments()[0].paid_at).slice(0, 19)).toBe(at.toISOString().slice(0, 19).replace("T", " "));
   });
 
+  it("сдача, которую магазин оставил, — отдельной строкой и в то же время", async () => {
+    order();
+    const at = minutesAgo(45), time = at.toISOString().slice(0, 19).replace("T", " ");
+    await markDelivered(db, 1, COURIER, { orderId: 7, cashAmount: "500300", recordedAt: at.toISOString() });
+    expect(payments().map(p => [p.amount, p.order_id, String(p.paid_at).slice(0, 19)])).toEqual([["500000.00", 7, time], ["300.00", null, time]]);
+  });
+
   it("повтор той же отметки второй раз ничего не пишет и офис не беспокоит", async () => {
     order();
     await markDelivered(db, 1, COURIER, { orderId: 7, cashAmount: "500000" });
@@ -176,6 +183,18 @@ describe("товар, который привезли обратно", () => {
     // Склад и статус провёл офис — здесь их не трогают.
     expect(theOrder()).toMatchObject({ status: "delivered", delivery_result: "returned" });
     expect(notes().map(n => [n.user_id, n.link])).toEqual([[CEO, "/returns"], [OPERATOR, "/returns"]]);
+  });
+
+  it("причина в заявке — словами: её читает офис, а не телефон", async () => {
+    order();
+    await back({ returnReason: "no_space" });
+    expect(mem.rows(t.returns)[0].notes).toBe("Товар привёз обратно курьер: Не влезло в машину. Его отметка пришла после закрытия заказа.");
+  });
+
+  it("причину не назвали — и двоеточия нет", async () => {
+    order();
+    await back({ returnReason: undefined });
+    expect(String(mem.rows(t.returns)[0].notes)).toMatch(/^Товар привёз обратно курьер\. /);
   });
 
   it("повтор второй заявки не заводит", async () => {

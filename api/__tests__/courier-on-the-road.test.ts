@@ -11,10 +11,11 @@
  *   · «Не довёз» снимает курьера с заказа, поэтому «Сорвано» в его показателях
  *     всегда было нулём, «Успешно» — сотней, а причина терялась.
  *   · «Наличные» курьера складывали и карту, и переводы.
- *   · Агенту писали «✅ доставлен… В долг: 1 500 000» о заказе, который магазин
- *     вернул целиком, а долг считали без предоплаты.
+ *   · Обещанный час, просьбу агента («вход со двора») и способ оплаты курьер
+ *     узнавал звонком: в списке их не было.
  *
- * Запросы настоящие — см. helpers/memory-db.
+ * Чем доставка закончилась — delivery-news.test.ts. Запросы настоящие — см.
+ * helpers/memory-db.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,7 +30,7 @@ import { eq } from "drizzle-orm";
 import * as t from "@db/schema";
 import { memoryDb } from "./helpers/memory-db";
 import { cancel, deleteOrder, updateStatus } from "../services/order-status";
-import { completeDelivery, markFailed } from "../services/courier-delivery";
+import { markFailed } from "../services/courier-delivery";
 import { calculateCourierStats, getCourierDaily, getCourierList } from "../services/kpi";
 
 const CEO = 1, OPERATOR = 2, AGENT = 10, ALI = 100, VALI = 101;
@@ -124,6 +125,44 @@ describe("список «Доставки»", () => {
     expect(JSON.stringify(first)).not.toContain("9000");
     expect((await list(ALI, "courier"))[0]).not.toHaveProperty("items");
     expect((await list(OPERATOR, "operator", { withItems: true }))[0]).not.toHaveProperty("items");
+  });
+
+  it("что обещали магазину и что просили передать", async () => {
+    const promised = new Date("2026-12-24T11:00:00.000Z");
+    order(1, { promisedDeliveryAt: promised, paymentMethod: "transfer", notes: "Вход со двора" });
+    order(2);
+    const [first, second] = await list(ALI, "courier");
+    expect(first).toMatchObject({ shopId: 1, promisedDeliveryAt: promised, paymentMethod: "transfer", notes: "Вход со двора" });
+    expect(second).toMatchObject({ shopId: 1, promisedDeliveryAt: null, paymentMethod: "cash", notes: null });
+  });
+
+  it("снимки магазина и товара — ссылкой: содержимое весит сотни килобайт", async () => {
+    const photo = `data:image/jpeg;base64,${"A".repeat(2000)}`;
+    await (mem.db as Db).update(t.shops).set({ photoUrl: photo }).where(eq(t.shops.id, 1));
+    order(1);
+    const goods = (id: number, over: object) => {
+      mem.put(t.products, { id, tenantId: 1, name: `Товар ${id}`, code: `T${id}`, unit: "kg", unitPrice: "1.00", ...over });
+      mem.put(t.orderItems, { id, orderId: 1, productId: id, quantity: "1.00", unitPrice: "1.00", subtotal: "1.00" });
+    };
+    goods(7, { photoUrl: photo }); goods(8, { photoUrl: "https://cdn.example.com/8.jpg" }); goods(9, {});
+    const [row] = await list(ALI, "courier", { withItems: true });
+    expect(row.shopPhotoUrl).toMatch(/^\/api\/photos\/shop\/1\?v=\d/);
+    const [stored, foreign, none] = (row as unknown as { items: { photoUrl: string | null }[] }).items.map(i => i.photoUrl);
+    expect(stored).toMatch(/^\/api\/photos\/product\/7\?v=\d/);
+    expect([foreign, none]).toEqual(["https://cdn.example.com/8.jpg", null]);
+    expect(JSON.stringify(row).length).toBeLessThan(2000);
+  });
+
+  it("магазин и товар чужой организации в список не попадают", async () => {
+    mem.put(t.shops, { id: 9, tenantId: 2, name: "Чужой магазин", photoUrl: "https://cdn.example.com/shop.jpg", debt: "0.00", status: "active" });
+    mem.put(t.products, { id: 9, tenantId: 2, name: "Чужой товар", code: "X", unit: "kg", unitPrice: "1.00", photoUrl: "https://cdn.example.com/9.jpg" });
+    order(1, { shopId: 9 });
+    mem.put(t.orderItems, { id: 9, orderId: 1, productId: 9, quantity: "1.00", unitPrice: "1.00", subtotal: "1.00" });
+    order(2, { tenantId: 2, notes: "Чужая просьба" });
+    const rows = await list(ALI, "courier", { withItems: true });
+    expect(rows).toMatchObject([{ id: 1, shopName: null, shopPhotoUrl: null, items: [] }]);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toMatch(/Чуж|cdn\.example/);
   });
 });
 
@@ -252,41 +291,6 @@ describe("не довёз", () => {
     expect(mine.text).toContain("❌ <b>ORD-1</b> · Барака — магазин закрыт");
     const office = await answerDeliveries({ tenantId: 1, lang: "ru", currency: "UZS" } as never);
     expect(office.text).toMatch(/Али<\/b> — ✅ 0 · 📦 0 · ❌ 1/);
-  });
-});
-
-describe("чем закончилось — агенту", () => {
-  const complete = (over: object) => completeDelivery(db, 1, ALI, { orderId: 1, result: "paid", paymentMethod: "cash", ...over });
-  // В разрядах — неразрывный пробел.
-  const plain = (s: unknown) => String(s).replace(/\u00a0/g, " ");
-  const bot = async () => {
-    await vi.waitFor(() => expect(telegram).toHaveBeenCalledTimes(1));
-    return plain((telegram.mock.calls[0][0] as { text: string }).text);
-  };
-  const inApp = () => told(AGENT).map(n => [n.title, plain(n.message)]);
-  const prepaid = (amount: string) => mem.put(t.payments, { id: 1, tenantId: 1, shopId: 1, orderId: 1, amount, type: "payment", createdBy: OPERATOR });
-
-  it("долг — то, что осталось после всех оплат", async () => {
-    order(1); prepaid("40000.00");
-    await complete({ result: "partial_paid", paidAmount: "35000" });
-    expect(await bot()).toMatch(/доставлен[\s\S]*частично оплачен[\s\S]*Получено: 35 000 сум[\s\S]*В долг: 25 000 сум/);
-    expect(inApp()).toEqual([["Заказ доставлен", "Заказ ORD-1 — частично оплачен: взято 35 000, в долг 25 000"]]);
-  });
-
-  it("остаток после предоплаты взят — о долге ни слова", async () => {
-    order(1); prepaid("40000.00");
-    await complete({ paidAmount: "60000" });
-    expect(await bot()).toContain("100% оплачен");
-    expect(await bot()).not.toContain("долг");
-  });
-
-  it("магазин вернул всё — не «доставлен», долга нет, причина названа", async () => {
-    order(1);
-    await complete({ result: "returned", returnReason: "не заказывали" });
-    expect(await bot()).toMatch(/Магазин вернул заказ ORD-1[\s\S]*не заказывали/);
-    expect(await bot()).not.toMatch(/доставлен|долг/);
-    expect(inApp()).toEqual([["Магазин вернул заказ", "Заказ ORD-1 — товар вернулся на склад"]]);
-    expect(pushed).toHaveBeenCalledWith(AGENT, expect.objectContaining({ title: "Магазин вернул заказ" }));
   });
 });
 

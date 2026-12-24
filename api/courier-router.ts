@@ -10,6 +10,7 @@ import { sseBus } from "./lib/sse";
 import { logger } from "./lib/logger";
 import { NotificationService } from "./services/NotificationService";
 import { recordedAtInput } from "./lib/event-time";
+import { photoRef } from "./lib/photo-url";
 import { tellHandedOver } from "./services/courier-notice";
 import { linesOfOrders } from "./services/route-lines";
 
@@ -48,8 +49,11 @@ export const courierRouter = createRouter({
         LEFT JOIN ${products} p ON p.id = oi.product_id
         WHERE oi.order_id = ${orders.id}
       ), 0)`,
+      shopId: orders.shopId,
       shopName: shops.name,
       shopPhone: shops.phone,
+      // По витрине магазин узнают быстрее, чем по адресу. Ссылкой, а не снимком.
+      shopPhotoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt),
       // Дальше этого срок доплаты назначает офис (order-shared, assertFieldDueDate).
       // Телефон проверяет сам: без связи отказ пришёл бы, когда курьер уехал.
       graceDays: sql<number>`COALESCE(${shops.paymentGraceDays}, (
@@ -60,6 +64,11 @@ export const courierRouter = createRouter({
       shopGpsLat: shops.gpsLat,
       shopGpsLng: shops.gpsLng,
       courierName: users.name,
+      // Что агент обещал магазину и просил передать: к какому часу, чем платят,
+      // «вход со двора». В списке этого не было — узнавали звонком.
+      promisedDeliveryAt: orders.promisedDeliveryAt,
+      paymentMethod: orders.paymentMethod,
+      notes: orders.notes,
       createdAt: orders.createdAt,
       deliveredAt: orders.deliveredAt,
     })
