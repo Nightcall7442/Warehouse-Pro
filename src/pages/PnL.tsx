@@ -7,6 +7,7 @@ import { exportToPDF, escapeHtml } from "@/lib/export";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
 import { notify } from "@/lib/toast";
+import { loadExcelJs } from "@/lib/excel-library";
 import { cssVar } from "@/lib/css-var";
 import { readableInk } from "@/lib/contrast";
 import { subDays, subMonths, startOfYear } from "date-fns";
@@ -178,7 +179,7 @@ export default function PnL() {
       return;
     }
 
-    const ExcelJS = (await import("exceljs")).default;
+    const ExcelJS = await loadExcelJs();
     const wb = new ExcelJS.Workbook();
     // Свойства файла видит всякий, кто его откроет: автором стоит
     // организация, выгрузившая отчёт, а не поставщик системы.

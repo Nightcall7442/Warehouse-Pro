@@ -3,6 +3,22 @@ import { trpc } from "@/providers/trpc";
 import type { CompanyInfo } from "@/lib/documents";
 import type { InvoiceOptions, InvoiceTemplateId } from "@contracts/invoice-template";
 
+/** Почему печатать нельзя — для человека. Молчащая кнопка выглядит сломанной. */
+const WHY_NOT = {
+  loading: {
+    ru: "Реквизиты вашей компании ещё загружаются. Нажмите ещё раз через пару секунд.",
+    uz: "Kompaniyangiz rekvizitlari hali yuklanmoqda. Bir necha soniyadan keyin yana bosing.",
+  },
+  failed: {
+    ru: "Не прочитались реквизиты вашей компании, а без них накладную не напечатать. Проверьте связь и повторите.",
+    uz: "Kompaniyangiz rekvizitlari o'qilmadi, ularsiz yuk xatini chop etib bo'lmaydi. Aloqani tekshirib, qayta urining.",
+  },
+  empty: {
+    ru: "Не заполнено название вашей компании. Впишите его в «Настройки» → «Компания», и печать заработает.",
+    uz: "Kompaniyangiz nomi kiritilmagan. Uni «Sozlamalar» → «Kompaniya» bo'limida yozing, shunda chop etish ishlaydi.",
+  },
+};
+
 /**
  * Кто продавец на бумаге.
  *
@@ -31,7 +47,9 @@ import type { InvoiceOptions, InvoiceTemplateId } from "@contracts/invoice-templ
  * раз, вправе не грузить его второй.
  */
 export function useSellerCompany() {
-  const settings = trpc.settings.get.useQuery();
+  // Без реквизитов не печатается ничего, а запросы сами не повторяются
+  // (trpc.client.ts): одна потерянная связь выключала печать до перезагрузки.
+  const settings = trpc.settings.get.useQuery(undefined, { retry: 2 });
   const branding = trpc.branding.get.useQuery();
 
   const company: CompanyInfo = useMemo(() => ({
@@ -61,5 +79,12 @@ export function useSellerCompany() {
     },
     /** Реквизиты ещё не прочитаны — печатать нечего. */
     isReady:    company.name.trim().length > 0,
+    /** Почему печатать нельзя; null — можно. */
+    whyNot:     company.name.trim().length > 0 ? null
+      : settings.isError ? WHY_NOT.failed
+      : settings.isSuccess ? WHY_NOT.empty
+      : WHY_NOT.loading,
+    isLoading:  settings.isLoading,
+    retry:      () => { void settings.refetch(); },
   };
 }
