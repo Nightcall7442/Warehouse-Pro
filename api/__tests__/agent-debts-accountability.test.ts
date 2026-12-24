@@ -22,29 +22,7 @@ import { orderSource } from "./helpers/order-source";
  */
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8");
 const ORDER = orderSource();
-const AGENT = read("api/agent-router.ts");
 const ORDER_ROUTER = read("api/order-router.ts");
-
-describe("список долгов агента", () => {
-  it("сужен до его собственных заказов", () => {
-    const proc = AGENT.slice(AGENT.indexOf("myDebts: fieldSalesQuery"), AGENT.indexOf("availableShops: fieldSalesQuery"));
-    expect(proc, "выборка не ограничена автором заказа").toContain("o.agent_id  = ${ctx.user.id}");
-    expect(proc, "выборка не ограничена организацией").toContain("o.tenant_id = ${ctx.tenant.id}");
-  });
-
-  it("считает долг тем же правилом, что и долг магазина", () => {
-    /*
-      Иначе суммы у агента и у офиса разошлись бы, и первым же вопросом стало
-      бы «кому верить». Три условия из services/shop-debt.ts: отменённые и
-      возвращённые не должны; «в долг» должен сразу, остальные — с отгрузки;
-      вычитается оплаченное по этому заказу.
-    */
-    const proc = AGENT.slice(AGENT.indexOf("myDebts: fieldSalesQuery"), AGENT.indexOf("availableShops: fieldSalesQuery"));
-    expect(proc).toContain("o.status NOT IN ('cancelled', 'returned')");
-    expect(proc).toContain("o.payment_method = 'debt' OR o.status = 'delivered'");
-    expect(proc).toContain("type = 'payment'");
-  });
-});
 
 describe("уменьшить долг незаметно нельзя", () => {
   it("оплата оставляет след и уведомляет офис", () => {

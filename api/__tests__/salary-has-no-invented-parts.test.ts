@@ -55,7 +55,7 @@ describe("премии в зарплате нет", () => {
       Оклад ставят человеку, комиссию — процентом, который выбрал арендатор,
       вычет — за подозрительные визиты. Каждое слагаемое кто-то назначил.
     */
-    const at = KPI.indexOf("const totalSalary = isCourier");
+    const at = KPI.indexOf("const accrued = Math.max(0, isCourier");
     expect(at, "расчёт итога не найден").toBeGreaterThan(-1);
     const formula = KPI.slice(at, KPI.indexOf(";", at));
     expect(formula).toContain("baseSalary + commissionAmount - fraudDeduction");

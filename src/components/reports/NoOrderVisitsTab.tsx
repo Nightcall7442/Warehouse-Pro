@@ -111,7 +111,7 @@ export function NoOrderVisitsTab({ hub }: { hub?: PageAction }) {
           <ReportTiles testid="no-order-totals">
             <ReportTile label={t("Визитов", "Tashriflar")} value={String(r.totals.visits)} sub={t(`с заказом: ${r.totals.withOrder}`, `buyurtma bilan: ${r.totals.withOrder}`)} icon={<MapPin size={18} />} tone="var(--kpi-blue)" />
             <ReportTile label={t("Без заказа", "Buyurtmasiz")} value={pct(r.totals.share)} sub={t(`${r.totals.withoutOrder} из ${r.totals.visits}`, `${r.totals.visits} tadan ${r.totals.withoutOrder}`)} icon={<CircleSlash size={18} />} tone="var(--kpi-red)" />
-            <ReportTile label={t("Причина не указана", "Sabab ko'rsatilmagan")} value={String(r.totals.unspecified)} sub={t("отмечены старой мобилкой", "eski ilovadan belgilangan")} icon={<HelpCircle size={18} />} tone="var(--kpi-amber)" />
+            <ReportTile label={t("Причина не указана", "Sabab ko'rsatilmagan")} value={String(r.totals.unspecified)} sub={t("закрыли, не назвав причину", "sababi aytilmay yopilgan")} icon={<HelpCircle size={18} />} tone="var(--kpi-amber)" />
             <ReportTile label={t("Берут у конкурента", "Raqobatchidan oladi")} value={String(r.competitorShops.length)} sub={t("магазинов за период", "davr ichida do'konlar")} icon={<Swords size={18} />} tone="var(--kpi-purple)" />
           </ReportTiles>
 

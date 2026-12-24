@@ -95,7 +95,7 @@ export default function OrderDetail() {
   // Чек — по нажатию, не при открытии: HTML с QR нужен только для печати.
   const receipt = trpc.order.receipt.useQuery({ id: Number(id) }, { enabled: false });
 
-  const { company: seller, footerNote, invoice } = useSellerCompany();
+  const { company: seller, footerNote, invoice, whyNot, retry } = useSellerCompany();
 
   /*
     Курьера назначают, пока заказ открыт, — как в панели списка и на сервере.
@@ -246,8 +246,12 @@ export default function OrderDetail() {
 
   const buildDocData = (): OrderDocData | null => {
     if (!order) return null;
-    // Реквизиты ещё не прочитаны — печатать нечего.
-    if (!seller.name) return null;
+    // Реквизитов нет — печатать нечего; сказать почему и спросить их ещё раз.
+    if (whyNot) {
+      notify.error(lang === "uz" ? whyNot.uz : whyNot.ru);
+      retry();
+      return null;
+    }
     return orderDocData(order, { seller, footerNote, currency, lang });
   };
 

@@ -5,6 +5,11 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Camera, CheckCircle2, Circle, Save, Trash2 } from "lucide-react";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
+import { compressImage } from "@/lib/compress-image";
+
+/** Столько снимков принимает отчёт, и столько их вместе должно уложиться в один запрос. */
+const REPORT_PHOTOS = 20;
+const REPORT_PHOTO_CHARS = 440_000;
 
 interface ChecklistItem {
   productId: number;
@@ -125,31 +130,40 @@ export default function MerchandiserVisit() {
             <div key={i} className="relative w-20 h-20 rounded-lg overflow-hidden border">
               <img src={photo} alt="" className="w-full h-full object-cover" />
               <button
+                type="button"
+                aria-label={t("Убрать снимок", "Suratni olib tashlash")}
                 onClick={() => setPhotos(prev => prev.filter((_, j) => j !== i))}
-                className="absolute top-1 right-1 bg-danger/80 rounded-full p-0.5"
+                className="absolute top-0 right-0 flex items-center justify-center"
+                style={{ width: 40, height: 40 }}
               >
-                <Trash2 size={12} className="text-white" />
+                <span className="bg-danger/80 rounded-full p-1.5"><Trash2 size={13} className="text-white" /></span>
               </button>
             </div>
           ))}
-          <label className="w-20 h-20 rounded-lg border-2 border-dashed border-border flex items-center justify-center cursor-pointer hover:border-primary">
+          {photos.length < REPORT_PHOTOS && <label className="w-20 h-20 rounded-lg border-2 border-dashed border-border flex items-center justify-center cursor-pointer hover:border-primary">
             <input
               type="file"
               accept="image/*"
               capture="environment"
               className="hidden"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0];
+                // Тот же файл после «Убрать» выбирается снова.
+                e.target.value = "";
                 if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  if (reader.result) setPhotos(prev => [...prev, reader.result as string]);
-                };
-                reader.readAsDataURL(file);
+                try {
+                  // Снимок с камеры — мегабайты, а отчёт уходит одним запросом до
+                  // десяти: три снимка его уже не проходили. Крупнее обычного —
+                  // на полке читают ценники.
+                  const photo = await compressImage(file, { maxDimension: 1280, maxChars: REPORT_PHOTO_CHARS });
+                  setPhotos(prev => [...prev, photo]);
+                } catch {
+                  notify.error(t("Не удалось обработать снимок", "Rasmni qayta ishlab bo'lmadi"));
+                }
               }}
             />
             <Camera size={20} className="text-secondary" />
-          </label>
+          </label>}
         </div>
       </div>
 

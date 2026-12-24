@@ -14,17 +14,16 @@
  *
  * ── План ────────────────────────────────────────────────────────────────────
  *
- * Правило KPI и оклада: последний МЕСЯЧНЫЙ план человека, начавшийся не
- * позже конца месяца. Если на этот месяц план не заводили, действует
- * прошлый — так же, как в «Цели» на экране KPI; planStart говорит экрану,
- * с какого месяца этот план.
+ * Общее правило (services/norms.ts): последняя месячная норма, начавшаяся не
+ * позже конца месяца. planStart говорит экрану, с какого месяца этот план.
  *
  * Формула и цвета — contracts/plan-forecast.ts.
  */
-import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
-import { orders, salesTargets, users } from "@db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { orders, users } from "@db/schema";
 import { revenuePeriodConditions } from "../lib/order-status";
-import { dayKey, dateColumnDay, monthRange } from "../lib/period";
+import { dayKey, monthRange } from "../lib/period";
+import { normsOf } from "./norms";
 import { returnsInPeriod, returnedByAgent, totalReturned } from "./revenue-returns";
 import { FORECAST_RULES, forecastLine, workDaysOf, type ForecastLine, type WorkDays } from "@contracts/plan-forecast";
 
@@ -56,27 +55,14 @@ export async function planForecast(db: Db, tenantId: number, now: Date = new Dat
   const { start, end } = monthRange(now);
   const days = workDaysOf(today);
 
-  const [factRows, returnRows, planRows] = await Promise.all([
+  const [factRows, returnRows, plan] = await Promise.all([
     db.select({ agentId: orders.agentId, revenue: sql<string>`COALESCE(SUM(${orders.total}), 0)` })
       .from(orders)
       .where(and(...revenuePeriodConditions(tenantId, start, today)))
       .groupBy(orders.agentId),
     returnsInPeriod(db, tenantId, start, today),
-    db.select({ userId: salesTargets.userId, target: salesTargets.targetAmount, periodStart: salesTargets.periodStart })
-      .from(salesTargets)
-      .where(and(
-        eq(salesTargets.tenantId, tenantId),
-        eq(salesTargets.periodType, "monthly"),
-        lte(salesTargets.periodStart, sql`${end}`),
-      ))
-      .orderBy(desc(salesTargets.periodStart), desc(salesTargets.id)),
+    normsOf(db, tenantId, end),
   ]);
-
-  const plan = new Map<number, { amount: number; start: string }>();
-  for (const p of planRows) {
-    const uid = Number(p.userId);
-    if (!plan.has(uid)) plan.set(uid, { amount: Number(p.target) || 0, start: dateColumnDay(p.periodStart as Date | string) });
-  }
   const gross = new Map(factRows.map(r => [Number(r.agentId), Number(r.revenue) || 0]));
   const returned = returnedByAgent(returnRows);
 
@@ -99,7 +85,7 @@ export async function planForecast(db: Db, tenantId: number, now: Date = new Dat
     // Офис, оформивший заказ, — не агент с планом: его выручка — в компании.
     if (!(isAgent && active) && !(p && active) && !(isAgent && gross.has(id))) continue;
     const fact = (gross.get(id) ?? 0) - (returned.get(id)?.amount ?? 0);
-    agents.push({ ...forecastLine(fact, p?.amount ?? null, days), userId: id, name: u.name ?? `#${id}`, planStart: p?.start ?? null });
+    agents.push({ ...forecastLine(fact, p?.amount ?? null, days), userId: id, name: u.name ?? `#${id}`, planStart: p?.since ?? null });
   }
   agents.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]
     || (a.forecastPct ?? Infinity) - (b.forecastPct ?? Infinity)

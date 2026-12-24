@@ -2704,7 +2704,7 @@ select:autofill {
   .week-bars span:last-child { opacity: 1; }
 
   /* Три числа под главной цифрой — столбцами через тонкую линию. */
-  .stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 2px -4px -4px; border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 9%, transparent); padding-top: 10px; }
+  .stat-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 2px -4px -4px; border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 9%, transparent); padding-top: 10px; }
   .stat-row > button { min-height: 44px; padding: 2px 4px 2px 12px; text-align: left; border-left: 1px solid color-mix(in srgb, var(--color-text-primary) 9%, transparent); }
   .stat-row > button:first-child { border-left: none; padding-left: 4px; }
   .stat-row span { display: block; font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); white-space: nowrap; }
@@ -2718,6 +2718,13 @@ select:autofill {
 
   /* ── Раскладка главной ── */
   .dashboard-kpi-grid { gap: 14px; }
+  /* Супервайзеру прибыль не видна: плиток три, и четвёртое место не пустует. */
+  @media (min-width: 1024px) {
+    .dashboard-kpi-grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 768px) and (max-width: 1023.98px) {
+    .dashboard-kpi-grid[data-count="3"] > :last-child { grid-column: 1 / -1; }
+  }
   @media (min-width: 768px) and (max-width: 1023.98px) {
     .dashboard-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -4149,6 +4156,8 @@ select:autofill {
   .wage-made .report-meter + .report-meter { margin-top: 12px; }
   .wage-made .report-meter > i { height: 5px; }
   .wage-made .report-meter > i > b { background: color-mix(in srgb, var(--color-primary) 60%, transparent); }
+  .wage-made .report-meter[data-minus] > span > b { color: var(--color-danger-text); }
+  .wage-made .report-meter[data-minus] > i > b { background: var(--color-danger); }
   .wage-when { align-items: center; }
   .wage-when > span { flex: 1; min-width: 124px; text-align: center; font-size: 13.5px; font-weight: 700; white-space: nowrap; color: var(--color-text-primary); }
   .wage-when > span::first-letter { text-transform: uppercase; }

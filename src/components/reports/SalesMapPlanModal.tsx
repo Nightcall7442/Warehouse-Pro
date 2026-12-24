@@ -6,13 +6,14 @@ import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
+import { visitorOptions } from "@/components/plans/visitors";
 import type { PlanTarget } from "./sales-map-text";
 
 /** Поставить в план до стольких магазинов за раз — потолок agent.createPlans. */
 const PLAN_MAX = 500;
 
 export function SalesMapPlanModal({ target, onClose, t }: { target: PlanTarget; onClose: () => void; t: (ru: string, uz: string) => string }) {
-  const { data: agents } = trpc.agent.listAgents.useQuery();
+  const { data: agents } = trpc.agent.listVisitors.useQuery();
   const [agentId, setAgentId] = useState(target.agentId != null ? String(target.agentId) : "");
   const [day, setDay] = useState(() => format(addDays(bizNow(), 1), "yyyy-MM-dd"));
   const [withIdle, setWithIdle] = useState(target.silentIds.length === 0);
@@ -20,16 +21,18 @@ export function SalesMapPlanModal({ target, onClose, t }: { target: PlanTarget; 
   const send = ids.slice(0, PLAN_MAX);
   const m = trpc.agent.createPlans.useMutation({
     onSuccess: res => {
-      notify.success(res.skipped > 0
-        ? t(`Визиты поставлены: ${res.created}, уже стояли в плане: ${res.skipped}`, `Tashriflar qo'yildi: ${res.created}, rejada bor edi: ${res.skipped}`)
-        : t(`Визиты поставлены: ${res.created}`, `Tashriflar qo'yildi: ${res.created}`));
+      notify.success([
+        t(`Визиты поставлены: ${res.created}`, `Tashriflar qo'yildi: ${res.created}`),
+        res.skipped > 0 && t(`уже стояли в плане: ${res.skipped}`, `rejada bor edi: ${res.skipped}`),
+        res.closed > 0 && t(`магазины в архиве: ${res.closed}`, `arxivdagi do'konlar: ${res.closed}`),
+      ].filter(Boolean).join(", "));
       onClose();
     },
     onError: e => notify.error(errorText(e)),
   });
   const agentOptions = [
-    { value: "", label: t("Выберите агента", "Agentni tanlang") },
-    ...(agents ?? []).map(a => ({ value: String(a.id), label: a.name ?? `#${a.id}` })),
+    { value: "", label: t("Выберите сотрудника", "Xodimni tanlang") },
+    ...visitorOptions(agents, t("ru", "uz")),
   ];
   return (
     <AppModal open onClose={onClose} title={t("Поставить визиты", "Tashrif rejalashtirish")} subtitle={target.title} maxWidth={480}
@@ -45,8 +48,8 @@ export function SalesMapPlanModal({ target, onClose, t }: { target: PlanTarget; 
       )}>
       <div className="space-y-4">
         <div>
-          <span className={modalFieldLabel}>{t("Агент", "Agent")}</span>
-          <PremiumSelect value={agentId} onChange={setAgentId} options={agentOptions} aria-label={t("Агент", "Agent")} />
+          <span className={modalFieldLabel}>{t("Сотрудник", "Xodim")}</span>
+          <PremiumSelect value={agentId} onChange={setAgentId} options={agentOptions} aria-label={t("Сотрудник", "Xodim")} />
         </div>
         <label className="block">
           <span className={modalFieldLabel}>{t("День визита", "Tashrif kuni")}</span>
@@ -68,7 +71,7 @@ export function SalesMapPlanModal({ target, onClose, t }: { target: PlanTarget; 
             </p>
           )}
           <p className="report-hint" style={{ marginTop: 8 }}>
-            {t("Уже стоящие у агента на этот день пропускаются.", "Agentda shu kunga bor tashriflar o'tkazib yuboriladi.")}
+            {t("Уже стоящие у сотрудника на этот день пропускаются.", "Xodimda shu kunga bor tashriflar o'tkazib yuboriladi.")}
           </p>
         </div>
       </div>

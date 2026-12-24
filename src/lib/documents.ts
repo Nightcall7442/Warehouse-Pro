@@ -4,7 +4,7 @@
  * Styles are embedded inline for maximum print compatibility.
  */
 import { colorMix } from "@/lib/color-mix";
-import { PAYMENT_METHOD_LABEL } from "@contracts/entity-labels";
+import { handbackReason, PAYMENT_METHOD_LABEL } from "@contracts/entity-labels";
 import { resolveInvoiceOptions, type InvoiceOptions, type InvoiceTemplateId } from "@contracts/invoice-template";
 import type { VatRate } from "@contracts/tax-requisites";
 import { COPY_LABELS, debtBlock, invoicePreviewHtml, renderInvoiceDocument, type InvoiceView } from "./invoice-templates";
@@ -405,7 +405,7 @@ function partialNote(item: DocItem, size = "8pt"): string {
   const ordered = item.orderedQty;
   const delivered = item.deliveredQty;
   if (ordered == null || delivered == null || delivered >= ordered) return "";
-  const reason = (item.returnReason ?? "").trim();
+  const reason = handbackReason(item.returnReason);
   const tail = reason ? `, ${reason}` : "";
   return `<div style="font-size:${size};color:#666">заказано ${cleanNum(ordered)}, отпущено ${cleanNum(delivered)}${escapeHtml(tail)}</div>`;
 }

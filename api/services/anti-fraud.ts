@@ -1,7 +1,10 @@
 import { sql, eq, and, or, gte, lte, inArray } from "drizzle-orm";
 import { agentLocations, dailyPlans, shops } from "@db/schema";
 import { businessDayStart } from "@contracts/business-time";
+import { haversineKm } from "@contracts/geo";
+import { onDate } from "../lib/date-range";
 import { dateColumnDay } from "../lib/period";
+import { isAccurate, silentAt, staysNear, visitStay } from "./visit-stay";
 
 type DrizzleInstance = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -11,7 +14,10 @@ export interface FraudCheckResult {
   reasons: string[];
   details: {
     gpsVerified: boolean;
-    /** За день нет ни одной точки: проверить нечем — это не подозрение. */
+    /**
+     * Проверить нечем — это не подозрение: за день нет точек, все они
+     * приблизительные или телефон молчал в час визита.
+     */
     gpsMissing: boolean;
     /** Есть точки с подменёнными координатами (эмулятор GPS). */
     gpsMocked: boolean;
@@ -38,9 +44,34 @@ const MAX_SAME_SHOP_VISITS = 2;
 interface GpsPing {
   lat: string;
   lng: string;
+  /** Когда точку получил сервер: по нему решается, чей это день. */
   createdAt: Date;
+  /** Когда её снял телефон. Только для длительности — см. verifyVisit. */
+  recordedAt?: Date | null;
+  accuracy?: string | null;
   mocked?: boolean;
 }
+
+/** Колонки точки, без которых проверка ошибается: собраны здесь, чтобы ни одна выборка не забыла. */
+const PING = {
+  lat: agentLocations.lat,
+  lng: agentLocations.lng,
+  createdAt: agentLocations.createdAt,
+  recordedAt: agentLocations.recordedAt,
+  accuracy: agentLocations.accuracy,
+  mocked: agentLocations.mocked,
+};
+
+/** И колонки визита — по той же причине. */
+const PLAN = {
+  id: dailyPlans.id,
+  shopId: dailyPlans.shopId,
+  planDate: dailyPlans.planDate,
+  agentId: dailyPlans.agentId,
+  status: dailyPlans.status,
+  photoUrl: dailyPlans.photoUrl,
+  visitedAt: dailyPlans.visitedAt,
+};
 
 /** План визита в том виде, в каком его читает verifyVisit. */
 export interface VisitPlanRow {
@@ -50,6 +81,8 @@ export interface VisitPlanRow {
   agentId: number | null;
   status: string;
   photoUrl: string | null;
+  /** Когда отмечен. Нет — час визита неизвестен, смотрим весь день. */
+  visitedAt?: Date | null;
 }
 
 /** Координаты магазина в том виде, в каком их читает verifyVisit. */
@@ -70,7 +103,7 @@ export interface VisitShopRow {
 export interface PrefetchedVisitContext {
   plan: VisitPlanRow;
   shop: VisitShopRow | undefined;
-  /** Визиты агента в этот магазин, попадающие в проверяемое окно дня. */
+  /** Визиты агента в этот магазин за тот же день. */
   duplicateCount: number;
 }
 
@@ -87,14 +120,7 @@ export async function verifyVisit(
 
   // Одиночная проверка (агент отметился в приложении) читает всё сама — это
   // один визит и три запроса. Пакетный расчёт KPI передаёт уже прочитанное.
-  const plan: VisitPlanRow | undefined = prefetched?.plan ?? (await db.select({
-    id: dailyPlans.id,
-    shopId: dailyPlans.shopId,
-    planDate: dailyPlans.planDate,
-    agentId: dailyPlans.agentId,
-    status: dailyPlans.status,
-    photoUrl: dailyPlans.photoUrl,
-  }).from(dailyPlans)
+  const plan: VisitPlanRow | undefined = prefetched?.plan ?? (await db.select(PLAN).from(dailyPlans)
     .where(and(eq(dailyPlans.id, planId), eq(dailyPlans.tenantId, tenantId)))
     .limit(1))[0];
 
@@ -119,12 +145,7 @@ export async function verifyVisit(
     // Точки GPS — отметки времени: сутки дня плана считаются по Ташкенту.
     const dayStart = businessDayStart(dateColumnDay(plan.planDate));
     const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    gpsPings = await db.select({
-      lat: agentLocations.lat,
-      lng: agentLocations.lng,
-      createdAt: agentLocations.createdAt,
-      mocked: agentLocations.mocked,
-    }).from(agentLocations)
+    gpsPings = await db.select(PING).from(agentLocations)
       .where(and(
         eq(agentLocations.tenantId, tenantId),
         eq(agentLocations.agentId, plan.agentId!),
@@ -136,6 +157,7 @@ export async function verifyVisit(
 
   let gpsVerified = false;
   let distanceToShop = 0;
+  let visitDuration = 0;
 
   /*
     Нет GPS ≠ фрод. Пустой день (телефон без разрешения, разряженный, старая
@@ -144,65 +166,64 @@ export async function verifyVisit(
     нет — проверить нечем; это отдельный признак, не обвинение.
     Подмена координат — наоборот, единственный признак, который не бывает
     случайным.
+
+    Тем же «нечем» считаются ещё два случая, раньше бывшие обвинением: все
+    точки дня приблизительные (Android 12+ сдвигает место до двух километров,
+    если человек выбрал «Приблизительно») и телефон, молчавший в час визита
+    (прошивка погасила слежение, магазин в подвале).
   */
-  const gpsMissing = gpsPings.length === 0;
   const gpsMocked = gpsPings.some(p => p.mocked === true);
   if (gpsMocked) {
     reasons.push("Подменённые GPS-координаты (эмулятор местоположения)");
     fraudScore += 50;
   }
 
-  if (gpsMissing) {
-    reasons.push("Нет GPS-данных за день — визит не проверен");
-  } else if (shop?.gpsLat && shop?.gpsLng) {
-    let minDistance = Infinity;
-    for (const ping of gpsPings) {
-      const dist = haversineDistance(
-        Number(shop.gpsLat), Number(shop.gpsLng),
-        Number(ping.lat), Number(ping.lng)
-      );
-      if (dist < minDistance) minDistance = dist;
-    }
+  /*
+    Расстояние — по точкам, ПОЛУЧЕННЫМ в день визита: времени телефона тут
+    верить нельзя, задним числом «оказаться» у магазина не выйдет.
 
-    distanceToShop = Math.round(minDistance);
+    Длительность — по времени съёмки. Точки, накопленные без связи, приезжают
+    пачкой: час в магазине по времени получения был «2 мин», +30 и подозрение
+    честному агенту. Соврать часами телефона здесь можно только в одну сторону
+    — снять с себя «слишком быстро»; место этим не подделать.
+  */
+  const track = gpsPings.filter(p => isAccurate(p.accuracy))
+    .map(p => ({ lat: Number(p.lat), lng: Number(p.lng), at: new Date(p.recordedAt ?? p.createdAt) }))
+    .sort((x, y) => x.at.getTime() - y.at.getTime());
+  let gpsMissing = track.length === 0;
+
+  if (gpsPings.length === 0) {
+    reasons.push("Нет GPS-данных за день — визит не проверен");
+  } else if (gpsMissing) {
+    reasons.push("Нет GPS точнее 200 м за день — визит не проверен");
+  } else if (shop?.gpsLat && shop?.gpsLng) {
+    const at = { lat: Number(shop.gpsLat), lng: Number(shop.gpsLng) };
+    const minDistance = track.reduce((min, p) => Math.min(min, haversineKm(at.lat, at.lng, p.lat, p.lng) * 1000), Infinity);
     gpsVerified = minDistance <= GEOFENCE_RADIUS;
 
-    if (!gpsVerified) {
+    if (gpsVerified) {
+      distanceToShop = Math.round(minDistance);
+      const stay = visitStay(staysNear(track, at, GEOFENCE_RADIUS), plan.visitedAt);
+      visitDuration = stay?.minutes ?? 0;
+      // «Слишком быстро» — только если дольше пробыть не мог: см. visit-stay.
+      if (stay?.atMost != null && stay.atMost < MIN_VISIT_DURATION) {
+        reasons.push(`Визит длился не дольше ${stay.atMost} мин (мин. ${MIN_VISIT_DURATION} мин)`);
+        fraudScore += 30;
+      }
+    } else if (silentAt(track, plan.visitedAt)) {
+      gpsMissing = true;
+      reasons.push("Нет GPS в час визита — визит не проверен");
+    } else {
+      distanceToShop = Math.round(minDistance);
       reasons.push(`Агент был в ${distanceToShop}м от магазина (макс. ${GEOFENCE_RADIUS}м)`);
       fraudScore += 40;
     }
   } else {
+    // Координаты магазина заполняет офис — в вину агенту это не ставим.
     reasons.push("Нет GPS координат у магазина");
-    fraudScore += 10;
-  }
-
-  let visitDuration = 0;
-  if (!gpsMissing && shop?.gpsLat && shop?.gpsLng) {
-    const pingsAtShop = gpsPings.filter(p => {
-      const dist = haversineDistance(
-        Number(shop.gpsLat), Number(shop.gpsLng),
-        Number(p.lat), Number(p.lng)
-      );
-      return dist <= GEOFENCE_RADIUS;
-    });
-
-    if (pingsAtShop.length >= 2) {
-      const firstPing = new Date(pingsAtShop[0].createdAt);
-      const lastPing = new Date(pingsAtShop[pingsAtShop.length - 1].createdAt);
-      visitDuration = Math.round((lastPing.getTime() - firstPing.getTime()) / 60000);
-    }
-
-    if (visitDuration < MIN_VISIT_DURATION && visitDuration > 0) {
-      reasons.push(`Визит длился ${visitDuration} мин (мин. ${MIN_VISIT_DURATION} мин)`);
-      fraudScore += 30;
-    }
   }
 
   let duplicateVisit = false;
-  const planDate = new Date(plan.planDate);
-  const dayStart = new Date(planDate.getFullYear(), planDate.getMonth(), planDate.getDate());
-  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-
   const duplicates = prefetched
     ? prefetched.duplicateCount
     : Number((await db.select({
@@ -213,8 +234,7 @@ export async function verifyVisit(
         eq(dailyPlans.agentId, plan.agentId!),
         eq(dailyPlans.shopId, plan.shopId!),
         eq(dailyPlans.status, "visited"),
-        gte(dailyPlans.planDate, dayStart),
-        lte(dailyPlans.planDate, dayEnd),
+        onDate(dailyPlans.planDate, dateColumnDay(plan.planDate)),
       )))[0]?.count ?? 0);
 
   if (duplicates > MAX_SAME_SHOP_VISITS) {
@@ -280,8 +300,8 @@ export async function calculateFraudMetrics(
  *
  * ── Что теперь ──────────────────────────────────────────────────────────────
  *
- * Четыре запроса на весь период при любом числе агентов и дней: визиты,
- * точки GPS, магазины, счётчики повторов. Точки берутся ровно по тем окнам,
+ * Три запроса на весь период при любом числе агентов и дней: визиты, точки
+ * GPS, магазины. Точки берутся ровно по тем окнам,
  * что и раньше (сутки дня визита, границы включительно), только одним
  * запросом: окна соседних дней одного агента склеиваются в один отрезок, и в
  * запрос уходит OR отрезков по индексу (tenant, agent, created_at). Дни без
@@ -303,14 +323,7 @@ export async function calculateFraudMetricsForAgents(
   const result = new Map<number, FraudMetrics>(ids.map(id => [id, { ...NO_VISITS }]));
   if (ids.length === 0) return result;
 
-  const plans = await db.select({
-    id: dailyPlans.id,
-    shopId: dailyPlans.shopId,
-    planDate: dailyPlans.planDate,
-    agentId: dailyPlans.agentId,
-    status: dailyPlans.status,
-    photoUrl: dailyPlans.photoUrl,
-  }).from(dailyPlans)
+  const plans = await db.select(PLAN).from(dailyPlans)
     .where(and(
       eq(dailyPlans.tenantId, tenantId),
       inArray(dailyPlans.agentId, ids),
@@ -352,19 +365,9 @@ export async function calculateFraudMetricsForAgents(
   }
 
   const shopIds = [...new Set(plans.map(p => p.shopId).filter((id): id is number => id != null))];
-  // Окно повтора — сам день и следующий (см. duplicateCountFor), поэтому
-  // выборка на сутки шире периода: у визита в последний день периода
-  // «завтра» иначе просто не нашлось бы.
-  const dupWindowEnd = new Date(periodEnd.getTime() + DAY_MS);
 
-  const [pingRows, shopRows, dupRows] = await Promise.all([
-    db.select({
-      agentId: agentLocations.agentId,
-      lat: agentLocations.lat,
-      lng: agentLocations.lng,
-      createdAt: agentLocations.createdAt,
-      mocked: agentLocations.mocked,
-    }).from(agentLocations)
+  const [pingRows, shopRows] = await Promise.all([
+    db.select({ agentId: agentLocations.agentId, ...PING }).from(agentLocations)
       .where(and(
         eq(agentLocations.tenantId, tenantId),
         or(...ranges.map(r => and(
@@ -385,47 +388,24 @@ export async function calculateFraudMetricsForAgents(
       }).from(shops)
         .where(and(eq(shops.tenantId, tenantId), inArray(shops.id, shopIds)))
       : Promise.resolve([] as Array<{ id: number } & VisitShopRow>),
-
-    // Счётчик повторов группируется по «агент + магазин + день». Окно
-    // проверки в verifyVisit — от полуночи дня визита ВКЛЮЧИТЕЛЬНО до
-    // полуночи следующего дня, а plan_date — колонка DATE, поэтому в него
-    // попадает и сам день, и следующий.
-    db.select({
-      agentId: dailyPlans.agentId,
-      shopId: dailyPlans.shopId,
-      planDate: dailyPlans.planDate,
-      count: sql<number>`count(*)`,
-    }).from(dailyPlans)
-      .where(and(
-        eq(dailyPlans.tenantId, tenantId),
-        inArray(dailyPlans.agentId, ids),
-        eq(dailyPlans.status, "visited"),
-        gte(dailyPlans.planDate, periodStart),
-        lte(dailyPlans.planDate, dupWindowEnd),
-      ))
-      .groupBy(dailyPlans.agentId, dailyPlans.shopId, dailyPlans.planDate),
   ]);
 
   const pingsByAgent = new Map<number, Array<GpsPing & { t: number }>>();
   for (const row of pingRows) {
     const list = pingsByAgent.get(row.agentId) ?? [];
-    list.push({ lat: row.lat, lng: row.lng, createdAt: row.createdAt, mocked: row.mocked, t: new Date(row.createdAt).getTime() });
+    list.push({ ...row, t: new Date(row.createdAt).getTime() });
     pingsByAgent.set(row.agentId, list);
   }
 
   const shopById = new Map<number, VisitShopRow>();
   for (const row of shopRows) shopById.set(row.id, { gpsLat: row.gpsLat, gpsLng: row.gpsLng, name: row.name });
 
+  // Повторы — по самим визитам: период режется целыми днями, и все визиты дня
+  // уже здесь. Раньше считали отдельным запросом и вместе с ЗАВТРАШНИМ днём:
+  // два раза сегодня и раз завтра давали «3 визита за день».
   const visitsByShopDay = new Map<string, number>();
-  for (const row of dupRows) {
-    visitsByShopDay.set(`${row.agentId}:${row.shopId}:${dayKeyOf(row.planDate)}`, Number(row.count));
-  }
-  const duplicateCountFor = (agentId: number, shopId: number | null, planDate: Date): number => {
-    const day = new Date(planDate);
-    const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-    return (visitsByShopDay.get(`${agentId}:${shopId}:${dayKeyOf(day)}`) ?? 0)
-      + (visitsByShopDay.get(`${agentId}:${shopId}:${dayKeyOf(nextDay)}`) ?? 0);
-  };
+  const shopDay = (p: { agentId: number | null; shopId: number | null; planDate: Date }) => `${p.agentId}:${p.shopId}:${visitDayOf(p.planDate)}`;
+  for (const plan of plans) visitsByShopDay.set(shopDay(plan), (visitsByShopDay.get(shopDay(plan)) ?? 0) + 1);
 
   for (const [agentId, agentPlans] of plansByAgent) {
     // Точки дня — из общей выборки агента по тем же границам, что стояли в
@@ -451,7 +431,7 @@ export async function calculateFraudMetricsForAgents(
       const check = await verifyVisit(db, plan.id, tenantId, dayPings(visitDayOf(plan.planDate)), undefined, {
         plan,
         shop: plan.shopId != null ? shopById.get(plan.shopId) : undefined,
-        duplicateCount: duplicateCountFor(agentId, plan.shopId, new Date(plan.planDate)),
+        duplicateCount: visitsByShopDay.get(shopDay(plan)) ?? 0,
       });
       if (check.isSuspicious) suspiciousVisits++;
       if (check.details.visitDuration > 0) {
@@ -474,28 +454,4 @@ export async function calculateFraudMetricsForAgents(
   }
 
   return result;
-}
-
-/**
- * Ключ дня по локальному календарю сервера.
- *
- * Именно так дни и режет verifyVisit (new Date(y, m, d)), поэтому и группировка
- * повторных визитов обязана резать их так же. toISOString() здесь не годится:
- * он переводит в UTC, и при положительном смещении сервера визит, записанный
- * вечером, уехал бы в следующие сутки и перестал бы считаться повтором.
- */
-function dayKeyOf(value: Date | string): string {
-  const d = new Date(value);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
 }

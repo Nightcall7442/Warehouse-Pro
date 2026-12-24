@@ -105,10 +105,11 @@ describe("документы не подписаны именем системы
 
   it("без прочитанных реквизитов документ не строится", () => {
     // Печать до ответа сервера — это и есть тот случай, когда в шапку
-    // подставлялось чужое имя.
+    // подставлялось чужое имя. whyNot пуст, только когда имя прочитано
+    // (useSellerCompany); само нажатие — в invoices-print-says-why.test.tsx.
     for (const file of ["src/pages/OrderDetail.tsx"]) {
       expect(stripComments(read(file)), `${file}: нет отказа печатать без имени`)
-        .toMatch(/if \(!seller\.name\) return null;/);
+        .toMatch(/if \(whyNot\) \{[^}]*return null;\s*\}/);
     }
   });
 });

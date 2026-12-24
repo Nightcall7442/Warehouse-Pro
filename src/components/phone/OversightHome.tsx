@@ -100,7 +100,8 @@ export function OversightHome() {
             {([
               [t("Заказы", "Buyurtmalar"), kpis.todayOrders, "/orders"],
               [t("Доставлено", "Yetkazildi"), <>{kpis.deliveredToday}<small> {t("из", "/")} {kpis.deliveredToday + kpis.deliveryPending}</small></>, "/orders?status=shipped"],
-              [t("Прибыль", "Foyda"), <>{(kpis.grossMargin ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<small>%</small></>, "/reports"],
+              // Маржу сервер отдаёт только директору; остальным её нет, а не «0 %».
+              ...(kpis.marginHidden ? [] : [[t("Прибыль", "Foyda"), <>{kpis.grossMargin.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<small>%</small></>, "/reports"] as const]),
             ] as const).map(([label, value, to]) => (
               <button key={label} type="button" onClick={() => navigate(to)}>
                 <span>{label}</span>

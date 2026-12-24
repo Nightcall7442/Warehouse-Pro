@@ -25,7 +25,7 @@ import { PayoutsJournal } from "@/components/salaries/PayoutsJournal";
 import { SalaryFund } from "@/components/salaries/SalaryFund";
 import { SalaryCards, SalaryTable } from "@/components/salaries/SalaryList";
 import { SalaryModal } from "@/components/salaries/SalaryModal";
-import { payoutNo, periodLabel, PERIODS, type PaidTo, type Payout, type PeriodKind, type SalaryRow } from "@/components/salaries/salary-model";
+import { heldOf, payoutNo, periodLabel, PERIODS, type PaidTo, type Payout, type PeriodKind, type SalaryRow } from "@/components/salaries/salary-model";
 
 /**
  * Зарплаты — сколько организация начислила за период, сколько отдала и сколько
@@ -138,9 +138,10 @@ export default function Salaries() {
         commission: acc.commission + Number(r.commissionAmount ?? 0),
         delivery:   acc.delivery + Number(r.deliveryPay ?? 0),
         allowance:  acc.allowance + Number(r.allowancePay ?? 0),
+        held:       acc.held + heldOf(r),
         total:      acc.total + Number(r.totalSalary ?? 0),
       }),
-      { base: 0, commission: 0, delivery: 0, allowance: 0, total: 0 },
+      { base: 0, commission: 0, delivery: 0, allowance: 0, held: 0, total: 0 },
     );
     // Выплачено — по всем записям периода, включая тех, кого уже нет в
     // списке: деньги из кассы ушли, и прятать их нельзя.
@@ -183,6 +184,8 @@ export default function Salaries() {
         [t("Комиссия", "Komissiya")]: Number(r.commissionAmount ?? 0),
         [t("За доставки", "Yetkazish uchun")]: Number(r.deliveryPay ?? 0),
         [t("Обед и дорожные", "Tushlik va yo'l")]: Number(r.allowancePay ?? 0),
+        [t("Вычет за визиты", "Tashriflar uchun ushlab qolish")]: Number(r.breakdown?.fraudDeduction ?? 0),
+        [t("Недостача, удержано", "Kamomad, ushlab qolindi")]: Number(r.breakdown?.cashShortage ?? 0),
         [t("Начислено", "Hisoblangan")]: Number(r.totalSalary ?? 0),
         [t("Выплачено", "To'langan")]: paidByUser.get(r.agentId)?.total ?? 0,
         [t("Остаток", "Qoldiq")]: dueOf(r),

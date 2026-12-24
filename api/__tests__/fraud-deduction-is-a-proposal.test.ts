@@ -49,14 +49,7 @@ describe("подмена координат = фрод", () => {
     expect(r.isSuspicious).toBe(true);
     expect(r.reasons.join(" ")).toContain("Подменённые");
   });
-
-  it("saveLocation принимает признак mocked и пишет его в agent_locations", () => {
-    const src = readFileSync("api/agent-router.ts", "utf-8");
-    const i = src.indexOf("saveLocation: fieldSalesQuery");
-    const body = src.slice(i, i + 1800);
-    expect(body).toContain("mocked: z.boolean().optional()");
-    expect(body).toContain("mocked: input.mocked === true");
-  });
+  // Что признак доходит от телефона до базы — agent-points.test.ts.
 });
 
 describe("вычет — предложение к утверждению", () => {

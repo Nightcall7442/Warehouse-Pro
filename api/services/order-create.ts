@@ -6,6 +6,8 @@ import { resolvePrices } from "./price-resolver";
 import { recalcShopDebt } from "./shop-debt";
 import { overdueHold } from "./overdue-hold";
 import { joinHoldReasons } from "@contracts/hold-reason";
+import { businessStamp } from "@contracts/business-time";
+import { cameLate, eventTime } from "../lib/event-time";
 import { NotificationService } from "./NotificationService";
 import { invalidateReports } from "../lib/report-cache";
 import { logger } from "../lib/logger";
@@ -13,7 +15,7 @@ import { isDuplicateEntry } from "../lib/db-errors";
 import type { Db } from "./order-shared";
 import { mergeDuplicateItems, resolveOrderWarehouse, nextOrderNumber, isIdempotencyDuplicate } from "./order-shared";
 
-export async function create(db: Db, tenantId: number, agentId: number, input: { shopId: number; warehouseId?: number; items: Array<{ productId: number; quantity: string }>; notes?: string; discount?: string; idempotencyKey?: string; paymentMethod?: "cash" | "card" | "transfer" | "debt"; promisedDeliveryAt?: Date | null; /** Причина, по которой заказ ждёт офиса: создаётся в pending. */ holdReason?: string | null; /** Прайс-лист заказа; пусто — списки магазина. */ priceListId?: number | null; /** Просроченный долг магазина ставит заказ в «ожидает» (полевые роли; офис решает сам). */ checkOverdueDebt?: boolean; /** Прайс-лист — только привязанный к магазину (полевые роли; офис выбирает любой). */ shopPriceListsOnly?: boolean }) {
+export async function create(db: Db, tenantId: number, agentId: number, input: { shopId: number; warehouseId?: number; items: Array<{ productId: number; quantity: string }>; notes?: string; discount?: string; idempotencyKey?: string; paymentMethod?: "cash" | "card" | "transfer" | "debt"; promisedDeliveryAt?: Date | null; /** Причина, по которой заказ ждёт офиса: создаётся в pending. */ holdReason?: string | null; /** Прайс-лист заказа; пусто — списки магазина. */ priceListId?: number | null; /** Просроченный долг магазина ставит заказ в «ожидает» (полевые роли; офис решает сам). */ checkOverdueDebt?: boolean; /** Прайс-лист — только привязанный к магазину (полевые роли; офис выбирает любой). */ shopPriceListsOnly?: boolean; /** Когда заказ оформили на телефоне без связи (lib/event-time.ts). */ recordedAt?: string }) {
   // discount is a percentage (0-100) entered by the user — converted to a
   // money amount below and stored as such (orders.discount stays a money
   // column so revenue/P&L reports that SUM it keep meaning "money discounted").
@@ -29,6 +31,19 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   // заказе встречается один раз.
   const items = mergeDuplicateItems(input.items);
 
+  /*
+    #FIX1-IDEMPOTENCY: заказ с этим ключом уже создан — отдаём его.
+
+    Раньше всех остальных проверок. Ответ на первую отправку потерялся, офис
+    тем временем убрал магазин в архив — и повтор получал «заказ на него не
+    оформляется», хотя заказ давно в базе и уже едет: телефон показывал его
+    отклонённым, агент оформлял второй.
+  */
+  if (input.idempotencyKey) {
+    const existing = await findByKey(db, tenantId, input.idempotencyKey);
+    if (existing) return existing;
+  }
+
   // P0-1 FIX: Validate shop belongs to this tenant
   const [shop] = await db.select({ id: shops.id, name: shops.name, status: shops.status }).from(shops)
     .where(and(eq(shops.id, input.shopId), eq(shops.tenantId, tenantId))).limit(1);
@@ -43,18 +58,10 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
     throw new Error(`Магазин «${shop.name}» в архиве — заказ на него не оформляется. Верните магазин из архива или выберите другой`);
   }
 
-  // #FIX1-IDEMPOTENCY: Check for existing order with same key
-  if (input.idempotencyKey) {
-    const [existing] = await db.select({ id: orders.id, orderNumber: orders.orderNumber })
-      .from(orders)
-      .where(and(
-        eq(orders.tenantId, tenantId),
-        eq(orders.idempotencyKey, input.idempotencyKey),
-      )).limit(1);
-    if (existing) {
-      return { id: existing.id, orderNumber: existing.orderNumber, idempotent: true };
-    }
-  }
+  // Оформлен без связи: дата заказа — когда его записали, а не когда он дошёл.
+  const now = new Date();
+  const takenAt = eventTime(input.recordedAt, now);
+  const late = cameLate(takenAt, now);
 
   let orderId: number;
   let orderTotal: number;
@@ -249,6 +256,7 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
             агента, и по нему потом считают срывы.
           */
           promisedDeliveryAt: input.promisedDeliveryAt ?? null,
+          ...(late ? { createdAt: takenAt, receivedAt: now } : {}),
         });
         id = Number(result.insertId);
         break;
@@ -301,13 +309,8 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
     // Гонка по ключу идемпотентности: заказ уже создан параллельным
     // запросом — находим его и возвращаем как свой.
     if (input.idempotencyKey && isDuplicateEntry(err)) {
-      const [existing] = await db.select({ id: orders.id, orderNumber: orders.orderNumber })
-        .from(orders)
-        .where(and(eq(orders.tenantId, tenantId), eq(orders.idempotencyKey, input.idempotencyKey)))
-        .limit(1);
-      if (existing) {
-        return { id: existing.id, orderNumber: existing.orderNumber, idempotent: true };
-      }
+      const existing = await findByKey(db, tenantId, input.idempotencyKey);
+      if (existing) return existing;
     }
     throw err;
   }
@@ -327,7 +330,7 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   inBackground(notifyAboutNewOrder(db, {
     tenantId, orderId, orderNumber, orderTotal, shopId: input.shopId, agentId,
     items: input.items.length, paymentMethod: input.paymentMethod ?? "cash",
-    discountPct: discountPercent, holdReason,
+    discountPct: discountPercent, holdReason, takenAt: late ? takenAt : null,
   }));
 
   // total возвращается наружу, чтобы клиент мог сверить его с суммой,
@@ -341,14 +344,33 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   //
   // held — заказ ждёт офиса (телефон читает только его); holdReason — почему,
   // чтобы сказать это агенту словами, а не «скидка выше порога» про всё.
-  return { id: orderId, orderNumber, total: orderTotal, held: Boolean(holdReason), holdReason };
+  return { id: orderId, orderNumber, total: orderTotal, held: Boolean(holdReason), holdReason, idempotent: false };
+}
+
+/**
+ * Заказ, уже созданный с этим ключом: повтор отправки получает тот же ответ.
+ *
+ * С суммой и ожиданием, а не одним номером: первый ответ не дошёл, и о том,
+ * что итог другой или заказ ждёт офиса, агент иначе не узнал бы никогда.
+ */
+export async function findByKey(db: Db, tenantId: number, key: string) {
+  const [row] = await db.select({
+    id: orders.id, orderNumber: orders.orderNumber, total: orders.total, status: orders.status, holdReason: orders.holdReason,
+  }).from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.idempotencyKey, key))).limit(1);
+  if (!row) return null;
+  const held = row.status === "pending";
+  return { id: row.id, orderNumber: row.orderNumber, total: Number(row.total), held, holdReason: held ? row.holdReason : null, idempotent: true };
 }
 
 async function notifyAboutNewOrder(db: Db, o: {
   tenantId: number; orderId: number; orderNumber: string; orderTotal: number; shopId: number;
-  agentId: number; items: number; paymentMethod: string; discountPct: number; holdReason: string | null;
+  agentId: number; items: number; paymentMethod: string; discountPct: number; holdReason: string | null; takenAt: Date | null;
 }): Promise<void> {
   const { tenantId, orderId, orderNumber, orderTotal } = o;
+  // Вчерашняя дата у нового заказа иначе выглядит ошибкой.
+  const taken = o.takenAt
+    ? { ru: ` · оформлен ${businessStamp(o.takenAt)} без связи`, uz: ` · ${businessStamp(o.takenAt)} da aloqasiz rasmiylashtirilgan` }
+    : { ru: "", uz: "" };
   try {
     const [[shop], [agent]] = await Promise.all([
       db.select({ name: shops.name }).from(shops).where(eq(shops.id, o.shopId)).limit(1),
@@ -364,7 +386,7 @@ async function notifyAboutNewOrder(db: Db, o: {
         userIds: operators.map(op => op.id),
         type: "order",
         title: { ru: `Новый заказ ${orderNumber}`, uz: `Yangi buyurtma ${orderNumber}` },
-        message: { ru: `${shop?.name ?? "Магазин"} — ${orderTotal.toLocaleString("ru")} сум`, uz: `${shop?.name ?? "Do'kon"} — ${orderTotal.toLocaleString("ru")} so'm` },
+        message: { ru: `${shop?.name ?? "Магазин"} — ${orderTotal.toLocaleString("ru")} сум${taken.ru}`, uz: `${shop?.name ?? "Do'kon"} — ${orderTotal.toLocaleString("ru")} so'm${taken.uz}` },
         link: `/orders/${orderId}`,
       });
     }
@@ -373,7 +395,7 @@ async function notifyAboutNewOrder(db: Db, o: {
     const { sendPushToRole } = await import("./push-service");
     const pushMsg = {
       title: `Новый заказ ${orderNumber}`,
-      body: `${shop?.name ?? "Магазин"} — ${orderTotal.toLocaleString("ru")} сум`,
+      body: `${shop?.name ?? "Магазин"} — ${orderTotal.toLocaleString("ru")} сум${taken.ru}`,
       data: { type: "order", orderId },
     };
     await Promise.all([

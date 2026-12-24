@@ -4,6 +4,7 @@ import {
   visitSchedules, salesTargets, debtReminders, priceListAssignments,
 } from "@db/schema";
 import { getDb } from "../queries/connection";
+import { dropOpenPlans } from "./visit-changes";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Убрать точку из работы — и вернуть обратно.
@@ -128,14 +129,18 @@ export function traceSummary(trace: ShopTrace): string {
  *
  * Возвращает, сколько убрано и сколько среди них было с долгом: последнее
  * показывается человеку, чтобы «убрал с глаз» не превратилось в «списал».
+ *
+ * Запланированные туда визиты снимаются с сегодняшнего дня: агент ехал к
+ * закрытой двери и получал за неё пропуск. Прошедшие остаются историей, а
+ * возврат из архива визиты не ставит — их расставят заново.
  */
 export async function archiveShops(
   tenantId: number,
   shopIds: number[],
   archivedBy: number,
   reason?: string,
-): Promise<{ archived: number; withDebt: number; debtTotal: number }> {
-  if (shopIds.length === 0) return { archived: 0, withDebt: 0, debtTotal: 0 };
+): Promise<{ archived: number; withDebt: number; debtTotal: number; visits: number }> {
+  if (shopIds.length === 0) return { archived: 0, withDebt: 0, debtTotal: 0, visits: 0 };
   const db = getDb();
 
   const targets = await db.select({ id: shops.id, debt: shops.debt })
@@ -145,7 +150,7 @@ export async function archiveShops(
       eq(shops.tenantId, tenantId),
       eq(shops.status, "active"),
     ));
-  if (targets.length === 0) return { archived: 0, withDebt: 0, debtTotal: 0 };
+  if (targets.length === 0) return { archived: 0, withDebt: 0, debtTotal: 0, visits: 0 };
 
   await db.update(shops)
     .set({
@@ -157,12 +162,14 @@ export async function archiveShops(
       archiveReason: reason?.trim() || null,
     })
     .where(and(inArray(shops.id, targets.map(t => t.id)), eq(shops.tenantId, tenantId)));
+  const visits = await dropOpenPlans(db, tenantId, { shopIds: targets.map(t => t.id) });
 
   const debtors = targets.filter(t => Number(t.debt ?? 0) > 0);
   return {
     archived: targets.length,
     withDebt: debtors.length,
     debtTotal: debtors.reduce((s, t) => s + Number(t.debt ?? 0), 0),
+    visits,
   };
 }
 

@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
-import { Trophy, Flame, Target, Award, TrendingUp } from "lucide-react";
+import { Trophy, Flame, Target, Award, TrendingUp, Flag, Gem, PackageCheck, Zap, type LucideIcon } from "lucide-react";
 import { F } from "@/components/users/types";
 
 interface LeaderboardEntry {
@@ -10,23 +10,24 @@ interface LeaderboardEntry {
   agentName: string;
   orderCount: number;
   revenue: number;
-  visitCount: number;
 }
 
 interface Achievement {
   id: string;
   title: string;
   titleUz?: string;
-  icon: string;
-  unlocked: boolean;
 }
+
+/** Значок достижения — рисунком из набора сайта, а не картинкой клавиатуры телефона. */
+const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
+  first_order: Flag, orders_10: PackageCheck, orders_50: Zap, orders_100: Gem, streak_3: Flame, streak_7: Trophy,
+};
 
 interface GamificationData {
   leaderboard: LeaderboardEntry[];
   myStats: {
     weeklyOrders: number;
     weeklyRevenue: number;
-    monthlyOrders: number;
     streak: number;
   };
   achievements: Achievement[];
@@ -141,7 +142,9 @@ export const GamificationCard = memo(function GamificationCard({ data }: { data:
             {t("Разблокированные", "Ochildi")}
           </p>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            {data.achievements.map(a => (
+            {data.achievements.map(a => {
+              const Icon = ACHIEVEMENT_ICONS[a.id] ?? Award;
+              return (
               <div key={a.id} style={{
                 display: "flex", alignItems: "center", gap: "6px", padding: "6px 10px",
                 /*
@@ -154,12 +157,13 @@ export const GamificationCard = memo(function GamificationCard({ data }: { data:
                 borderRadius: "8px", background: "var(--color-surface-light)",
                 boxShadow: "var(--shadow-pressed)",
               }}>
-                <span style={{ fontSize: "14px" }}>{a.icon}</span>
+                <Icon size={14} style={{ color: "var(--color-warning-text)" }} aria-hidden />
                 <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-warning-text)" }}>
                   {lang === "uz" && a.titleUz ? a.titleUz : a.title}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

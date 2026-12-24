@@ -40,24 +40,24 @@
     "kind": "query"
   },
   {
-    "fn": "getShopForSupervisor",
-    "path": "agent.getShopByIdSupervisor",
-    "kind": "query"
-  },
-  {
     "fn": "getAgentsList",
     "path": "agent.listAgents",
-    "kind": "query"
-  },
-  {
-    "fn": "getAllShopsForSupervisor",
-    "path": "agent.listAllShops",
     "kind": "query"
   },
   {
     "fn": "getAllShops",
     "path": "agent.listShopsForPlan",
     "kind": "query"
+  },
+  {
+    "fn": "getVisitors",
+    "path": "agent.listVisitors",
+    "kind": "query"
+  },
+  {
+    "fn": "movePlans",
+    "path": "agent.movePlans",
+    "kind": "mutation"
   },
   {
     "fn": "getMyDebts",
@@ -75,8 +75,18 @@
     "kind": "query"
   },
   {
+    "fn": "removePlans",
+    "path": "agent.removePlans",
+    "kind": "mutation"
+  },
+  {
     "fn": "saveLocation",
     "path": "agent.saveLocation",
+    "kind": "mutation"
+  },
+  {
+    "fn": "saveLocations",
+    "path": "agent.saveLocations",
     "kind": "mutation"
   },
   {
@@ -98,6 +108,11 @@
     "fn": "uploadShopPhoto",
     "path": "agent.uploadMyShopPhoto",
     "kind": "mutation"
+  },
+  {
+    "fn": "getPnl",
+    "path": "analytics.pnl",
+    "kind": "query"
   },
   {
     "fn": "getActiveAnnouncements",
@@ -128,6 +143,16 @@
     "fn": "setCommissionRate",
     "path": "commission.setRate",
     "kind": "mutation"
+  },
+  {
+    "fn": "getFieldMoney",
+    "path": "control.money",
+    "kind": "query"
+  },
+  {
+    "fn": "getControlStatus",
+    "path": "control.status",
+    "kind": "query"
   },
   {
     "fn": "assignCourier",
@@ -195,8 +220,18 @@
     "kind": "query"
   },
   {
+    "fn": "getAgentDetail",
+    "path": "kpi.agentDetail",
+    "kind": "query"
+  },
+  {
     "fn": "getAgentKpi",
     "path": "kpi.agentKpi",
+    "kind": "query"
+  },
+  {
+    "fn": "getTeamAgents",
+    "path": "kpi.agentList",
     "kind": "query"
   },
   {
@@ -205,8 +240,18 @@
     "kind": "mutation"
   },
   {
+    "fn": "getCourierDetail",
+    "path": "kpi.courierDetail",
+    "kind": "query"
+  },
+  {
     "fn": "getCourierKpi",
     "path": "kpi.courierKpi",
+    "kind": "query"
+  },
+  {
+    "fn": "getTeamCouriers",
+    "path": "kpi.courierList",
     "kind": "query"
   },
   {
@@ -215,8 +260,23 @@
     "kind": "query"
   },
   {
+    "fn": "getTeamPayouts",
+    "path": "kpi.payouts",
+    "kind": "query"
+  },
+  {
     "fn": "getMySalary",
     "path": "kpi.salary",
+    "kind": "query"
+  },
+  {
+    "fn": "getSalaryOf",
+    "path": "kpi.salaryOf",
+    "kind": "query"
+  },
+  {
+    "fn": "getSalaryReport",
+    "path": "kpi.salaryReport",
     "kind": "query"
   },
   {
@@ -265,6 +325,11 @@
     "kind": "mutation"
   },
   {
+    "fn": "getAgentDays",
+    "path": "order.agentSummary",
+    "kind": "query"
+  },
+  {
     "fn": "cancelOrder",
     "path": "order.cancel",
     "kind": "mutation"
@@ -292,6 +357,11 @@
   {
     "fn": "getOrderPayments",
     "path": "order.getOrderPayments",
+    "kind": "query"
+  },
+  {
+    "fn": "getCompanyOrders",
+    "path": "order.list",
     "kind": "query"
   },
   {
@@ -345,6 +415,11 @@
     "kind": "mutation"
   },
   {
+    "fn": "getOrderCounts",
+    "path": "order.stats",
+    "kind": "query"
+  },
+  {
     "fn": "updateOrder",
     "path": "order.update",
     "kind": "mutation"
@@ -352,6 +427,11 @@
   {
     "fn": "updateOrderItems",
     "path": "order.updateItems",
+    "kind": "mutation"
+  },
+  {
+    "fn": "setOrderStatus",
+    "path": "order.updateStatus",
     "kind": "mutation"
   },
   {
@@ -367,11 +447,6 @@
   {
     "fn": "getPriceLists",
     "path": "priceList.list",
-    "kind": "query"
-  },
-  {
-    "fn": "getCategories",
-    "path": "product.categories",
     "kind": "query"
   },
   {
@@ -405,9 +480,19 @@
     "kind": "query"
   },
   {
+    "fn": "setReturnStatus",
+    "path": "returns.updateStatus",
+    "kind": "mutation"
+  },
+  {
     "fn": "bulkCreateSalesTargets",
     "path": "salesTarget.bulkUpsert",
     "kind": "mutation"
+  },
+  {
+    "fn": "getPlanForecast",
+    "path": "salesTarget.forecast",
+    "kind": "query"
   },
   {
     "fn": "getSalesTargets",
@@ -465,13 +550,13 @@
     "kind": "mutation"
   },
   {
-    "fn": "registerPushToken",
-    "path": "user.registerPushToken",
-    "kind": "mutation"
+    "fn": "getEmployees",
+    "path": "user.list",
+    "kind": "query"
   },
   {
-    "fn": "removePushToken",
-    "path": "user.removePushToken",
+    "fn": "registerPushToken",
+    "path": "user.registerPushToken",
     "kind": "mutation"
   },
   {
@@ -512,6 +597,16 @@
   {
     "fn": "getVanStatus",
     "path": "van.status",
+    "kind": "query"
+  },
+  {
+    "fn": "getStockValue",
+    "path": "warehouse.valuation",
+    "kind": "query"
+  },
+  {
+    "fn": "getExpirySummary",
+    "path": "warehouseReports.expiringSummary",
     "kind": "query"
   },
   {

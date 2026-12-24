@@ -141,12 +141,11 @@ function DesktopShops() {
     onSuccess: (r) => {
       utils.shop.list.invalidate();
       setSelected(new Set());
-      notify.success(
-        r.withDebt > 0
-          ? t(`В архиве: ${r.archived}. Долг ${fmt(r.debtTotal)} остаётся за точками и виден в дебиторке.`,
-              `Arxivda: ${r.archived}. ${fmt(r.debtTotal)} qarz do'konlar zimmasida qoladi.`)
-          : t(`В архиве: ${r.archived}`, `Arxivda: ${r.archived}`),
-      );
+      notify.success([
+        t(`В архиве: ${r.archived}`, `Arxivda: ${r.archived}`),
+        r.visits > 0 && t(`Снято визитов: ${r.visits}`, `Olib tashlangan tashriflar: ${r.visits}`),
+        r.withDebt > 0 && t(`Долг ${fmt(r.debtTotal)} остаётся за точками и виден в дебиторке`, `${fmt(r.debtTotal)} qarz do'konlar zimmasida qoladi`),
+      ].filter(Boolean).join(". "));
     },
     onError: (e: { message: string }) => notify.error(errorText(e)),
   });
@@ -211,8 +210,8 @@ function DesktopShops() {
     const ok = await confirm({
       title: t(`Убрать ${count} магазинов в архив?`, `${count} ta do'kon arxivga olinsinmi?`),
       message: [
-        t("Точки пропадут из списков, планов визитов и карты. Заказы, оплаты и история остаются, вернуть можно в любой момент.",
-          "Do'konlar ro'yxatlardan, tashrif rejalaridan va xaritadan yo'qoladi. Buyurtmalar, to'lovlar va tarix saqlanadi, istalgan vaqtda qaytarish mumkin."),
+        t("Точки пропадут из списков и карты, запланированные в них визиты будут сняты. Заказы, оплаты и история остаются, вернуть можно в любой момент.",
+          "Do'konlar ro'yxatlardan va xaritadan yo'qoladi, ularga rejalashtirilgan tashriflar olib tashlanadi. Buyurtmalar, to'lovlar va tarix saqlanadi, istalgan vaqtda qaytarish mumkin."),
         debtors.length > 0
           ? t(`Среди них ${debtors.length} с долгом на ${fmt(debtSum)} — долг остаётся за ними и из дебиторки не уходит.`,
               `Ular orasida ${debtors.length} tasida ${fmt(debtSum)} qarz bor — qarz ularning zimmasida qoladi.`)

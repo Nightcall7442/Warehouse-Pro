@@ -1,6 +1,7 @@
 import { trpc } from "@/providers/trpc";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLang, useTranslate } from "@/i18n";
+import { esc, syncAgentMarks, type AgentMark } from "@/components/tracking/agent-marks";
 import { cssVar } from "@/lib/css-var";
 import { useCurrency } from "@/hooks/useCurrency";
 import { bizToday, format } from "@/lib/business-time";
@@ -57,17 +58,6 @@ const MAP_HEIGHT = "clamp(420px, calc(100vh - 296px), 820px)";
  * вид подгоняется под них, и это значение больше ни на что не влияет.
  */
 const DEFAULT_CENTER = [41.2995, 69.2401];
-
-/**
- * Подписи в подсказках карты собираются строкой и уходят в innerHTML самой
- * карты. Имя магазина и имя сотрудника вводит человек, и кавычка в названии
- * («Магазин "Меркурий"») ломала бы разметку подсказки, а угловая скобка — не
- * только её.
- */
-function esc(value: string): string {
-  return value.replace(/[&<>"]/g, c =>
-    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;");
-}
 
 export default function SupervisorTracking() {
   const { lang } = useLang();
@@ -160,7 +150,7 @@ export default function SupervisorTracking() {
 
   const mapRef        = useRef<YandexMap | null>(null);
   const mapDivRef     = useRef<HTMLDivElement>(null);
-  const markersMapRef = useRef<Map<number, YandexPlacemark>>(new Map());
+  const markersMapRef = useRef<Map<number, AgentMark>>(new Map());
   const shopMarkersRef = useRef<Array<{ pm: YandexPlacemark; coords: number[]; visible: boolean }>>([]);
   const declutterRef  = useRef<(() => void) | null>(null);
 
@@ -295,55 +285,7 @@ export default function SupervisorTracking() {
     const map = mapRef.current;
     if (!ymaps || !map || !mapReady) return;
 
-    ymaps.ready(() => {
-      markersMapRef.current.forEach(m => map.geoObjects.remove(m));
-      markersMapRef.current = new Map();
-
-      agentPoints.forEach((agent) => {
-        const name = agent.name ?? t("Агент", "Agent");
-        // Значением, а не переменной: метка рисуется в data:-адресе, где
-        // var(--…) не работает и кружок выходит чёрным — в сети агент или нет,
-        // на карте выглядело одинаково.
-        const color = agent.state === "online"
-          ? cssVar("--color-success-text", "#157a45")
-          : cssVar("--color-text-tertiary", "#6b6760");
-        const initial = esc(name[0].toUpperCase());
-
-        const placemark = new ymaps.Placemark(
-          [agent.lat as number, agent.lng as number],
-          {
-            balloonContentHeader: `<b style="font-family:Inter,sans-serif;font-size:14px">${esc(name)}</b>`,
-            balloonContentBody: `
-              <div style="font-family:Inter,sans-serif;font-size:12px;color:#666;padding:4px 0">
-                ${agent.state === "online" ? t("На связи", "Aloqada") : t("Был здесь", "Shu yerda edi")}
-                ${agent.at ? ` — ${esc(format(agent.at, "dd.MM HH:mm"))}` : ""}
-                ${agent.batteryLevel != null ? `<br/>${t("Заряд", "Quvvat")}: ${agent.batteryLevel}%` : ""}
-              </div>
-            `,
-            hintContent: esc(name),
-          },
-          {
-            iconLayout: "default#imageWithContent",
-            iconImageHref: `data:image/svg+xml,${encodeURIComponent(`
-              <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
-                <circle cx="20" cy="20" r="18" fill="${color}" stroke="white" stroke-width="3"/>
-                <circle cx="20" cy="20" r="18" fill="none" stroke="${color}" stroke-width="1" opacity="0.3">
-                  <animate attributeName="r" from="18" to="24" dur="2s" repeatCount="indefinite"/>
-                  <animate attributeName="opacity" from="0.3" to="0" dur="2s" repeatCount="indefinite"/>
-                </circle>
-                <text x="20" y="25" text-anchor="middle" fill="white" font-family="Inter,sans-serif" font-weight="700" font-size="15">${initial}</text>
-              </svg>
-            `)}`,
-            iconImageSize: [40, 40],
-            iconImageOffset: [-20, -20],
-            balloonPanelMaxMapArea: 0,
-          },
-        );
-
-        map.geoObjects.add(placemark);
-        markersMapRef.current.set(agent.id, placemark);
-      });
-    });
+    ymaps.ready(() => syncAgentMarks(ymaps, map, markersMapRef.current, agentPoints, t));
   }, [agentPoints, mapReady, t]);
 
   // Магазины отдельным эффектом: они меняются раз в пять минут, а метки
@@ -504,8 +446,10 @@ export default function SupervisorTracking() {
   /** То же, что нужно строке списка: обход и норма без снимков. */
   const railDay = useMemo(() => {
     const map = new Map<number, { visited: number; planned: number; normPct: number | null }>();
-    for (const [agentId, d] of dayByAgent) {
-      map.set(agentId, { visited: d.visited, planned: d.planned, normPct: normByAgent.get(agentId) ?? null });
+    // И те, у кого на сегодня плана нет: норма месяца у них всё равно идёт.
+    for (const agentId of new Set([...dayByAgent.keys(), ...normByAgent.keys()])) {
+      const d = dayByAgent.get(agentId);
+      map.set(agentId, { visited: d?.visited ?? 0, planned: d?.planned ?? 0, normPct: normByAgent.get(agentId) ?? null });
     }
     return map;
   }, [dayByAgent, normByAgent]);
@@ -541,25 +485,22 @@ export default function SupervisorTracking() {
     добавлять по точке отдельными объектами значило бы класть на карту
     несколько сотен геообъектов и ронять её на телефоне.
 
-    Прорисовка останавливается при смене выбора: иначе две анимации по
-    очереди перестраивали бы один и тот же объект.
+    Прочерчивается один раз — когда человека выбрали. Новая точка приходит
+    каждую минуту и только продлевает линию: раньше из-за неё весь день
+    рисовался заново с утра, и конец маршрута пропадал из виду.
   */
   const trailRef = useRef<YandexPolyline | null>(null);
+  const trailNow = useRef(trailPoints);
+  useEffect(() => {
+    trailNow.current = trailPoints;
+    if (trailPoints.length > 1) trailRef.current?.geometry.setCoordinates(trailPoints);
+  }, [trailPoints]);
+
+  const hasTrail = trailPoints.length > 1;
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
-
-    const clear = () => {
-      if (trailRef.current) {
-        map.geoObjects.remove(trailRef.current);
-        trailRef.current = null;
-      }
-    };
-    clear();
-    if (selected == null || trailPoints.length < 2) return;
-
     const ymaps = window.ymaps;
-    if (!ymaps) return;
+    if (!map || !mapReady || !ymaps || selected == null || !hasTrail) return;
 
     const line = new ymaps.Polyline([], {}, {
       strokeColor: cssVar("--color-primary", "#3b6ea5"),
@@ -572,12 +513,16 @@ export default function SupervisorTracking() {
     trailRef.current = line;
 
     const anim = drawTrail(progress => {
-      const upto = Math.max(2, Math.round(trailPoints.length * progress));
-      line.geometry.setCoordinates(trailPoints.slice(0, upto));
+      const points = trailNow.current;
+      line.geometry.setCoordinates(points.slice(0, Math.max(2, Math.round(points.length * progress))));
     });
 
-    return () => { anim.cancel(); clear(); };
-  }, [selected, trailPoints, mapReady]);
+    return () => {
+      anim.cancel();
+      map.geoObjects.remove(line);
+      trailRef.current = null;
+    };
+  }, [selected, hasTrail, mapReady]);
 
   // Центрирование на выбранном агенте — только при смене выбора. Метки
   // приходят каждые тридцать секунд; зависи эффект от них, карта
@@ -592,7 +537,7 @@ export default function SupervisorTracking() {
     const agent = pointsRef.current.find(a => a.id === selected);
     if (!agent) return;
     map.setCenter([agent.lat as number, agent.lng as number], 15);
-    markersMapRef.current.get(selected)?.balloon.open();
+    markersMapRef.current.get(selected)?.pm.balloon.open();
   }, [selected, mapReady]);
 
   // ── Разметка ──────────────────────────────────────────────────────────────
@@ -788,9 +733,11 @@ export default function SupervisorTracking() {
           {selected != null && (
             <div className="mt-3 lg:mt-0 lg:absolute lg:right-3 lg:bottom-3 lg:w-[280px] lg:z-10">
               <AgentDayPanel
-                name={visibleRows.find(r => r.id === selected)?.name
-                  ?? `${t("Агент", "Agent")} #${selected}`}
+                // Из всего списка: под отбором «На связи» выбранный мог уйти в
+                // «Были раньше», и вместо имени вставало «Агент #12».
+                name={roster.rows.find(r => r.id === selected)?.name ?? `${t("Агент", "Agent")} #${selected}`}
                 loading={plansQuery.isLoading}
+                onRetry={() => { void plansQuery.refetch(); void normsQuery.refetch(); }}
                 onPhotoOpen={url => window.open(url, "_blank", "noopener,noreferrer")}
                 t={t}
                 day={{
@@ -798,7 +745,9 @@ export default function SupervisorTracking() {
                   planned: dayByAgent.get(selected)?.planned ?? 0,
                   photos: dayByAgent.get(selected)?.photos ?? [],
                   normPct: normByAgent.get(selected) ?? null,
-                  battery: visibleRows.find(r => r.id === selected)?.batteryLevel ?? null,
+                  plansFailed: plansQuery.isError && !plansQuery.data,
+                  normFailed: normsQuery.isError && !normsQuery.data,
+                  battery: roster.rows.find(r => r.id === selected)?.batteryLevel ?? null,
                   distanceKm: trailKm,
                 }}
               />
@@ -837,7 +786,9 @@ export default function SupervisorTracking() {
 declare global {
   interface YandexPlacemark {
     balloon: { open(): void };
+    geometry: { setCoordinates(coords: number[]): void };
     options: { set(name: string, value: unknown): void };
+    properties: { set(name: string, value: unknown): void };
   }
 
   /** Пересчёт координат в пиксели — из него и растёт разведение меток. */

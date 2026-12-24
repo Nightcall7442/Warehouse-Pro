@@ -37,7 +37,7 @@ const AGENT_PLANS = read("pages", "AgentPlans.tsx");
 */
 const VISIT_PHOTO = read("components", "phone", "PhonePlan.tsx");
 const PHONE_PLAN = VISIT_PHOTO.slice(VISIT_PHOTO.indexOf("export function PhonePlan"));
-const SUPERVISOR_PLANS = read("pages", "SupervisorPlans.tsx");
+const SUPERVISOR_PLANS = read("components", "plans", "DayGroup.tsx");
 
 describe("агент может приложить снимок", () => {
   it("страница плана зовёт saveVisitPhoto, а не только смену статуса", () => {

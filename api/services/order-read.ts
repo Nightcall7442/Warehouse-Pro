@@ -1,6 +1,8 @@
 import { eq, and, or, asc, desc, sql, isNull, isNotNull, inArray, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { paidForOrder } from "./payment";
+import { failuresOfOrder } from "./delivery-failures";
+import { returnedForOrder } from "./shop-debt";
 import { orders, orderItems, shops, users, products, payments, orderAdjustments, territories, priceLists } from "@db/schema";
 import { OPEN_ORDER_STATUSES, CLOSED_ORDER_STATUSES } from "../lib/order-status";
 import type { Db, OrderViewer } from "./order-shared";
@@ -8,6 +10,7 @@ import { couriers, viewerScope } from "./order-shared";
 import { orderMatches } from "../lib/order-search";
 import type { OrderSortKey, OrderSortDir } from "@contracts/order-list";
 import { sinceDay, untilDay } from "../lib/date-range";
+import { photoRef } from "../lib/photo-url";
 
 /*
   opts обязателен, а не необязателен.
@@ -89,12 +92,16 @@ export async function list(db: Db, tenantId: number, filters: Record<string, unk
     notes: orders.notes,
     closedAt: orders.closedAt,
     createdAt: orders.createdAt,
+    // Пусто — дошёл сразу; иначе оформлен без связи, а сюда пришёл позже.
+    receivedAt: orders.receivedAt,
     shopId: orders.shopId,
     agentId: orders.agentId,
     shopName: shops.name,
     agentName: users.name,
     paymentMethod: orders.paymentMethod,
     deletedAt: orders.deletedAt,
+    // Почему заказ ждёт офиса: решить «подтвердить» из списка, не открывая.
+    holdReason: orders.holdReason,
     territoryName: territories.name,
     // Fields the table can show as optional columns. All of them already sat
     // on the row — the list simply never selected them, so the Orders page
@@ -174,7 +181,9 @@ function listOrder(sortBy: OrderSortKey | undefined, sortDir: OrderSortDir | und
     case "deliveredAt": return [emptyLast(orders.deliveredAt), dir(orders.deliveredAt), ...tie];
     case "courierName": return [emptyLast(courierName), dir(courierName), ...tie];
     case "status":      return [dir(STATUS_WORK_ORDER), ...tie];
-    default:            return [dir(orders.createdAt), dir(orders.id)];
+    // По дате — в порядке прихода: заказ, оформленный вчера без связи и
+    // дошедший утром, для офиса новый, и среди вчерашних его не заметили бы.
+    default:            return [dir(sql`COALESCE(${orders.receivedAt}, ${orders.createdAt})`), dir(orders.id)];
   }
 }
 
@@ -203,7 +212,7 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
   const [order] = await db.select({
     id: orders.id, orderNumber: orders.orderNumber, status: orders.status,
     total: orders.total, subtotal: orders.subtotal, discount: orders.discount,
-    notes: orders.notes, createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+    notes: orders.notes, createdAt: orders.createdAt, receivedAt: orders.receivedAt, updatedAt: orders.updatedAt,
     // Заполнена только у заказов, побывавших в архиве: тогда createdAt —
     // дата второго круга, и без первой даты карточка выглядит так, будто
     // январский заказ оформили сегодня, без единого объяснения.
@@ -211,6 +220,9 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
     shopId: orders.shopId, agentId: orders.agentId,
     courierId: orders.courierId, deliveryStatus: orders.deliveryStatus,
     deliveredAt: orders.deliveredAt, deletedAt: orders.deletedAt,
+    // Чем кончилось у двери и что написал курьер: в базу это ложилось всегда,
+    // а карточка заказа молчала.
+    deliveryResult: orders.deliveryResult, deliveryNotes: orders.deliveryNotes,
     // Обещанный срок. Пусто — значит срок магазину не называли; это
     // законное значение, а не «нет данных».
     promisedDeliveryAt: orders.promisedDeliveryAt,
@@ -225,7 +237,7 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
     .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt), ...scope)).limit(1);
   if (!order) return null;
 
-  const [items, [shop], [agent], [courier]] = await Promise.all([
+  const [items, [shop], [agent], [courier], deliveryFailures, broughtBack] = await Promise.all([
     db.select({
       id: orderItems.id, productId: orderItems.productId, quantity: orderItems.quantity,
       unitPrice: orderItems.unitPrice, subtotal: orderItems.subtotal,
@@ -234,10 +246,12 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
       productName: products.name, productCode: products.code, unit: products.unit,
       // Ставка НДС товара — для «в т.ч. НДС» в накладной (contracts/tax-requisites.ts).
       vatRate: products.vatRate,
+      // Товар в строке узнают по снимку быстрее, чем по названию.
+      photoUrl: photoRef("product", products.id, products.photoUrl, products.updatedAt),
     }).from(orderItems)
       .innerJoin(products, and(eq(orderItems.productId, products.id), eq(products.tenantId, tenantId)))
       .where(eq(orderItems.orderId, orderId)),
-    db.select({ id: shops.id, name: shops.name, address: shops.address, city: shops.city, phone: shops.phone, debt: shops.debt, ownerName: shops.ownerName, territoryName: territories.name, taxId: shops.taxId })
+    db.select({ id: shops.id, name: shops.name, address: shops.address, city: shops.city, phone: shops.phone, debt: shops.debt, ownerName: shops.ownerName, territoryName: territories.name, taxId: shops.taxId, photoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt), gpsLat: shops.gpsLat, gpsLng: shops.gpsLng })
       .from(shops)
       .leftJoin(territories, eq(shops.territoryId, territories.id))
       .where(and(eq(shops.id, order.shopId), eq(shops.tenantId, tenantId))).limit(1),
@@ -247,13 +261,18 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
     order.courierId
       ? db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, order.courierId)).limit(1)
       : Promise.resolve([]),
+    failuresOfOrder(db, tenantId, orderId),
+    returnedForOrder(db, tenantId, orderId),
   ]);
 
   // Предоплата: телефон курьера берёт только остаток. Без этого поля он слал
   // полную сумму, и «Оплачен полностью» отклонялся сверкой с остатком.
   const paidTotal = (await paidForOrder(db, tenantId, orderId)).toFixed(2);
+  // Проведённый возврат тоже уменьшает то, что осталось заплатить: «сумма минус
+  // оплачено» просила бы с магазина деньги за товар, который он уже вернул.
+  const returnedTotal = broughtBack.toFixed(2);
 
-  return { ...order, items, paidTotal, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null };
+  return { ...order, items, paidTotal, returnedTotal, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null, deliveryFailures };
 }
 
 export async function myOrders(db: Db, tenantId: number, agentId: number) {

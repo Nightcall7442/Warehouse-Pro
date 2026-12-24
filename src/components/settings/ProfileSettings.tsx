@@ -215,10 +215,8 @@ function ChangeLogin({ t, email, totpOn }: { t: T; email: string; totpOn: boolea
 }
 
 /*
-  Смена пароля поднимает версию ключа (api/user-router.ts) и гасит ВСЕ
-  сессии, включая эту вкладку. Поэтому сказано заранее, а после успеха
-  человека уводят на вход сами — иначе через несколько секунд его выкинуло бы
-  без объяснений.
+  Смена пароля поднимает версию ключа (api/user-router.ts) и гасит прочие
+  сессии; эта получает новую куку и живёт дальше — как при смене логина.
 */
 function ChangePassword({ t }: { t: T }) {
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
@@ -226,8 +224,7 @@ function ChangePassword({ t }: { t: T }) {
   const change = trpc.user.changePassword.useMutation({
     onSuccess: () => {
       setPw({ current: "", next: "", confirm: "" });
-      setMsg({ kind: "ok", text: t("Пароль изменён. Сейчас откроется вход — войдите с новым паролем.", "Parol o'zgartirildi. Hozir kirish ochiladi — yangi parol bilan kiring.") });
-      setTimeout(() => window.location.replace("/login"), 1500);
+      setMsg({ kind: "ok", text: t("Пароль изменён. На других устройствах войдите заново — с новым паролем.", "Parol o'zgartirildi. Boshqa qurilmalarda yangi parol bilan qaytadan kiring.") });
     },
     onError: (e) => setMsg({ kind: "error", text: errorText(e) }),
   });
@@ -256,7 +253,7 @@ function ChangePassword({ t }: { t: T }) {
           {t("Сменить пароль", "Parolni o'zgartirish")}
         </ActionButton>
         <p className="text-tertiary mt-2" style={{ fontSize: 12 }}>
-          {t("Потом войти заново придётся на всех устройствах, включая это.", "Keyin barcha qurilmalarda, shu jumladan bu yerda ham, qaytadan kirish kerak bo'ladi.")}
+          {t("Другие устройства выйдут, это останется в системе.", "Boshqa qurilmalar chiqadi, bu qurilma tizimda qoladi.")}
         </p>
       </div>
       <Note msg={msg} testId="password-note" />

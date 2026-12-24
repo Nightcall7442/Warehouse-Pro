@@ -172,7 +172,7 @@ function DesktopDashboard() {
       </div>
 
       {/* KPI Cards Row */}
-      <div className="stagger-children dashboard-kpi-grid">
+      <div className="stagger-children dashboard-kpi-grid" data-count={kpis.marginHidden ? 3 : 4}>
         <StatTile lead icon={Banknote} color="amber" label={t("Выручка сегодня", "Bugungi tushum")}
           value={<Amount value={kpis.todayRevenue} short />} delta={revenueDelta}
           note={<>{t("вчера", "kecha")} {fmt(kpis.yesterdayRevenue, true)}</>}
@@ -196,11 +196,12 @@ function DesktopDashboard() {
             { value: overdue, color: "var(--color-danger)" },
           ]} />}
           onClick={() => navigate("/reports?tab=debts")} />
-        <StatTile icon={TrendingUp} color="blue" label={t("Валовая прибыль", "Yalpi foyda")}
-          value={<>{(kpis.grossMargin ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<span style={{ fontSize: "0.6em", color: "var(--color-text-tertiary)" }}>%</span></>}
+        {/* Маржу сервер отдаёт только директору; остальным плитки нет, а не «0 %». */}
+        {!kpis.marginHidden && <StatTile icon={TrendingUp} color="blue" label={t("Валовая прибыль", "Yalpi foyda")}
+          value={<>{kpis.grossMargin.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}<span style={{ fontSize: "0.6em", color: "var(--color-text-tertiary)" }}>%</span></>}
           note={t("от выручки", "tushumdan")}
-          side={<ProgressRing value={Math.max(0, Math.min(100, kpis.grossMargin ?? 0))} color="var(--kpi-blue)" size={52} strokeWidth={7} />}
-          onClick={() => navigate("/reports")} />
+          side={<ProgressRing value={Math.max(0, Math.min(100, kpis.grossMargin))} color="var(--kpi-blue)" size={52} strokeWidth={7} />}
+          onClick={() => navigate("/reports")} />}
       </div>
 
       {/*

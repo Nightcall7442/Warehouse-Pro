@@ -665,7 +665,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   // Полевые роли из браузера: точка местоположения сама раз в десять минут,
   // с любого экрана, пока приложение открыто. См. hooks/useLocationPing.ts.
-  useLocationPing(user?.role === "agent" || user?.role === "merchandiser");
+  useLocationPing(user?.role === "agent" || user?.role === "merchandiser", user?.id);
 
   /*
     Нет связи — это не «войдите заново».

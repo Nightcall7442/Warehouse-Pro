@@ -9,7 +9,7 @@
  * или завышенных фраз нашлось больше восьмидесяти. Самые заметные:
  *
  *   • «GPS-контроль агентов и курьеров» — местоположение курьера не пишется
- *     вовсе: agent.saveLocation стоит на fieldSalesQuery, курьера там нет;
+ *     вовсе: agent.saveLocation стоит на pointsQuery, курьера там нет;
  *   • «Шесть ролей — …склад…» — роли «склад» нет, а мерчендайзер пропущен;
  *   • «след маршрута за день, неделю, месяц» — след рисуется только за сегодня;
  *   • «Excel и CSV» — выгрузку в CSV убрали, остался только журнал действий;
@@ -77,12 +77,12 @@ const PITCH = read("src/components/pitch/pitch-content.ts");
 const SCHEMA = read("db/schema.ts");
 const ONEC = read("api/services/onec-sync.ts");
 
-/** Роли, которым сервер разрешает записать точку местоположения. */
-const fieldSalesRoles = (() => {
-  const m = MIDDLEWARE.match(/fieldSalesQuery\s*=\s*authedQuery\s*\.use\(requireRole\(\[([^\]]*)\]\)/);
-  if (!m) throw new Error("не нашли fieldSalesQuery в api/middleware.ts");
+/** Роли, которым открыта процедура, — из самого определения в middleware. */
+function rolesOf(name: string): string {
+  const m = MIDDLEWARE.match(new RegExp(`${name}\\s*=\\s*authedQuery\\s*\\.use\\(requireRole\\(\\[([^\\]]*)\\]\\)`));
+  if (!m) throw new Error(`не нашли ${name} в api/middleware.ts`);
   return m[1];
-})();
+}
 
 /** Кусок роутера от имени процедуры до следующей процедуры того же уровня. */
 function procedure(src: string, name: string): string {
@@ -102,7 +102,7 @@ interface Rule {
 const RULES: Rule[] = [
   {
     name: "курьера на карте нет: saveLocation не пускает роль courier",
-    stillTrue: () => !/"courier"/.test(fieldSalesRoles) && /saveLocation:\s*fieldSalesQuery/.test(AGENT_ROUTER),
+    stillTrue: () => !/"courier"/.test(rolesOf("pointsQuery")) && /saveLocation:\s*pointsQuery/.test(AGENT_ROUTER),
     forbidden: /GPS[^".\n]{0,40}курьер|курьер[^".\n]{0,30}GPS|агенты и курьеры на карте|kuryerlar GPS|GPS[^".\n]{0,40}kuryer|xaritadagi agentlar va kuryerlar/i,
   },
   {
@@ -139,8 +139,9 @@ const RULES: Rule[] = [
     forbidden: /что взять на пробу|namuna uchun nima olish/,
   },
   {
-    name: "отметка визита без фото координаты не проверяет",
-    stillTrue: () => !/verifyVisit|haversine|distance/i.test(procedure(AGENT_ROUTER, "updatePlanStatus")),
+    // Подмену координат сервер отклоняет, но «был у магазина» отметка не доказывает.
+    name: "отметка визита координатами не подтверждается",
+    stillTrue: () => !/gpsVerified/.test(AGENT_ROUTER),
     forbidden: /координаты подтвердили|подтверждён по GPS|Отмечен по GPS|Отметка визита по GPS|подтверждает, что визит состоялся|koordinatalar tasdiqladi|GPS bo'yicha tasdiqlandi/,
   },
   {

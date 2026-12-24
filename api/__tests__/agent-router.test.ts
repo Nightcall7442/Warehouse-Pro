@@ -294,87 +294,7 @@ describe("agent.getPlans", () => {
   });
 });
 
-describe("agent.createPlan", () => {
-  it("creates a plan for an agent", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    // Магазин 3: у агента 10 на сегодня он ещё не запланирован. Раньше здесь
-    // стоял магазин 1, который в наборе УЖЕ запланирован на сегодня, — в бою это
-    // отказ по дубликату, но стенд сравнивал planDate как полную метку времени
-    // и дубликата не видел, поэтому тест зеленел на сценарии, невозможном в бою.
-    const result = await caller.createPlan({ agentId: 10, shopId: 3, planDate: new Date().toISOString().split("T")[0] });
-    expect(result.id).toBe(10);
-  });
-
-  it("отказывает, если план на этот день уже есть", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    await expect(caller.createPlan({ agentId: 10, shopId: 1, planDate: new Date().toISOString().split("T")[0] }))
-      .rejects.toThrow("уже существует");
-  });
-
-  it("throws if agent not in tenant", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    await expect(caller.createPlan({ agentId: 999, shopId: 1, planDate: "2025-01-01" })).rejects.toThrow("Агент не найден");
-  });
-
-  it("throws if shop not in tenant", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    await expect(caller.createPlan({ agentId: 10, shopId: 999, planDate: "2025-01-01" })).rejects.toThrow("Магазин не найден");
-  });
-});
-
-describe("agent.createPlans — назначение территории одним вызовом", () => {
-  const today = new Date().toISOString().split("T")[0];
-
-  it("создаёт планы по всем магазинам за один вызов", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    // Магазин 3 ещё не назначен агенту 10, магазины 1 и 2 уже назначены (см. resetTables).
-    const result = await caller.createPlans({ agentId: 10, shopIds: [3], planDate: today });
-    expect(result).toMatchObject({ created: 1, skipped: 0, notFound: 0 });
-  });
-
-  it("уже назначенный магазин пропускается, а не роняет весь вызов", async () => {
-    // Это и есть исходная ошибка: цикл createPlan обрывался на первом дубликате,
-    // часть территории оставалась незаписанной, а супервайзер видел только отказ.
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    const result = await caller.createPlans({ agentId: 10, shopIds: [1, 2, 3], planDate: today });
-    expect(result.skipped).toBe(2);
-    expect(result.created).toBe(1);
-  });
-
-  it("чужой магазин отбрасывается, свои записываются", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    const result = await caller.createPlans({ agentId: 10, shopIds: [3, 999], planDate: today });
-    expect(result).toMatchObject({ created: 1, notFound: 1 });
-  });
-
-  it("повторяющиеся id в списке не создают двойных планов", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    const result = await caller.createPlans({ agentId: 10, shopIds: [3, 3, 3], planDate: today });
-    expect(result.created).toBe(1);
-  });
-
-  it("отказывает по агенту из чужого тенанта", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    await expect(caller.createPlans({ agentId: 999, shopIds: [1], planDate: today }))
-      .rejects.toThrow("Агент не найден");
-  });
-
-  it("отказывает на некорректной дате, а не пишет Invalid Date", async () => {
-    const { agentRouter } = await import("../agent-router");
-    const caller = agentRouter.createCaller(makeCtx(1, 1, "supervisor"));
-    await expect(caller.createPlans({ agentId: 10, shopIds: [3], planDate: "не дата" }))
-      .rejects.toThrow("Некорректная дата");
-  });
-});
+// agent.createPlan, createPlans, movePlans, removePlans — visit-changes.test.ts: там запросы настоящие.
 
 describe("agent.updatePlanStatus", () => {
   it("updates plan status to visited", async () => {
@@ -466,12 +386,17 @@ describe("agent.saveVisitPhoto", () => {
     await expect(caller.saveVisitPhoto({ planId: 1, photoUrl: "data:image/png;base64,test" }))
       .rejects.toThrow(/заблокирован.*эмулятор/i);
     expect(plansTable.find((p) => p.id === 1)!.status).toBe("planned");
+    // И кнопкой «Без фото» запрет не обойти: раньше он стоял только на снимке.
+    await expect(caller.updatePlanStatus({ planId: 1, status: "visited" })).rejects.toThrow(/заблокирован.*эмулятор/i);
+    expect(plansTable.find((p) => p.id === 1)!.status).toBe("planned");
+    // Отложить визит при этом можно — это не отметка о посещении.
+    await caller.updatePlanStatus({ planId: 1, status: "skipped" });
+    expect(plansTable.find((p) => p.id === 1)!.status).toBe("skipped");
     // Двойник базы отдаёт строку целиком, какой бы ни была проекция, — поэтому
     // проекция проверяется по исходнику: точки для проверки читаются с mocked.
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../agent-router.ts", import.meta.url), "utf8");
-    const photo = src.slice(src.indexOf("saveVisitPhoto:"), src.indexOf("verifyVisit(", src.indexOf("saveVisitPhoto:")));
-    expect(photo).toMatch(/mocked:\s*agentLocations\.mocked/);
+    const src = readFileSync(new URL("../services/anti-fraud.ts", import.meta.url), "utf8");
+    expect(src.slice(src.indexOf("const PING = {"), src.indexOf("};", src.indexOf("const PING = {")))).toMatch(/mocked:\s*agentLocations\.mocked/);
   });
 
   it("чужой план — отказ вслух, снимок не привязывается", async () => {

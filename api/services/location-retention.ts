@@ -13,9 +13,13 @@
  * должны строиться до уборки — здесь их нет нарочно, пока их никто не просил.
  *
  * Пачками: одним DELETE на миллионы строк InnoDB держал бы замки и журнал
- * отката дольше, чем нужно. Пачка 10 000 по индексу created_at — секунды.
+ * отката дольше, чем нужно.
+ *
+ * По организациям: индекса по одному времени у таблицы нет, есть «организация +
+ * время». Без организации последняя, неполная пачка перебирала таблицу целиком —
+ * и держала замок на каждой строке, пока телефоны пытались записать новые точки.
  */
-import { sql } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { agentLocations } from "@db/schema";
 import { getDb } from "../queries/connection";
 import { affectedRows } from "../lib/db-rows";
@@ -29,13 +33,16 @@ export async function purgeOldLocations(days = LOCATION_RETENTION_DAYS, now = ne
   const before = new Date(now.getTime() - days * 86_400_000);
   let deleted = 0;
   let batches = 0;
-  for (; batches < MAX_BATCHES; batches++) {
-    const r = await getDb().delete(agentLocations)
-      .where(sql`${agentLocations.createdAt} < ${before}`)
-      .limit(BATCH);
-    const n = affectedRows(r) ?? 0;
-    deleted += n;
-    if (n < BATCH) { batches++; break; }
+  const tenants = await getDb().selectDistinct({ id: agentLocations.tenantId }).from(agentLocations);
+  for (const { id } of tenants) {
+    while (batches < MAX_BATCHES) {
+      const n = affectedRows(await getDb().delete(agentLocations)
+        .where(and(eq(agentLocations.tenantId, id), lt(agentLocations.createdAt, before)))
+        .limit(BATCH)) ?? 0;
+      batches++;
+      deleted += n;
+      if (n < BATCH) break;
+    }
   }
   return { deleted, batches };
 }

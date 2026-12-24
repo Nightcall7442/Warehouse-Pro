@@ -17,6 +17,8 @@ import {
 import { CARD, orderTone, orderStatusWord, planStatus } from "@/components/phone/tones";
 import type { LucideIcon } from "lucide-react";
 import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
+import { notify } from "@/lib/toast";
+import { errorText } from "@/lib/error-text";
 
 /*
   «Мой день» — раскладка главной мобилки v8 (Warehouse-Pro-Mobile,
@@ -33,11 +35,12 @@ import { useNoOrderGate } from "@/components/visits/useNoOrderGate";
 const PLAN_ICON: Record<string, LucideIcon> = { visited: CheckCircle2, skipped: Clock, planned: Calendar };
 
 // ── Строка визита ─────────────────────────────────────────────────────────────
-function PlanRow({ plan, first, onDone, onSkip, isPending }: {
+function PlanRow({ plan, first, onDone, onSkip, onReturn, isPending }: {
   plan: { id: number; status: string; shopName: string | null; shopDebt: string | null; shopAddress: string | null; shopCity: string | null };
   first: boolean;
   onDone: () => void;
   onSkip: () => void;
+  onReturn: () => void;
   isPending: boolean;
 }) {
   const { fmt }  = useCurrency();
@@ -83,11 +86,13 @@ function PlanRow({ plan, first, onDone, onSkip, isPending }: {
             type="button"
             onClick={onSkip}
             disabled={isPending}
-            className="btn-ghost min-w-[44px] min-h-[44px]"
+            className="btn-ghost min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5"
+            style={{ fontSize: 12 }}
             title={t("Пропустить", "O'tkazib yuborish")}
             aria-label={t("Пропустить", "O'tkazib yuborish")}
           >
             <Clock size={15} />
+            <span className="hidden sm:inline">{t("Пропустить", "O'tkazib yuborish")}</span>
           </button>
           <button
             type="button"
@@ -100,9 +105,15 @@ function PlanRow({ plan, first, onDone, onSkip, isPending }: {
           </button>
         </div>
       ) : (
-        <span className="flex-shrink-0" style={{ fontSize: 11, fontWeight: 600, color: s.text }}>
-          {s.label}
-        </span>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span style={{ fontSize: 11, fontWeight: 600, color: s.text }}>{s.label}</span>
+          {/* Промахнулся часами — визит был закрыт навсегда. */}
+          {plan.status === "skipped" && (
+            <button type="button" onClick={onReturn} disabled={isPending} className="btn-ghost min-h-[44px] px-2" style={{ fontSize: 12 }}>
+              {t("Вернуть", "Qaytarish")}
+            </button>
+          )}
+        </div>
       )}
     </ListRow>
   );
@@ -136,7 +147,8 @@ export default function AgentDashboard() {
   const utils                          = trpc.useUtils();
 
   const updatePlan = trpc.agent.updatePlanStatus.useMutation({
-    onSuccess: () => utils.agent.getPlans.invalidate(),
+    onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
+    onError: e => notify.error(errorText(e)),
   });
   // Визит без заказа закрывается только с причиной (components/visits/NoOrderReason).
   const gate = useNoOrderGate({ busy: updatePlan.isPending });
@@ -187,11 +199,13 @@ export default function AgentDashboard() {
                 plan={plan}
                 first={i === 0}
                 isPending={updatePlan.isPending}
-                // Мерчендайзер заказов не берёт — «без заказа» у него не вопрос.
+                // У мерчендайзера визит закрывает отчёт с полки — как на «Плане» и в
+                // приложении: закрытый без него визит отчёта уже не принимал.
                 onDone={() => sells
                   ? gate.ask(plan, choice => updatePlan.mutate({ planId: plan.id, status: "visited", ...(choice ?? {}) }))
-                  : updatePlan.mutate({ planId: plan.id, status: "visited" })}
+                  : navigate(`/agent/visit/${plan.id}?shopId=${plan.shopId ?? ""}&shopName=${encodeURIComponent(plan.shopName ?? "")}`)}
                 onSkip={() => updatePlan.mutate({ planId: plan.id, status: "skipped" })}
+                onReturn={() => updatePlan.mutate({ planId: plan.id, status: "planned" })}
               />
             ))
           )}

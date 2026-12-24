@@ -59,7 +59,9 @@ describe("офлайн-очередь довозит то же, что и обы
 
   it("наборы полей совпадают", () => {
     const online = topLevelKeys(ONLINE).sort();
-    const offline = topLevelKeys(OFFLINE).sort();
+    // Время записи знает только очередь: обычная отправка и есть «сейчас».
+    expect(topLevelKeys(OFFLINE), "вечерний заказ станет завтрашним").toContain("recordedAt");
+    const offline = topLevelKeys(OFFLINE).filter(k => k !== "recordedAt").sort();
 
     expect(online.length, "поля онлайн-отправки не разобрались").toBeGreaterThan(4);
     expect(

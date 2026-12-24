@@ -26,7 +26,9 @@ import { trpc } from "@/providers/trpc";
 */
 export const PING_MS = 10 * 60 * 1000;
 export const PING_MIN = PING_MS / 60_000;
-const LAST_KEY = "gps_last_ping";
+/** Ключ — на человека: за одним компьютером работают по очереди, и точка
+    одного не должна глушить точки другого и подписываться «отправлено» у него. */
+const lastKey = (userId: number) => `gps_last_ping:${userId}`;
 const FIX: PositionOptions = { enableHighAccuracy: false, timeout: 30_000, maximumAge: 5 * 60_000 };
 
 /** Пора ли слать: прошло ли PING_MS с последней точки (или её не было). */
@@ -36,21 +38,28 @@ export function shouldPing(lastAt: number | null, now: number): boolean {
 
 // ── Когда ушла последняя точка: читает экран «GPS», пишет хук ────────────────
 const listeners = new Set<() => void>();
-function readLast(): number | null {
-  try { const v = localStorage.getItem(LAST_KEY); return v ? Number(v) || null : null; } catch { return null; }
-}
-let last: number | null = readLast();
-function setLast(at: number) {
-  last = at;
-  try { localStorage.setItem(LAST_KEY, String(at)); } catch { /* приватный режим — только в памяти */ }
+/** Приватный режим: хранилища нет — помним в памяти. */
+const kept = new Map<number, number>();
+function setLast(userId: number, at: number) {
+  kept.set(userId, at);
+  try { localStorage.setItem(lastKey(userId), String(at)); } catch { /* хватит памяти */ }
   listeners.forEach(l => l());
 }
-export function subscribeLastPing(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
-export function getLastPing(): number | null { return last; }
-export function useLastPing(): number | null { return useSyncExternalStore(subscribeLastPing, getLastPing, () => null); }
+export function getLastPing(userId: number): number | null {
+  // Сначала хранилище: точку могла отправить соседняя вкладка.
+  try {
+    const at = Number(localStorage.getItem(lastKey(userId)));
+    if (at > 0) return at;
+  } catch { /* хватит памяти */ }
+  return kept.get(userId) ?? null;
+}
+function subscribeLastPing(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
+export function useLastPing(userId: number): number | null {
+  return useSyncExternalStore(subscribeLastPing, () => getLastPing(userId), () => null);
+}
 
-export function useLocationPing(enabled: boolean): void {
-  const save = trpc.agent.saveLocation.useMutation({ onSuccess: (_r, vars) => setLast(vars.recordedAt ? Date.parse(vars.recordedAt) : Date.now()) });
+export function useLocationPing(enabled: boolean, userId = 0): void {
+  const save = trpc.agent.saveLocation.useMutation({ onSuccess: (_r, vars) => setLast(userId, vars.recordedAt ? Date.parse(vars.recordedAt) : Date.now()) });
   const saveRef = useRef(save);
   useEffect(() => { saveRef.current = save; }, [save]);
 
@@ -60,7 +69,7 @@ export function useLocationPing(enabled: boolean): void {
     let timer: ReturnType<typeof setInterval> | null = null;
 
     const ping = () => {
-      if (denied || document.hidden || !navigator.onLine || !shouldPing(getLastPing(), Date.now())) return;
+      if (denied || document.hidden || !navigator.onLine || !shouldPing(getLastPing(userId), Date.now())) return;
       navigator.geolocation.getCurrentPosition(
         pos => {
           saveRef.current.mutate({
@@ -83,5 +92,5 @@ export function useLocationPing(enabled: boolean): void {
     document.addEventListener("visibilitychange", onVisibility);
     if (!document.hidden) start();
     return () => { document.removeEventListener("visibilitychange", onVisibility); stop(); };
-  }, [enabled]);
+  }, [enabled, userId]);
 }

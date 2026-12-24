@@ -6,6 +6,7 @@ import { COLORS, SHADOW, F } from "./constants";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { useShopSearch } from "@/hooks/useShopSearch";
 import { errorText } from "@/lib/error-text";
+import { visitorOptions } from "./visitors";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { shiftDay } from "@/lib/date-range";
 import { bizToday } from "@/lib/business-time";
@@ -25,14 +26,14 @@ export function ScheduleManager({ lang }: { lang: string }) {
   const [endDate, setEndDate] = useState(() => shiftDay(bizToday(), 7));
 
   /*
-    Агенты берутся из agent.listAgents, а не из user.list.
+    Люди берутся из agent.listVisitors, а не из user.list.
 
     user.list — ручка уровня operatorQuery (директор и оператор). Этот
     раздел открыт супервайзеру, и у него список агентов не загрузился бы вовсе:
-    выпадающий список пустой, расписание настроить не для кого. listAgents
-    доступен и супервайзеру, и отдаёт ровно активных агентов организации.
+    выпадающий список пустой, расписание настроить не для кого. listVisitors
+    доступен и супервайзеру, и отдаёт активных агентов и мерчандайзеров.
   */
-  const { data: agents = [] } = trpc.agent.listAgents.useQuery();
+  const { data: agents } = trpc.agent.listVisitors.useQuery();
 
   /*
     Магазины — поиском на сервере (useShopSearch), по 50 строк.
@@ -102,7 +103,10 @@ export function ScheduleManager({ lang }: { lang: string }) {
   const generateMutation = trpc.schedule.generatePlans.useMutation({
     onSuccess: (data) => {
       utils.schedule.list.invalidate();
-      notify.success(t(`Создано ${data.created} планов, пропущено ${data.skipped}`, `${data.created} reja yaratildi, ${data.skipped} o'tkazildi`));
+      // Список дня и месяц стоят на той же странице: без этого «создано 12», а под ними пусто.
+      utils.agent.getPlans.invalidate();
+      utils.schedule.monthOverview.invalidate();
+      notify.success(t(`Создано визитов: ${data.created}, уже были: ${data.skipped}`, `Yaratildi: ${data.created} ta tashrif, bor edi: ${data.skipped}`));
     },
     onError: (e) => notify.error(errorText(e)),
   });
@@ -133,9 +137,9 @@ export function ScheduleManager({ lang }: { lang: string }) {
           value={selectedAgent != null ? String(selectedAgent) : ""}
           onChange={v => setSelectedAgent(v ? Number(v) : undefined)}
           width="100%"
-          placeholder={t("Выберите агента", "Agent tanlang")}
-          aria-label={t("Агент", "Agent")}
-          options={agents.map((a: { id: number; name: string }) => ({ value: String(a.id), label: a.name }))}
+          placeholder={t("Выберите сотрудника", "Xodimni tanlang")}
+          aria-label={t("Сотрудник", "Xodim")}
+          options={visitorOptions(agents, lang)}
         />
       </div>
 
@@ -235,7 +239,7 @@ export function ScheduleManager({ lang }: { lang: string }) {
 
       {!selectedAgent && (
         <div style={{ padding: "32px", textAlign: "center", color: COLORS.textSecondary, fontSize: "13px" }}>
-          {t("Выберите агента для настройки расписания", "Jadvalni sozlash uchun agent tanlang")}
+          {t("Выберите сотрудника, чтобы настроить расписание", "Jadvalni sozlash uchun xodimni tanlang")}
         </div>
       )}
     </div>

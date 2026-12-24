@@ -71,19 +71,18 @@ describe("KPI: нет GPS — не фрод", () => {
 describe("подмена координат", () => {
   it("visitFlags: подменённая точка даёт одну строку у отмеченного визита", async () => {
     const { visitFlags } = await import("../services/visit-geo");
-    const honest = { visited: true, closestM: 40, arrived: true, minutes: 20, trackLength: 30, mockedPings: 0 };
+    const honest = { visited: true, closestM: 40, arrived: true, atMost: 20, silent: false, trackLength: 30, mockedPings: 0 };
     expect(visitFlags(honest)).toEqual([]);
     const flags = visitFlags({ ...honest, mockedPings: 3 });
     expect(flags).toHaveLength(1);
-    expect(flags[0]).toMatch(/подменены/);
+    expect(flags[0].ru).toMatch(/подменены/);
+    expect(flags[0].uz).toMatch(/soxta/);
     // У непосещённого — нечего подтверждать, нечего и оспаривать.
     expect(visitFlags({ ...honest, visited: false, mockedPings: 3 })).toEqual([]);
   });
 
   it("карта «где все сейчас» отдаёт mocked, панель красит его красным", () => {
-    const router = read("api/agent-router.ts");
-    const get = router.slice(router.indexOf("getLocations:"), router.indexOf("getTrail:"));
-    expect(get).toContain("mocked: agentLocations.mocked");
+    // Что сервер его отдаёт — agent-points.test.ts.
     expect(read("src/components/tracking/agent-roster.ts")).toContain("mocked: p?.mocked === true");
     expect(read("src/components/tracking/AgentRail.tsx")).toContain('t("подмена координат", "koordinata almashtirilgan")');
   });
@@ -141,7 +140,7 @@ describe("пользователи", () => {
 
 describe("супервайзер: мелочи", () => {
   it("кнопки «посещён/пропущен» подписаны", () => {
-    const page = read("src/pages/SupervisorPlans.tsx");
+    const page = read("src/components/plans/DayGroup.tsx");
     expect(page).toContain('t("Посещён", "Tashrif")');
     expect(page).toContain('t("Пропущен", "O\'tkazildi")');
   });

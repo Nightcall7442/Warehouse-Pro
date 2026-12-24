@@ -36,7 +36,13 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { orderItems, orders, returnItems, returns } from "@db/schema";
 
-type Db = ReturnType<typeof import("../queries/connection").getDb>;
+/** Соединение или транзакция: читают одинаково. */
+type Reader = Pick<ReturnType<typeof import("../queries/connection").getDb>, "select">;
+
+/** Номер документа возврата: у офиса, агента и курьера — один вид. */
+export function newReturnNumber(): string {
+  return `RET-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+}
 
 export interface ReturnableLine {
   productId: number;
@@ -67,7 +73,7 @@ const milli = (n: number) => Math.round(n * 1000);
  * в заказе. Организация — в условии по заказу: чужой заказ даёт пустоту,
  * даже если вызывающий забыл проверить его сам.
  */
-export async function returnableLines(db: Db, tenantId: number, orderId: number): Promise<Map<number, ReturnableLine>> {
+export async function returnableLines(db: Reader, tenantId: number, orderId: number): Promise<Map<number, ReturnableLine>> {
   const [lines, back] = await Promise.all([
     db.select({
       productId: orderItems.productId,

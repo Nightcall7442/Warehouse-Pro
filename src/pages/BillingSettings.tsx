@@ -89,9 +89,9 @@ export default function BillingSettings() {
   const style   = STATUS_STYLE[sub.status] ?? { color: "gray" as const, icon: AlertTriangle };
 
   const plans = [
-    { key: "standard", name: t(PLANS.standard.nameRu, PLANS.standard.nameUz), price: formatSum(FIELD_PRICE_UZS), unit: t("сум/мес за полевого", "so'm/oy har bir dala xodimi"), main: true, features: STANDARD_FEATURES },
+    { key: "standard", name: t(PLANS.standard.nameRu, PLANS.standard.nameUz), price: formatSum(FIELD_PRICE_UZS), per: t("сум/мес за полевого", "so'm/oy har bir dala xodimi"), main: true, features: STANDARD_FEATURES },
     ...(isLegacyPlan(sub.plan) && isGrandfathered(sub.plan, new Date())
-      ? [{ key: sub.plan, name: PLANS[sub.plan].name, price: formatSum(LEGACY_PRICES_UZS[sub.plan]), unit: t("сум/мес", "so'm/oy"), main: false, features: [{ ru: `Прежний тариф — продление до ${formatDay(GRANDFATHER_UNTIL)}`, uz: `Avvalgi tarif — ${formatDay(GRANDFATHER_UNTIL)} gacha uzaytirish` }] as Label[] }]
+      ? [{ key: sub.plan, name: PLANS[sub.plan].name, price: formatSum(LEGACY_PRICES_UZS[sub.plan]), per: t("сум/мес", "so'm/oy"), main: false, features: [{ ru: `Прежний тариф — продление до ${formatDay(GRANDFATHER_UNTIL)}`, uz: `Avvalgi tarif — ${formatDay(GRANDFATHER_UNTIL)} gacha uzaytirish` }] as Label[] }]
       : []),
   ];
 
@@ -124,7 +124,7 @@ export default function BillingSettings() {
         {plans.map(plan => (
           <section key={plan.key} className="section-card bill-offer bill-half" data-lead={plan.main ? "" : undefined} data-testid={`card-plan-${plan.key}`}>
             <h3>{t("Тариф", "Tarif")} «{plan.name}»</h3>
-            <p><b>{plan.price}</b> {plan.unit}</p>
+            <p><b>{plan.price}</b> {plan.per}</p>
             <ul>{plan.features.map(f => <li key={f.ru}><Check size={15} />{f[lang]}</li>)}</ul>
             {sub.plan === plan.key && sub.isActive ? (
               <p className="bill-mine"><CheckCircle2 size={17} />{t("Текущий тариф", "Joriy tarif")}</p>

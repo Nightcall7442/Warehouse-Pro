@@ -32,7 +32,9 @@ export type SalaryRow = {
   totalSalary: number;
   /** Что формула предлагает вычесть за подозрительные визиты; решает директор. */
   fraudDeductionProposed: number;
-  breakdown: { fraudDeduction: number };
+  /** Недостача, на которую начисленного не хватило. */
+  cashShortageLeft?: number;
+  breakdown: { fraudDeduction: number; cashShortage?: number };
 };
 
 export type Payout = {
@@ -57,7 +59,7 @@ export type Payout = {
 /** Что человеку уже отдали за период. */
 export type PaidTo = { total: number; advances: number; entries: Payout[] };
 
-export type SalaryTotals = { base: number; commission: number; delivery: number; allowance: number; total: number; paid: number; advances: number; due: number };
+export type SalaryTotals = { base: number; commission: number; delivery: number; allowance: number; held: number; total: number; paid: number; advances: number; due: number };
 
 export const asDate = (v: string | Date) => bizTime(v);
 
@@ -91,6 +93,9 @@ export function periodLabel(period: PeriodKind, offset: number, lang: string): s
 
 /** Доставки, обед и дорожные: в оклад и комиссию не входят, а в начисленном есть. */
 export const extraOf = (r: SalaryRow) => Number(r.deliveryPay ?? 0) + Number(r.allowancePay ?? 0);
+
+/** Удержано: вычет за визиты и недостача. В разбивке они со знаком минус, здесь — положительной суммой. */
+export const heldOf = (r: SalaryRow) => Math.max(0, -Number(r.breakdown?.fraudDeduction ?? 0)) + Math.max(0, -Number(r.breakdown?.cashShortage ?? 0));
 
 /** Из чего сложилось начисленное — словами. Ноль не называем: «комиссия 0» ничего не сообщает. */
 export function salaryParts(r: SalaryRow, t: T, fmt: Fmt): string[] {

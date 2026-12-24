@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { dailyPlans } from "@db/schema";
+import { dailyPlans, shops, users } from "@db/schema";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -96,7 +96,12 @@ export interface PlanResult {
   created: number;
   /** Сколько визитов уже стояло — их не трогаем и не удваиваем. */
   skipped: number;
+  /** Сколько магазинов отброшено, потому что они в архиве. */
+  closed: number;
 }
+
+/** Кому и на какие дни поставили — для одного сообщения на расстановку (visit-changes.tellAssigned). */
+export type Assigned = Map<number, { count: number; first: string; last: string }>;
 
 /**
  * Поставить визиты: каждая пара «агент — магазин» на каждый из дней.
@@ -104,13 +109,31 @@ export interface PlanResult {
  * Повтор безвреден: то, что уже стоит на этот день, считается пропущенным.
  * Состояние существующего плана не меняется — посещённый визит не станет
  * запланированным заново.
+ *
+ * Магазинам в архиве и отключённым сотрудникам визиты не ставятся: расписание
+ * про них не знает, и агент ехал к закрытой двери.
  */
 export async function createVisitPlans(
   db: Db,
-  opts: { tenantId: number; createdBy: number; pairs: PlanPair[]; days: string[]; notes?: string | null },
+  opts: { tenantId: number; createdBy: number; pairs: PlanPair[]; days: string[]; notes?: string | null; assigned?: Assigned },
 ): Promise<PlanResult> {
-  const { tenantId, createdBy, pairs, days } = opts;
-  if (pairs.length === 0 || days.length === 0) return { created: 0, skipped: 0 };
+  if (opts.pairs.length === 0 || opts.days.length === 0) return { created: 0, skipped: 0, closed: 0 };
+  // Сотрудники берутся под замок: второе нажатие «Создать» ждёт первое и видит
+  // его визиты, а не ставит те же самые рядом.
+  return db.transaction(tx => placePlans(tx as unknown as Db, opts));
+}
+
+async function placePlans(db: Db, opts: Parameters<typeof createVisitPlans>[1]): Promise<PlanResult> {
+  const { tenantId, createdBy, days } = opts;
+  const working = new Set((await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.status, "active"), inArray(users.id, [...new Set(opts.pairs.map(p => p.agentId))])))
+    .for("update")).map(u => u.id));
+  const open = new Set((await db.select({ id: shops.id }).from(shops)
+    .where(and(eq(shops.tenantId, tenantId), eq(shops.status, "active"), inArray(shops.id, [...new Set(opts.pairs.map(p => p.shopId))]))))
+    .map(s => s.id));
+  const pairs = opts.pairs.filter(p => working.has(p.agentId) && open.has(p.shopId));
+  const closed = new Set(opts.pairs.filter(p => !open.has(p.shopId)).map(p => p.shopId)).size;
+  if (pairs.length === 0) return { created: 0, skipped: 0, closed };
 
   const wanted = pairs.length * days.length;
   if (wanted > MAX_PLANS_PER_RUN) {
@@ -159,6 +182,12 @@ export async function createVisitPlans(
         notes:   opts.notes ?? null,
         createdBy,
       });
+      const seen = opts.assigned?.get(pair.agentId);
+      opts.assigned?.set(pair.agentId, {
+        count: (seen?.count ?? 0) + 1,
+        first: seen && seen.first < day ? seen.first : day,
+        last: seen && seen.last > day ? seen.last : day,
+      });
     }
   }
 
@@ -166,5 +195,5 @@ export async function createVisitPlans(
     await db.insert(dailyPlans).values(rows.slice(i, i + INSERT_CHUNK));
   }
 
-  return { created: rows.length, skipped };
+  return { created: rows.length, skipped, closed };
 }

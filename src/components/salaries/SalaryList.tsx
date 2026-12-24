@@ -4,6 +4,7 @@ import { format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
 import { RowCard } from "@/components/RowCard";
 import { Avatar, DueBadge, FraudDeductionLine, RoleLine } from "./SalaryBits";
+import { ShortageLine } from "./ShortageLine";
 import { asDate, extraOf, payoutNo, salaryParts, type Fmt, type PaidTo, type Payout, type PeriodKind, type SalaryRow, type T } from "./salary-model";
 
 interface ListProps {
@@ -56,6 +57,7 @@ export function SalaryTable({ rows, allCount, paidByUser, dueOf, canPay, payHint
                       <RoleLine row={r} lang={lang} />
                       {tight && <span className="cell-sub">{parts.length ? parts.join(" · ") : t("оклад не задан", "maosh belgilanmagan")}</span>}
                       <FraudDeductionLine row={r} period={period} offset={offset} fmt={fmt} t={t} />
+                      <ShortageLine salary={r} fmt={fmt} inline testId={`shortage-${r.agentId}`} />
                     </div>
                   </div>
                 </td>
@@ -125,6 +127,7 @@ export function SalaryCards({ rows, allCount, paidByUser, dueOf, canPay, payHint
               {/* Пусто — это не ошибка расчёта, а незаполненный оклад; сказать прямо дешевле, чем принимать вопрос «почему ноль». */}
               {parts.length ? <p>{parts.join(" · ")}</p> : <p data-tone="warning">{t("оклад не задан", "maosh belgilanmagan")}</p>}
               <FraudDeductionLine row={r} period={period} offset={offset} fmt={fmt} t={t} />
+              <ShortageLine salary={r} fmt={fmt} inline />
               <div className="wage-due">
                 {due > 0.01 ? <span><small>{t("к выплате", "to'lanadi")}</small><b>{fmt(due)}</b></span> : <DueBadge due={due} fmt={fmt} t={t} />}
                 <button type="button" onClick={() => onEdit(r)} className="row-btn tap" data-testid={`salary-edit-m-${r.agentId}`}>{t("Оклад", "Maosh")}</button>

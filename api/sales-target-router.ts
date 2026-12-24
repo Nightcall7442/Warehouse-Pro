@@ -1,35 +1,25 @@
 import { z } from "zod";
-import { monthRange } from "./lib/period";
+import { dateColumnDay, monthRange } from "./lib/period";
 import { createRouter, authedQuery, supervisorQuery, managementQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { salesTargets, users } from "@db/schema";
 import { eq, and, inArray, sql, desc } from "drizzle-orm";
-import { TRPCError } from "@trpc/server";
 import { cache, CacheKeys } from "./lib/cache";
 import { suggestQuotas } from "./services/quota-suggest";
 import { actualsForTargets } from "./services/sales-target-actuals";
 import { planForecast } from "./services/plan-forecast";
+import { isEmptyNorm, normsOf, saveNorm } from "./services/norms";
+import { quotaPart, workDaysOf } from "@contracts/plan-forecast";
 import { reportCached, ReportTTL, invalidateReports } from "./lib/report-cache";
 import { dayKey } from "./lib/period";
 import { businessDayStart, businessToday } from "@contracts/business-time";
 
-/**
- * Норму ставят только своему сотруднику.
- *
- * tenant_id строки берётся из ключа вызывающего, а user_id — из входа как
- * есть. Чужой id заводил норму-призрак: она считалась в своде организации, но
- * имя в ней было пустым, потому что соединение с users закрыто по организации.
- * Утечки данных тут нет, а вот числа в сводке портились молча.
- */
-async function requireOwnUsers(db: ReturnType<typeof getDb>, tenantId: number, userIds: number[]) {
-  const wanted = [...new Set(userIds)];
-  if (wanted.length === 0) return;
-  const rows = await db.select({ id: users.id }).from(users)
-    .where(and(inArray(users.id, wanted), eq(users.tenantId, tenantId)));
-  if (rows.length !== wanted.length) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Сотрудник не найден в вашей организации" });
-  }
-}
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "День задаётся как ГГГГ-ММ-ДД");
+/** Чего нет в запросе — не трогаем, null — снять (services/norms.ts). */
+const normFields = {
+  orderCountTarget: z.number().int().min(0).nullable().optional(),
+  visitTarget: z.number().min(0).max(100).nullable().optional(),
+};
 
 export const salesTargetRouter = createRouter({
   // List sales targets for a period
@@ -55,7 +45,7 @@ export const salesTargetRouter = createRouter({
       if (input?.dateFrom) conditions.push(sql`${salesTargets.periodStart} >= ${input.dateFrom}`);
       if (input?.dateTo) conditions.push(sql`${salesTargets.periodEnd} <= ${input.dateTo}`);
 
-      const rows = await db.select({
+      const found = await db.select({
         id: salesTargets.id,
         userId: salesTargets.userId,
         userName: users.name,
@@ -71,7 +61,14 @@ export const salesTargetRouter = createRouter({
       }).from(salesTargets)
         .leftJoin(users, and(eq(salesTargets.userId, users.id), eq(users.tenantId, ctx.tenant.id)))
         .where(and(...conditions))
-        .orderBy(desc(salesTargets.periodStart));
+        .orderBy(desc(salesTargets.periodStart), desc(salesTargets.id));
+
+      // Одна норма на человека и период — заведённая последней; снятые не показываем.
+      const seen = new Set<string>();
+      const rows = found.filter(r => {
+        const key = [r.userId, r.periodType, dateColumnDay(r.periodStart as Date | string), r.shopId, r.territoryId].join();
+        return !seen.has(key) && seen.add(key) && !isEmptyNorm(r);
+      });
 
       /*
         Выполнение считается сейчас, а не читается из колонок actual_*.
@@ -97,7 +94,12 @@ export const salesTargetRouter = createRouter({
       });
     }),
 
-  // Create or update sales target
+  /*
+    Поставить или исправить норму. Телефон id не шлёт, и правка каждый раз
+    заводила вторую норму на тот же месяц — теперь ищется существующая
+    (services/norms.ts). Не присланное остаётся как было: телефон не знает про
+    норму заказов и раньше стирал её вместе с правкой выручки.
+  */
   upsert: supervisorQuery
     .input(z.object({
       id: z.number().optional(),
@@ -105,113 +107,44 @@ export const salesTargetRouter = createRouter({
       shopId: z.number().optional(),
       territoryId: z.number().optional(),
       periodType: z.enum(["daily", "weekly", "monthly"]),
-      periodStart: z.string(),
-      periodEnd: z.string(),
-      targetAmount: z.number(),
-      orderCountTarget: z.number().optional(),
-      visitTarget: z.number().min(0).max(100).optional(),
+      periodStart: day,
+      periodEnd: day,
+      targetAmount: z.number().min(0),
+      ...normFields,
       notes: z.string().optional(),
     }))
-    .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      await requireOwnUsers(db, ctx.tenant.id, [input.userId]);
-
-      if (input.id) {
-        await db.update(salesTargets)
-          .set({
-            targetAmount: input.targetAmount.toFixed(2),
-            orderCountTarget: input.orderCountTarget ?? null,
-            visitTarget: input.visitTarget != null ? String(input.visitTarget) : null,
-            notes: input.notes,
-          })
-          .where(and(eq(salesTargets.id, input.id), eq(salesTargets.tenantId, ctx.tenant.id)));
-        cache.invalidate(CacheKeys.salesTargets(ctx.tenant.id));
-        // Прогноз плана (forecast) живёт в кэше отчётов — новый план виден сразу.
-        await invalidateReports(ctx.tenant.id, "план продаж изменён");
-        return { success: true, id: input.id };
-      }
-
-      const [result] = await db.insert(salesTargets).values({
-        tenantId: ctx.tenant.id,
-        userId: input.userId,
-        shopId: input.shopId ?? null,
-        territoryId: input.territoryId ?? null,
-        periodType: input.periodType,
-        // period_start/period_end are DATE columns, which drizzle types as Date
-        // — but the period is keyed by the "YYYY-MM-DD" string every lookup
-        // here compares against, and a Date param would be rendered in the
-        // server's local zone and could land on the neighbouring day.
-        periodStart: sql`${input.periodStart}`,
-        periodEnd: sql`${input.periodEnd}`,
-        targetAmount: input.targetAmount.toFixed(2),
-        orderCountTarget: input.orderCountTarget ?? null,
-        visitTarget: input.visitTarget != null ? String(input.visitTarget) : null,
-        notes: input.notes,
-      });
-
+    .mutation(async ({ input: { id: _ignored, ...norm }, ctx }) => {
+      const saved = await getDb().transaction(tx => saveNorm(tx, ctx.tenant.id, norm));
       cache.invalidate(CacheKeys.salesTargets(ctx.tenant.id));
       // Прогноз плана (forecast) живёт в кэше отчётов — новый план виден сразу.
       await invalidateReports(ctx.tenant.id, "план продаж изменён");
-      return { success: true, id: Number(result.insertId) };
+      return { success: true, id: saved.id };
     }),
 
   // Bulk create/update targets (supervisor applies suggestions)
   bulkUpsert: supervisorQuery
     .input(z.object({
-      periodStart: z.string(),
-      periodEnd: z.string(),
+      periodStart: day,
+      periodEnd: day,
       targets: z.array(z.object({
         userId: z.number(),
-        targetAmount: z.number(),
-        orderCountTarget: z.number().optional(),
-        visitTarget: z.number().optional(),
-      })),
+        targetAmount: z.number().min(0).optional(),
+        ...normFields,
+      })).max(500),
     }))
-    .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      await requireOwnUsers(db, ctx.tenant.id, input.targets.map(t => t.userId));
-      let created = 0;
-      let updated = 0;
-
-      for (const t of input.targets) {
-        const [existing] = await db.select({ id: salesTargets.id })
-          .from(salesTargets)
-          .where(and(
-            eq(salesTargets.tenantId, ctx.tenant.id),
-            eq(salesTargets.userId, t.userId),
-            eq(salesTargets.periodType, "monthly"),
-            sql`${salesTargets.periodStart} = ${input.periodStart}`,
-          ))
-          .limit(1);
-
-        if (existing) {
-          await db.update(salesTargets)
-            .set({
-              targetAmount: t.targetAmount.toFixed(2),
-              orderCountTarget: t.orderCountTarget ?? null,
-              visitTarget: t.visitTarget != null ? String(t.visitTarget) : null,
-            })
-            .where(eq(salesTargets.id, existing.id));
-          updated++;
-        } else {
-          await db.insert(salesTargets).values({
-            tenantId: ctx.tenant.id,
-            userId: t.userId,
-            periodType: "monthly",
-            periodStart: sql`${input.periodStart}`,
-            periodEnd: sql`${input.periodEnd}`,
-            targetAmount: t.targetAmount.toFixed(2),
-            orderCountTarget: t.orderCountTarget ?? null,
-            visitTarget: t.visitTarget != null ? String(t.visitTarget) : null,
-          });
-          created++;
-        }
-      }
+    .mutation(async ({ input: { periodStart, periodEnd, targets }, ctx }) => {
+      // Одной транзакцией: оборвалось на середине — не остаётся полкоманды с новой нормой.
+      const saved = await getDb().transaction(async tx => {
+        const done = [];
+        for (const t of targets) done.push(await saveNorm(tx, ctx.tenant.id, { ...t, periodType: "monthly", periodStart, periodEnd }));
+        return done;
+      });
+      const created = saved.filter(r => r.created).length;
 
       cache.invalidate(CacheKeys.salesTargets(ctx.tenant.id));
       // Прогноз плана (forecast) живёт в кэше отчётов — новый план виден сразу.
       await invalidateReports(ctx.tenant.id, "план продаж изменён");
-      return { success: true, created, updated };
+      return { success: true, created, updated: saved.length - created };
     }),
 
   // Recalculate actual amounts from orders + visits
@@ -247,28 +180,9 @@ export const salesTargetRouter = createRouter({
     .input(z.object({ month: z.string().optional() }).optional())
     .query(async ({ input, ctx }) => {
       const db = getDb();
-      const now = input?.month ? new Date(input.month) : new Date();
-      // Тот же ключ, каким норму записывают kpi.setSalary и bulkUpsert: иначе
-      // агент видит «плана нет» на норме, которую начальник только что поставил.
-      const monthStart = monthRange(now).start;
-
-      const [target] = await db.select({
-        id: salesTargets.id,
-        shopId: salesTargets.shopId,
-        periodEnd: salesTargets.periodEnd,
-        targetAmount: salesTargets.targetAmount,
-        orderCountTarget: salesTargets.orderCountTarget,
-        visitTarget: salesTargets.visitTarget,
-      }).from(salesTargets)
-        .where(and(
-          eq(salesTargets.tenantId, ctx.tenant.id),
-          eq(salesTargets.userId, ctx.user.id),
-          eq(salesTargets.periodType, "monthly"),
-          sql`${salesTargets.periodStart} = ${monthStart}`,
-        ))
-        .limit(1);
-
-      if (!target) return null;
+      const month = monthRange(input?.month ? new Date(input.month) : new Date());
+      const norm = (await normsOf(db, ctx.tenant.id, month.end, ctx.user.id)).get(ctx.user.id);
+      if (!norm) return null;
 
       /*
         Выполнение считается тем же счётом, что и на экранах начальника.
@@ -276,50 +190,32 @@ export const salesTargetRouter = createRouter({
         Здесь стоял свой расчёт: свои границы периода, свой разбор визитов,
         свои два запроса. Начальник читал колонки actual_*, которые никто не
         заполняет, — и видел ноль там, где агент видел восемьдесят процентов.
-        Пока расчёта было два, спорить об этом можно было бесконечно.
-
-        Границы периода берутся из самой строки плана — так же, как в общем
-        счёте. Прежний запасной вариант «periodEnd ?? конец месяца» был мёртв:
-        колонка period_end объявлена NOT NULL.
+        Пока расчётов было два, спорить об этом можно было бесконечно.
       */
-      const actuals = await actualsForTargets(db, ctx.tenant.id, [target.id]);
-      const a = actuals.get(target.id);
-
-      const revenueTarget = Number(target.targetAmount);
-      const revenueActual = a?.revenue ?? 0;
-      const orderTarget = target.orderCountTarget ?? 0;
-      const orderActual = a?.orderCount ?? 0;
-      const visitTgt = target.visitTarget ? Number(target.visitTarget) : 0;
-      const visitAct = a?.visitPct ?? 0;
+      const a = (await actualsForTargets(db, ctx.tenant.id, [norm.id], month)).get(norm.id);
+      const today = businessToday();
 
       return {
-        revenue: {
-          target: revenueTarget,
-          actual: revenueActual,
-          pct: revenueTarget > 0 ? Math.min(100, Math.round((revenueActual / revenueTarget) * 100)) : 0,
-        },
-        orders: {
-          target: orderTarget,
-          actual: orderActual,
-          pct: orderTarget > 0 ? Math.min(100, Math.round((orderActual / orderTarget) * 100)) : 0,
-        },
-        visits: {
-          target: visitTgt,
-          actual: visitAct,
-          pct: visitTgt > 0 ? Math.min(100, Math.round(visitAct)) : 0,
-        },
-        month: monthStart,
+        revenue: quotaPart(a?.revenue ?? 0, norm.amount),
+        orders: quotaPart(a?.orderCount ?? 0, norm.orders ?? 0),
+        visits: quotaPart(a?.visitPct ?? 0, norm.visitPct ?? 0),
+        // С какого дня действует: декабрьскую не завели — действует ноябрьская,
+        // и прогноз директора считает от неё же.
+        since: norm.since,
+        month: month.start,
         // How far into the month we are. A bare percentage doesn't tell an
         // agent whether they are on course — 60% is comfortable on day 25 and
         // alarming on day 5 — and the client can't derive this safely, since
         // the device clock and timezone need not agree with the server's.
         // Дни — по ташкентскому календарю (monthRange, businessToday): по
         // часам сервера (UTC) первое число наступало в 05:00.
-        ...monthPace(monthStart),
+        ...monthPace(month.start),
+        // Рабочие дни (Пн–Сб) — «нужно в день» у агента делится на них же, что
+        // и в прогнозе директора.
+        workDays: workDaysOf(today < month.start ? month.start : today < month.end ? today : month.end),
       };
     }),
 
-  // Get sales target summary for dashboard
   /*
     Прогноз выполнения месячного плана: факт на сегодня, темп, прогноз в сумах
     и в % плана, сколько нужно в день до конца месяца — по каждому агенту и
@@ -337,50 +233,32 @@ export const salesTargetRouter = createRouter({
         () => planForecast(getDb(), ctx.tenant.id, now));
     }),
 
+  /** Действующие нормы команды и их выполнение за месяц («ГГГГ-ММ», по умолчанию — этот). */
   summary: managementQuery
-    .query(async ({ ctx }) => {
+    .input(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Месяц задаётся как ГГГГ-ММ") }).optional())
+    .query(async ({ input, ctx }) => {
       const db = getDb();
-      const now = new Date();
-      const { start: monthStart, end: monthEnd } = monthRange(now);
-
-      const targets = await db.select({
-        id: salesTargets.id,
-        userId: salesTargets.userId,
-        userName: users.name,
-        targetAmount: salesTargets.targetAmount,
-        orderCountTarget: salesTargets.orderCountTarget,
-        visitTarget: salesTargets.visitTarget,
-      }).from(salesTargets)
-        .leftJoin(users, and(eq(salesTargets.userId, users.id), eq(users.tenantId, ctx.tenant.id)))
-        .where(and(
-          eq(salesTargets.tenantId, ctx.tenant.id),
-          eq(salesTargets.periodType, "monthly"),
-          sql`${salesTargets.periodStart} >= ${monthStart}`,
-          sql`${salesTargets.periodEnd} <= ${monthEnd}`,
-        ));
+      const month = monthRange(input?.month ? businessDayStart(`${input.month}-01`) : new Date());
+      const norms = await normsOf(db, ctx.tenant.id, month.end);
+      // Уволенного в команде нет: его норма висела в сводке и тянула её вниз.
+      const people = norms.size === 0 ? [] : await db.select({ id: users.id, name: users.name }).from(users)
+        .where(and(inArray(users.id, [...norms.keys()]), eq(users.tenantId, ctx.tenant.id), eq(users.status, "active")))
+        .orderBy(users.name);
 
       // Те же живые числа, что и в list, и по той же причине — см. там.
-      const actuals = await actualsForTargets(db, ctx.tenant.id, targets.map(t => t.id));
+      const actuals = await actualsForTargets(db, ctx.tenant.id, people.map(p => norms.get(Number(p.id))!.id), month);
 
-      return targets.map(t => {
-        const a = actuals.get(t.id);
-        const actualAmount = (a?.revenue ?? 0).toFixed(2);
-        const actualOrderCount = a?.orderCount ?? 0;
-        const actualVisitPct = (a?.visitPct ?? 0).toFixed(2);
+      return people.map(p => {
+        const norm = norms.get(Number(p.id))!;
+        const a = actuals.get(norm.id);
+        const revenue = a?.revenue ?? 0, orderCount = a?.orderCount ?? 0, visitPct = a?.visitPct ?? 0;
         return {
-          ...t,
-          actualAmount,
-          actualOrderCount,
-          actualVisitPct,
-          revenueCompletion: Number(t.targetAmount) > 0
-            ? Math.round((Number(actualAmount) / Number(t.targetAmount)) * 100)
-            : 0,
-          orderCompletion: t.orderCountTarget && Number(t.orderCountTarget) > 0
-            ? Math.round((actualOrderCount / Number(t.orderCountTarget)) * 100)
-            : null,
-          visitCompletion: t.visitTarget && Number(t.visitTarget) > 0
-            ? Number(actualVisitPct)
-            : null,
+          id: norm.id, userId: norm.userId, userName: p.name, since: norm.since,
+          targetAmount: norm.amount.toFixed(2), orderCountTarget: norm.orders, visitTarget: norm.visitPct == null ? null : norm.visitPct.toFixed(2),
+          actualAmount: revenue.toFixed(2), actualOrderCount: orderCount, actualVisitPct: visitPct.toFixed(2),
+          revenueCompletion: norm.amount > 0 ? Math.round((revenue / norm.amount) * 100) : 0,
+          orderCompletion: norm.orders ? Math.round((orderCount / norm.orders) * 100) : null,
+          visitCompletion: norm.visitPct ? Math.round((visitPct / norm.visitPct) * 100) : null,
         };
       });
     }),

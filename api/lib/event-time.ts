@@ -24,3 +24,7 @@ export function eventTime(recordedAt: string | undefined, now: Date = new Date()
   if (!Number.isFinite(t) || t > now.getTime() + MAX_AHEAD_MS || t < now.getTime() - MAX_AGE_MS) return now;
   return new Date(t);
 }
+
+/** Отправленное сразу бывает в пути минуту-другую — это не «сделано без связи». */
+const LATE_MS = 2 * 60_000;
+export const cameLate = (at: Date, now: Date): boolean => now.getTime() - at.getTime() > LATE_MS;

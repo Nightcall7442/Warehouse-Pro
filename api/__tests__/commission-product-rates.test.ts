@@ -192,12 +192,14 @@ describe("откуда берутся продажи и возвраты", () =>
       ОБЕ границы периода — по дате проведения, и ни одной по дате заказа.
       Проверка на «встречается returns.createdAt» этого не ловит: подмени
       нижнюю границу на orders.createdAt, и слово в запросе всё равно есть —
-      страж молчал, а период разъезжался ровно на месяц.
+      страж молчал, а период разъезжался ровно на месяц. День проведения —
+      returnDoneAt (services/revenue-returns.ts): возврат, оформленный в ноябре
+      и проведённый в декабре, — декабрьский.
     */
-    const bounds = [...q.matchAll(/sql`\$\{(\w+)\.createdAt\}\s*([<>]=)/g)].map(m => [m[1], m[2]]);
+    const bounds = [...q.matchAll(/sql`\$\{(\w+)(?:\.\w+)?\}\s*([<>]=)/g)].map(m => [m[1], m[2]]);
     expect(bounds, "границы периода возвратов не найдены").toHaveLength(2);
     expect(bounds.map(b => b[0]), "возвраты берутся не по дате проведения")
-      .toEqual(["returns", "returns"]);
+      .toEqual(["returnDoneAt", "returnDoneAt"]);
     expect(bounds.map(b => b[1]).sort()).toEqual(["<=", ">="]);
     expect(q, "непроведённые возвраты тоже вычитаются").toContain('eq(returns.status, "completed")');
     /*

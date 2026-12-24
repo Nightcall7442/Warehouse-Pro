@@ -279,17 +279,26 @@ export default function Users() {
   });
 
   const deactivate = trpc.user.deactivate.useMutation({
-    onSuccess: () => { utils.user.list.invalidate(); notify.success(t("Пользователь деактивирован", "Foydalanuvchi deaktiv qilindi")); },
+    onSuccess: r => {
+      utils.user.list.invalidate();
+      notify.success(t("Пользователь деактивирован", "Foydalanuvchi deaktiv qilindi")
+        + (r.visits > 0 ? t(`. Снято визитов: ${r.visits}`, `. Olib tashlangan tashriflar: ${r.visits}`) : ""));
+    },
     onError: (e) => notify.error(errorText(e)),
   });
 
   const handleDeactivate = async (id: number, name: string) => {
+    const role = data?.data.find(u => u.id === id)?.role;
+    const visits = role === "agent" || role === "merchandiser"
+      ? t(" Его визиты впереди будут сняты. Чтобы к магазинам поехал другой, сначала передайте их: «Планы визитов» → «Месяц» → «Передать визиты».",
+          " Oldindagi tashriflari olib tashlanadi. Do'konlarga boshqa xodim borishi uchun avval ularni bering: «Tashrif rejalari» → «Oy» → «Tashriflarni berish».")
+      : "";
     const ok = await confirm({
       title: t(`Деактивировать ${name}?`, `${name}ni o'chirish?`),
       message: t(
         "Пользователь потеряет доступ к системе. Можно восстановить позже.",
         "Foydalanuvchi tizimga kirishdan mahrum bo'ladi. Keyinroq tiklash mumkin."
-      ),
+      ) + visits,
       confirmText: t("Деактивировать", "O'chirish"),
       danger: true,
     });

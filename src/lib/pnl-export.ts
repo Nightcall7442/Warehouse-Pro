@@ -1,4 +1,5 @@
 import { escapeHtml, exportToPDF } from "@/lib/export";
+import { loadExcelJs } from "@/lib/excel-library";
 import { formatQty } from "@/lib/format";
 import { unitShort } from "@/lib/units";
 import { cssVar } from "@/lib/css-var";
@@ -75,7 +76,7 @@ const productRows = (d: PnlFile) => (d.products ?? [])
 const paymentRows = (d: PnlFile) => [...(d.payments ?? [])].sort((a, b) => b.revenue - a.revenue);
 
 export async function exportPnlExcel(d: PnlFile) {
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = await loadExcelJs();
   const wb = new ExcelJS.Workbook();
   // Свойства файла видит всякий, кто его откроет: автором стоит
   // организация, выгрузившая отчёт, а не поставщик системы.

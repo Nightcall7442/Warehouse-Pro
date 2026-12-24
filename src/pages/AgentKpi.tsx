@@ -20,6 +20,8 @@ import { CommissionLedger } from "@/components/kpi/CommissionLedger";
 import { ProductRates } from "@/components/kpi/ProductRates";
 import { MyPayouts } from "@/components/kpi/MyPayouts";
 import { GamificationCard } from "@/components/GamificationCard";
+import { ShortageLine } from "@/components/salaries/ShortageLine";
+import { averageScore, hasKpiData } from "@contracts/kpi-score";
 import { errorText } from "@/lib/error-text";
 import { startOfMonth } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
@@ -32,10 +34,10 @@ interface KpiData {
   deliveryCount: number; deliveredCount: number; failedCount: number; deliverySuccessRate: number; cashCollected: number;
   assignedShops: number; totalDebt: number; debtCollectionRate: number;
   kpiScore: number; kpiGrade: string;
-  gpsPings: number; lastGpsTime: string | null; isOnline: boolean;
+  gpsPings: number; lastGpsTime: Date | null; isOnline: boolean;
   visitReportCount: number; lastReportTime: string | null;
   suspiciousVisits: number; fraudRate: number; avgVisitDuration: number;
-  targetRevenue: number; targetProgress: number;
+  targetRevenue: number; targetProgress: number; visitsOnly?: boolean;
 }
 
 interface AgentListEntry {
@@ -56,7 +58,8 @@ interface SalaryData {
   productRateCount: number;
   deliveryRate: number; deliveredCount: number; deliveryPay: number;
   totalSalary: number;
-  breakdown: { base: number; commission: number; fraudDeduction: number; delivery: number };
+  cashShortageLeft?: number;
+  breakdown: { base: number; commission: number; fraudDeduction: number; delivery: number; cashShortage?: number };
 }
 
 /**
@@ -262,12 +265,13 @@ export default function AgentKpi() {
 
 /** `self` — экран смотрит сам агент: только тогда уместны его выплаты и место в команде (запросы «про меня»). */
 function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; salary?: SalaryData; self?: boolean; fmt: (v: number) => string; t: (r: string, u: string) => string; lang: Lang }) {
-  const grade = GRADES[kpi.kpiGrade] ?? GRADES.F;
+  const measured = hasKpiData(kpi);
+  const grade = measured ? GRADES[kpi.kpiGrade] ?? GRADES.F : { ru: t("нет данных", "ma'lumot yo'q"), uz: t("нет данных", "ma'lumot yo'q"), color: "var(--color-text-tertiary)" };
   return (
     <>
       {/* Hero KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 stagger-children">
-        <KpiHero label={t("Общий балл", "Umumiy ball")} value={`${Math.round(kpi.kpiScore)}`} sub={grade[lang]} color={grade.color} progress={kpi.kpiScore / 100} icon={<Star size={20} color={grade.color} />} />
+        <KpiHero label={t("Общий балл", "Umumiy ball")} value={measured ? `${Math.round(kpi.kpiScore)}` : "—"} sub={grade[lang]} color={grade.color} progress={measured ? kpi.kpiScore / 100 : 0} icon={<Star size={20} color={grade.color} />} />
         <KpiHero label={t("План", "Reja")} value={`${kpi.visitCompletionRate}%`} sub={`${kpi.visitedPlans}/${kpi.totalPlans}`} color="var(--color-primary-text)" progress={kpi.visitCompletionRate / 100} icon={<Target size={20} color="var(--color-primary-text)" />} />
         <KpiHero label={t("Заказы", "Buyurtma")} value={String(kpi.orderCount)} sub={fmt(kpi.revenue)} color="var(--color-success-text)" progress={Math.min(1, kpi.orderCount / 50)} icon={<ShoppingCart size={20} color="var(--color-success-text)" />} />
         <KpiHero label={t("Средний чек", "O'rtacha")} value={fmt(kpi.avgOrderValue)} color="var(--color-warning-text)" progress={Math.min(1, kpi.avgOrderValue / 100000)} icon={<DollarSign size={20} color="var(--color-warning-text)" />} />
@@ -282,15 +286,18 @@ function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; 
             {t("Детализация балла", "Ball tafsilotlari")}
           </h3>
           <div className="space-y-3">
-            <ScoreBar label={t("План", "Reja")} value={kpi.visitCompletionRate} weight={30} color="var(--color-primary-text)" />
+            <ScoreBar label={t("План", "Reja")} value={kpi.visitCompletionRate} weight={kpi.visitsOnly ? 100 : 30} color="var(--color-primary-text)" />
+            {!kpi.visitsOnly && <>
             <ScoreBar label={t("Выручка", "Tushum")} value={Math.min(100, Math.round((kpi.revenue / 10_000_000) * 100))} weight={25} color="var(--color-success-text)" />
-            <ScoreBar label={t("Конверсия", "Konversiya")} value={kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.round((kpi.orderCount / kpi.totalPlans) * 100) : 0} weight={20} color="var(--color-warning-text)" />
-            <ScoreBar label={t("Без возвратов", "Qaytarishsiz")} value={100 - kpi.returnRate} weight={15} color="#7a6db5" />
+            <ScoreBar label={t("Конверсия", "Konversiya")} value={kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.min(100, Math.round((kpi.orderCount / kpi.totalPlans) * 100)) : 0} weight={20} color="var(--color-warning-text)" />
+            <ScoreBar label={t("Без возвратов", "Qaytarishsiz")} value={Math.max(0, 100 - kpi.returnRate)} weight={15} color="#7a6db5" />
             <ScoreBar label={t("Долги", "Qarz")} value={kpi.debtCollectionRate} weight={10} color="#3a9a8a" />
+            </>}
           </div>
         </div>
 
-        {/* KPI Radar Chart */}
+        {/* KPI Radar Chart — у того, кто не продаёт, из шести осей осмысленна одна. */}
+        {!kpi.visitsOnly && (
         <div className="neo-card p-5">
           <h3 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary, marginBottom: "14px" }}>
             {t("Профиль агента", "Agent profili")}
@@ -299,8 +306,8 @@ function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; 
             <RadarChart data={[
               { metric: t("План", "Reja"), value: kpi.visitCompletionRate },
               { metric: t("Выручка", "Tushum"), value: Math.min(100, Math.round((kpi.revenue / 10_000_000) * 100)) },
-              { metric: t("Конверсия", "Konversiya"), value: kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.round((kpi.orderCount / kpi.totalPlans) * 100) : 0 },
-              { metric: t("Возвраты", "Qaytarish"), value: 100 - kpi.returnRate },
+              { metric: t("Конверсия", "Konversiya"), value: kpi.orderCount > 0 && kpi.totalPlans > 0 ? Math.min(100, Math.round((kpi.orderCount / kpi.totalPlans) * 100)) : 0 },
+              { metric: t("Возвраты", "Qaytarish"), value: Math.max(0, 100 - kpi.returnRate) },
               { metric: t("Долги", "Qarz"), value: kpi.debtCollectionRate },
               { metric: t("Фрод", "Frod"), value: 100 - kpi.fraudRate },
             ]}>
@@ -310,13 +317,14 @@ function AgentView({ kpi, salary, self = false, fmt, t, lang }: { kpi: KpiData; 
             </RadarChart>
           </ResponsiveContainer>
         </div>
+        )}
       </div>
 
       {/* Revenue Target */}
       {kpi.targetRevenue > 0 && (
         <div className="neo-card p-5">
           <h3 style={{ fontFamily: F.display, fontSize: "14px", fontWeight: 600, color: COLORS.textPrimary, marginBottom: "14px" }}>
-            {t("Таргет по выручке", "Tushum maqsadi")}
+            {t("Норма выручки на месяц", "Oylik tushum normasi")}
           </h3>
           <div className="flex items-center gap-4">
             <ProgressRing value={kpi.targetProgress} size={80} strokeWidth={6} color={kpi.targetProgress >= 100 ? "var(--color-success-text)" : kpi.targetProgress >= 70 ? "var(--color-warning-text)" : "var(--color-danger-text)"} />
@@ -457,6 +465,7 @@ function SalarySection({ salary, fmt, t }: { salary: SalaryData; fmt: (v: number
           {salary.breakdown.fraudDeduction < 0 && (
             <div className="flex justify-between"><span>{t("Штраф за фрод", "Frod uchun jazo")}</span><span className="font-semibold" style={{ color: "var(--color-danger-text)" }}>{fmt(salary.baseSalary)} × {Math.round((Math.abs(salary.breakdown.fraudDeduction) / salary.baseSalary) * 100)}% = {fmt(salary.breakdown.fraudDeduction)}</span></div>
           )}
+          <ShortageLine salary={salary} fmt={fmt} testId="agent-shortage" />
           <div className="flex justify-between pt-1.5 mt-1.5" style={{ borderTop: "1px solid var(--color-border)" }}>
             <span className="font-semibold" style={{ color: COLORS.textPrimary }}>{t("ИТОГО К ВЫПЛАТЕ", "JAMI TO'LOV")}</span>
             <span className="font-bold" style={{ color: "var(--color-success-text)", fontSize: "14px" }}>{fmt(salary.totalSalary)}</span>
@@ -527,7 +536,7 @@ function SupervisorView({ kpi, period, selectedKpi, selectedSalary, detailLoadin
   const totalRevenue = filteredKpi.reduce((s, k) => s + k.revenue, 0);
   const totalOrders = filteredKpi.reduce((s, k) => s + k.orderCount, 0);
   const totalVisits = filteredKpi.reduce((s, k) => s + k.visitedPlans, 0);
-  const avgScore = filteredKpi.length > 0 ? Math.round(filteredKpi.reduce((s, k) => s + k.kpiScore, 0) / filteredKpi.length) : 0;
+  const avgScore = averageScore(filteredKpi);
   const noGpsCount = filteredKpi.filter(noGps).length;
 
   /*
@@ -595,7 +604,7 @@ function SupervisorView({ kpi, period, selectedKpi, selectedSalary, detailLoadin
       ) : (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 stagger-children">
         <KpiHero label={t("Агентов", "Agentlar")} value={String(filteredKpi.length)} color="var(--color-primary-text)" progress={1} icon={<Users size={20} color="var(--color-primary-text)" />} />
-        <KpiHero label={t("Средний балл", "O'rtacha")} value={String(avgScore)} color="var(--color-primary-text)" progress={avgScore / 100} icon={<Star size={20} color="var(--color-primary-text)" />} />
+        <KpiHero label={t("Средний балл", "O'rtacha")} value={avgScore === null ? "—" : String(avgScore)} color="var(--color-primary-text)" progress={(avgScore ?? 0) / 100} icon={<Star size={20} color="var(--color-primary-text)" />} />
         <KpiHero label={t("Выручка", "Tushum")} value={fmt(totalRevenue, true)} color="var(--color-success-text)" progress={Math.min(1, totalRevenue / 10_000_000)} icon={<DollarSign size={20} color="var(--color-success-text)" />} />
         <KpiHero label={t("Заказы", "Buyurtma")} value={String(totalOrders)} color="var(--color-primary-text)" progress={Math.min(1, totalOrders / 500)} icon={<ShoppingCart size={20} color="var(--color-primary-text)" />} />
         <KpiHero label={t("Визиты", "Tashrif")} value={String(totalVisits)} color="var(--color-warning-text)" progress={Math.min(1, totalVisits / 200)} icon={<MapPin size={20} color="var(--color-warning-text)" />} />
@@ -705,16 +714,7 @@ function SupervisorView({ kpi, period, selectedKpi, selectedSalary, detailLoadin
             </thead>
             <tbody>
               {filteredKpi.map((a, i) => {
-                /*
-                  Есть ли что мерить.
-
-                  Ни заказов, ни планов — значит человеку ничего не назначали
-                  или он не начинал. Балл в этом случае считается от нулей и
-                  выходит «15 · F»: на экране это красная плашка и приговор
-                  работе, которой не было. Все четыре строки у арендатора
-                  горели красным именно поэтому.
-                */
-                const measurable = a.orderCount > 0 || a.totalPlans > 0;
+                const measurable = hasKpiData(a);
                 const grade = GRADES[a.kpiGrade] ?? GRADES.F;
                 return (
                   <tr key={a.agentId} onClick={() => onSelect(selectedAgentId === a.agentId ? null : a.agentId)}

@@ -29,6 +29,13 @@ import { notify } from "./toast";
 
 const FRAME_ID = "print-frame";
 
+/**
+ * Сколько ждать картинок документа. Логотип лежит в хранилище, и если оно не
+ * отвечает, браузер держит загрузку минутами: «Печать» нажали, и ничего не
+ * происходит. Накладная без знака лучше, чем никакой.
+ */
+const PICTURES_WAIT_MS = 6_000;
+
 /** Напечатать готовый документ — полный HTML со своими стилями. */
 export function printDocument(html: string): void {
   /*
@@ -54,11 +61,22 @@ export function printDocument(html: string): void {
     файла берётся уже от вкладки. Рамки может не быть: «Печать» нажали второй
     раз, и её сменила новая.
   */
-  frame.onload = () => {
-    setTimeout(() => { if (frame.isConnected) sendToPrinter(frame); }, 0);
+  let sent = false;
+  const send = () => {
+    if (sent || !frame.isConnected) return;
+    sent = true;
+    sendToPrinter(frame);
   };
+  frame.onload = () => { setTimeout(send, 0); };
   frame.srcdoc = html;
   document.body.appendChild(frame);
+
+  setTimeout(() => {
+    if (sent || !frame.isConnected) return;
+    // Пока рамка грузится, Chrome печать откладывает, — загрузку сначала прервать.
+    frame.contentWindow?.stop();
+    setTimeout(send, 0);
+  }, PICTURES_WAIT_MS);
 }
 
 function sendToPrinter(frame: HTMLIFrameElement): void {

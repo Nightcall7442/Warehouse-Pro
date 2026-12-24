@@ -21,17 +21,24 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { SQL } from "drizzle-orm";
 
-const calls: number[] = [];
-let remaining = 25_000;
+const calls: string[] = [];
+/** Старых точек по организациям. */
+const old: Record<string, number> = { 1: 25_000, 7: 300 };
+const dialect = new MySqlDialect();
 vi.mock("../queries/connection", () => ({
   getDb: () => ({
+    selectDistinct: () => ({ from: async () => [{ id: 1 }, { id: 7 }] }),
     delete: () => ({
-      where: () => ({
+      where: (cond: SQL) => ({
         limit: async (n: number) => {
-          const affected = Math.min(n, remaining);
-          remaining -= affected;
-          calls.push(affected);
+          const { sql, params } = dialect.sqlToQuery(cond);
+          expect(sql).toBe("(`agent_locations`.`tenant_id` = ? and `agent_locations`.`created_at` < ?)");
+          const tenant = String(params[0]), affected = Math.min(n, old[tenant]);
+          old[tenant] -= affected;
+          calls.push(`${tenant}: ${affected}`);
           return { affectedRows: affected };
         },
       }),
@@ -52,10 +59,10 @@ describe("уборка GPS-точек", () => {
     expect(minutes(job)).toBeGreaterThan(minutes(backup));
   });
 
-  it("удаляет пачками и останавливается на неполной", async () => {
+  it("удаляет пачками по организациям — по индексу «организация + время» — и останавливается на неполной", async () => {
     const r = await purgeOldLocations(LOCATION_RETENTION_DAYS);
-    expect(calls).toEqual([10_000, 10_000, 5_000]);
-    expect(r).toEqual({ deleted: 25_000, batches: 3 });
+    expect(calls).toEqual(["1: 10000", "1: 10000", "1: 5000", "7: 300"]);
+    expect(r).toEqual({ deleted: 25_300, batches: 4 });
     expect(LOCATION_RETENTION_DAYS).toBe(90);
   });
 

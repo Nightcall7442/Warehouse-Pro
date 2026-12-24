@@ -8,13 +8,14 @@ import { abcReport } from "./services/abc-report";
 import { salesMapBase } from "./services/sales-map";
 import { buildSalesMap } from "@contracts/sales-map";
 import { getDb } from "./queries/connection";
-import { orders, users, dailyPlans, agentLocations, subscriptions, shops, products, stockMovements } from "@db/schema";
+import { orders, users, dailyPlans, subscriptions, shops, products, stockMovements } from "@db/schema";
 import { eq, and, sql, gte, desc , inArray, isNull } from "drizzle-orm";
 import { movementReferenceNumber } from "./lib/movement-reference";
 import { REVENUE_ORDER_STATUSES } from "./lib/order-status";
 import { subDays } from "date-fns";
 import { bizClock, onDate, sinceDay, untilDate, untilDay } from "./lib/date-range";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
+import { onlineAgents } from "./services/agent-points";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 
 /** День «ГГГГ-ММ-ДД». */
@@ -69,15 +70,7 @@ export const reportsRouter = createRouter({
 
         db.select().from(subscriptions).where(eq(subscriptions.tenantId, tenantId)).limit(1),
 
-        // Active agents today (those with location pings in last 2h).
-        // Ждался отдельным await после Promise.all без причины — теперь в нём.
-        db.select({ agentId: agentLocations.agentId })
-          .from(agentLocations)
-          .where(and(
-            eq(agentLocations.tenantId, tenantId),
-            gte(agentLocations.createdAt, new Date(now.getTime() - 2 * 3600_000)),
-          ))
-          .groupBy(agentLocations.agentId),
+        onlineAgents(db, tenantId, now),
       ]);
 
       const agentTotal = Number(agentCount[0]?.count ?? 0);
@@ -85,7 +78,7 @@ export const reportsRouter = createRouter({
 
       return {
         totalAgents:    agentTotal,
-        activeNow:      activeNow.length,
+        activeNow:      activeNow.size,
         visitsToday:    Number(visitsToday[0]?.count ?? 0),
         ordersMonth:    ordersM,
         revenueMonth:   Number(month[0]?.total ?? 0),
@@ -130,7 +123,9 @@ export const reportsRouter = createRouter({
             count: sql<number>`count(*)`,
           })
             .from(dailyPlans)
-            .where(and(eq(dailyPlans.tenantId, tenantId), ...planWindow))
+            // Линия подписана «Визиты» — значит, состоявшиеся. Считались все
+            // строки плана, и пропущенные, и назначенные на завтра.
+            .where(and(eq(dailyPlans.tenantId, tenantId), eq(dailyPlans.status, "visited"), ...planWindow))
             .groupBy(sql`DATE(${dailyPlans.planDate})`)
             .orderBy(sql`DATE(${dailyPlans.planDate})`),
 
@@ -333,6 +328,8 @@ export const reportsRouter = createRouter({
       ];
       if (input.agentId) conditions.push(eq(dailyPlans.agentId, input.agentId));
       if (input.shopId) conditions.push(eq(dailyPlans.shopId, input.shopId));
+      // Мерчендайзер видит свои визиты, а не чужой день с адресами и снимками.
+      if (ctx.user.role === "merchandiser") conditions.push(eq(dailyPlans.agentId, ctx.user.id));
 
       return getDb().select({
         planDate: dailyPlans.planDate,

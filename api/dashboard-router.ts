@@ -1,12 +1,15 @@
 import { z } from "zod";
-import { createRouter, fieldSalesQuery, supervisorQuery } from "./middleware";
-import { orders, warehouseStock, users, shops, agentLocations, dailyPlans, orderItems } from "@db/schema";
+import { createRouter, fieldSalesQuery, supervisorQuery, FINANCE_ROLES } from "./middleware";
+import { orders, warehouseStock, users, shops, dailyPlans, orderItems } from "@db/schema";
 import { eq, and, or, sql, desc, isNull, inArray, notInArray } from "drizzle-orm";
-import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty } from "./lib/order-status";
+import { REVENUE_ORDER_STATUSES, OPEN_ORDER_STATUSES, deliveredQty, onTheRoad } from "./lib/order-status";
 import { businessDaysAgo, businessToday } from "@contracts/business-time";
 import { reportCached, ReportTTL } from "./lib/report-cache";
 import { bizClock, onDate, onDay, sinceDay, untilDay } from "./lib/date-range";
 import { returnsInPeriod, totalReturned } from "./services/revenue-returns";
+import { onlineAgents } from "./services/agent-points";
+
+type Db = ReturnType<typeof import("./queries/connection").getDb>;
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в виде ГГГГ-ММ-ДД");
 
@@ -37,37 +40,9 @@ type DashboardKpis = {
   deliveryPending: number;
 };
 
-/*
-  Кэш главной страницы.
-
-  Было: кэш только у kpis — `cache.get/set` по ключу `kpis:{tenant}` на две
-  минуты, без склейки одновременных промахов и без чтения Redis на второй
-  реплике; остальные ручки ходили в базу при каждом открытии. Тридцать
-  директоров, открывших главную в 9:00, давали тридцать пересчётов kpis по
-  одиннадцать параллельных запросов — 330 запросов в пул на 20 соединений.
-
-  Теперь: каждая ручка, кроме персональной agentDashboard, обёрнута в
-  reportCached. Ключ — организация + имя ручки + все аргументы, влияющие на
-  ответ; промах считается один раз на ключ, остальные ждут ту же Promise;
-  сброс `report:{tenant}:*` зовут сервисы записи (order-*, courier-delivery,
-  returns, планы) — здесь его дублировать не нужно.
-
-  Область видимости: supervisorQuery не сужает выборку по территориям —
-  связи супервайзер → территория в схеме нет, и супервайзер видит всю
-  организацию, как директор. Поэтому в ключе нет userId. Единственное
-  исключение — revenueTrend: там ветка по роли, и ключ обязан её различать.
-
-  TTL по свежести:
-    minute — плитки и графики, которые меняются от записи заказа и сбрасываются
-             сервисами; минута нужна лишь как потолок между сбросами;
-    live   — то, что живёт на пингах геолокации (supervisorDashboard) или
-             читается как лента «сейчас» (activity): пинги пишутся каждым
-             агентом каждые ~30 с и сброс не зовут — держит только TTL.
-*/
-export const dashboardRouter = createRouter({
-  kpis: supervisorQuery.query(({ ctx }) => reportCached(ctx.tenant.id, "dashboard.kpis", {}, ReportTTL.minute, async (): Promise<DashboardKpis> => {
-    const tenantId = ctx.tenant.id;
-    const db       = ctx.db;
+/** Плитки главной — одни на организацию, поэтому кэш без роли и человека. */
+function companyKpis(db: Db, tenantId: number): Promise<DashboardKpis> {
+  return reportCached(tenantId, "dashboard.kpis", {}, ReportTTL.minute, async () => {
     const today    = businessToday();
     // Окно валовой маржи. Раньше оба запроса шли по ВСЕЙ истории тенанта:
     // JOIN order_items × orders без единого ограничения по дате. Кеш kpis
@@ -132,10 +107,7 @@ export const dashboardRouter = createRouter({
           or(onDay(orders.deliveredAt, today), and(isNull(orders.deliveredAt), onDay(orders.updatedAt, today))),
         )),
       db.select({ count: sql<number>`count(*)` }).from(orders)
-        .where(and(
-          eq(orders.tenantId, tenantId), isNull(orders.deletedAt),
-          inArray(orders.deliveryStatus, ["assigned", "out_for_delivery"]),
-        )),
+        .where(and(...onTheRoad(tenantId))),
     ]);
 
     /*
@@ -169,7 +141,49 @@ export const dashboardRouter = createRouter({
     };
 
     return result;
-  })),
+  });
+}
+
+/*
+  Кэш главной страницы.
+
+  Было: кэш только у kpis — `cache.get/set` по ключу `kpis:{tenant}` на две
+  минуты, без склейки одновременных промахов и без чтения Redis на второй
+  реплике; остальные ручки ходили в базу при каждом открытии. Тридцать
+  директоров, открывших главную в 9:00, давали тридцать пересчётов kpis по
+  одиннадцать параллельных запросов — 330 запросов в пул на 20 соединений.
+
+  Теперь: каждая ручка, кроме персональной agentDashboard, обёрнута в
+  reportCached. Ключ — организация + имя ручки + все аргументы, влияющие на
+  ответ; промах считается один раз на ключ, остальные ждут ту же Promise;
+  сброс `report:{tenant}:*` зовут сервисы записи (order-*, courier-delivery,
+  returns, планы) — здесь его дублировать не нужно.
+
+  Область видимости: supervisorQuery не сужает выборку по территориям —
+  связи супервайзер → территория в схеме нет, и супервайзер видит всю
+  организацию, как директор. Поэтому в ключе нет userId. Единственное
+  исключение — revenueTrend: там ветка по роли, и ключ обязан её различать.
+
+  TTL по свежести:
+    minute — плитки и графики, которые меняются от записи заказа и сбрасываются
+             сервисами; минута нужна лишь как потолок между сбросами;
+    live   — то, что живёт на пингах геолокации (supervisorDashboard) или
+             читается как лента «сейчас» (activity): пинги пишутся каждым
+             агентом каждые ~30 с и сброс не зовут — держит только TTL.
+*/
+export const dashboardRouter = createRouter({
+  kpis: supervisorQuery.query(async ({ ctx }): Promise<DashboardKpis & { marginHidden: boolean }> => {
+    const all = await companyKpis(ctx.db, ctx.tenant.id);
+    /*
+      Маржа — это закупка другими словами, а закупку видит только директор
+      (FINANCE_ROLES). Супервайзеру она приходила на той же главной, хотя
+      «Прибыль» и «Сроки» ему себестоимость не показывают. Снимается после
+      кэша: он у организации один на всех. Число остаётся числом — его тип
+      знает уже установленное приложение, — а что оно спрятано, говорит флаг.
+    */
+    const marginHidden = !FINANCE_ROLES.includes(ctx.user.role);
+    return { ...all, marginHidden, grossMargin: marginHidden ? 0 : all.grossMargin };
+  }),
 
   trends: supervisorQuery
     .input(z.object({
@@ -267,24 +281,22 @@ export const dashboardRouter = createRouter({
     };
   }),
 
-  // live, не minute: «онлайн агентов» считается по пингам за 10 минут, а пинги
+  // live, не minute: «онлайн агентов» считается по точкам за 15 минут, а точки
   // сброс кэша не зовут (иначе сброс `report:{tenant}:*` каждую секунду).
   // Минута резала бы «онлайн» заметно; 20 секунд — нет.
   supervisorDashboard: supervisorQuery.query(({ ctx }) => reportCached(ctx.tenant.id, "dashboard.supervisorDashboard", {}, ReportTTL.live, async () => {
     const db       = ctx.db;
     const tenantId = ctx.tenant.id;
     const today    = businessToday();
-    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
 
-    const [todaysOrders, todaysRevenue, activeAgents, onlineAgents, pendingPlans] = await Promise.all([
+    const [todaysOrders, todaysRevenue, activeAgents, online, pendingPlans] = await Promise.all([
       db.select({ count: sql<number>`count(*)` }).from(orders)
         .where(and(eq(orders.tenantId, tenantId), onDay(orders.createdAt, today), isNull(orders.deletedAt))),
       db.select({ total: sql<string>`COALESCE(SUM(${orders.total}), 0)` }).from(orders)
         .where(and(eq(orders.tenantId, tenantId), onDay(orders.createdAt, today), inArray(orders.status, REVENUE_ORDER_STATUSES), isNull(orders.deletedAt))),
       db.select({ count: sql<number>`count(*)` }).from(users)
         .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent"), eq(users.status, "active"))),
-      db.select({ count: sql<number>`count(distinct ${agentLocations.agentId})` }).from(agentLocations)
-        .where(and(eq(agentLocations.tenantId, tenantId), sql`${agentLocations.createdAt} >= ${tenMinAgo}`)),
+      onlineAgents(db, tenantId),
       db.select({ count: sql<number>`count(*)` }).from(dailyPlans)
         // plan_date is a DATE column — DATE() around it is a no-op that still blocks idx_plans_tenant_date
         .where(and(eq(dailyPlans.tenantId, tenantId), onDate(dailyPlans.planDate, today), eq(dailyPlans.status, "planned"))),
@@ -294,7 +306,7 @@ export const dashboardRouter = createRouter({
       todayOrders:   Number(todaysOrders[0]?.count ?? 0),
       todayRevenue:  Number(todaysRevenue[0]?.total ?? 0),
       activeAgents:  Number(activeAgents[0]?.count ?? 0),
-      onlineAgents:  Number(onlineAgents[0]?.count ?? 0),
+      onlineAgents:  online.size,
       pendingPlans:  Number(pendingPlans[0]?.count ?? 0),
     };
   })),

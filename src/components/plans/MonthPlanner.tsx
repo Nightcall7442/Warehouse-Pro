@@ -4,9 +4,12 @@ import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { currentMonth, monthDays, monthLabel, weekdayOf } from "./month";
+import { SectionNotice } from "@/components/SectionNotice";
+import { currentMonth, monthDays, monthEnd, monthLabel, weekdayOf } from "./month";
+import { MoveVisitsWindow, type MoveTarget } from "./MoveVisitsWindow";
+import { visitorOptions } from "./visitors";
 import { errorText } from "@/lib/error-text";
-import { bizNow } from "@/lib/business-time";
+import { bizNow, bizToday } from "@/lib/business-time";
 
 /*
   ── Месяц целиком ───────────────────────────────────────────────────────────
@@ -39,6 +42,8 @@ type Overview = {
   days: string[];
   rows: Array<{
     agentId: number; agentName: string; templateShops: number;
+    /** Нет — отключён: в строке его прошлое и то, что ещё не передали. */
+    active: boolean;
     planned: number; visited: number; skipped: number;
     byDay: Record<string, { planned: number; visited: number; skipped: number }>;
   }>;
@@ -63,7 +68,7 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
   */
   const [skipPast, setSkipPast] = useState(true);
 
-  const { data: agents = [] } = trpc.agent.listAgents.useQuery();
+  const { data: agents } = trpc.agent.listVisitors.useQuery();
   const { data: territories = [] } = trpc.territory.list.useQuery();
   const utils = trpc.useUtils();
 
@@ -139,7 +144,7 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
             width="100%"
             options={[
               { value: "0", label: t("Выберите…", "Tanlang…") },
-              ...agents.map(a => ({ value: String(a.id), label: a.name })),
+              ...visitorOptions(agents, lang),
             ]}
           />
         </label>
@@ -258,8 +263,16 @@ function SetupPanel({ month, lang, onDone }: { month: string; lang: string; onDo
 }
 
 // ── Сетка месяца ──────────────────────────────────────────────────────────────
-function MonthGrid({ data, lang }: { data: Overview; lang: string }) {
+type MonthRow = Overview["rows"][number];
+
+/** Незакрытое с сегодняшнего дня — то, что ещё можно передать. */
+function ahead(row: MonthRow, today: string): number {
+  return Object.entries(row.byDay).reduce((n, [day, c]) => day >= today ? n + c.planned - c.visited - c.skipped : n, 0);
+}
+
+function MonthGrid({ data, lang, onGive }: { data: Overview; lang: string; onGive: (row: MonthRow) => void }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
+  const today = bizToday();
 
   return (
     <div style={{ overflowX: "auto" }}>
@@ -298,7 +311,19 @@ function MonthGrid({ data, lang }: { data: Overview; lang: string }) {
                   whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "160px",
                 }}>
                   {row.agentName}
-                  {row.planned === 0 && (
+                  {!row.active && (
+                    <span style={{ display: "block", fontSize: "11px", fontWeight: 500, color: "var(--color-warning-text)" }}>
+                      {t("отключён", "o'chirilgan")}
+                    </span>
+                  )}
+                  {/* Заболел или уходит — его визиты отдают целиком, а не по одному со вкладки «День». */}
+                  {ahead(row, today) > 0 && (
+                    <button type="button" onClick={() => onGive(row)}
+                      style={{ display: "block", padding: "4px 0", border: "none", background: "none", cursor: "pointer", fontSize: "11.5px", fontWeight: 600, color: "var(--color-primary-text)" }}>
+                      {t("Передать визиты", "Tashriflarni berish")}
+                    </button>
+                  )}
+                  {row.planned === 0 && row.active && (
                     <span style={{ display: "block", fontSize: "10px", fontWeight: 500, color: "var(--color-text-tertiary)" }}>
                       {row.templateShops > 0
                         ? t(`расписание есть (${row.templateShops})`, `jadval bor (${row.templateShops})`)
@@ -315,7 +340,7 @@ function MonthGrid({ data, lang }: { data: Overview; lang: string }) {
                     <td key={day} style={{ padding: 0 }}>
                       <div
                         title={planned > 0
-                          ? t(`${day}: ${planned} визитов, закрыто ${done}`, `${day}: ${planned} tashrif, ${done} yopilgan`)
+                          ? t(`${day}: визитов ${planned}, посещено ${cell?.visited ?? 0}, пропущено ${cell?.skipped ?? 0}`, `${day}: ${planned} tashrif, borildi ${cell?.visited ?? 0}, o'tkazildi ${cell?.skipped ?? 0}`)
                           : day}
                         style={{
                           width: "26px", height: "26px", borderRadius: "6px",
@@ -364,31 +389,41 @@ export function MonthPlanner({ month, lang }: { month: string; lang: string }) {
   const utils = trpc.useUtils();
   const { confirm, dialog } = useConfirm();
 
-  const { data, isLoading } = trpc.schedule.monthOverview.useQuery({ month });
+  const { data, isLoading, error, refetch } = trpc.schedule.monthOverview.useQuery({ month });
+  const [giving, setGiving] = useState<MoveTarget | null>(null);
+  // Кому чистим месяц: 0 — всем. Чужой территорией ошибаются у одного человека.
+  const [clearFor, setClearFor] = useState(0);
 
   const clearMonth = trpc.schedule.clearMonth.useMutation({
     onSuccess: (r) => {
       utils.schedule.monthOverview.invalidate();
       utils.agent.getPlans.invalidate();
       notify.success(t(
-        `Убрано ${r.deleted} незакрытых визитов${r.kept ? `, ${r.kept} с отметками сохранены` : ""}`,
-        `${r.deleted} yopilmagan tashrif olib tashlandi${r.kept ? `, ${r.kept} belgilangan saqlandi` : ""}`,
+        `Убрано незакрытых визитов: ${r.deleted}${r.kept ? `, осталось отмеченных и прошедших: ${r.kept}` : ""}`,
+        `Yopilmagan tashriflar olib tashlandi: ${r.deleted}${r.kept ? `, belgilangan va o'tganlar qoldi: ${r.kept}` : ""}`,
       ));
     },
     onError: (e) => notify.error(errorText(e)),
   });
 
+  const today = bizToday();
+  const past = monthEnd(month) < today;
+  const person = data?.rows.find(r => r.agentId === clearFor);
+  const planned = person ? person.planned : data?.totals.planned ?? 0;
+
   const askClear = async () => {
+    const whoRu = person ? `у сотрудника ${person.agentName}` : "у всех сотрудников";
+    const whoUz = person ? `${person.agentName}dan` : "barcha xodimlardan";
     const ok = await confirm({
       title: t("Убрать незакрытые визиты?", "Yopilmagan tashriflar olib tashlansinmi?"),
       message: t(
-        `Из ${monthLabel(month, lang).toLowerCase()} у всех сотрудников будут убраны визиты со статусом «запланирован». Посещённые и отказы останутся — это уже история работы.`,
-        `${monthLabel(month, lang)} oyidan «rejalashtirilgan» tashriflar olib tashlanadi. Tashrif qilinganlar saqlanadi.`,
+        `${monthLabel(month, lang)}: запланированные визиты ${month === currentMonth() ? "с сегодняшнего дня " : ""}будут убраны ${whoRu}. Отмеченные и прошедшие останутся — это история работы.`,
+        `${monthLabel(month, lang)}: ${month === currentMonth() ? "bugundan boshlab " : ""}rejalashtirilgan tashriflar ${whoUz} olib tashlanadi. Belgilangan va o'tgan tashriflar qoladi — bu ish tarixi.`,
       ),
       confirmText: t("Убрать", "Olib tashlash"),
       danger: true,
     });
-    if (ok) clearMonth.mutate({ month });
+    if (ok) clearMonth.mutate({ month, ...(person ? { agentId: person.agentId } : {}) });
   };
 
   const totals = data?.totals;
@@ -397,6 +432,7 @@ export function MonthPlanner({ month, lang }: { month: string; lang: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
       {dialog}
+      {giving && <MoveVisitsWindow target={giving} lang={lang} onClose={() => setGiving(null)} />}
 
       <SetupPanel month={month} lang={lang} onDone={() => utils.schedule.monthOverview.invalidate()} />
 
@@ -409,34 +445,47 @@ export function MonthPlanner({ month, lang }: { month: string; lang: string }) {
             {totals && (
               <span style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
                 <span className="font-data" style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>{totals.planned}</span>
-                {" "}{t("визитов", "tashrif")} · {t("закрыто", "yopilgan")}{" "}
+                {" "}{t("визитов", "tashrif")} · {t("посещено", "borildi")}{" "}
                 <span className="font-data" style={{ fontWeight: 700 }}>{totals.visited}</span>
                 {totals.planned > 0 && <span className="font-data"> · {pct}%</span>}
               </span>
             )}
           </div>
-          <button
-            onClick={askClear}
-            disabled={clearMonth.isPending || !totals?.planned}
-            className="neo-btn flex items-center gap-2"
-            style={{ fontSize: "12px", padding: "8px 14px", opacity: totals?.planned ? 1 : 0.5 }}
-          >
-            {clearMonth.isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Eraser size={13} />}
-            {t("Убрать незакрытые", "Yopilmaganlarni olib tashlash")}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <PremiumSelect value={String(clearFor)} onChange={v => setClearFor(Number(v))} width="180px" aria-label={t("Чьи визиты убрать", "Kimning tashriflarini olib tashlash")}
+              options={[
+                { value: "0", label: t("У всех сотрудников", "Barcha xodimlarda") },
+                ...(data?.rows ?? []).map(r => ({ value: String(r.agentId), label: r.agentName })),
+              ]} />
+            <button
+              onClick={askClear}
+              disabled={clearMonth.isPending || past || planned === 0}
+              title={past ? t("Месяц прошёл — его визиты остаются историей", "Oy o'tdi — uning tashriflari tarix bo'lib qoladi") : undefined}
+              className="neo-btn flex items-center gap-2"
+              style={{ fontSize: "12px", padding: "8px 14px", opacity: past || planned === 0 ? 0.5 : 1 }}
+            >
+              {clearMonth.isPending ? <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} /> : <Eraser size={13} />}
+              {t("Убрать незакрытые", "Yopilmaganlarni olib tashlash")}
+            </button>
+          </div>
         </div>
 
         {isLoading ? (
           <div style={{ padding: "32px", textAlign: "center" }}>
             <Loader2 size={20} style={{ animation: "spin 1s linear infinite", color: "var(--color-primary-text)" }} />
           </div>
+        ) : error && !data ? (
+          <SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} />
         ) : !data || data.rows.length === 0 ? (
           <p style={{ fontSize: "13px", color: "var(--color-text-secondary)", margin: 0, padding: "24px 0", textAlign: "center" }}>
-            {t("В организации нет активных агентов — планировать не для кого.",
-               "Tashkilotda faol agentlar yo'q.")}
+            {t("Нет активных агентов и мерчандайзеров — планировать не для кого.",
+               "Faol agentlar va merchandayzerlar yo'q — rejalashtirish uchun hech kim yo'q.")}
           </p>
         ) : (
-          <MonthGrid data={data} lang={lang} />
+          <MonthGrid data={data} lang={lang} onGive={row => setGiving({
+            kind: "give", from: { id: row.agentId, name: row.agentName },
+            period: { from: today > data.days[0] ? today : data.days[0], to: monthEnd(month) },
+          })} />
         )}
       </div>
     </div>

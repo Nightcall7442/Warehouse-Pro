@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Printer, ZoomIn, ZoomOut } from "lucide-react";
 import { trpc } from "@/providers/trpc";
-import { notify } from "@/lib/toast";
+import { SectionNotice } from "@/components/SectionNotice";
 import { batchInvoicePreviewHtml, printBatchInvoices, type BatchOrderData, type BatchPrintOptions } from "@/lib/documents";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { useLang, useTranslate } from "@/i18n";
@@ -48,12 +48,16 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
 
   const batchMutation = trpc.order.batchPrintInvoices.useMutation();
 
-  const { company, currency, footerNote, isReady, invoice } = useSellerCompany();
+  const { company, currency, footerNote, invoice, whyNot, isLoading: companyLoading, retry: retryCompany } = useSellerCompany();
   const template = invoice.template ?? "detailed";
 
   const [result, setResult] = useState<{ orders: BatchOrderData[] } | null>(null);
+  // Отказ — в самом окне: раньше сообщение гасло через пару секунд, а в окне
+  // так и крутилось «Формируется…».
+  const [failed, setFailed] = useState<string | null>(null);
 
   const handleGenerate = async () => {
+    setFailed(null);
     try {
       const res = await batchMutation.mutateAsync({
         orderIds,
@@ -62,7 +66,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
       });
       setResult(res as { orders: BatchOrderData[] });
     } catch (e) {
-      notify.error(errorText(e, t("Не удалось подготовить накладные", "Yuk xatlarini tayyorlab bo'lmadi")));
+      setFailed(errorText(e, t("Не удалось подготовить накладные", "Yuk xatlarini tayyorlab bo'lmadi")));
     }
   };
 
@@ -118,8 +122,8 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
   */
   const shown = result?.orders[previewIdx];
   const paper = useMemo(
-    () => (shown && isReady ? batchInvoicePreviewHtml(shown, footerNote, company, currency, docType, template, invoice.options) : null),
-    [shown, isReady, footerNote, company, currency, docType, template, invoice.options],
+    () => (shown && !whyNot ? batchInvoicePreviewHtml(shown, footerNote, company, currency, docType, template, invoice.options) : null),
+    [shown, whyNot, footerNote, company, currency, docType, template, invoice.options],
   );
   const opts = resolveInvoiceOptions(template, invoice.options);
   const side = docType === "simple" && opts.copies === 2 && opts.copiesLayout === "side";
@@ -136,7 +140,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           {/* Пока реквизиты не прочитаны, печатать нельзя: в шапке накладной
               стояло бы «Warehouse Pro» — имя поставщика системы на бумаге,
               которую арендатор отдаёт своему покупателю. */}
-          <button type="button" onClick={handlePrint} disabled={!result || !isReady} className="neo-btn-primary flex-1">
+          <button type="button" onClick={handlePrint} disabled={!result || !!whyNot} className="neo-btn-primary flex-1" data-testid="invoices-print">
             <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
           <button type="button" onClick={() => onOpenChange(false)} className="neo-btn flex-1">
@@ -145,6 +149,8 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
         </>
       }
     >
+      {whyNot && !companyLoading && <SectionNotice kind="error" message={t(whyNot.ru, whyNot.uz)} onRetry={retryCompany} />}
+      {failed ? <SectionNotice kind="error" message={failed} onRetry={() => { void handleGenerate(); }} /> : <>
       <div>
         <p className={modalSectionLabel}>{t("Тип документа", "Hujjat turi")}</p>
         <div className="seg" data-fill="">
@@ -210,7 +216,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           <div className="paper-box">
             <InvoicePaper title={t("Предпросмотр накладной", "Yuk xatini oldindan ko'rish")} html={paper} docWidth={side ? 1000 : 760} docHeight={320} zoom={zoom / 100} grow />
           </div>
-        ) : (
+        ) : (!whyNot || companyLoading) && (
           <p className="pick-empty"><Loader2 size={15} className="animate-spin" /> {t("Формируется…", "Tayyorlanmoqda…")}</p>
         )}
 
@@ -228,6 +234,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
              "Fayl olish uchun chop etish oynasida «PDF sifatida saqlash» printerini tanlang.")}
         </p>
       </div>
+      </>}
     </AppModal>
   );
 }

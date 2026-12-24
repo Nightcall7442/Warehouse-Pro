@@ -800,6 +800,10 @@ function OperatorOrders() {
     </div>
   );
 
+  // Отменённых в сумме нет; говорим об этом, когда они есть и отобраны не они одни.
+  const cancelled = stats?.cancelledCount ?? 0;
+  const sumSkips = cancelled > 0 && cancelled < (stats?.total ?? 0) ? t("без отменённых", "bekor qilinganlarsiz") : null;
+
   /*
     Сводка — одной строкой, а не семью плитками.
 
@@ -960,7 +964,8 @@ function OperatorOrders() {
             {sectionSwitch}
             <p style={{ fontSize: 13, color: COLORS.textSecondary, margin: 0, textAlign: "right" }}>
               {data ? <>{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}</> : ""}
-              {" · "}<b className="font-data" style={{ color: COLORS.textPrimary }}>{compactNumber(Number(stats?.totalRevenue ?? 0), lang)}</b>
+              {" · "}<b className="font-data" style={{ color: COLORS.textPrimary, whiteSpace: "nowrap" }}>{compactNumber(Number(stats?.totalRevenue ?? 0), lang)}</b>
+              {sumSkips && <small className="block" style={{ fontSize: 12, color: COLORS.textTertiary }}>{sumSkips}</small>}
             </p>
           </div>
         </div>
@@ -974,7 +979,8 @@ function OperatorOrders() {
                 </h1>
                 <p style={{ fontSize: "13px", color: COLORS.textSecondary, margin: "4px 0 0", minHeight: 20 }}>
                   {data && <span>{data.total} {q.list.dateFrom || q.list.dateTo ? t("за период", "davr uchun") : t("в работе", "ishda")}</span>}
-                  {stats && <> · <b className="font-data" style={{ color: COLORS.textPrimary, fontWeight: 700 }}>{fmt(stats.totalRevenue ?? 0)}</b></>}
+                  {stats && <> · {t("на сумму", "summasi")} <b className="font-data" style={{ color: COLORS.textPrimary, fontWeight: 700 }}>{fmt(stats.totalRevenue ?? 0)}</b></>}
+                  {sumSkips && <span style={{ color: COLORS.textTertiary }}> {sumSkips}</span>}
                 </p>
               </div>
               {sectionSwitch}

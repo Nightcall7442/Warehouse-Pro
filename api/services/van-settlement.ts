@@ -4,6 +4,7 @@ import { warehouses, warehouseStock, products, users, orders, orderItems, shops,
 import { badRequest } from "../lib/errors";
 import { sanitizeString } from "../lib/sanitize";
 import { inBackground } from "../lib/graceful-shutdown";
+import { photoRef } from "../lib/photo-url";
 import { invalidateReports } from "../lib/report-cache";
 import { notifyTenantRole, tgEscape } from "../lib/telegram";
 import { applyStockEffect, receiveStock, expiredByProduct } from "./stock-ledger";
@@ -94,6 +95,15 @@ async function daySummary(db: Db | Tx, tenantId: number, vanId: number) {
   return { since: last?.at ?? null, lines, sales: rows, totals };
 }
 
+/** Как товар выглядит и чем его ищут — для телефона. Ни суммам, ни вечернему расчёту это не нужно. */
+async function goodsCards(db: Db, tenantId: number, ids: number[]) {
+  const rows = ids.length ? await db.select({
+    id: products.id, code: products.code, barcode: products.barcode, category: products.category,
+    photoUrl: photoRef("product", products.id, products.photoUrl, products.updatedAt),
+  }).from(products).where(and(eq(products.tenantId, tenantId), inArray(products.id, ids))) : [];
+  return new Map(rows.map(r => [r.id, r]));
+}
+
 export interface SettleInput {
   vanId: number;
   /** Каждая позиция кузова: сколько было на экране и сколько насчитали на самом деле. */
@@ -109,7 +119,13 @@ export const VanSettlement = {
     const van = await vanOf(db, tenantId, vanId);
     assertVanAccess(actor, van);
     const [driver] = van.driverId ? await db.select({ name: users.name }).from(users).where(eq(users.id, van.driverId)).limit(1) : [];
-    return { van: { id: van.id, name: van.name, plate: van.plate, driverId: van.driverId, driverName: driver?.name ?? null }, ...(await daySummary(db, tenantId, vanId)) };
+    const day = await daySummary(db, tenantId, vanId);
+    const cards = await goodsCards(db, tenantId, day.lines.map(l => l.productId));
+    const lines = day.lines.map(l => {
+      const card = cards.get(l.productId);
+      return { ...l, code: card?.code ?? null, barcode: card?.barcode ?? null, category: card?.category ?? null, photoUrl: card?.photoUrl ?? null };
+    });
+    return { van: { id: van.id, name: van.name, plate: van.plate, driverId: van.driverId, driverName: driver?.name ?? null }, ...day, lines };
   },
 
   async settle(db: Db, tenantId: number, actor: Actor, input: SettleInput, now = new Date()) {

@@ -55,12 +55,14 @@ let updated: Record<string, unknown>[] = [];
 vi.mock("../queries/connection", () => ({
   getDb: () => ({
     select: () => {
+      // Сотрудника сводка читает отдельно от его нормы.
+      let rows: unknown[] = [TARGET];
       const api = {
-        from: () => api,
+        from: (table: unknown) => { if (table === users) rows = [{ id: 10, name: "Азиз" }]; return api; },
         leftJoin: () => api,
-        where: () => Object.assign(Promise.resolve([TARGET]), {
-          orderBy: () => Promise.resolve([TARGET]),
-          limit: () => Promise.resolve([TARGET]),
+        where: () => Object.assign(Promise.resolve(rows), {
+          orderBy: () => Promise.resolve(rows),
+          limit: () => Promise.resolve(rows),
         }),
       };
       return api;
@@ -74,6 +76,7 @@ vi.mock("../queries/connection", () => ({
   }),
 }));
 
+import { users } from "@db/schema";
 import { salesTargetRouter } from "../sales-target-router";
 import { asTestContext } from "./helpers/test-context";
 import type { TrpcContext } from "../context";
@@ -117,7 +120,8 @@ describe("выполнение плана считается одним счёт
     // 800 000 из 1 000 000 — восемьдесят процентов, а не ноль из колонки.
     expect(row.revenueCompletion).toBe(80);
     expect(row.orderCompletion).toBe(80);
-    expect(row.visitCompletion).toBe(75);
+    // Норма — закрыть 80 % визитов, закрыто 75: выполнено на 94, а не на 75.
+    expect(row.visitCompletion).toBe(94);
   });
 
   it("агент у себя видит ровно то же", async () => {

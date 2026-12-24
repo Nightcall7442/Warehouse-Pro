@@ -2,7 +2,7 @@ import { eq, and, sql, isNull, inArray, gte } from "drizzle-orm";
 import { applyStockEffect, releaseStock, reserveStock, shipStock } from "./stock-ledger";
 import { alias } from "drizzle-orm/mysql-core";
 import { orders, orderItems, warehouseStock, users, products, warehouses, payments, debtReminders, orderAdjustments, returns, returnItems, shops, settings, vanSettlements } from "@db/schema";
-import { businessToday } from "@contracts/business-time";
+import { businessDay } from "@contracts/business-time";
 import { recalcShopDebt } from "./shop-debt";
 import { ORDER_STATUS_LABELS, holdsStock, deductsStock } from "../lib/order-status";
 import { FIELD_EDITABLE_ORDER_STATUSES } from "@contracts/constants";
@@ -12,6 +12,7 @@ import { badRequest } from "../lib/errors";
 import { TRPCError } from "@trpc/server";
 import { isDuplicateOf } from "../lib/db-errors";
 import { tiyin } from "./payment";
+import { eventTime } from "../lib/event-time";
 
 /*
   Общее для служб заказа: типы, права, доступ, склад-дельта, следы в
@@ -770,6 +771,8 @@ export type OrderPaymentInput = {
    * путь нет.
    */
   idempotencyKey?: string;
+  /** Когда деньги взяли: запись, ждавшая связи, остаётся своим днём (lib/event-time). */
+  recordedAt?: string;
 };
 
 /** Деньги сравниваются в тийинах, а не в double: см. проверку остатка ниже. */
@@ -811,13 +814,15 @@ export { tiyin };
 */
 export async function assertFieldDueDate(
   tx: Tx, tenantId: number, r: { shopId: number; orderId: number; dueDate: string },
+  /** Когда срок назвали: отметка без связи доходит через дни, и «завтра» к тому времени — прошлое. */
+  at: Date = new Date(),
 ): Promise<void> {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.dueDate);
   const asked = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
   if (!m || Number.isNaN(asked) || new Date(asked).toISOString().slice(0, 10) !== r.dueDate) {
     throw new Error(`Такой даты не существует: ${r.dueDate}. Укажите дату в формате ГГГГ-ММ-ДД`);
   }
-  const today = businessToday();
+  const today = businessDay(at);
   if (r.dueDate < today) throw new Error("Срок оплаты не может быть в прошлом");
 
   const [shop] = await tx.select({ grace: shops.paymentGraceDays }).from(shops)
@@ -935,7 +940,7 @@ export async function applyPartialPayment(
     // handing the driver a Date instead would shift the stored day by the
     // server's UTC offset. Same reasoning as services/kpi.ts.
     debtDueDate: input.debtDueDate != null ? sql`${input.debtDueDate}` : null,
-    paidAt: new Date(),
+    paidAt: eventTime(input.recordedAt),
     notes: input.notes ?? null,
     createdBy: userId,
     idempotencyKey: input.idempotencyKey ?? null,

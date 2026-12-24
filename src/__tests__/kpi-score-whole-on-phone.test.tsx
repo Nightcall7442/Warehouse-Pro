@@ -18,6 +18,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
+const state = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
 vi.mock("@/providers/trpc", () => {
   const nothing = () => {};
   return {
@@ -37,6 +38,7 @@ vi.mock("@/providers/trpc", () => {
               // Ровно то, что приходило: 30 − 7% × 0,3.
               kpiScore: 27.900000000000002, kpiGrade: "F",
               visitCompletionRate: 100, revenue: 0, orderCount: 0, totalPlans: 4, returnRate: 0, debtCollectionRate: 0,
+              ...state.over,
             },
           }),
         },
@@ -53,12 +55,30 @@ vi.mock("@/lib/toast", () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
 
 const { PhonePlan } = await import("@/components/phone/PhonePlan");
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); state.over = {}; });
 
 describe("KPI агента на телефоне", () => {
   it("балл — целым: «28/100», а не «27.900000000000002/100»", () => {
     render(<PhonePlan />);
     expect(screen.getByText("28/100")).toBeDefined();
     expect(document.body.textContent).not.toMatch(/27\.9/);
+  });
+
+  it("ни визитов, ни заказов — «нет данных», а не красное «F»", () => {
+    state.over = { totalPlans: 0, orderCount: 0, visitCompletionRate: 0, kpiScore: 25, debtCollectionRate: 100 };
+    render(<PhonePlan />);
+    expect(screen.getByText("нет данных")).toBeDefined();
+    expect(screen.queryByText("F")).toBeNull();
+    expect(screen.queryByText("25/100")).toBeNull();
+    expect(screen.queryByText(/Без возвратов/)).toBeNull();
+  });
+
+  it("мерчендайзеру — только визиты: продаж он не ведёт", () => {
+    state.over = { visitsOnly: true, kpiScore: 100, kpiGrade: "A" };
+    render(<PhonePlan />);
+    expect(screen.getByText("100/100")).toBeDefined();
+    expect(screen.getByText("Визиты")).toBeDefined();
+    // Полосы с весами — «Выручка (25%)», «Долги (10%)» — это про продажи.
+    expect(screen.queryByText(/\(\d+%\)/)).toBeNull();
   });
 });

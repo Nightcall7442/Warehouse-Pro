@@ -5,10 +5,13 @@ import { getDb } from "./queries/connection";
 import { visitSchedules, dailyPlans, shops, users } from "@db/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { affectedRows } from "./lib/db-rows";
+import { businessToday } from "@contracts/business-time";
+import { auditActor, recordAudit } from "./services/audit-log";
 import {
   createVisitPlans, daysBetween, daysOnWeekdays, monthBounds, weekdayOf,
-  type PlanPair,
+  type Assigned, type PlanPair,
 } from "./services/visit-planning";
+import { requireVisitor, tellAssigned, visitorsOf } from "./services/visit-changes";
 
 /** Месяц как «ГГГГ-ММ» — вид, в котором его присылают все экраны планирования. */
 const monthInput = z.string().regex(/^\d{4}-\d{2}$/, "Месяц задаётся как ГГГГ-ММ");
@@ -16,19 +19,11 @@ const monthInput = z.string().regex(/^\d{4}-\d{2}$/, "Месяц задаётс�
 /** Дни недели: 0 — воскресенье, как в колонке day_of_week. */
 const weekdaysInput = z.array(z.number().int().min(0).max(6)).min(1).max(7);
 
-/** Агент существует и он из этой организации. */
-async function requireAgent(db: ReturnType<typeof getDb>, tenantId: number, agentId: number) {
-  const [agent] = await db.select({ id: users.id, name: users.name }).from(users)
-    .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId))).limit(1);
-  if (!agent) throw new TRPCError({ code: "NOT_FOUND", message: "Сотрудник не найден в вашей организации" });
-  return agent;
-}
-
-/** Из присланных id магазинов оставить только свои. Чужие молча отбрасываются. */
-async function ownShopIds(db: ReturnType<typeof getDb>, tenantId: number, ids: number[]): Promise<number[]> {
+/** Из присланных id оставить свои действующие магазины. Чужие и архивные молча отбрасываются. */
+async function openShopIds(db: ReturnType<typeof getDb>, tenantId: number, ids: number[]): Promise<number[]> {
   if (ids.length === 0) return [];
   const rows = await db.select({ id: shops.id }).from(shops)
-    .where(and(inArray(shops.id, [...new Set(ids)]), eq(shops.tenantId, tenantId)));
+    .where(and(inArray(shops.id, [...new Set(ids)]), eq(shops.tenantId, tenantId), eq(shops.status, "active")));
   return rows.map(r => r.id);
 }
 
@@ -73,18 +68,23 @@ export const scheduleRouter = createRouter({
       // брало из входа как есть: чужой id заводил строку, которая на всех
       // экранах показывалась пустым именем и разворачивалась в планы на чужую
       // точку. Проверка тут же, где и у остальных процедур планирования.
-      await requireAgent(db, ctx.tenant.id, input.agentId);
-      const [shop] = await ownShopIds(db, ctx.tenant.id, [input.shopId]);
+      await requireVisitor(db, ctx.tenant.id, input.agentId);
+      const [shop] = await openShopIds(db, ctx.tenant.id, [input.shopId]);
       if (!shop) throw new TRPCError({ code: "NOT_FOUND", message: "Магазин не найден в вашей организации" });
 
-      const [result] = await db.insert(visitSchedules).values({
+      // Два клика подряд или две открытые вкладки: клетка уже стоит — это не
+      // ошибка сервера, а то самое состояние, которого просили.
+      await db.insert(visitSchedules).values({
         tenantId: ctx.tenant.id,
         agentId: input.agentId,
         shopId: input.shopId,
         dayOfWeek: input.dayOfWeek,
         createdBy: ctx.user.id,
-      });
-      return { id: Number(result.insertId) };
+      }).onDuplicateKeyUpdate({ set: { active: true } });
+      const [row] = await db.select({ id: visitSchedules.id }).from(visitSchedules)
+        .where(and(eq(visitSchedules.tenantId, ctx.tenant.id), eq(visitSchedules.agentId, input.agentId), eq(visitSchedules.shopId, input.shopId), eq(visitSchedules.dayOfWeek, input.dayOfWeek)))
+        .limit(1);
+      return { id: Number(row?.id ?? 0) };
     }),
 
   /** Delete a schedule entry */
@@ -125,6 +125,7 @@ export const scheduleRouter = createRouter({
       */
       let created = 0;
       let skipped = 0;
+      const assigned: Assigned = new Map();
       for (const dow of new Set(schedules.map(s => s.dayOfWeek))) {
         const dowDays = days.filter(d => weekdayOf(d) === dow);
         if (dowDays.length === 0) continue;
@@ -132,12 +133,13 @@ export const scheduleRouter = createRouter({
           .filter(s => s.dayOfWeek === dow)
           .map(s => ({ agentId: s.agentId, shopId: s.shopId }));
         const r = await createVisitPlans(db, {
-          tenantId, createdBy: ctx.user.id, pairs, days: dowDays,
+          tenantId, createdBy: ctx.user.id, pairs, days: dowDays, assigned,
         });
         created += r.created;
         skipped += r.skipped;
       }
 
+      await tellAssigned(db, tenantId, assigned);
       return { created, skipped };
     }),
 
@@ -165,10 +167,7 @@ export const scheduleRouter = createRouter({
       const { start, end, days } = monthBounds(input.month);
 
       const [agents, grouped, templates] = await Promise.all([
-        db.select({ id: users.id, name: users.name }).from(users)
-          .where(and(eq(users.tenantId, tenantId), eq(users.role, "agent"), eq(users.status, "active")))
-          .orderBy(users.name)
-          .limit(500),
+        visitorsOf(db, tenantId),
         /*
           Свод, а не строки. Тридцать точек на тридцать дней — это девятьсот
           планов; экрану нужны числа по клеткам, и складывать их должна база.
@@ -214,6 +213,7 @@ export const scheduleRouter = createRouter({
         return {
           agentId: a.id,
           agentName: a.name,
+          active: true,
           templateShops: templateByAgent.get(a.id) ?? 0,
           planned: e?.planned ?? 0,
           visited: e?.visited ?? 0,
@@ -223,13 +223,16 @@ export const scheduleRouter = createRouter({
       });
 
       /*
-        Планы сотрудника, которого уже нет в списке агентов (уволен, сменил
-        роль), иначе исчезли бы из свода вместе с ним, и месяц не сходился бы
-        с дневным экраном. Он показывается отдельной строкой без имени.
+        Планы сотрудника, которого уже нет в списке (отключён, сменил роль),
+        иначе исчезли бы из свода вместе с ним, и месяц не сходился бы с
+        дневным экраном. Строка — с именем: чьи это визиты и кому их передать,
+        по прочерку не понять.
       */
-      for (const [agentId, e] of byAgent) {
-        if (rows.some(r => r.agentId === agentId)) continue;
-        rows.push({ agentId, agentName: "—", templateShops: 0, ...e });
+      const gone = [...byAgent.keys()].filter(id => !rows.some(r => r.agentId === id));
+      const names = gone.length === 0 ? [] : await db.select({ id: users.id, name: users.name }).from(users)
+        .where(and(eq(users.tenantId, tenantId), inArray(users.id, gone)));
+      for (const agentId of gone) {
+        rows.push({ agentId, agentName: names.find(n => n.id === agentId)?.name ?? "—", active: false, templateShops: 0, ...byAgent.get(agentId)! });
       }
 
       return {
@@ -272,7 +275,8 @@ export const scheduleRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const tenantId = ctx.tenant.id;
-      const agent = await requireAgent(db, tenantId, input.agentId);
+      const agent = await requireVisitor(db, tenantId, input.agentId);
+      const assigned: Assigned = new Map();
       const { days } = monthBounds(input.month);
       const monthDays = input.fromDay ? days.slice(input.fromDay - 1) : days;
       if (monthDays.length === 0) {
@@ -293,7 +297,7 @@ export const scheduleRouter = createRouter({
           throw new TRPCError({ code: "NOT_FOUND", message: "На этой территории нет действующих магазинов" });
         }
       } else if (input.shopIds?.length) {
-        shopIds = await ownShopIds(db, tenantId, input.shopIds);
+        shopIds = await openShopIds(db, tenantId, input.shopIds);
         if (shopIds.length === 0) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Ни один из выбранных магазинов не найден в вашей организации" });
         }
@@ -303,6 +307,7 @@ export const scheduleRouter = createRouter({
       if (shopIds.length === 0) {
         const template = await db.select({ shopId: visitSchedules.shopId, dayOfWeek: visitSchedules.dayOfWeek })
           .from(visitSchedules)
+          .innerJoin(shops, and(eq(shops.id, visitSchedules.shopId), eq(shops.tenantId, tenantId), eq(shops.status, "active")))
           .where(and(
             eq(visitSchedules.tenantId, tenantId),
             eq(visitSchedules.agentId, input.agentId),
@@ -330,11 +335,12 @@ export const scheduleRouter = createRouter({
           const r = await createVisitPlans(db, {
             tenantId, createdBy: ctx.user.id,
             pairs: dowShops.map(shopId => ({ agentId: input.agentId, shopId })),
-            days: dowDays,
+            days: dowDays, assigned,
           });
           created += r.created;
           skipped += r.skipped;
         }
+        await tellAssigned(db, tenantId, assigned);
         return {
           created, skipped,
           agentName: agent.name,
@@ -373,11 +379,12 @@ export const scheduleRouter = createRouter({
       const result = await createVisitPlans(db, {
         tenantId, createdBy: ctx.user.id,
         pairs: shopIds.map(shopId => ({ agentId: input.agentId, shopId })),
-        days: workDays,
+        days: workDays, assigned,
       });
+      await tellAssigned(db, tenantId, assigned);
 
       return {
-        ...result,
+        created: result.created, skipped: result.skipped,
         agentName: agent.name,
         shops: shopIds.length,
         days: workDays.length,
@@ -386,10 +393,13 @@ export const scheduleRouter = createRouter({
     }),
 
   /**
-   * Убрать из месяца незакрытые визиты.
+   * Убрать из месяца незакрытые визиты — с сегодняшнего дня.
    *
    * Только status = 'planned'. Посещённые и отказы — это уже история работы, и
    * стирать её кнопкой «очистить месяц» нельзя ни при какой ошибке в плане.
+   * Прошедшие незакрытые — тоже история: их не сделали. Стирались и они, и
+   * невыполненный план двадцатого числа превращался в выполненный целиком.
+   *
    * Ответ говорит, сколько строк осталось нетронутыми, чтобы «удалено 40 из
    * 300» не читалось как поломка.
    */
@@ -399,23 +409,19 @@ export const scheduleRouter = createRouter({
       const db = getDb();
       const tenantId = ctx.tenant.id;
       const { start, end } = monthBounds(input.month);
+      const today = businessToday();
+      const from = today > start ? today : start;
+      if (from > end) throw new TRPCError({ code: "BAD_REQUEST", message: "Месяц уже прошёл — его визиты остаются историей" });
 
-      const where = [
-        eq(dailyPlans.tenantId, tenantId),
-        eq(dailyPlans.status, "planned"),
-        sql`${dailyPlans.planDate} BETWEEN ${start} AND ${end}`,
-      ];
-      if (input.agentId) where.push(eq(dailyPlans.agentId, input.agentId));
+      const month = [eq(dailyPlans.tenantId, tenantId), sql`${dailyPlans.planDate} BETWEEN ${start} AND ${end}`];
+      if (input.agentId) month.push(eq(dailyPlans.agentId, input.agentId));
 
-      const [kept] = await db.select({ n: sql<number>`COUNT(*)` }).from(dailyPlans)
-        .where(and(
-          eq(dailyPlans.tenantId, tenantId),
-          sql`${dailyPlans.status} <> 'planned'`,
-          sql`${dailyPlans.planDate} BETWEEN ${start} AND ${end}`,
-          ...(input.agentId ? [eq(dailyPlans.agentId, input.agentId)] : []),
-        ));
-
-      const result = await db.delete(dailyPlans).where(and(...where));
-      return { deleted: affectedRows(result) ?? 0, kept: Number(kept?.n ?? 0) };
+      const result = await db.delete(dailyPlans)
+        .where(and(...month, eq(dailyPlans.status, "planned"), sql`${dailyPlans.planDate} >= ${from}`));
+      const deleted = affectedRows(result) ?? 0;
+      const [kept] = await db.select({ n: sql<number>`COUNT(*)` }).from(dailyPlans).where(and(...month));
+      // Сотни визитов одним нажатием — кто это сделал, должно быть видно.
+      await recordAudit(db, { ...auditActor(ctx), action: "plans.month_cleared", targetType: "user", targetId: input.agentId, meta: { month: input.month, count: deleted } });
+      return { deleted, kept: Number(kept?.n ?? 0) };
     }),
 });

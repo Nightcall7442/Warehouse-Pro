@@ -67,6 +67,7 @@ const KEY_LABEL: Record<string, Label> = {
   slug: { ru: "Код организации", uz: "Tashkilot kodi" }, extraUsers: { ru: "Доп. сотрудников", uz: "Qo'shimcha xodimlar" }, extraProducts: { ru: "Доп. товаров", uz: "Qo'shimcha tovarlar" },
   plan: { ru: "Тариф", uz: "Tarif" }, days: { ru: "Дней", uz: "Kun" }, filename: { ru: "Файл", uz: "Fayl" }, size: { ru: "Размер", uz: "Hajm" },
   deleted: { ru: "Удалено записей", uz: "O'chirilgan yozuvlar" }, retentionDays: { ru: "Хранить дней", uz: "Saqlash kunlari" },
+  visits: { ru: "Снято визитов", uz: "Olib tashlangan tashriflar" },
   month: { ru: "Месяц", uz: "Oy" }, monthStart: { ru: "Месяц", uz: "Oy" },
 };
 
@@ -106,6 +107,9 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
   "price_list.items_set": { ru: "Цены прайс-листа", uz: "Narxlar ro'yxati narxlari" },
   "payment.bank_confirm": { ru: "Безнал подтверждён выпиской", uz: "Naqdsiz to'lov ko'chirma bilan tasdiqlandi" },
   "return.status": { ru: "Возврат: смена статуса", uz: "Qaytarish: holat o'zgardi" },
+  "plans.moved": { ru: "Визиты перенесены или переданы", uz: "Tashriflar ko'chirildi yoki boshqaga berildi" },
+  "plans.removed": { ru: "Сняты запланированные визиты", uz: "Rejadagi tashriflar olib tashlandi" },
+  "plans.month_cleared": { ru: "Очищен месяц визитов", uz: "Oylik tashriflar tozalandi" },
   "shop.credit_limit_changed": { ru: "Изменён кредитный лимит магазина", uz: "Do'kon kredit limiti o'zgartirildi" },
   "shop.payment_grace_changed": { ru: "Изменена отсрочка оплаты магазина", uz: "Do'kon to'lov muddati o'zgartirildi" },
   "product.updated": { ru: "Обновлён товар", uz: "Tovar yangilandi" },

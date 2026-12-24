@@ -55,7 +55,12 @@ export function drizzleMock(overrides: DrizzleMock = {}): DrizzleMock {
   // The marker names match what helpers/mock-execute.ts reads back, so a suite
   // building an IN-list with sql.join still resolves to the right rows.
   const sqlTag = Object.assign(
-    (strings: TemplateStringsArray, ...values: unknown[]) => ({ __kind: "sql", strings, values }),
+    (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const marker = { __kind: "sql", strings, values };
+      // Не перечисляемый: сравнения метки целиком его не видят.
+      Object.defineProperty(marker, "mapWith", { value: () => marker });
+      return marker;
+    },
     {
       raw:  (str: unknown) => ({ __kind: "sql_raw", str }),
       join: (chunks: unknown[], separator?: unknown) => ({ __kind: "sql_join", chunks, separator }),

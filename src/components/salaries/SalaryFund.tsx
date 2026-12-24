@@ -44,6 +44,8 @@ export function SalaryFund({ totals, fmt, t }: { totals: SalaryTotals; fmt: Fmt;
         {/* Курьерские части — только когда они есть: без курьеров две нулевые строки сообщали бы ничего. */}
         {totals.delivery > 0 && <Part label={t("ЗА ДОСТАВКИ", "YETKAZISH UCHUN")} value={totals.delivery} total={totals.total} fmt={fmt} />}
         {totals.allowance > 0 && <Part label={t("ОБЕД И ДОРОЖНЫЕ", "TUSHLIK VA YO'L")} value={totals.allowance} total={totals.total} fmt={fmt} />}
+        {/* Без этой строки части не складывались в фонд: недостача и вычет уходили из итога молча. */}
+        {totals.held > 0 && <Part minus label={t("УДЕРЖАНО", "USHLAB QOLINDI")} value={totals.held} total={totals.total} fmt={fmt} />}
       </section>
     </div>
   );
@@ -72,11 +74,11 @@ function Legend({ dot, label, value, note, rest }: { dot?: string; label: string
 }
 
 /** Доля — полоской, а не процентом: три доли рядом сравниваются глазом, три числа приходится вычитать в уме. */
-function Part({ label, value, total, fmt }: { label: string; value: number; total: number; fmt: Fmt }) {
+function Part({ label, value, total, fmt, minus }: { label: string; value: number; total: number; fmt: Fmt; minus?: boolean }) {
   const pct = total > 0 ? Math.max(0, Math.min(100, (value / total) * 100)) : 0;
   return (
-    <div className="report-meter">
-      <span><span className="kpi-box-label">{label}</span><b>{fmt(value)}</b></span>
+    <div className="report-meter" data-minus={minus || undefined}>
+      <span><span className="kpi-box-label">{label}</span><b>{minus && "−"}{fmt(value)}</b></span>
       <i><b style={{ width: `${pct}%` }} /></i>
     </div>
   );

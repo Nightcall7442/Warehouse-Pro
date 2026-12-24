@@ -217,6 +217,7 @@ export default function CourierDeliveries() {
                 <div>
                   <p className="font-semibold">{order.orderNumber}</p>
                   <p className="text-sm text-secondary">{order.shopName}</p>
+                  {!isCourier && order.courierName && <p className="text-xs text-secondary">{t("Курьер", "Kuryer")}: {order.courierName}</p>}
                 </div>
                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${DELIVERY_STATUS_STYLES[order.deliveryStatus] ?? ""}`}>
                   {labelled(DELIVERY_STATUS_LABEL, order.deliveryStatus, lang)}
@@ -408,6 +409,7 @@ function DeliveryCard({
         <div>
           <p className="font-semibold">{order.orderNumber}</p>
           <p className="text-sm text-secondary">{order.shopName}</p>
+          {!canAct && order.courierName && <p className="text-xs text-secondary">{t("Курьер", "Kuryer")}: {order.courierName}</p>}
         </div>
         <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${DELIVERY_STATUS_STYLES[order.deliveryStatus] ?? ""}`}>
           {labelled(DELIVERY_STATUS_LABEL, order.deliveryStatus, lang)}

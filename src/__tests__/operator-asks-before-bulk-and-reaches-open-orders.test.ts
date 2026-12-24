@@ -29,7 +29,7 @@ describe("массовая смена статуса спрашивает", () =
   it("перед bulkUpdateStatus стоит confirm с числом заказов и целевым статусом", () => {
     expect(block, "смена статуса снова идёт без вопроса").toContain("await confirm({");
     expect(block).toContain("labelled(ORDER_STATUS_LABEL, newStatus, lang)");
-    expect(block).toMatch(/\$\{ids\.length\} заказ\(ов\) в «\$\{label\}»/);
+    expect(block).toMatch(/\$\{ids\.length\} \$\{plural\(ids\.length, "заказ", "заказа", "заказов"\)\} в «\$\{label\}»/);
     expect(block, "mutate не за подтверждением").toMatch(/if \(ok\) bulkUpdateStatus\.mutate/);
   });
 });

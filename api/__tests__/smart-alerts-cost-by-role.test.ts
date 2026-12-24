@@ -7,7 +7,7 @@
  * супервайзер узнавал её с главной, хотя на экране сроков её не видел.
  */
 import { describe, it, expect } from "vitest";
-import { expiredStockMessage } from "../services/NotificationService";
+import { expiredStockMessage } from "../services/smart-alerts";
 
 const ru = (r: string) => r;
 const uz = (_r: string, u: string) => u;

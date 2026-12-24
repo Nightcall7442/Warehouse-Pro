@@ -101,6 +101,10 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "price_list.items_set":            { icon: Tag, gradient: PRIMARY },
   "payment.bank_confirm":            { icon: Wallet, gradient: SUCCESS },
   "return.status":                   { icon: Undo2, gradient: WARNING },
+  // Визиты
+  "plans.moved":                     { icon: ClipboardList, gradient: PRIMARY },
+  "plans.removed":                   { icon: Trash2, gradient: WARNING },
+  "plans.month_cleared":             { icon: Trash2, gradient: DANGER },
   // Магазины и цены
   "shop.credit_limit_changed":       { icon: Store, gradient: WARNING },
   "shop.payment_grace_changed":      { icon: Store, gradient: WARNING },
