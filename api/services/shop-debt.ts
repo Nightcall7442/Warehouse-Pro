@@ -1,4 +1,5 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { returns } from "@db/schema";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -53,6 +54,13 @@ export const RETURNED_ON_ORDER = sql`COALESCE((
   SELECT SUM(CAST(r.total_amount AS DECIMAL(15,2))) FROM returns r
   WHERE r.order_id = o.id AND r.tenant_id = o.tenant_id AND r.status = 'completed'
 ), 0)`;
+
+/** То же правило для одного заказа — его карточке. */
+export async function returnedForOrder(db: Pick<Db, "select">, tenantId: number, orderId: number): Promise<number> {
+  const rows = await db.select({ amount: returns.totalAmount }).from(returns)
+    .where(and(eq(returns.orderId, orderId), eq(returns.tenantId, tenantId), eq(returns.status, "completed")));
+  return rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+}
 
 /**
  * `shops.debt` is a cached running balance, and for a long time every caller

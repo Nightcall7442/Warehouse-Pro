@@ -2,6 +2,7 @@ import { eq, and, or, asc, desc, sql, isNull, isNotNull, inArray, type SQL, type
 import { alias } from "drizzle-orm/mysql-core";
 import { paidForOrder } from "./payment";
 import { failuresOfOrder } from "./delivery-failures";
+import { returnedForOrder } from "./shop-debt";
 import { orders, orderItems, shops, users, products, payments, orderAdjustments, territories, priceLists } from "@db/schema";
 import { OPEN_ORDER_STATUSES, CLOSED_ORDER_STATUSES } from "../lib/order-status";
 import type { Db, OrderViewer } from "./order-shared";
@@ -9,6 +10,7 @@ import { couriers, viewerScope } from "./order-shared";
 import { orderMatches } from "../lib/order-search";
 import type { OrderSortKey, OrderSortDir } from "@contracts/order-list";
 import { sinceDay, untilDay } from "../lib/date-range";
+import { photoRef } from "../lib/photo-url";
 
 /*
   opts обязателен, а не необязателен.
@@ -232,7 +234,7 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
     .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt), ...scope)).limit(1);
   if (!order) return null;
 
-  const [items, [shop], [agent], [courier], deliveryFailures] = await Promise.all([
+  const [items, [shop], [agent], [courier], deliveryFailures, broughtBack] = await Promise.all([
     db.select({
       id: orderItems.id, productId: orderItems.productId, quantity: orderItems.quantity,
       unitPrice: orderItems.unitPrice, subtotal: orderItems.subtotal,
@@ -241,10 +243,12 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
       productName: products.name, productCode: products.code, unit: products.unit,
       // Ставка НДС товара — для «в т.ч. НДС» в накладной (contracts/tax-requisites.ts).
       vatRate: products.vatRate,
+      // Товар в строке узнают по снимку быстрее, чем по названию.
+      photoUrl: photoRef("product", products.id, products.photoUrl, products.updatedAt),
     }).from(orderItems)
       .innerJoin(products, and(eq(orderItems.productId, products.id), eq(products.tenantId, tenantId)))
       .where(eq(orderItems.orderId, orderId)),
-    db.select({ id: shops.id, name: shops.name, address: shops.address, city: shops.city, phone: shops.phone, debt: shops.debt, ownerName: shops.ownerName, territoryName: territories.name, taxId: shops.taxId })
+    db.select({ id: shops.id, name: shops.name, address: shops.address, city: shops.city, phone: shops.phone, debt: shops.debt, ownerName: shops.ownerName, territoryName: territories.name, taxId: shops.taxId, photoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt), gpsLat: shops.gpsLat, gpsLng: shops.gpsLng })
       .from(shops)
       .leftJoin(territories, eq(shops.territoryId, territories.id))
       .where(and(eq(shops.id, order.shopId), eq(shops.tenantId, tenantId))).limit(1),
@@ -255,13 +259,17 @@ export async function getById(db: Db, tenantId: number, orderId: number, viewer:
       ? db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, order.courierId)).limit(1)
       : Promise.resolve([]),
     failuresOfOrder(db, tenantId, orderId),
+    returnedForOrder(db, tenantId, orderId),
   ]);
 
   // Предоплата: телефон курьера берёт только остаток. Без этого поля он слал
   // полную сумму, и «Оплачен полностью» отклонялся сверкой с остатком.
   const paidTotal = (await paidForOrder(db, tenantId, orderId)).toFixed(2);
+  // Проведённый возврат тоже уменьшает то, что осталось заплатить: «сумма минус
+  // оплачено» просила бы с магазина деньги за товар, который он уже вернул.
+  const returnedTotal = broughtBack.toFixed(2);
 
-  return { ...order, items, paidTotal, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null, deliveryFailures };
+  return { ...order, items, paidTotal, returnedTotal, shop: shop ?? null, shopName: shop?.name ?? null, agent: agent ?? null, courier: courier ?? null, deliveryFailures };
 }
 
 export async function myOrders(db: Db, tenantId: number, agentId: number) {

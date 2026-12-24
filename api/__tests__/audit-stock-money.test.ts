@@ -61,7 +61,7 @@ vi.mock("../services/stock-ledger", async (importOriginal) => {
     Object.keys(actual).map(name => [name, vi.fn(async () => (name === "expiredByProduct" ? new Map() : undefined))]),
   );
 });
-vi.mock("../services/shop-debt", () => ({ recalcShopDebt: vi.fn(async () => {}) }));
+vi.mock("../services/shop-debt", () => ({ recalcShopDebt: vi.fn(async () => {}), returnedForOrder: vi.fn(async () => 0) }));
 vi.mock("../services/push-service", () => ({
   sendPushToUser: vi.fn(async () => {}),
   sendPushToRole: vi.fn(async () => {}),
