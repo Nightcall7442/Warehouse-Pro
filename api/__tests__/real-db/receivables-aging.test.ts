@@ -37,6 +37,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import * as schema from "@db/schema";
 import { receivablesAging, AGE_BUCKETS } from "../../services/receivables";
+import { recalcShopDebt } from "../../services/shop-debt";
 import {
   hasRealDb, connectRealDb, closeRealDb, truncateAll, seed,
   type ServiceDb, type Seeded,
@@ -55,6 +56,16 @@ describeIf("старение долга магазинов на настояще
   beforeAll(async () => { db = await connectRealDb(); });
   afterAll(async () => { await closeRealDb(); });
   beforeEach(async () => { await truncateAll(); s = await seed(); });
+
+  /*
+    Долг магазина — как в жизни: его пересчитывает каждое действие с заказом и
+    с деньгами. Корзины отчёта не бывают больше этого числа, поэтому магазин с
+    заказами в долг и нулём на карточке вышел бы пустым — но в программе такого
+    магазина и нет, он получался только здесь.
+  */
+  async function recount(tenantId = s.tenantId, shopId = s.shopId) {
+    await db.transaction(async (tx) => { await recalcShopDebt(tx as never, tenantId, shopId); });
+  }
 
   /** Заказ в долг с заданным возрастом. Возвращает его номер. */
   async function debtOrder(opts: {
@@ -84,6 +95,7 @@ describeIf("старение долга магазинов на настояще
         receivedAt: new Date(),
       } as never);
     }
+    await recount(opts.tenantId, opts.shopId);
     return orderId;
   }
 
@@ -145,8 +157,7 @@ describeIf("старение долга магазинов на настояще
       amount: "200.00", type: "debt", paymentMethod: "cash",
     } as never);
 
-    const { recalcShopDebt } = await import("../../services/shop-debt");
-    await db.transaction(async (tx) => { await recalcShopDebt(tx as never, s.tenantId, s.shopId); });
+    await recount();
 
     const out = await receivablesAging(db, s.tenantId);
     const shop = out.shops.find(x => x.shopId === s.shopId)!;
@@ -155,6 +166,27 @@ describeIf("старение долга магазинов на настояще
     expect(shop.buckets.d8_30).toBe(300);
     expect(shop.unattributed).toBe(200);
     expect(sumBuckets(shop.buckets) + shop.unattributed).toBe(shop.debt);
+  });
+
+  it("оплата без заказа уменьшает свежий долг, и корзины не больше целого", async () => {
+    /*
+      Магазин внёс 250, не назвав заказ. Без среза отчёт показал бы 500 в
+      корзинах при долге 250. Какой заказ закрыт — неизвестно, поэтому старое
+      остаётся: показать долг старше, чем он есть, безопаснее, чем спрятать.
+    */
+    await debtOrder({ days: 10, total: "300.00" });
+    await debtOrder({ days: 45, total: "200.00" });
+    await db.insert(schema.payments).values({
+      tenantId: s.tenantId, shopId: s.shopId, orderId: null,
+      amount: "250.00", type: "payment", paymentMethod: "cash", receivedAt: new Date(),
+    } as never);
+    await recount();
+
+    const shop = (await receivablesAging(db, s.tenantId)).shops.find(x => x.shopId === s.shopId)!;
+    expect(shop.debt).toBe(250);
+    expect(shop.buckets.d8_30).toBe(50);
+    expect(shop.buckets.d31_60).toBe(200);
+    expect(shop.unattributed).toBe(0);
   });
 
   it("заказ, возвращённый в работу, не молодеет", async () => {
