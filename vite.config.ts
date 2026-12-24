@@ -99,9 +99,12 @@ export default defineConfig({
         globPatterns:             ["**/*.{js,css,html,json,png,svg,ico}"],
         cleanupOutdatedCaches:    true,
         clientsClaim:             true,
-        // skipWaiting снят: новая версия ждёт нажатия «Обновить». Сообщение
-        // SKIP_WAITING ей шлёт updateServiceWorker(true) из UpdatePrompt.
+        // skipWaiting снят: когда включить новую версию, решает страница
+        // (src/lib/app-update.ts) — она и шлёт сообщение SKIP_WAITING.
         skipWaiting:              false,
+        // Помощь страницам, собранным до 24.12.2026: сами они обновляются
+        // только по кнопке. Подробно — в самом файле.
+        importScripts:            ["/first-update-sw.js"],
         runtimeCaching: [
           // P0-12 FIX: Do not cache tRPC responses — sensitive tenant/user data must not persist in Cache Storage
           {

@@ -1,8 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
+import { SectionNotice } from "@/components/SectionNotice";
 import { Printer, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, AlertTriangle, Loader2, Wallet } from "lucide-react";
 import { trpc } from "@/providers/trpc";
-import { notify } from "@/lib/toast";
 import { printBatchInvoices, type BatchOrderData, type BatchPrintOptions } from "@/lib/documents";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { useTranslate } from "@/i18n";
@@ -45,11 +45,15 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
 
   const batchMutation = trpc.order.batchPrintInvoices.useMutation();
 
-  const { company, currency, footerNote, isReady, invoice } = useSellerCompany();
+  const { company, currency, footerNote, invoice, whyNot, isLoading: companyLoading, retry: retryCompany } = useSellerCompany();
 
   const [result, setResult] = useState<{ orders: BatchOrderData[] } | null>(null);
+  // Отказ — в самом окне: раньше сообщение гасло через пару секунд, а в окне
+  // так и крутилось «Формируется…».
+  const [failed, setFailed] = useState<string | null>(null);
 
   const handleGenerate = async () => {
+    setFailed(null);
     try {
       const res = await batchMutation.mutateAsync({
         orderIds,
@@ -58,7 +62,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
       });
       setResult(res as { orders: BatchOrderData[] });
     } catch (e) {
-      notify.error(errorText(e, t("Не удалось подготовить накладные", "Yuk xatlarini tayyorlab bo'lmadi")));
+      setFailed(errorText(e, t("Не удалось подготовить накладные", "Yuk xatlarini tayyorlab bo'lmadi")));
     }
   };
 
@@ -118,7 +122,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
           {/* Пока реквизиты не прочитаны, печатать нельзя: в шапке накладной
               стояло бы «Warehouse Pro» — имя поставщика системы на бумаге,
               которую арендатор отдаёт своему покупателю. */}
-          <button type="button" onClick={handlePrint} disabled={!result || !isReady} className="neo-btn-primary flex-1 h-12 text-sm">
+          <button type="button" onClick={handlePrint} disabled={!result || !!whyNot} className="neo-btn-primary flex-1 h-12 text-sm" data-testid="invoices-print">
             <Printer size={16} />{t("Печать", "Chop etish")}
           </button>
           <button type="button" onClick={() => onOpenChange(false)} className="neo-btn flex-1 h-12 text-sm">
@@ -127,6 +131,8 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
         </>
       }
     >
+      {whyNot && !companyLoading && <SectionNotice kind="error" message={t(whyNot.ru, whyNot.uz)} onRetry={retryCompany} />}
+      {failed ? <SectionNotice kind="error" message={failed} onRetry={() => { void handleGenerate(); }} /> : <>
       <div>
         <p className={modalSectionLabel}>{t("Тип документа", "Hujjat turi")}</p>
         <div className="grid grid-cols-2 gap-3">
@@ -332,6 +338,7 @@ export function InvoicePrintModal({ open, onOpenChange, orderIds, onDone }: Prop
              "Fayl olish uchun chop etish oynasida «PDF sifatida saqlash» printerini tanlang.")}
         </p>
       </div>
+      </>}
     </AppModal>
   );
 }

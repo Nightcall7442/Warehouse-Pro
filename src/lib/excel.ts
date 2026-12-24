@@ -7,6 +7,7 @@
 import { movementKind, movementDocument, movementNote } from "@/lib/stock-movement-text";
 import { formatQty } from "@/lib/format";
 import { notify } from "@/lib/toast";
+import { loadExcelJs } from "@/lib/excel-library";
 import { bizDateText, bizDateTimeText } from "@/lib/business-time";
 import { tt } from "@/i18n";
 import { unitShort } from "@/lib/units";
@@ -161,7 +162,7 @@ export async function exportToExcel(
   // Библиотека (~900 КБ) грузится по нажатию, а не вместе со страницей:
   // статический import ставил её в предзагрузку каждой страницы с кнопкой
   // выгрузки — агент качал её, открывая «KPI» или «Магазины» на телефоне.
-  const ExcelJS = (await import("exceljs")).default;
+  const ExcelJS = await loadExcelJs();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(sheetName);
   const headers = Object.keys(rows[0]);

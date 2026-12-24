@@ -11,6 +11,8 @@ export default defineConfig({
       "@contracts": path.resolve(root, "contracts"),
       "@db":        path.resolve(root, "db"),
       "db":         path.resolve(root, "db"),
+      // Этот модуль подставляет плагин PWA при сборке; в тестах его нет.
+      "virtual:pwa-register/react": path.resolve(root, "src/__tests__/helpers/pwa-register.ts"),
     },
   },
   test: {
