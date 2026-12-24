@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { IMPORT_MAX_ROWS } from "@contracts/import-limits";
+import { IMPORT_MAX_UNZIPPED, readTable } from "../lib/import-file";
 import { zipDeclaredSize } from "../lib/zip-declared-size";
 
 /**
@@ -16,7 +18,7 @@ import { zipDeclaredSize } from "../lib/zip-declared-size";
  *    не больше предела.
  *
  * Нарочная поломка: верни `app.use(bodyLimit(...))` ниже
- * `registerStripeWebhook(app)` — упадёт «предел до маршрутов»; в parseFile
+ * `registerStripeWebhook(app)` — упадёт «предел до маршрутов»; в import-file
  * убери проверку `declared > IMPORT_MAX_UNZIPPED` — упадёт «бомба».
  */
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
@@ -69,11 +71,16 @@ describe("импорт: оглавление архива до распаков�
     expect(zipDeclaredSize(Buffer.from("PK not really"))).toBeNull();
     expect(zipDeclaredSize(Buffer.alloc(5))).toBeNull();
   });
-  it("parseFile сверяет оглавление и режет base64 и строки", () => {
+  it("бомба отвергается до распаковки, а base64 режется на входе обеих ручек", async () => {
+    const bomb = zipWithDeclared(IMPORT_MAX_UNZIPPED + 1).toString("base64");
+    await expect(readTable(bomb, () => 1)).rejects.toThrow("Файл слишком большой для импорта");
     const src = read("api/import-router.ts");
-    expect(src).toContain("const declared = zipDeclaredSize(bytes);");
-    expect(src).toContain("declared > IMPORT_MAX_UNZIPPED");
-    expect(src.match(/base64: z\.string\(\)\.max\(IMPORT_MAX_BASE64\)/g)?.length, "base64 без предела в одной из ручек").toBe(2);
-    expect(src.match(/rows\.length > IMPORT_MAX_ROWS/g)?.length, "предел строк не в обоих разборах").toBe(2);
+    expect(src).toContain("base64: z.string().max(IMPORT_MAX_BASE64)");
+    expect(src.match(/\.input\(fileInput\)/g)?.length, "одна из ручек принимает файл без предела").toBe(2);
+    expect(src.match(/base64: z/g)?.length).toBe(1);
+  });
+  it("строк больше предела — отказ с числами, а не часовая загрузка", async () => {
+    const file = Buffer.from("Название\n" + "Хлеб\n".repeat(IMPORT_MAX_ROWS + 1)).toString("base64");
+    await expect(readTable(file, h => Number(h[0] === "Название"))).rejects.toThrow(`Слишком много строк: ${IMPORT_MAX_ROWS + 1}, предел ${IMPORT_MAX_ROWS}`);
   });
 });

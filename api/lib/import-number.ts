@@ -19,6 +19,12 @@
     · несколько точек — разряды («1.200.000»), одна — десятичная;
     · «сум», «so'm», «UZS», «$» по краям не мешают.
 
+  Три цифры после единственного знака — «150.000», «1,250» — читаются по тому,
+  что лежит в столбце:
+    · money  — всегда разряды: тысячных долей сума не бывает, а «150.000» в
+      цене становились ста пятьюдесятью сумами;
+    · decimal — всегда доли: «1,250» в весе бутылки — кило с четвертью.
+
   Пустая ячейка — undefined (не указано), неразборчивая — null: её надо
   назвать человеку строкой ошибки, а не положить нулём.
 */
@@ -26,16 +32,18 @@ import type { CellValue } from "exceljs";
 
 const CURRENCY = /(сум|сўм|so['\u02bb\u2019`]?m|uzs|руб|₽|\$|usd)\.?/gi;
 
-export function parseImportNumber(raw: CellValue | undefined): number | null | undefined {
+export type NumberStyle = "auto" | "money" | "decimal";
+
+export function parseImportNumber(raw: CellValue | undefined, style: NumberStyle = "auto"): number | null | undefined {
   if (raw === null || raw === undefined) return undefined;
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
   if (typeof raw === "boolean" || raw instanceof Date) return null;
   if (typeof raw === "object") {
     // Формула: exceljs отдаёт { formula, result }; богатый текст — { richText }.
     const o = raw as { result?: unknown; richText?: Array<{ text: string }>; text?: unknown };
-    if ("result" in o) return parseImportNumber(o.result as CellValue);
-    if (Array.isArray(o.richText)) return parseImportNumber(o.richText.map(r => r.text).join(""));
-    if (typeof o.text === "string") return parseImportNumber(o.text);
+    if ("result" in o) return parseImportNumber(o.result as CellValue, style);
+    if (Array.isArray(o.richText)) return parseImportNumber(o.richText.map(r => r.text).join(""), style);
+    if (typeof o.text === "string") return parseImportNumber(o.text, style);
     return null;
   }
 
@@ -58,7 +66,7 @@ export function parseImportNumber(raw: CellValue | undefined): number | null | u
     normalized = intPart.split(thou).join("") + "." + frac;
   } else if (lastComma >= 0) {
     const parts = s.split(",");
-    const groupsOfThree = parts.slice(1).every(p => p.length === 3) && parts[0] !== "0" && parts[0] !== "";
+    const groupsOfThree = style !== "decimal" && parts.slice(1).every(p => p.length === 3) && parts[0] !== "0" && parts[0] !== "";
     if (parts.length > 2) {
       if (!groupsOfThree) return null;
       normalized = parts.join("");
@@ -71,7 +79,7 @@ export function parseImportNumber(raw: CellValue | undefined): number | null | u
       if (!parts.slice(1).every(p => p.length === 3)) return null;
       normalized = parts.join("");
     } else {
-      normalized = s;
+      normalized = style === "money" && /^[1-9]\d{0,2}\.\d{3}$/.test(s) ? parts.join("") : s;
     }
   } else {
     normalized = s;

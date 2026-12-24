@@ -12,7 +12,7 @@ import {
   User, Package, Settings, AlertTriangle, Key,
   RefreshCw, Download,
   ShoppingCart, CreditCard, Store, Building2, Truck, ClipboardList,
-  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck, Users,
+  Undo2, Printer, Tag, Database, Wallet, Boxes, Trash2, ClipboardCheck, Link2, ShieldCheck, Users, FileUp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { notify } from "@/lib/toast";
@@ -111,6 +111,8 @@ const ACTION_CONFIG: Record<string, { icon: LucideIcon; gradient: string }> = {
   "shop.payment_grace_changed":      { icon: Store, gradient: WARNING },
   "product.updated":                 { icon: Tag, gradient: PRIMARY },
   "product.deleted":                 { icon: Trash2, gradient: DANGER },
+  "product.imported":                { icon: FileUp, gradient: PRIMARY },
+  "shop.imported":                   { icon: FileUp, gradient: PRIMARY },
   "product.category_renamed":        { icon: Tag, gradient: PRIMARY },
   "product.category_deleted":        { icon: Trash2, gradient: WARNING },
   "price_list.item_set":             { icon: Tag, gradient: PRIMARY },

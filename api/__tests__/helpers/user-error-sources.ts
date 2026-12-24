@@ -212,12 +212,8 @@ export function collectMessageSites(dirs: string[], root: string): MessageSite[]
           }
         }
       }
-      /*
-        badRequest("…") — тот же TRPCError через lib/errors. Читается пока в трёх
-        местах: в остальных файлах с badRequest есть непереведённые отказы, и
-        включать их сюда надо вместе с переводом.
-      */
-      if (/services\/(van|stock-transfer|courier-late-mark|visit-changes)/.test(rel) && ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "badRequest" && n.arguments[0]) {
+      // badRequest("…") — тот же TRPCError через lib/errors.
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "badRequest" && n.arguments[0]) {
         const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
         const { forms, unresolved } = evaluate(n.arguments[0], consts, sf);
         sites.push({ file: rel, line, kind: "trpc", code: "BAD_REQUEST", forms, unresolved });

@@ -59,7 +59,7 @@ const KEY_LABEL: Record<string, Label> = {
   // текст
   reason: { ru: "Причина", uz: "Sabab" }, comment: { ru: "Комментарий", uz: "Izoh" }, note: { ru: "Примечание", uz: "Eslatma" }, notes: { ru: "Примечание", uz: "Eslatma" },
   changes: { ru: "Изменения", uz: "O'zgarishlar" }, changed: { ru: "Изменено", uz: "O'zgartirildi" }, fields: { ru: "Поля", uz: "Maydonlar" },
-  updated: { ru: "Обновлено", uz: "Yangilandi" }, failed: { ru: "Не удалось", uz: "Bajarilmadi" }, applied: { ru: "Применено", uz: "Qo'llanildi" },
+  updated: { ru: "Обновлено", uz: "Yangilandi" }, failed: { ru: "Не удалось", uz: "Bajarilmadi" }, added: { ru: "Новых", uz: "Yangi" }, repeated: { ru: "Уже было", uz: "Allaqachon bor edi" }, applied: { ru: "Применено", uz: "Qo'llanildi" },
   // ключи, интеграции, платформа
   url: { ru: "Адрес", uz: "Manzil" }, username: { ru: "Логин", uz: "Login" }, preset: { ru: "Конфигурация", uz: "Konfiguratsiya" },
   enabled: { ru: "Включено", uz: "Yoqilgan" }, intervalMinutes: { ru: "Интервал, мин", uz: "Interval, daq" },
@@ -115,6 +115,8 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
   "shop.payment_grace_changed": { ru: "Изменена отсрочка оплаты магазина", uz: "Do'kon to'lov muddati o'zgartirildi" },
   "product.updated": { ru: "Обновлён товар", uz: "Tovar yangilandi" },
   "product.deleted": { ru: "Удалён товар", uz: "Tovar o'chirildi" },
+  "product.imported": { ru: "Загружены товары из файла", uz: "Fayldan mahsulotlar yuklandi" },
+  "shop.imported": { ru: "Загружены магазины из файла", uz: "Fayldan do'konlar yuklandi" },
   "product.category_renamed": { ru: "Переименована категория", uz: "Kategoriya nomi o'zgartirildi" },
   "product.category_deleted": { ru: "Удалена категория", uz: "Kategoriya o'chirildi" },
   "price_list.item_set": { ru: "Цена в прайс-листе", uz: "Narxlar ro'yxatida narx" },

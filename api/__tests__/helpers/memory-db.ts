@@ -32,8 +32,8 @@ function toSqlite(q: string): string {
     .replace(/\bDATE\(([\w`.]+) \+ INTERVAL 5 HOUR\)/g, "DATE($1, '+5 hours')")
     .replace(/\((COALESCE\([^()]*\)|[^()]+) \+ INTERVAL 5 HOUR\)/g, "datetime($1, '+5 hours')")
     .replace(/(datetime\([^()]*\)|[\w`.]+) - INTERVAL 5 HOUR/g, "datetime($1, '-5 hours')")
-    .replace(/ for update$/i, "") // SQLite замков строк не знает
-    .replace(/ on duplicate key update /i, " ON CONFLICT DO UPDATE SET ")
+    .replace(/\s+for update\s*$/i, "") // SQLite замков строк не знает
+    .replace(/\s+on duplicate key update\s+/i, " ON CONFLICT DO UPDATE SET ")
     .replace(/^(\s*UPDATE \w+) (\w)(\s+SET) \2\./i, "$1 AS $2$3 "); // у SQLite слева от «=» — имя без псевдонима
 }
 
