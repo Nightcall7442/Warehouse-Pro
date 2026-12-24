@@ -139,7 +139,7 @@ describe("деталь за деталью", () => {
     expect(read("src/pages/OrderDetail.tsx")).toContain("<OrderPipeline status={order.status}");
     const steps = read("src/components/orders/Steps.tsx");
     expect(steps).toContain('data-testid="phone-steps"');
-    expect(steps).toContain("`ШАГ ${current} ИЗ ${total}`");
+    expect(steps).toContain("`Шаг ${current} из ${total}`");
   });
   it("стрелка шапки на шагах мастера — шаг назад, а не выход из заказа", () => {
     expect(LAYOUT).toContain('location.pathname.startsWith("/orders/new/") ? navigate(-1) : navigate(meta.parentPath!)');

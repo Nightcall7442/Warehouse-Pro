@@ -104,7 +104,7 @@ describe("«Нормы»", () => {
   it("на декабрь не завели — видна ноябрьская; правка заводит декабрьскую целиком", () => {
     open({ data: [norm(10, { since: "2026-11-01" })] });
     expect(row("Ахмад").textContent).toContain("действует норма за ноябрь 2026");
-    expect((field("Ахмад", 0) as HTMLInputElement).value).toBe("50000000");
+    expect((field("Ахмад", 0) as HTMLInputElement).value.replace(/\s/g, "")).toBe("50000000");
     expect(row("Сардор").textContent).toContain("нормы нет");
     type("Ахмад", 0, "60000000");
     save();

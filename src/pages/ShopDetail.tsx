@@ -72,7 +72,7 @@ export function PaymentModal({ shopId, shopName, onClose }: { shopId: number; sh
     { val: "debt",    labelRu: "Начисление — увеличивает", labelUz: "Hisoblash — oshiradi" },
   ] as const;
   const methods = [
-    { val: "cash", ru: "Наличные", uz: "Naqd" }, { val: "card", ru: "Карта", uz: "Karta" }, { val: "transfer", ru: "Перевод", uz: "O'tkazma" },
+    { val: "cash", ru: "Наличные", uz: "Naqd" }, { val: "card", ru: "Карта", uz: "Karta" }, { val: "transfer", ru: "Перечисление", uz: "O'tkazma" },
   ] as const;
   const pick = (active: boolean) => `py-2.5 px-3 rounded-lg border text-xs font-medium text-left transition-all ${active ? "border-primary bg-primary/10 text-primary" : "border-border-subtle text-secondary hover:border-border-strong"}`;
 

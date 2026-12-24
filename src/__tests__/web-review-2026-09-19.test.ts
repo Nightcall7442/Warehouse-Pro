@@ -63,9 +63,9 @@ describe("числа и подписи", () => {
   });
 
   it("KPI: длинная сумма не наезжает на кольцо — minWidth 0 и короткая форма денег", () => {
-    const kpi = read("pages/AgentKpi.tsx");
-    expect(kpi).toContain("<div style={{ flex: 1, minWidth: 0 }}>");
-    expect(kpi).toContain("value={fmt(totalRevenue, true)}");
+    // Плитка теперь общая: место под число задаёт она, сумму короткой делает Amount.
+    expect(read("components/StatTile.tsx")).toContain('<span className="block" style={{ minWidth: 0 }}>');
+    expect(read("components/kpi/TeamKpiView.tsx")).toContain("value={<Amount value={totalRevenue} short />}");
   });
 
   it("отчёты: даты оси — «21.08», не «2026-08-21»", () => {

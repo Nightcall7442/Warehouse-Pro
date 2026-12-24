@@ -43,7 +43,7 @@ const STATUS_CHIPS = [
 const PAYMENT_CHIPS = [
   { value: "cash", labelRu: "Наличные", labelUz: "Naqd" },
   { value: "card", labelRu: "Карта", labelUz: "Karta" },
-  { value: "transfer", labelRu: "Перевод", labelUz: "O'tkazma" },
+  { value: "transfer", labelRu: "Перечисление", labelUz: "O'tkazma" },
   { value: "debt", labelRu: "В долг", labelUz: "Qarzga" },
 ];
 

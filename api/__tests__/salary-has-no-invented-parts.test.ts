@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { kpiScreen } from "./helpers/kpi-screen";
 
 /**
  * В зарплате нет слагаемых, которых никто не назначал.
@@ -63,8 +64,8 @@ describe("премии в зарплате нет", () => {
   });
 
   it("экраны её не показывают", () => {
-    for (const p of ["src/pages/AgentKpi.tsx", "src/pages/Salaries.tsx"]) {
-      const src = strip(read(p));
+    for (const [p, text] of [["показатели", kpiScreen()], ["зарплаты", read("src/pages/Salaries.tsx")]]) {
+      const src = strip(text);
       expect(src, `${p}: премия вернулась на экран`).not.toMatch(/bonusAmount|Бонус|ПРЕМИИ/);
     }
   });
@@ -105,6 +106,6 @@ describe("балл KPI остался", () => {
     // Премия ушла, а оценка работы — нет: по ней смотрят, как человек
     // работает, просто денег она больше не двигает.
     expect(KPI).toContain("kpiScore: kpi.kpiScore");
-    expect(strip(read("src/pages/AgentKpi.tsx"))).toContain("salary.kpiScore");
+    expect(strip(kpiScreen())).toContain("salary.kpiScore");
   });
 });

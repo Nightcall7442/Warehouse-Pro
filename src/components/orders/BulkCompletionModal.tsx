@@ -82,7 +82,7 @@ function orderTotalAfterReturns(order: BulkOrder, returns: Record<number, number
 const PM_OPTIONS = [
   { value: "cash" as const, icon: Banknote, ru: "Наличные", uz: "Naqd" },
   { value: "card" as const, icon: CreditCard, ru: "Карта", uz: "Karta" },
-  { value: "transfer" as const, icon: Repeat, ru: "Перевод", uz: "O'tkazma" },
+  { value: "transfer" as const, icon: Repeat, ru: "Перечисление", uz: "O'tkazma" },
 ];
 
 export function BulkCompletionModal({ open, onClose, orders, currency, saving, onSave }: Props) {

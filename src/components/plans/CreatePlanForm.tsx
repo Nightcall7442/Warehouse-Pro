@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { CalendarPlus, Loader2, X } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/plural";
 import { format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SectionCard } from "@/components/SectionCard";
+import type { Lang } from "@/i18n";
 import { visitorOptions } from "./visitors";
 
 /** Пустой набор одной ссылкой: новый Set в каждой отрисовке ломал бы сравнения. */
 const EMPTY_SET: ReadonlySet<number> = new Set<number>();
 
-/** Поставить визиты одному сотруднику на один день: территория целиком или по галочкам. */
-export function CreatePlanForm({ date, onDone, lang }: { date: string; onDone: () => void; lang: "ru" | "uz" }) {
+/** Новый план на один день: сотрудник, территория и какие из её магазинов. */
+export function CreatePlanForm({ date, onDone, lang }: { date: string; onDone: () => void; lang: Lang }) {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const [agentId, setAgentId] = useState(0);
   const [territoryId, setTerritoryId] = useState(0);
@@ -98,111 +101,70 @@ export function CreatePlanForm({ date, onDone, lang }: { date: string; onDone: (
     });
   };
 
+  const shopsWord = (n: number) => t(plural(n, "магазин", "магазина", "магазинов"), "do'kon");
+
   return (
-    <div className="neo-card" style={{ padding: "24px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
-        <h3 style={{ fontSize: "16px", fontWeight: 700, color: "var(--color-text-primary)", margin: 0, letterSpacing: "-0.01em" }}>
-          {t("Новый план визита", "Yangi tashrif rejası")} — {format(new Date(date), "dd MMMM yyyy", { locale: dateLocale(lang) })}
-        </h3>
-        <button onClick={onDone} style={{
-          width: "32px", height: "32px", borderRadius: "10px",
-          background: "var(--color-surface-light)", border: "1px solid var(--color-border)",
-          cursor: "pointer", color: "var(--color-text-secondary)",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          transition: "all 0.15s",
-        }}
-          onMouseEnter={e => e.currentTarget.style.background = "var(--color-surface-hover)"}
-          onMouseLeave={e => e.currentTarget.style.background = "var(--color-surface-light)"}
-        >
-          <X size={16} />
-        </button>
-      </div>
-
-      <div style={{ marginBottom: "16px" }}>
-        <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
-          {t("СОТРУДНИК *", "XODIM *")}
-        </label>
-        <PremiumSelect value={String(agentId)}
-          onChange={v => setAgentId(Number(v))}
-          options={[{value:"0",label:t("Выберите сотрудника…", "Xodimni tanlang…")},...visitorOptions(agents, lang)]}
-          width="100%" />
-      </div>
-
-      <div style={{ marginBottom: "16px" }}>
-        <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
-          {t("ТЕРРИТОРИЯ *", "TERRITORIYA *")}
-        </label>
-        <PremiumSelect value={String(territoryId)}
-          onChange={v => setTerritoryId(Number(v))}
-          options={[{value:"0",label:t("Выберите территорию…", "Territoriya tanlang…")},...(territories??[]).map((tr)=>({value:String(tr.id),label:`${tr.name} (${tr.shopCount} ${t("магазинов","do'kon")})`}))]}
-          width="100%" />
-        {selectedTerritory && (
-          <p style={{ fontSize: "12px", color: "var(--color-text-tertiary)", margin: "6px 0 0" }}>
-            {t(`${shopCount} магазинов будет добавлено в план`, `${shopCount} ta do'kon reja qo'shiladi`)}
-          </p>
-        )}
-      </div>
-
-      {/* Магазины территории: снять галочку — исключить точку из плана. */}
-      {territoryId > 0 && (territoryShops?.length ?? 0) > 0 && (
-        <div style={{ marginBottom: "16px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-            <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
-              {t("МАГАЗИНЫ", "DO'KONLAR")}
-            </label>
-            <button
-              type="button"
-              onClick={() => setExcluded(excluded.size > 0
-                ? new Set()
-                : new Set((territoryShops ?? []).map(shop => shop.id)))}
-              style={{ background: "none", border: "none", cursor: "pointer", fontSize: "12px", color: "var(--color-primary-text)", fontWeight: 500 }}
-            >
-              {excluded.size > 0 ? t("Выбрать все", "Hammasini tanlash") : t("Снять все", "Hammasini olib tashlash")}
-            </button>
+    <SectionCard icon={CalendarPlus} title={t("Новый план визита", "Yangi tashrif rejasi")}
+      note={format(new Date(date), "d MMMM yyyy", { locale: dateLocale(lang) })}
+      actions={<button type="button" onClick={onDone} className="tool-btn" aria-label={t("Закрыть", "Yopish")}><X size={18} /></button>}>
+      <div className="form-stack">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="field">
+            <span>{t("Сотрудник", "Xodim")} *</span>
+            <PremiumSelect value={String(agentId)}
+              onChange={v => setAgentId(Number(v))}
+              aria-label={t("Сотрудник", "Xodim")}
+              options={[{ value: "0", label: t("Выберите сотрудника…", "Xodimni tanlang…") }, ...visitorOptions(agents, lang)]}
+              width="100%" />
           </div>
-          <div style={{
-            maxHeight: "180px", overflowY: "auto", borderRadius: "10px",
-            border: "1px solid var(--color-border)", padding: "6px",
-          }}>
-            {(territoryShops ?? []).map(shop => (
-              <label key={shop.id} style={{
-                display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px",
-                borderRadius: "8px", cursor: "pointer", fontSize: "13px",
-                color: "var(--color-text-primary)",
-              }}>
-                <input
-                  type="checkbox"
-                  checked={!excluded.has(shop.id)}
-                  onChange={() => toggleShop(shop.id)}
-                  style={{ width: "16px", height: "16px", flexShrink: 0 }}
-                />
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {shop.name}
-                </span>
-              </label>
-            ))}
+          <div className="field">
+            <span>{t("Территория", "Hudud")} *</span>
+            <PremiumSelect value={String(territoryId)}
+              onChange={v => setTerritoryId(Number(v))}
+              aria-label={t("Территория", "Hudud")}
+              options={[{ value: "0", label: t("Выберите территорию…", "Hududni tanlang…") }, ...(territories ?? []).map((tr) => ({ value: String(tr.id), label: `${tr.name} (${tr.shopCount} ${shopsWord(Number(tr.shopCount))})` }))]}
+              width="100%" />
           </div>
         </div>
-      )}
 
-      <div style={{ marginBottom: "20px" }}>
-        <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-secondary)", letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: "8px" }}>
-          {t("ПРИМЕЧАНИЯ", "IZOHLAR")}
+        {/* Магазины территории: снять галочку — исключить точку из плана. */}
+        {territoryId > 0 && (territoryShops?.length ?? 0) > 0 && (
+          <div>
+            <div className="list-line" style={{ marginBottom: 6 }}>
+              <span>{selectedTerritory && t(`В план: ${shopCount} ${shopsWord(shopCount)}`, `Rejaga: ${shopCount} ta do'kon`)}</span>
+              <button
+                type="button"
+                className="row-btn row-btn-tall"
+                onClick={() => setExcluded(excluded.size > 0
+                  ? new Set()
+                  : new Set((territoryShops ?? []).map(shop => shop.id)))}
+              >
+                {excluded.size > 0 ? t("Выбрать все", "Hammasini tanlash") : t("Снять все", "Hammasini olib tashlash")}
+              </button>
+            </div>
+            <div className="tick-list">
+              {(territoryShops ?? []).map(shop => (
+                <label key={shop.id}>
+                  <input type="checkbox" checked={!excluded.has(shop.id)} onChange={() => toggleShop(shop.id)} />
+                  <span>{shop.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <label className="field">
+          <span>{t("Примечание", "Izoh")}</span>
+          <input className="neo-input w-full"
+            placeholder={t("Для всех магазинов территории…", "Hududdagi barcha do'konlar uchun…")}
+            value={notes} onChange={e => setNotes(e.target.value)} />
         </label>
-        <input className="neo-input" style={{ width: "100%" }}
-          placeholder={t("Для всех магазинов территории…", "Territoriyadagi barcha do'konlar uchun…")}
-          value={notes} onChange={e => setNotes(e.target.value)} />
       </div>
 
-      <button
-        onClick={handleCreate}
-        disabled={createPlans.isPending || !agentId || !territoryId || shopCount === 0}
-        className="neo-btn-primary flex items-center gap-2"
-        style={{ opacity: createPlans.isPending || !agentId || !territoryId || shopCount === 0 ? 0.5 : 1, width: "100%", justifyContent: "center", padding: "12px 24px" }}
-      >
-        {createPlans.isPending && <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />}
+      <button type="button" onClick={handleCreate} disabled={createPlans.isPending || !agentId || !territoryId || shopCount === 0} className="neo-btn-primary form-submit">
+        {createPlans.isPending && <Loader2 size={16} className="animate-spin" />}
         {t(`Создать план (${shopCount})`, `Reja yaratish (${shopCount})`)}
       </button>
-    </div>
+    </SectionCard>
   );
 }

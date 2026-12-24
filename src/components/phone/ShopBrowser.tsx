@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { AlertCircle, ArrowLeft, Check, ChevronRight, Globe, MapPin, Navigation, ShoppingBag, ShoppingCart } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, ChevronRight, Globe, MapPin, Navigation, Plus, ShoppingBag, ShoppingCart } from "lucide-react";
 import { useLang } from "@/i18n";
 import { PhotoOrIcon } from "@/components/PhotoOrIcon";
 import { plural } from "@/lib/plural";
@@ -27,7 +27,7 @@ export type BrowserShop = {
   gpsLat?: string | number | null; gpsLng?: string | number | null;
 };
 
-const roundBtn = "flex items-center justify-center rounded-full flex-shrink-0 active:scale-95 transition-transform";
+const chip = { display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 99, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" } as const;
 
 export function ShopCard({ shop, distance, onOpen, onOrder, light }: {
   shop: BrowserShop; distance?: number; onOpen: () => void; onOrder?: () => void;
@@ -46,38 +46,35 @@ export function ShopCard({ shop, distance, onOpen, onOrder, light }: {
           <PhotoOrIcon src={shop.photoUrl ?? null} alt={shop.name ?? ""} className="w-full h-full object-cover" fallback={<ShoppingBag size={20} color="var(--color-primary-text)" />} />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="flex items-start justify-between gap-2">
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 min-w-0">
-                <ShopLightDot light={light} />
-                <span className="block truncate" style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-primary)" }}>{shop.name}</span>
-              </span>
-              {shop.ownerName && <span className="block truncate" style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{shop.ownerName}</span>}
-            </span>
-            <span className="flex items-center gap-1.5 flex-shrink-0">
-              {debt > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-data" style={{ fontSize: 11, fontWeight: 600, background: "var(--color-danger-subtle)", color: "var(--color-danger-text)" }}>
-                  <AlertCircle size={10} />{debt.toLocaleString("ru")}
-                </span>
-              )}
-              <span className="rounded-full px-2 py-0.5" style={{ fontSize: 10, fontWeight: 500, background: active ? "var(--color-success-subtle)" : "var(--color-surface-light)", color: active ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
-                {active ? t("Актив", "Faol") : t("Неактив", "Nofaol")}
-              </span>
-              <ChevronRight size={16} color="var(--color-text-secondary)" />
-            </span>
+          <span className="flex items-start gap-2">
+            <ShopLightDot light={light} />
+            {/* Имя — во всю ширину: рядом с долгом и состоянием от него оставалось пять букв. */}
+            <span className="flex-1 min-w-0" style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3, color: "var(--color-text-primary)", overflowWrap: "anywhere" }}>{shop.name}</span>
+            <ChevronRight size={16} color="var(--color-text-secondary)" className="flex-shrink-0" style={{ marginTop: 2 }} />
           </span>
+          {shop.ownerName && <span className="block truncate" style={{ fontSize: 12.5, color: "var(--color-text-secondary)", marginTop: 2 }}>{shop.ownerName}</span>}
           {where && (
-            <span className="flex items-center gap-1 mt-1.5 min-w-0">
-              <MapPin size={10} color="var(--color-text-secondary)" className="flex-shrink-0" />
-              <span className="truncate" style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{where}</span>
+            <span className="flex items-center gap-1 mt-1 min-w-0">
+              <MapPin size={12} color="var(--color-text-secondary)" className="flex-shrink-0" />
+              <span className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>{where}</span>
             </span>
           )}
-          {distance !== undefined && Number.isFinite(distance) && (
-            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 mt-1.5" style={{ fontSize: 11, fontWeight: 500, background: distance < 1 ? "var(--color-success-subtle)" : "var(--color-warning-subtle)", color: distance < 1 ? "var(--color-success-text)" : "var(--color-warning-text)" }}>
-              <Navigation size={10} />
-              {distance < 1 ? `${Math.round(distance * 1000)} ${t("м", "m")}` : `${distance.toFixed(1)} ${t("км", "km")}`}
+          <span className="flex flex-wrap items-center gap-1.5 mt-2">
+            <span style={{ ...chip, background: active ? "var(--color-success-subtle)" : "var(--color-surface-light)", color: active ? "var(--color-success-text)" : "var(--color-text-secondary)" }}>
+              {active ? t("Актив", "Faol") : t("Неактив", "Nofaol")}
             </span>
-          )}
+            {debt > 0 && (
+              <span className="font-data" style={{ ...chip, background: "var(--color-danger-subtle)", color: "var(--color-danger-text)" }}>
+                <AlertCircle size={12} />{debt.toLocaleString("ru")}
+              </span>
+            )}
+            {distance !== undefined && Number.isFinite(distance) && (
+              <span style={{ ...chip, background: distance < 1 ? "var(--color-success-subtle)" : "var(--color-warning-subtle)", color: distance < 1 ? "var(--color-success-text)" : "var(--color-warning-text)" }}>
+                <Navigation size={12} />
+                {distance < 1 ? `${Math.round(distance * 1000)} ${t("м", "m")}` : `${distance.toFixed(1).replace(".", ",")} ${t("км", "km")}`}
+              </span>
+            )}
+          </span>
         </span>
       </button>
       {onOrder && (
@@ -178,11 +175,11 @@ export function ShopBrowser({ shops, loading, onOpen, onOrder, onAdd, note }: {
     return (
       <div className="space-y-3 animate-fade-up">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setTerritory(null)} aria-label={t("Назад", "Orqaga")} className={roundBtn} style={{ ...CARD, width: 36, height: 36, background: "var(--color-surface)" }}>
-            <ArrowLeft size={18} color="var(--color-text-primary)" />
+          <button type="button" onClick={() => setTerritory(null)} aria-label={t("Назад", "Orqaga")} className="tool-btn">
+            <ArrowLeft size={18} />
           </button>
           <div className="min-w-0">
-            <p className="truncate" style={{ fontSize: 20, fontWeight: 800, color: "var(--color-text-primary)", margin: 0 }}>{territory === "__all__" ? t("Все магазины", "Barcha do'konlar") : territory}</p>
+            <p style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>{territory === "__all__" ? t("Все магазины", "Barcha do'konlar") : territory}</p>
             <p style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{count(inside.length)}</p>
           </div>
         </div>
@@ -196,15 +193,13 @@ export function ShopBrowser({ shops, loading, onOpen, onOrder, onAdd, note }: {
       <div className="flex items-center gap-2">
         <SearchField value={search} onChange={setSearch} placeholder={t("Поиск магазинов…", "Do'kon qidirish…")} />
         {typeof navigator !== "undefined" && "geolocation" in navigator && (
-          <button type="button" onClick={toggleNear} aria-pressed={!!here} aria-label={t("Сначала ближайшие", "Avval yaqinlari")} className={roundBtn}
-            style={{ width: 44, height: 44, background: here ? "var(--color-primary)" : "var(--color-surface)", color: here ? "var(--color-on-primary)" : "var(--color-text-primary)", boxShadow: here ? "none" : "var(--shadow-sm)" }}>
+          <button type="button" onClick={toggleNear} aria-pressed={!!here} aria-label={t("Сначала ближайшие", "Avval yaqinlari")} className="tool-btn">
             {here ? <Check size={18} /> : <Navigation size={18} className={locating ? "animate-pulse" : ""} />}
           </button>
         )}
         {onAdd && (
-          <button type="button" onClick={onAdd} aria-label={t("Добавить магазин", "Do'kon qo'shish")} className={roundBtn}
-            style={{ width: 44, height: 44, background: "var(--color-primary)", color: "var(--color-on-primary)" }}>
-            <span style={{ fontSize: 22, lineHeight: 1, marginTop: -2 }}>+</span>
+          <button type="button" onClick={onAdd} aria-label={t("Добавить магазин", "Do'kon qo'shish")} className="neo-btn-primary tool-btn-cta">
+            <Plus size={21} />
           </button>
         )}
       </div>
@@ -230,7 +225,7 @@ function TerritoryRow({ icon, title, sub, onClick }: { icon: ReactNode; title: s
       <span className="flex items-center justify-center flex-shrink-0" style={{ width: 48, height: 48, borderRadius: 16, background: "var(--color-primary-subtle)" }}>{icon}</span>
       <span className="flex-1 min-w-0">
         <span className="block truncate" style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-primary)" }}>{title}</span>
-        <span className="block" style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>{sub}</span>
+        <span className="block" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", marginTop: 2 }}>{sub}</span>
       </span>
       <ChevronRight size={18} color="var(--color-text-secondary)" />
     </button>

@@ -2,6 +2,7 @@ import { useNavigate } from "react-router";
 import { Truck, User } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
+import { plural } from "@/lib/plural";
 import {
   ListCard, ListRow, SectionHead, Tile, CtaTile, EmptyState, RowsSkeleton, HomeGreeting, Donut, MiniBars, ProgressBar, StatusPill,
 } from "@/components/phone/kit";
@@ -43,26 +44,22 @@ export default function CourierHome() {
   const bars      = [assigned, inTransit, delivered];
 
   return (
-    <div className="space-y-5 animate-fade-up" data-testid="courier-home">
+    <div className="space-y-5" data-testid="courier-home">
       <HomeGreeting title={t("Доставки", "Yetkazish")} />
 
       {/* ── День в числах ── */}
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[0, 1, 2, 3].map(i => <div key={i} className="h-[132px] rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex gap-3">
-            <Stat bars={bars} label={t("Ожидают", "Kutilmoqda")} value={assigned} color="var(--color-info-text)" />
-            <Stat bars={bars} label={t("В пути", "Yo'lda")} value={inTransit} color="var(--color-warning-text)" />
-          </div>
-          <div className="flex gap-3">
-            <Stat bars={bars} label={t("Доставлено", "Yetkazildi")} value={delivered} color="var(--color-success-text)" />
-            <div className="flex-1 min-w-0 flex flex-col items-center justify-center" style={{ ...CARD, borderRadius: 24, padding: 16 }}>
-              <Donut size={72} stroke={7} segments={[{ value: pct, color: pctColor }, { value: 100 - pct, color: "transparent" }]} center={`${pct}%`} />
-              <p style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", margin: "6px 0 0" }}>{t("Прогресс", "Jarayon")}</p>
-            </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Stat bars={bars} label={t("Ожидают", "Kutilmoqda")} value={assigned} color="var(--color-info-text)" />
+          <Stat bars={bars} label={t("В пути", "Yo'lda")} value={inTransit} color="var(--color-warning-text)" />
+          <Stat bars={bars} label={t("Доставлено", "Yetkazildi")} value={delivered} color="var(--color-success-text)" />
+          <div className="min-w-0 flex flex-col items-center justify-center" style={{ ...CARD, borderRadius: 24, padding: 16 }}>
+            <Donut size={72} stroke={7} segments={[{ value: pct, color: pctColor }, { value: 100 - pct, color: "transparent" }]} center={`${pct}%`} />
+            <p style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", margin: "6px 0 0" }}>{t("Прогресс", "Jarayon")}</p>
           </div>
         </div>
       )}
@@ -92,7 +89,7 @@ export default function CourierHome() {
         <SectionHead
           icon={Truck}
           title={t("Последние доставки", "So'nggi yetkazishlar")}
-          aside={<span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{total} {t("заказов", "ta buyurtma")}</span>}
+          aside={<span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{total} {t(plural(total, "заказ", "заказа", "заказов"), "ta buyurtma")}</span>}
         />
         <ListCard>
           {isLoading ? <RowsSkeleton rows={3} /> : !deliveries?.length ? (

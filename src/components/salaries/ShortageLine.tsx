@@ -6,6 +6,7 @@
  * увидеть, ни оспорить. Удержание — решение владельца; здесь оно только видно.
  */
 import { useLang } from "@/i18n";
+import { PayRow } from "@/components/kpi/parts";
 
 /** То, что нужно от расчёта. Полей нет — сервер их ещё не присылает. */
 export interface WithShortage {
@@ -35,13 +36,5 @@ export function ShortageLine({ salary, fmt, testId, inline }: { salary: WithShor
       </div>
     );
   }
-  return (
-    <div className="flex justify-between gap-3 flex-wrap" style={{ fontSize: "12px", color: "var(--color-danger-text)" }} data-testid={testId}>
-      <span>
-        {t("недостача, удержано", "kamomad, ushlab qolindi")}
-        {more && ` · ${more}`}
-      </span>
-      <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>−{fmt(held)}</span>
-    </div>
-  );
+  return <PayRow tone="danger" testId={testId} label={t("Недостача, удержано", "Kamomad, ushlab qolindi")} note={more} value={`−${fmt(held)}`} />;
 }

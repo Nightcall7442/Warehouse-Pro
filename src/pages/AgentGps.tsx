@@ -1,10 +1,11 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, type CSSProperties } from "react";
 import { trpc } from "@/providers/trpc";
 import { useTranslate } from "@/i18n";
 import { MapPin, Radio, CheckCircle2, AlertCircle, Loader2, Navigation, Info } from "lucide-react";
 import { format } from "@/lib/business-time";
 import { plural } from "@/lib/plural";
 import { PING_MIN, useLastPing } from "@/hooks/useLocationPing";
+import { PageHead } from "@/components/PageHead";
 import { CARD } from "@/components/phone/tones";
 import { useAuth } from "@/hooks/useAuth";
 import { errorText } from "@/lib/error-text";
@@ -109,12 +110,10 @@ export default function AgentGps() {
   }[state];
 
   return (
-    <div className="space-y-3 max-w-sm mx-auto animate-fade-up" data-testid="agent-gps">
+    <div className="page-stack" data-testid="agent-gps">
+      <PageHead quiet title={t("Геолокация", "Geolokatsiya")} subtitle={t("Координаты уходят сами, пока приложение открыто", "Ilova ochiq bo'lganda koordinatalar o'zi ketadi")} />
+      <div className="two-cols">
       <div>
-        <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">{t("Геолокация", "Geolokatsiya")}</h1>
-        <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>{t("координаты уходят сами, пока приложение открыто", "ilova ochiq bo'lganda koordinatalar o'zi ketadi")}</p>
-      </div>
-
       {/* ── Состояние ── */}
       <div className="flex flex-col items-center text-center" style={{ ...card, padding: "32px 20px" }}>
         <span className="flex items-center justify-center rounded-full mb-3" style={{ width: 84, height: 84, background: status.bg }}>{status.icon}</span>
@@ -125,8 +124,8 @@ export default function AgentGps() {
               {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}
             </p>
             {mapsUrl && (
-              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 mt-2" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary-text)" }}>
-                <Navigation size={14} />{t("Открыть на карте", "Xaritada ochish")}
+              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="row-btn row-btn-main row-btn-tall mt-3">
+                <Navigation size={16} />{t("Открыть на карте", "Xaritada ochish")}
               </a>
             )}
           </>
@@ -144,6 +143,8 @@ export default function AgentGps() {
           : <><MapPin size={18} />{t("Поделиться геолокацией", "Joylashuvni yuborish")}</>}
       </button>
 
+      </div>
+      <div>
       {/* ── Авто-отправка ── */}
       <div style={{ ...card, padding: 16 }}>
         <div className="flex items-center gap-3">
@@ -158,36 +159,36 @@ export default function AgentGps() {
           </div>
         </div>
         {/* Честно: браузер замораживает свёрнутую вкладку, фоновый след — только у мобильного приложения. */}
-        <span className="inline-flex rounded-full px-2.5 py-1 mt-3" style={{ fontSize: 11, fontWeight: 600, background: "var(--color-warning-subtle)", color: "var(--color-warning-text)" }}>
+        <span className="state-pill mt-3" style={{ "--pill": "var(--color-warning-text)" } as CSSProperties}>
           {t("Слежение только на экране", "Kuzatuv faqat ekranda")}
         </span>
       </div>
 
       {/* ── Последняя отправка ── */}
       <div className="flex flex-col items-center" style={{ ...card, padding: "16px 20px" }}>
-        <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", color: "var(--color-text-tertiary)", margin: "0 0 4px" }}>{t("ПОСЛЕДНЯЯ ОТПРАВКА", "OXIRGI YUBORISH")}</p>
-        <p className="font-data" style={{ fontSize: 26, color: "var(--color-text-primary)", margin: 0 }}>{last ? format(last, "HH:mm:ss") : "—"}</p>
+        <p style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)", margin: "0 0 4px" }}>{t("Последняя отправка", "Oxirgi yuborish")}</p>
+        <p className="font-data" style={{ fontSize: 26, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>{last ? format(last, "HH:mm:ss") : "—"}</p>
         {coords && (
-          <p className="font-data" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "4px 0 0" }}>
+          <p className="font-data" style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "4px 0 0" }}>
             {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E · ±{Math.round(coords.accuracy)} {t("м", "m")}
           </p>
         )}
         {!last && (
-          <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "4px 0 0", textAlign: "center" }}>
+          <p style={{ fontSize: 13, lineHeight: 1.45, color: "var(--color-text-tertiary)", margin: "4px 0 0", textAlign: "center" }}>
             {t("Ещё не отправлялась — разрешите геолокацию, когда браузер спросит", "Hali yuborilmagan — brauzer so'raganda geolokatsiyaga ruxsat bering")}
           </p>
         )}
       </div>
 
       {/* ── Как это работает ── */}
-      <div className="flex gap-3" style={{ borderRadius: 24, padding: 16, background: "var(--color-primary-subtle)" }}>
-        <Info size={18} color="var(--color-primary-text)" className="flex-shrink-0 mt-0.5" />
+      <div className="hint-card">
+        <Info size={18} />
         <div>
-          <p style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{t("Как это работает", "Bu qanday ishlaydi")}</p>
-          <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
-            {t("Ваши координаты будут видны супервайзеру на карте. Это помогает планировать маршруты и подтверждать посещения магазинов.", "Koordinatalaringiz supervayzerga xaritada ko'rinadi. Bu marshrutlarni rejalashtirish va do'kon tashriflarini tasdiqlashga yordam beradi.")}
-          </p>
+          <b>{t("Как это работает", "Bu qanday ishlaydi")}</b>
+          <p>{t("Ваши координаты будут видны супервайзеру на карте. Это помогает планировать маршруты и подтверждать посещения магазинов.", "Koordinatalaringiz supervayzerga xaritada ko'rinadi. Bu marshrutlarni rejalashtirish va do'kon tashriflarini tasdiqlashga yordam beradi.")}</p>
         </div>
+      </div>
+      </div>
       </div>
     </div>
   );

@@ -59,7 +59,7 @@ describe("панель агентов", () => {
       silentCount: 1,
     });
     expect(screen.getByText("Азиз"), "агент, у которого выключена геолокация, всё равно в списке").toBeTruthy();
-    expect(screen.getByText(/Не выходил на связь за сутки/)).toBeTruthy();
+    expect(screen.getByText(/Нет сигнала больше суток/)).toBeTruthy();
   });
 
   it("когда молчат все — панель говорит, где это включается", () => {

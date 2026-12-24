@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  AlertCircle, Bell, Building2, Camera, ChevronRight, DollarSign, Globe, KeyRound, Loader2,
+  AlertCircle, Banknote, Bell, Building2, Camera, ChevronRight, Globe, KeyRound, Loader2,
   LogOut, MonitorSmartphone, Moon, ShieldCheck, Sun, User,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -75,7 +75,7 @@ function Segment<T extends string>({ value, options, onChange }: { value: T; opt
         const on = o.key === value;
         return (
           <button key={o.key} type="button" aria-pressed={on} onClick={() => onChange(o.key)} className="rounded-[9px]"
-            style={{ padding: "7px 12px", fontSize: 13, fontWeight: on ? 600 : 500, background: on ? "var(--color-surface)" : "transparent", color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)", boxShadow: on ? "var(--shadow-xs)" : "none" }}>
+            style={{ minHeight: 40, padding: "6px 12px", fontSize: 13, fontWeight: on ? 600 : 500, background: on ? "var(--color-surface)" : "transparent", color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)", boxShadow: on ? "var(--shadow-xs)" : "none" }}>
             {o.label}
           </button>
         );
@@ -152,7 +152,7 @@ export function PhoneProfile() {
         <div>
           <Label>{t("Деньги", "Pul")}</Label>
           <Group>
-            <Row icon={DollarSign} tone="var(--color-primary-text)" title={t("Моя зарплата", "Mening oyligim")} subtitle={t("Начислено, выдано и подтверждение получения", "Hisoblangan, berilgan va olganini tasdiqlash")} onClick={() => navigate("/agent/kpi")} />
+            <Row icon={Banknote} tone="var(--color-primary-text)" title={t("Моя зарплата", "Mening oyligim")} subtitle={t("Начислено, выдано и подтверждение получения", "Hisoblangan, berilgan va olganini tasdiqlash")} onClick={() => navigate("/agent/kpi")} />
             {role !== "courier" && (
               <>
                 <Line />

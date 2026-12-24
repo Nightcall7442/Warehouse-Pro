@@ -1,5 +1,6 @@
 import { cssVar } from "@/lib/css-var";
 import { format } from "@/lib/business-time";
+import { escapeHtml as esc } from "@/lib/yandex-maps";
 import type { TrackedAgent } from "./agent-roster";
 
 /**
@@ -11,16 +12,6 @@ import type { TrackedAgent } from "./agent-roster";
  */
 export interface AgentMark { pm: YandexPlacemark; where: string; looks: string; says: string }
 
-/**
- * Подписи карты собираются строкой и уходят в innerHTML самой карты. Имя
- * магазина и имя сотрудника вводит человек, и кавычка в названии («Магазин
- * "Меркурий"») ломала бы разметку подсказки, а угловая скобка — не только её.
- */
-export function esc(value: string): string {
-  return value.replace(/[&<>"]/g, c =>
-    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;");
-}
-
 type T = (ru: string, uz: string) => string;
 
 const pin = (color: string, letter: string) => `data:image/svg+xml,${encodeURIComponent(`
@@ -30,7 +21,7 @@ const pin = (color: string, letter: string) => `data:image/svg+xml,${encodeURICo
       <animate attributeName="r" from="18" to="24" dur="2s" repeatCount="indefinite"/>
       <animate attributeName="opacity" from="0.3" to="0" dur="2s" repeatCount="indefinite"/>
     </circle>
-    <text x="20" y="25" text-anchor="middle" fill="white" font-family="Inter,sans-serif" font-weight="700" font-size="15">${letter}</text>
+    <text x="20" y="25" text-anchor="middle" fill="white" font-family="Manrope,sans-serif" font-weight="700" font-size="15">${letter}</text>
   </svg>
 `)}`;
 
@@ -42,13 +33,13 @@ function looksOf(agent: TrackedAgent, name: string): string {
 }
 
 function saysOf(agent: TrackedAgent, t: T): string {
-  const line = (agent.state === "online" ? t("На связи", "Aloqada") : t("Был здесь", "Shu yerda edi"))
+  const line = (agent.state === "online" ? t("На связи", "Aloqada") : t("Сигнал был", "Signal bo'lgan"))
     + (agent.at ? ` — ${format(agent.at, "dd.MM HH:mm")}` : "");
   const more = [
     agent.batteryLevel != null && t(`Заряд телефона: ${agent.batteryLevel}%`, `Telefon quvvati: ${agent.batteryLevel}%`),
     agent.mocked && t("Точка подменена — телефон был не здесь", "Nuqta almashtirilgan — telefon bu yerda bo'lmagan"),
   ].filter(Boolean) as string[];
-  return `<div style="font-family:Inter,sans-serif;font-size:12px;color:#666;padding:4px 0">${[line, ...more].map(esc).join("<br/>")}</div>`;
+  return `<div style="font-family:Manrope,sans-serif;font-size:12px;color:#666;padding:4px 0">${[line, ...more].map(esc).join("<br/>")}</div>`;
 }
 
 /** Подгоняет метки на карте под свежий список: новых ставит, ушедших снимает, прочих двигает. */
@@ -66,7 +57,7 @@ export function syncAgentMarks(ymaps: YandexMaps, map: YandexMap, marks: Map<num
     const mark = marks.get(agent.id);
     if (!mark) {
       const pm = new ymaps.Placemark(coords, {
-        balloonContentHeader: `<b style="font-family:Inter,sans-serif;font-size:14px">${esc(name)}</b>`,
+        balloonContentHeader: `<b style="font-family:Manrope,sans-serif;font-size:14px">${esc(name)}</b>`,
         balloonContentBody: says,
         hintContent: esc(name),
       }, { iconLayout: "default#imageWithContent", iconImageHref: looks, iconImageSize: [40, 40], iconImageOffset: [-20, -20], balloonPanelMaxMapArea: 0 });

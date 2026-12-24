@@ -52,7 +52,7 @@ export function QuickOrderReview({ shopName, lines, currency, subtotal, total, d
               options={[
                 { value: "cash", label: t("Наличные", "Naqd") },
                 { value: "card", label: t("Карта", "Karta") },
-                { value: "transfer", label: t("Перевод", "O'tkazma") },
+                { value: "transfer", label: t("Перечисление", "O'tkazma") },
                 { value: "debt", label: t("В долг", "Qarzga") },
               ]}
               width="100%"

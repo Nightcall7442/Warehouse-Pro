@@ -59,7 +59,7 @@ export function VanSaleModal({ van, onClose }: { van: VanRef; onClose: () => voi
     sale.mutate({ vanId: van.id, shopId: shop.id, items, paymentMethod: method, paidAmount: paidNow, expectedTotal: total, idempotencyKey });
   };
 
-  const METHODS: Array<[Method, string]> = [["cash", t("Наличные", "Naqd")], ["card", t("Карта", "Karta")], ["transfer", t("Перевод", "O'tkazma")], ["debt", t("В долг", "Qarzga")]];
+  const METHODS: Array<[Method, string]> = [["cash", t("Наличные", "Naqd")], ["card", t("Карта", "Karta")], ["transfer", t("Перечисление", "O'tkazma")], ["debt", t("В долг", "Qarzga")]];
   return (
     <AppModal open onClose={onClose} dirty={lines.length > 0} maxWidth={760} title={t(`Продажа с «${van.name}»`, `«${van.name}» dan sotuv`)} subtitle={van.driverName ?? undefined}
       footer={

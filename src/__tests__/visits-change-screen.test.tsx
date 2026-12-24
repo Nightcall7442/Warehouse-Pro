@@ -282,7 +282,7 @@ describe("день на рабочем месте сотрудника", () => {
     };
     await add("полка.jpg");
     expect(cleared).toEqual([""]);
-    press("Убрать снимок");
+    press("Удалить снимок 1");
     expect(container.querySelector("img")).toBeNull();
     await add("полка.jpg");
   });

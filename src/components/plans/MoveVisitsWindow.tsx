@@ -76,17 +76,15 @@ export function MoveVisitsWindow({ target, lang, onClose, onDone }: {
   return (
     <AppModal open onClose={onClose} maxWidth={460} subtitle={whose}
       title={give ? t("Передать визиты", "Tashriflarni berish") : t("Перенести визиты", "Tashriflarni ko'chirish")}
-      footer={(
-        <div className="flex gap-3 justify-end w-full">
-          <button type="button" className="neo-btn tap" style={{ minHeight: 44, padding: "0 16px" }} onClick={onClose}>{t("Отмена", "Bekor qilish")}</button>
-          <button type="button" className="neo-btn-primary tap flex items-center gap-2" style={{ minHeight: 44, padding: "0 18px" }} data-testid="visits-move-save"
-            disabled={!ready || save.isPending} onClick={submit}>
-            {save.isPending && <Loader2 size={14} className="animate-spin" />}
-            {give ? t("Передать", "Berish") : t("Перенести", "Ko'chirish")}
-          </button>
-        </div>
-      )}>
-      <div className="space-y-4">
+      footer={<>
+        <button type="button" className="neo-btn flex-1" onClick={onClose}>{t("Отмена", "Bekor qilish")}</button>
+        <button type="button" className="neo-btn-primary flex-1 flex items-center justify-center gap-2" data-testid="visits-move-save"
+          disabled={!ready || save.isPending} onClick={submit}>
+          {save.isPending && <Loader2 size={16} className="animate-spin" />}
+          {give ? t("Передать", "Berish") : t("Перенести", "Ko'chirish")}
+        </button>
+      </>}>
+      <div className="form-stack">
         {give ? (
           <div>
             <span className={modalFieldLabel}>{t("Кому", "Kimga")}</span>
@@ -96,12 +94,10 @@ export function MoveVisitsWindow({ target, lang, onClose, onDone }: {
                 ...visitorOptions(people.data?.filter(p => p.id !== target.from.id), lang),
               ]} />
             {people.isError && (
-              <p role="alert" style={{ fontSize: 12.5, color: "var(--color-danger-text)", margin: "8px 0 0" }}>
-                {errorText(people.error)}{" "}
-                <button type="button" onClick={() => void people.refetch()} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit", fontWeight: 600, textDecoration: "underline", color: "inherit" }}>
-                  {t("Повторить", "Qayta urinish")}
-                </button>
-              </p>
+              <div role="alert" className="list-line" style={{ marginTop: 8, color: "var(--color-danger-text)" }}>
+                <span>{errorText(people.error)}</span>
+                <button type="button" onClick={() => void people.refetch()} className="row-btn row-btn-tall">{t("Повторить", "Qayta urinish")}</button>
+              </div>
             )}
           </div>
         ) : (
@@ -117,7 +113,7 @@ export function MoveVisitsWindow({ target, lang, onClose, onDone }: {
               aria-label={t("За какие дни", "Qaysi kunlar uchun")} onChange={(from, to) => setPeriod({ from, to })} />
           </div>
         )}
-        <p style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-tertiary)", margin: 0 }}>
+        <p className="quiet-line">
           {give
             ? t("Уйдут только незакрытые визиты. Оба сотрудника получат уведомление.", "Faqat yopilmagan tashriflar o'tadi. Ikkala xodimga ham xabar boradi.")
             : t("Сотрудник получит уведомление о новом дне.", "Xodimga yangi kun haqida xabar boradi.")}

@@ -176,7 +176,7 @@ describe("корзина: кнопка-итог на экране «Новый �
     */
     expect(src).not.toMatch(/setStep\(/);
     expect(src).toMatch(/const step = location\.pathname/);
-    expect(src).toMatch(/onClick=\{\(\) => navigate\(-1\)\}/);
+    expect(src).toMatch(/onClick: \(\) => navigate\(-1\)/);
   });
 
   it("заход на внутренний шаг без магазина возвращает на первый", () => {

@@ -23,16 +23,6 @@ export const COLORS = {
 
 export const SHADOW = "var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04))";
 
-/* ── Role config ───────────────────────────────────────────────────────────── */
-export const ROLE_COLORS: Record<string, string> = {
-  ceo:          "bg-primary/15 text-primary border-primary/30",
-  operator:     "bg-info/15 text-info border-info/30",
-  agent:        "bg-success/15 text-success border-success/30",
-  supervisor:   "bg-warning/15 text-warning border-warning/30",
-  merchandiser: "bg-purple-500/15 text-purple-400 border-purple-500/30",
-  courier:      "bg-orange-500/15 text-orange-400 border-orange-500/30",
-};
-
 /*
   Названия ролей — общие.
 

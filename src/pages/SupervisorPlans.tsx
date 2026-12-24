@@ -1,22 +1,27 @@
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
+import { addDays } from "date-fns";
+import { CalendarDays, CalendarRange, ChevronDown, Plus } from "lucide-react";
 import { useLang } from "@/i18n";
 import { trpc } from "@/providers/trpc";
-import { addDays, subDays } from "date-fns";
+import { errorText } from "@/lib/error-text";
 import { bizNow, bizToday, format } from "@/lib/business-time";
 import { dateLocale } from "@/lib/date-locale";
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { ActionBar } from "@/components/ActionBar";
+import { KpiIcon } from "@/components/KpiIcon";
+import { PageHead } from "@/components/PageHead";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { SectionNotice } from "@/components/SectionNotice";
 import { CreatePlanForm } from "@/components/plans/CreatePlanForm";
+import { DateStep } from "@/components/plans/DateStep";
 import { DayGroup, type DayPlan } from "@/components/plans/DayGroup";
-import { visitorOptions } from "@/components/plans/visitors";
-import { ScheduleManager } from "@/components/plans/ScheduleManager";
-import { MonthPlanner } from "@/components/plans/MonthPlanner";
-import { currentMonth, monthLabel, shiftMonth } from "@/components/plans/month";
-import { MonthNorms } from "@/components/plans/MonthNorms";
-import { VisitReports } from "@/components/plans/VisitReports";
 import { GeoDay } from "@/components/plans/GeoDay";
-import { errorText } from "@/lib/error-text";
+import { MonthNorms } from "@/components/plans/MonthNorms";
+import { MonthPlanner } from "@/components/plans/MonthPlanner";
+import { ScheduleManager } from "@/components/plans/ScheduleManager";
+import { VisitReports } from "@/components/plans/VisitReports";
+import { currentMonth, monthLabel, shiftMonth } from "@/components/plans/month";
+import { visitorOptions } from "@/components/plans/visitors";
 
 // ── Главная страница планов супервайзера ──────────────────────────────────────
 export default function SupervisorPlans() {
@@ -38,6 +43,7 @@ export default function SupervisorPlans() {
   */
   const [geoAgent,    setGeoAgent]    = useState<number | null>(null);
   const [filterAgent, setFilterAgent] = useState(0);
+  const phone                         = useIsMobile();
   const { lang }                      = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
 
@@ -61,84 +67,52 @@ export default function SupervisorPlans() {
     }
     return Array.from(map.values());
   }, [plans]);
-  const utils      = trpc.useUtils();
+  const utils = trpc.useUtils();
 
   const visited = plans?.filter(p => p.status === "visited").length ?? 0;
   const total   = plans?.length ?? 0;
   const pct     = total > 0 ? Math.round((visited / total) * 100) : 0;
-  const progressColor = pct === 100 ? "var(--color-success)" : pct >= 60 ? "var(--color-warning)" : "var(--color-primary)";
+  const progressColor = pct === 100 ? "success" : pct >= 60 ? "warning" : "primary";
+
+  const createLabel = t("Создать план", "Reja yaratish");
+  const weekday = format(date, "EEEE", { locale: dateLocale(lang) });
+  const fullDate = format(date, "d MMMM yyyy", { locale: dateLocale(lang) });
 
   return (
-    <div className="space-y-4 animate-fade-up">
-      {/* Заголовок */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <div className="hidden md:flex" style={{ gap: "6px", marginBottom: "12px" }}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-pink, #c06080)", boxShadow: "var(--shadow-xs)" }} />
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-orange, #c49530)", boxShadow: "var(--shadow-xs)" }} />
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-teal, #3a9a8a)", boxShadow: "var(--shadow-xs)" }} />
+    <div className="page-stack">
+      <PageHead quiet title={t("Планы визитов", "Tashrif rejalari")}
+        actions={!phone && tab === "day" && (
+          <ActionBar actions={[{ icon: Plus, label: createLabel, onClick: () => setShowForm(v => !v), primary: true, pressed: showForm }]} />
+        )} />
+
+      {/* Раздел и период — одной строкой: стрелки стоят на одном месте на всех вкладках. */}
+      <div className="plan-top">
+        <div className="tabs-strip">
+          <div role="tablist" aria-label={t("Как планируем", "Qanday rejalashtiramiz")} className="range-pills" data-fill={phone || undefined}>
+            {([
+              ["day",   t("День", "Kun")],
+              ["month", t("Месяц", "Oy")],
+              ["norms", t("Нормы", "Normalar")],
+              ["reports", t("Отчёты", "Hisobotlar")],
+            ] as const).map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                className={"range-pill tap" + (tab === key ? " active" : "")}>
+                {label}
+              </button>
+            ))}
           </div>
-          {/* На телефоне «Планы» уже пишет шапка приложения — второй раз не повторяем. */}
-          <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">
-            {t("Планы визитов", "Tashrif rejalari")}
-          </h1>
-          {isToday && tab === "day" && (
-            <p className="text-xs mt-0.5" style={{ color: "var(--color-primary-text)" }}>
-              {t("Сегодня", "Bugun")}
-            </p>
-          )}
         </div>
-        {tab === "day" && (
-          <button onClick={() => setShowForm(v => !v)} className="neo-btn-primary flex items-center gap-2">
-            <Plus size={16} />
-            <span className="hidden sm:inline">{t("Создать план", "Reja yaratish")}</span>
+        {/* Месяц выбирается один на все месячные вкладки: норму ставят на тот же
+            месяц, визиты которого только что расставили. */}
+        {tab === "day"
+          ? <DateStep unit="day" title={weekday} note={isToday ? `${fullDate} · ${t("сегодня", "bugun")}` : fullDate} onStep={by => setDate(d => addDays(d, by))} />
+          : <DateStep unit="month" title={monthLabel(month, lang)} onStep={by => setMonth(m => shiftMonth(m, by))} />}
+        {phone && tab === "day" && (
+          <button type="button" className="neo-btn-primary tool-btn-cta" onClick={() => setShowForm(v => !v)} aria-pressed={showForm} aria-label={createLabel}>
+            <Plus size={21} />
           </button>
         )}
       </div>
-
-      <div role="tablist" aria-label={t("Как планируем", "Qanday rejalashtiramiz")} className="range-pills">
-        {([
-          ["day",   t("День", "Kun")],
-          ["month", t("Месяц", "Oy")],
-          ["norms", t("Нормы", "Normalar")],
-          ["reports", t("Отчёты", "Hisobotlar")],
-        ] as const).map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={"range-pill tap" + (tab === key ? " active" : "")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Месяц выбирается один на обе месячные вкладки: норму ставят на тот же
-          месяц, визиты которого только что расставили. */}
-      {tab !== "day" && (
-        <div className="flex items-center gap-3">
-          <button onClick={() => setMonth(m => shiftMonth(m, -1))}
-            aria-label={t("Прошлый месяц", "O'tgan oy")}
-            className="neo-btn-icon flex-shrink-0">
-            <ChevronLeft size={18} />
-          </button>
-          <div className="flex-1 panel p-3 text-center">
-            <p className="font-semibold text-primary">{monthLabel(month, lang)}</p>
-            <p className="font-label text-[11px] tracking-wider mt-0.5" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-              {tab === "month" ? t("Визиты на месяц", "Oylik tashriflar")
-                : tab === "norms" ? t("Нормы на месяц", "Oylik normalar")
-                : t("Что привезли с визитов", "Tashrifdan nima keldi")}
-            </p>
-          </div>
-          <button onClick={() => setMonth(m => shiftMonth(m, 1))}
-            aria-label={t("Следующий месяц", "Keyingi oy")}
-            className="neo-btn-icon flex-shrink-0">
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      )}
 
       {tab === "month" && <MonthPlanner month={month} lang={lang} />}
       {tab === "norms" && <MonthNorms   month={month} lang={lang} />}
@@ -149,50 +123,21 @@ export default function SupervisorPlans() {
       {tab === "reports" && <VisitReports month={month} lang={lang} />}
 
       {tab === "day" && (<>
-      {/* Навигация по дате */}
-      <div className="flex items-center gap-3">
-        <button onClick={() => setDate(d => subDays(d, 1))} aria-label={t("Предыдущий день", "Oldingi kun")}
-          className="neo-btn-icon flex-shrink-0">
-          <ChevronLeft size={18} />
-        </button>
-        <div className="flex-1 panel p-3 text-center">
-          <p className="font-semibold text-primary first-upper">
-            {format(date, "EEEE", { locale: dateLocale(lang) })}
-          </p>
-          <p className="font-label text-[11px] tracking-wider mt-0.5" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
-            {format(date, "d MMMM yyyy", { locale: dateLocale(lang) })}
-          </p>
-        </div>
-        <button onClick={() => setDate(d => addDays(d, 1))} aria-label={t("Следующий день", "Keyingi kun")}
-          className="neo-btn-icon flex-shrink-0">
-          <ChevronRight size={18} />
-        </button>
-      </div>
-
-      {/* Фильтр + прогресс */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="day-bar">
         <PremiumSelect value={String(filterAgent)}
           onChange={v => setFilterAgent(Number(v))}
-          options={[{value:"0",label:t("Все сотрудники", "Barcha xodimlar")},...visitorOptions(agents, lang)]}
-          width="200px" />
-
+          aria-label={t("Сотрудник", "Xodim")}
+          options={[{ value: "0", label: t("Все сотрудники", "Barcha xodimlar") }, ...visitorOptions(agents, lang)]}
+          width={phone ? "100%" : "240px"} />
         {total > 0 && (
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-sm font-data" style={{ color: "var(--color-text-secondary, #5e5b54)" }}>
-              {visited}/{total}
-            </span>
-            <div className="w-28 h-2 rounded-full overflow-hidden" style={{ background: "var(--color-surface-light, #f6f4f0)" }}>
-              <div className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${pct}%`, background: progressColor }} />
-            </div>
-            <span className="font-data text-sm font-semibold" style={{ color: progressColor }}>
-              {pct}%
-            </span>
+          <div className="day-progress">
+            <span>{t("Посещено", "Tashrif")} <b>{visited}/{total}</b></span>
+            <span className="meter" aria-hidden><span style={{ width: `${pct}%`, background: `var(--color-${progressColor})` }} /></span>
+            <b style={{ color: `var(--color-${progressColor}-text)` }}>{pct}%</b>
           </div>
         )}
       </div>
 
-      {/* Форма */}
       {showForm && (
         <CreatePlanForm
           date={dateStr}
@@ -211,61 +156,48 @@ export default function SupervisorPlans() {
 
         Всё это было написано и не подключено ни к одной странице.
       */}
-      <details className="neo-card schedule-panel" style={{ padding: "0" }} data-testid="schedule-panel">
+      <details className="section-card schedule-panel" data-testid="schedule-panel">
         {/* Раздел раскрывается и сворачивается заголовком; стрелка и «Свернуть»
             говорят об этом — без них раздел выглядел окном, которое нельзя
             закрыть (владелец, 18.09.2026). */}
-        <summary style={{
-          cursor: "pointer", padding: "16px 20px", fontSize: "14px", fontWeight: 600,
-          color: "var(--color-text-primary)", listStyle: "none",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px",
-        }}>
-          <span>{t("Расписание визитов — задать один раз и разворачивать в планы",
-             "Tashrif jadvali — bir marta belgilab, rejalarga yoyish")}</span>
-          <span className="schedule-panel-toggle" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 500, color: "var(--color-text-secondary)", flexShrink: 0 }}>
+        <summary>
+          <div className="card-title" style={{ flex: 1 }}>
+            <KpiIcon icon={CalendarRange} color="blue" size={36} iconSize={17} />
+            <div className="min-w-0">
+              <h2>{t("Расписание визитов", "Tashrif jadvali")}</h2>
+              <p>{t("Задать один раз и разворачивать в планы", "Bir marta belgilab, rejalarga yoyish")}</p>
+            </div>
+          </div>
+          <span className="schedule-panel-toggle">
             <span className="schedule-panel-open-label">{t("Свернуть", "Yig'ish")}</span>
             <span className="schedule-panel-closed-label">{t("Открыть", "Ochish")}</span>
-            <ChevronDown size={16} className="schedule-panel-chevron" />
+            <ChevronDown size={18} className="schedule-panel-chevron" />
           </span>
         </summary>
-        <div style={{ padding: "0 20px 20px" }}>
-          <ScheduleManager lang={lang} />
-        </div>
+        <div className="section-card-body"><ScheduleManager lang={lang} /></div>
       </details>
 
-      {/* Территории агентов */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-        {isLoading
-          ? Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="neo-card" style={{ padding: "20px" }}>
-                <div className="h-5 w-32 bg-surface-light animate-pulse rounded mb-3" />
-                <div className="h-4 w-48 bg-surface-light animate-pulse rounded" />
-              </div>
-            ))
-          : error && !plans
+      {isLoading ? [1, 2, 3].map(i => <div key={i} className="section-card animate-pulse" style={{ height: 150 }} />)
+        : error && !plans ? (
           // Не «планов нет · создать первый»: сорок точек поставили бы второй раз.
-          ? <div className="neo-card neo-card-static"><SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} /></div>
-          : groupedPlans.length === 0
-          ? (
-            <div className="neo-card" style={{ padding: "48px", textAlign: "center" }}>
-              <Calendar size={32} style={{ margin: "0 auto 8px", opacity: 0.2, color: "var(--color-text-tertiary)" }} />
-              <p style={{ color: "var(--color-text-secondary)", fontSize: "13px" }}>
-                {t("На этот день планов нет", "Bu kun uchun reja yo'q")}
-              </p>
-              <button onClick={() => setShowForm(true)}
-                style={{ color: "var(--color-primary)", background: "none", border: "none", cursor: "pointer", marginTop: "8px", fontSize: "13px", fontWeight: 500 }}>
-                {t("Создать первый план →", "Birinchi reja yaratish →")}
-              </button>
-            </div>
-          )
-          : groupedPlans.map(group => (
-              <DayGroup key={`${group.agentId}-${dateStr}`} agentId={group.agentId} agentName={group.agentName} plans={group.shops} day={dateStr} lang={lang}
-                geoOpen={geoAgent === group.agentId}
-                onGeo={() => setGeoAgent(cur => cur === group.agentId ? null : group.agentId)}>
-                {geoAgent === group.agentId && <GeoDay agentId={group.agentId} day={dateStr} lang={lang} />}
-              </DayGroup>
-            ))}
-      </div>
+          <div className="section-card"><SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} /></div>
+        )
+        : groupedPlans.length === 0 ? (
+          <div className="empty-card">
+            <CalendarDays size={30} strokeWidth={1.6} />
+            <p>{t("На этот день планов нет", "Bu kun uchun reja yo'q")}</p>
+            <button type="button" onClick={() => setShowForm(true)} className="tool-btn tool-btn-wide" data-tone="primary" style={{ marginTop: 8 }}>
+              <Plus size={16} />{t("Создать первый план", "Birinchi reja yaratish")}
+            </button>
+          </div>
+        )
+        : groupedPlans.map(group => (
+          <DayGroup key={`${group.agentId}-${dateStr}`} agentId={group.agentId} agentName={group.agentName} plans={group.shops} day={dateStr} lang={lang}
+            geoOpen={geoAgent === group.agentId}
+            onGeo={() => setGeoAgent(cur => cur === group.agentId ? null : group.agentId)}>
+            {geoAgent === group.agentId && <GeoDay agentId={group.agentId} day={dateStr} lang={lang} />}
+          </DayGroup>
+        ))}
       </>)}
     </div>
   );

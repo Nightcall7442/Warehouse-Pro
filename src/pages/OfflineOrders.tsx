@@ -8,14 +8,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { WifiOff, Wifi, Clock, CheckCircle2, Loader2, Trash2, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Info, Loader2, Package, RefreshCw, Send, Trash2, Wifi, WifiOff } from "lucide-react";
 import { deletePendingOrder, clearPendingFailure } from "./OfflineOrders.helpers";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { PageHead } from "@/components/PageHead";
+import { KpiIcon } from "@/components/KpiIcon";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import type { PaymentMethod } from "@/components/orders";
 import { errorText } from "@/lib/error-text";
 import { bizDateTimeText } from "@/lib/business-time";
+import { plural } from "@/lib/plural";
 
 // Pending orders come back from IndexedDB as untyped records — narrow the
 // stored method back to the union order.create accepts before syncing.
@@ -99,147 +102,101 @@ export default function OfflineOrders() {
     await reload();
     await syncAll();
   };
+  const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  const waiting = pending.length;
+
   return (
-    <div className="space-y-5 max-w-lg mx-auto">
-      {/* Status bar */}
-      <div className={`panel p-4 flex items-center gap-3 border-l-4 ${
-        online ? "border-success bg-success/5" : "border-warning bg-warning/5"
-      }`}>
-        {online
-          ? <Wifi size={20} className="text-success flex-shrink-0"/>
-          : <WifiOff size={20} className="text-warning flex-shrink-0"/>
-        }
-        <div className="flex-1">
-          <p className="font-medium text-primary text-sm">
+    <div className="page-stack">
+      <PageHead quiet title={t("Офлайн-заказы", "Offline buyurtmalar")} subtitle={t("Заказы, оформленные без связи", "Aloqasiz rasmiylashtirilgan buyurtmalar")} />
+
+      <section className="place-card" data-row="">
+        <KpiIcon icon={online ? Wifi : WifiOff} color={online ? "green" : "orange"} size={42} iconSize={19} />
+        <span className="place-main">
+          <span className="place-name">{online ? t("Связь есть", "Internet bor") : t("Связи нет", "Internet yo'q")}</span>
+          <small>
             {online
-              ? (lang === "uz" ? "Internet bor" : "Онлайн")
-              : (lang === "uz" ? "Internet yo'q" : "Офлайн режим")}
-          </p>
-          <p className="text-xs text-secondary">
-            {online
-              ? pending.length > 0
-                ? (lang === "uz" ? `${pending.length} ta buyurtma sinxronlanishni kutmoqda` : `${pending.length} заказов ожидают синхронизации`)
-                : (lang === "uz" ? "Hamma narsa sinxronlangan" : "Всё синхронизировано")
-              : (lang === "uz" ? "Buyurtmalar qurilmada saqlanadi" : "Заказы сохраняются на устройстве")
-            }
-          </p>
-        </div>
-        {online && pending.length > 0 && (
-          <button
-            onClick={syncAll}
-            disabled={syncing}
-            className="neo-btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
-          >
-            {syncing ? <Loader2 size={13} className="animate-spin"/> : <RefreshCw size={13}/>}
-            {lang === "uz" ? "Sinxronlash" : "Синхронизировать"}
+              ? waiting > 0
+                ? t(`${waiting} ${plural(waiting, "заказ ждёт", "заказа ждут", "заказов ждут")} отправки`, `${waiting} ta buyurtma yuborilishini kutmoqda`)
+                : t("Все заказы отправлены", "Barcha buyurtmalar yuborilgan")
+              : t("Заказы сохраняются на устройстве", "Buyurtmalar qurilmada saqlanadi")}
+          </small>
+        </span>
+        {online && waiting > 0 && (
+          <button type="button" onClick={syncAll} disabled={syncing} className="neo-btn-primary flex items-center justify-center gap-2">
+            {syncing ? <Loader2 size={17} className="animate-spin" /> : <RefreshCw size={17} />}
+            {t("Синхронизировать", "Sinxronlash")}
           </button>
         )}
-      </div>
+      </section>
 
-      <div className="flex items-center justify-between">
-        <h1 className="hidden md:block font-display text-2xl font-bold text-primary tracking-tight">
-          {lang === "uz" ? "Offline buyurtmalar" : "Офлайн заказы"}
-        </h1>
-        <span className="font-data text-secondary text-sm">
-          {pending.length} {lang === "uz" ? "ta" : "шт."}
-        </span>
-      </div>
-
-      {pending.length === 0 ? (
-        <div className="neo-card p-10 text-center space-y-2">
-          <CheckCircle2 size={32} className="mx-auto text-success"/>
-          <p className="text-secondary text-sm">
-            {lang === "uz" ? "Kutayotgan buyurtmalar yo'q" : "Нет ожидающих заказов"}
-          </p>
-          {!online && (
-            <p className="text-xs text-secondary mt-2">
-              {lang === "uz"
-                ? "Internet bo'lmasa ham yangi buyurtmalar bu yerda saqlanadi"
-                : "При отсутствии интернета новые заказы сохранятся здесь"}
-            </p>
-          )}
+      {waiting === 0 ? (
+        <div className="empty-card">
+          <CheckCircle2 size={36} color="var(--color-success-text)" />
+          <p>{t("Нет ожидающих заказов", "Kutayotgan buyurtmalar yo'q")}</p>
+          {!online && <small>{t("При отсутствии интернета новые заказы сохранятся здесь", "Internet bo'lmasa ham yangi buyurtmalar bu yerda saqlanadi")}</small>}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="place-grid">
           {pending.map(order => {
             // Сумма берётся из самой записи: в позициях лежат только productId и
             // quantity, цены там нет, и счёт по ним давал «не число сум».
             const total = Number(order.total ?? 0);
+            const lines = (order.items as Array<unknown>)?.length ?? 0;
+            const localId = order.localId as number;
             return (
-              <div key={order.localId as number} className="neo-card p-4 border-l-2 border-warning">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Clock size={14} className="text-warning flex-shrink-0"/>
-                      <span className="text-sm font-medium text-primary">
-                        {String(order.shopName ?? `Shop #${String(order.shopId)}`)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-secondary mt-1">
-                      {lang === "uz" ? "Saqlangan:" : "Сохранён:"} {bizDateTimeText(order.savedAt as string, "ru-RU")}
-                    </p>
-                    <p className="text-xs text-secondary">
-                      {(order.items as Array<unknown>)?.length ?? 0} {lang === "uz" ? "ta mahsulot" : "товаров"} · {fmt(total)}
-                    </p>
-                    {/* Причина отказа — человеку на глаза.
-                        Заказ, отвергнутый сервером по существу (товар удалили,
-                        магазин закрыли), раньше молча оставался в очереди и
-                        пересылался снова при каждом заходе, всегда с тем же
-                        концом. Агент видел «N заказов не удалось» и не мог
-                        ничего сделать. */}
-                    {typeof order.lastError === "string" && (
-                      <div className="mt-2 rounded-lg p-2 text-xs" style={{ background: "var(--color-danger-subtle, rgba(220,80,80,.12))" }}>
-                        <p className="text-danger" style={{ margin: 0 }}>{String(order.lastError)}</p>
-                        <button
-                          onClick={() => retryFailed(order.localId as number)}
-                          className="tap mt-1 underline"
-                          style={{ color: "var(--color-primary-text)" }}
-                        >
-                          {lang === "uz" ? "Yana yuborish" : "Отправить ещё раз"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {/* Кнопки в 44 точки и с зазором в 8.
-                      Было: «Отправить» высотой в строку текста и рядом,
-                      в трёх с половиной точках, значок корзины 24 точки.
-                      Промах по корзине стирал единственную копию заказа. */}
-                  <div className="flex gap-2 flex-shrink-0">
-                    {online && !order.lastError && (
-                      <button
-                        onClick={() => sendOne(order)}
-                        disabled={sendingId === order.localId}
-                        className="neo-btn-primary tap px-4 text-xs disabled:opacity-40"
-                      >
-                        {sendingId === order.localId
-                          ? <Loader2 size={14} className="animate-spin" />
-                          : (lang === "uz" ? "Yuborish" : "Отправить")}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => deleteLocal(order.localId as number, String(order.shopName ?? "—"))}
-                      aria-label={lang === "uz" ? "O'chirish" : "Удалить"}
-                      className="neo-btn tap text-danger border-danger/30 flex items-center justify-center"
-                    >
-                      <Trash2 size={16}/>
-                    </button>
-                  </div>
+              <article key={localId} className="place-card">
+                <div className="place-top">
+                  <span className="place-main">
+                    <span className="place-name">{String(order.shopName ?? t(`Магазин №${String(order.shopId)}`, `Do'kon №${String(order.shopId)}`))}</span>
+                  </span>
+                  <span className="place-sum">{fmt(total)}</span>
                 </div>
-              </div>
+                <div className="place-facts">
+                  <p><Clock size={15} />{t("Сохранён", "Saqlangan")} {bizDateTimeText(order.savedAt as string, "ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+                  <p><Package size={15} />{lines} {t(plural(lines, "товар", "товара", "товаров"), "ta mahsulot")}</p>
+                  {/* Причина отказа — человеку на глаза.
+                      Заказ, отвергнутый сервером по существу (товар удалили,
+                      магазин закрыли), раньше молча оставался в очереди и
+                      пересылался снова при каждом заходе, всегда с тем же
+                      концом. Агент видел «N заказов не удалось» и не мог
+                      ничего сделать. */}
+                  {typeof order.lastError === "string" && <p data-tone="danger"><AlertCircle size={15} />{order.lastError}</p>}
+                </div>
+                {/* Кнопки в 44 точки и с зазором в 8.
+                    Было: «Отправить» высотой в строку текста и рядом,
+                    в трёх с половиной точках, значок корзины 24 точки.
+                    Промах по корзине стирал единственную копию заказа. */}
+                <div className="place-actions">
+                  {typeof order.lastError === "string" ? (
+                    <button type="button" onClick={() => retryFailed(localId)} className="row-btn row-btn-main row-btn-tall">
+                      <RefreshCw size={16} />{t("Отправить ещё раз", "Yana yuborish")}
+                    </button>
+                  ) : online ? (
+                    <button type="button" onClick={() => sendOne(order)} disabled={sendingId === localId} className="row-btn row-btn-main row-btn-tall">
+                      {sendingId === localId ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}{t("Отправить", "Yuborish")}
+                    </button>
+                  ) : (
+                    <small className="place-wait">{t("Уйдёт сам, когда появится связь", "Aloqa paydo bo'lganda o'zi yuboriladi")}</small>
+                  )}
+                  <button type="button" onClick={() => deleteLocal(localId, String(order.shopName ?? "—"))} className="row-btn row-btn-danger row-btn-tall" data-icon=""
+                    aria-label={t("Удалить", "O'chirish")} title={t("Удалить", "O'chirish")} style={{ marginLeft: "auto" }}>
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      <div className="neo-card p-4 text-sm text-secondary">
-        <p className="font-medium text-primary mb-1">
-          {lang === "uz" ? "Qanday ishlaydi" : "Как работает"}
-        </p>
-        <p>
-          {lang === "uz"
-            ? "Internet bo'lmasa yangi buyurtma yaratganingizda u avtomatik qurilmaga saqlanadi. Internet paydo bo'lganda avtomatik yuboriladi."
-            : "При создании заказа без интернета он автоматически сохраняется на устройстве. При восстановлении связи — автоматически отправляется на сервер."}
-        </p>
+      <div className="hint-card">
+        <Info size={18} />
+        <div>
+          <b>{t("Как это работает", "Qanday ishlaydi")}</b>
+          <p>{t(
+            "При создании заказа без интернета он автоматически сохраняется на устройстве. При восстановлении связи — автоматически отправляется на сервер.",
+            "Internet bo'lmasa yangi buyurtma yaratganingizda u avtomatik qurilmaga saqlanadi. Internet paydo bo'lganda avtomatik yuboriladi.")}</p>
+        </div>
       </div>
 
       {dialog}
