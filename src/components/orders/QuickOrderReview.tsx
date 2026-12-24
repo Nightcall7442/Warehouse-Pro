@@ -1,5 +1,6 @@
 import { Store } from "lucide-react";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { useTranslate } from "@/i18n";
 import { plural } from "@/lib/plural";
 import type { QuickOrderLine } from "@/lib/quick-order";
@@ -60,7 +61,7 @@ export function QuickOrderReview({ shopName, lines, currency, subtotal, total, d
           </label>
           <label className="field">
             <span>{t("Скидка (%)", "Chegirma (%)")}</span>
-            <input type="number" min="0" max="100" className="neo-input" value={discount} onChange={e => onDiscount(e.target.value)} />
+            <DecimalInput className="neo-input" value={discount} onValueChange={onDiscount} />
           </label>
           <label className="field" data-wide="">
             <span>{t("Примечание", "Izoh")}</span>

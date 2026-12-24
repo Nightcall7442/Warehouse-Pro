@@ -1,7 +1,7 @@
 import { useParams, useNavigate, useLocation } from "react-router";
 import { useCan } from "@/hooks/useCan";
 import { ShopVisitReports } from "@/components/plans/VisitReports";
-import { normalizeDecimalInput } from "@/lib/decimal-input";
+import { SumInput } from "@/components/ui/SumInput";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useRef, useState, useMemo, useCallback, type CSSProperties } from "react";
 import { trpc } from "@/providers/trpc";
@@ -101,10 +101,9 @@ export function PaymentModal({ shopId, shopName, onClose }: { shopId: number; sh
 
       <div>
         <label className={modalFieldLabel}>{t("Сумма", "Summa")}</label>
-        <input data-testid="payment-amount" type="text" inputMode="decimal"
+        <SumInput data-testid="payment-amount"
           className="neo-input w-full font-data text-lg"
-          placeholder="0" value={amount}
-          onChange={e => setAmount(normalizeDecimalInput(e.target.value))} autoFocus />
+          placeholder="0" value={amount} onValueChange={setAmount} autoFocus />
       </div>
 
       {/* Способ оплаты — только у оплаты: начисление денег не двигает. Карта и

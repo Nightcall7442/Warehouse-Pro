@@ -6,8 +6,8 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
 import { unitShort } from "@/lib/units";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
-import { normalizeDecimalInput } from "@/lib/decimal-input";
 import {
   linesFromOrder, linesToPayload, validateLines,
   type EditLine, type OrderLine,
@@ -181,10 +181,9 @@ export function OrderItemsEditor({ orderId, shopId, priceListId, items, onSaved 
             <i>{unitShort(unitOf.get(l.productId), lang)}</i>
           </label>
           {canEditPrice ? (
-            <DecimalInput
+            <SumInput
               value={l.unitPrice}
-              onValueChange={v => patch(l.key, { unitPrice: normalizeDecimalInput(v), auto: false })}
-              inputMode="decimal"
+              onValueChange={v => patch(l.key, { unitPrice: v, auto: false })}
               aria-label={t(`Цена: ${l.productName}`, `Narx: ${l.productName}`)}
               className="neo-input"
             />

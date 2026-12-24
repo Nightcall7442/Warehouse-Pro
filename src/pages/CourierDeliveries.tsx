@@ -10,6 +10,7 @@ import { notify } from "@/lib/toast";
 import { PageHead } from "@/components/PageHead";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { StatTile } from "@/components/StatTile";
+import { SumInput } from "@/components/ui/SumInput";
 import { DeliveryCard } from "@/components/deliveries/DeliveryCard";
 import { DeliveryMap } from "@/components/deliveries/DeliveryMap";
 import { CARD } from "@/components/phone/tones";
@@ -145,11 +146,9 @@ export default function CourierDeliveries() {
                   <div className="place-form">
                     <label className="field">
                       <span>{t("Сумма наличных (необязательно)", "Naqd pul miqdori (ixtiyoriy)")}</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
+                      <SumInput
                         value={cashInput[order.id] ?? ""}
-                        onChange={e => setCashInput(prev => ({ ...prev, [order.id]: e.target.value }))}
+                        onValueChange={v => setCashInput(prev => ({ ...prev, [order.id]: v }))}
                         placeholder="0"
                         className="neo-input"
                       />

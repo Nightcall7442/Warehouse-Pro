@@ -128,7 +128,7 @@ export function SalaryConfig({ t }: { t: Tr }) {
           `Agentning oy davomida yetkazilgan buyurtmalari tushumidan foiz. 0 dan ${MAX_RATE}% gacha.`,
         )}
         empty={t("Активных агентов нет", "Faol agentlar yo'q")}
-        kinds={[{ id: "percent", label: "%", max: MAX_RATE, step: "0.5", saved: savedCommission, onSave: saveCommission }]}
+        kinds={[{ id: "percent", label: "%", max: MAX_RATE, saved: savedCommission, onSave: saveCommission }]}
       />
 
       {/*
@@ -149,8 +149,8 @@ export function SalaryConfig({ t }: { t: Tr }) {
         )}
         empty={t("Активных курьеров нет", "Faol kuryerlar yo'q")}
         kinds={[
-          { id: "per_delivery", label: t("сум", "so'm"), max: MAX_DELIVERY, step: "1000", saved: savedDelivery, onSave: saveDelivery },
-          { id: "percent",      label: "%",              max: MAX_RATE,     step: "0.5",  saved: savedCommission, onSave: saveCourierPercent },
+          { id: "per_delivery", label: t("сум", "so'm"), max: MAX_DELIVERY, saved: savedDelivery, onSave: saveDelivery },
+          { id: "percent",      label: "%",              max: MAX_RATE,     saved: savedCommission, onSave: saveCourierPercent },
         ]}
         modeOf={savedMode}
         onMode={saveCourierMode}
@@ -181,8 +181,8 @@ export function SalaryConfig({ t }: { t: Tr }) {
         )}
         empty={t("Активных курьеров нет", "Faol kuryerlar yo'q")}
         kinds={[
-          { id: "meal",   label: t("обед/день", "tushlik/kun"), max: MAX_DELIVERY, step: "1000", saved: savedMeal,   onSave: saveMeal },
-          { id: "travel", label: t("дорога/день", "yo'l/kun"),  max: MAX_DELIVERY, step: "1000", saved: savedTravel, onSave: saveTravel },
+          { id: "meal",   label: t("обед/день", "tushlik/kun"), max: MAX_DELIVERY, saved: savedMeal,   onSave: saveMeal },
+          { id: "travel", label: t("дорога/день", "yo'l/kun"),  max: MAX_DELIVERY, saved: savedTravel, onSave: saveTravel },
         ]}
       />
 

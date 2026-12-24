@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Banknote, ChevronDown, CreditCard, Repeat } from "lucide-react";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { QuantityInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { plural } from "@/lib/plural";
@@ -111,8 +112,8 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
       for (const o of orders) {
         // По умолчанию — остаток к оплате, а не полная сумма: часть денег по
         // заказу могла быть принята раньше, и предлагать взять её повторно
-        // нельзя.
-        next[o.id] = Math.max(0, Number(o.total) - Number(o.alreadyPaid)).toFixed(0);
+        // нельзя. С тийинами: округлённый до сума остаток записывался долгом в 40 тийинов.
+        next[o.id] = String(Math.max(0, Math.round((Number(o.total) - Number(o.alreadyPaid)) * 100) / 100));
       }
       setPaid(next);
       setReturns({});
@@ -232,7 +233,7 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
 
               <label className="field">
                 <span>{t("Оплачено", "To'landi")}<i className="sr-only"> {order.orderNumber}</i></span>
-                <DecimalInput className="neo-input" value={paid[order.id] ?? ""} onValueChange={v => setPaid(p => ({ ...p, [order.id]: v }))} />
+                <SumInput className="neo-input" value={paid[order.id] ?? ""} onValueChange={v => setPaid(p => ({ ...p, [order.id]: v }))} />
               </label>
               <p>
                 <span>{t("В долг", "Qarzga")}</span>
@@ -251,11 +252,11 @@ export function BulkCompletionModal({ open, onClose, orders, currency, saving, o
                           <b><i className="sr-only">{t("Вернули", "Qaytarildi")} </i>{line.productName ?? "—"}</b>
                           <small>{ordered} {line.unit ?? ""} × {Number(line.unitPrice).toLocaleString("ru")}</small>
                         </span>
-                        <input
-                          type="number" min={0} max={ordered} className="neo-input"
+                        <QuantityInput
+                          className="neo-input"
                           placeholder={t("вернули", "qaytarildi")}
-                          value={ret[line.id] ?? ""}
-                          onChange={e => setReturnedQty(order.id, line.id, Number(e.target.value) || 0, ordered)}
+                          value={ret[line.id] ?? 0}
+                          onValueChange={n => setReturnedQty(order.id, line.id, n, ordered)}
                         />
                       </label>
                     );

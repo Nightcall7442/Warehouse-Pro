@@ -5,6 +5,8 @@
  * Мышью это сорок прицеливаний; здесь — число, Enter, число, Enter. Tab
  * браузер двигает сам, поэтому тут только вертикаль.
  */
+import { parseSum } from "./decimal-input";
+
 /** Столбец — по имени: у прихода и прайс-листа свои наборы столбцов. */
 export type CellPos = { row: number; col: string };
 
@@ -60,4 +62,10 @@ export function normalizeNumber(raw: string): string | null {
   const s = raw.replace(/[\s\u00a0]/g, "").replace(",", ".");
   if (s === "") return "";
   return /^\d+(\.\d+)?$/.test(s) ? s : null;
+}
+
+/** То же для столбца денег: «12.500» из таблицы — двенадцать с половиной тысяч, а не двенадцать с половиной. */
+export function normalizeSum(raw: string): string | null {
+  const n = parseSum(raw);
+  return n === null ? "" : Number.isNaN(n) ? null : String(n);
 }

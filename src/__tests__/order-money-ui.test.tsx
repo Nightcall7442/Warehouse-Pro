@@ -60,7 +60,7 @@ describe("ждёт расчёта", () => {
   it("заявленное подставлено, остаток виден, без «в долг» закрыть нельзя; с ним — зовёт order.close", () => {
     show();
     expect(screen.getByTestId("order-money-state").textContent).toContain("Ждёт расчёта");
-    expect(input("close-cash").value).toBe("1200000");
+    expect(input("close-cash").value.replace(/\D/g, "")).toBe("1200000");
     expect(screen.getByText(/На руках · Ботир/)).toBeTruthy();
     const btn = screen.getByTestId("close-order") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);

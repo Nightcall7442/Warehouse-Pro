@@ -43,7 +43,7 @@ const ITEMS = [
   { id: 2625, productName: "TOSHKENT suv", quantity: 2, unitPrice: "59500.00", subtotal: "119000.00", deliveredQuantity: null, returnReason: null },
 ];
 
-function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined" = "partial_payment") {
+function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined" = "partial_payment", orderTotal = "379000.00") {
   return render(
     <LangProvider>
       <CompletionFlowModal
@@ -51,7 +51,7 @@ function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined"
         onClose={() => {}}
         mode={mode}
         orderNumber="№1165"
-        orderTotal="379000.00"
+        orderTotal={orderTotal}
         items={ITEMS}
         currency="сум"
         saving={false}
@@ -62,6 +62,9 @@ function open(onSave: (d: unknown) => void, mode: "partial_payment" | "combined"
 }
 
 afterEach(cleanup);
+
+/** Сумма стоит в поле с разрядами: «379 000». */
+const цифры = (v: string) => v.replace(/\D/g, "");
 
 describe("окно завершения заказа", () => {
   it("отправляет все позиции, когда открывается сразу с ними", () => {
@@ -106,7 +109,7 @@ describe("окно завершения заказа", () => {
     expect(поле.value).toBe("0");
 
     fireEvent.click(screen.getByRole("button", { name: /^Полностью$|^To'liq$/ }));
-    expect(поле.value).toBe("379000");
+    expect(цифры(поле.value)).toBe("379000");
 
     fireEvent.click(screen.getByRole("button", { name: /Завершить|Tugatish/ }));
     expect((onSave.mock.calls[0][0] as { paidAmount?: string; debtAmount?: string }).paidAmount).toBe("379000");
@@ -121,6 +124,45 @@ describe("окно завершения заказа", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Полностью$|^To'liq$/ }));
 
     const поле = screen.getByLabelText(/Сумма оплаты|To'lov summasi/) as HTMLInputElement;
-    expect(поле.value, "в поле ушёл итог с возвращённым товаром").toBe("119000");
+    expect(цифры(поле.value), "в поле ушёл итог с возвращённым товаром").toBe("119000");
+  });
+
+  /*
+    Вернули часть строки: из двух бутылок одна осталась.
+
+    Окно отправляло «довезли 0» для любой строки, где нажат «Возврат», — на
+    склад возвращались обе, а магазин платил за одну.
+  */
+  const вернутьОдну = () => {
+    fireEvent.click(screen.getAllByRole("button", { name: /^Оставил$|^Oldi$/ })[0]);
+    fireEvent.change(screen.getByLabelText(/^Вернулось|^Qaytdi/), { target: { value: "1" } });
+  };
+  const завершить = () => fireEvent.click(screen.getByRole("button", { name: /^Завершить заказ$|^Buyurtmani tugatish$/ }));
+
+  it("вернули одну из двух — довезли одну, и оплата считается за неё", () => {
+    const onSave = vi.fn();
+    open(onSave, "combined");
+    вернутьОдну();
+    fireEvent.click(screen.getByRole("button", { name: /^Полностью$|^To'liq$/ }));
+    завершить();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      items: [{ itemId: 2624, deliveredQuantity: 1 }, { itemId: 2625, deliveredQuantity: 2 }],
+      paidAmount: "249000", debtAmount: "0",
+    });
+  });
+
+  it("скидка заказа снимается и с того, что осталось — как посчитает сервер", () => {
+    const onSave = vi.fn();
+    // 379 000 минус 10 % = 341 100; без одной бутылки 249 000 минус 10 % = 224 100.
+    open(onSave, "combined", "341100.00");
+    вернутьОдну();
+    expect(цифры(screen.getByTestId("completion-due").textContent!)).toBe("224100");
+    fireEvent.change(screen.getByLabelText(/Сумма оплаты|To'lov summasi/), { target: { value: "224.200" } });
+    завершить();
+    expect(onSave, "приняли больше, чем стоит оставленный товар").not.toHaveBeenCalled();
+    expect(цифры(screen.getByRole("alert").textContent!)).toBe("224100");
+    fireEvent.change(screen.getByLabelText(/Сумма оплаты|To'lov summasi/), { target: { value: "200.000" } });
+    завершить();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ paidAmount: "200000", debtAmount: "24100" });
   });
 });

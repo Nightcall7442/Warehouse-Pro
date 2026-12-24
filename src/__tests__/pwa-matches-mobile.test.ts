@@ -192,7 +192,7 @@ describe("панель вкладок — как в мобилке", () => {
   it("шапка — как PageHeader: заголовок слева жирным, круглые кнопки", () => {
     const head = LAYOUT.slice(LAYOUT.indexOf("const MobileHeader = memo"), LAYOUT.indexOf("// ── Mobile bottom navigation"));
     expect(head).toContain("fontSize: \"20px\", fontWeight: 800");
-    expect(head).toContain("const roundSize = { width: 36, height: 36, borderRadius: 999 };");
+    expect(head).toContain("const roundSize = { width: 40, height: 40, borderRadius: 999 };");
     expect(head, "кнопка меню потеряла имя — e2e и экранный диктор её не найдут").toContain("aria-label={lang === \"uz\" ? \"Menyu\" : \"Меню\"}");
     expect(head, "заголовок снова по центру").not.toContain("items-center\">\n        <span style={{ fontSize: \"15px\"");
   });
@@ -226,9 +226,12 @@ describe("вход — как в мобилке", () => {
   it("на телефоне плашка hero сверху, «Войти» — главное действие", () => {
     const shell = read("src/components/auth/AuthShell.tsx");
     expect(shell).toContain("data-testid=\"auth-phone-hero\"");
-    expect(shell).toContain("style={{ background: \"var(--color-hero)\", color: \"var(--color-on-hero)\"");
+    // Вид плашки — в общих стилях: на большом экране её нет, на телефоне она в цвете шапки мобилки.
+    expect(CSS).toMatch(/\n\.auth-phone-hero \{ display: none; \}/);
+    expect(CSS).toMatch(/\.auth-phone-hero \{ display: block;[^}]*color: var\(--color-on-hero\); background: var\(--color-hero\);/);
     const login = read("src/pages/Login.tsx");
-    const submit = login.slice(login.indexOf("data-testid=\"login-submit\""), login.indexOf("</button>", login.indexOf("data-testid=\"login-submit\"")));
-    expect(submit).toContain("background: \"var(--color-cta)\", color: \"var(--color-on-cta)\"");
+    expect(login).toMatch(/<AuthSubmit[^>]*data-testid="login-submit"/);
+    expect(read("src/components/auth/AuthFields.tsx")).toContain("neo-btn-primary auth-submit");
+    expect(CSS).toMatch(/\.auth-submit \{[^}]*color: var\(--color-on-cta\); background: var\(--color-cta\)/);
   });
 });

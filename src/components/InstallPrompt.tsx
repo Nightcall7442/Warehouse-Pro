@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router";
 import { useTranslate } from "@/i18n";
 import { Download, X, Share } from "lucide-react";
 import { useAppBrand } from "@/hooks/useAppBrand";
+import { KpiIcon } from "@/components/KpiIcon";
+import { ROLE_ROUTES } from "@/const";
 
 const DISMISS_KEY = "pwa_prompt_dismissed_until";
 const iOSDismissKey = "pwa_ios_prompt_dismissed";
@@ -26,7 +29,15 @@ function isStandalone(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
+/*
+  Предложение стоит только на главной. Раньше оно всплывало на первом же экране
+  и лежало поверх дела: на входе закрывало «Забыли пароль?», в новом заказе —
+  кнопку «Продолжить».
+*/
+const HOMES = new Set([...Object.values(ROLE_ROUTES), "/dashboard", "/landing"]);
+
 export function InstallPrompt() {
+  const { pathname }            = useLocation();
   const tr                      = useTranslate();
   const { name: appName }       = useAppBrand();
   const [prompt, setPrompt]     = useState<BeforeInstallPromptEvent | null>(null);
@@ -54,7 +65,6 @@ export function InstallPrompt() {
       if (iosDismissedUntil && new Date(iosDismissedUntil) > new Date()) return;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsIos(true);
-       
       setVisible(true);
       return;
     }
@@ -69,7 +79,7 @@ export function InstallPrompt() {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  if (!visible) return null;
+  if (!visible || !HOMES.has(pathname)) return null;
 
   const install = async () => {
     if (!prompt) return;
@@ -89,48 +99,31 @@ export function InstallPrompt() {
   };
 
   return (
-    <div className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-80 z-50">
-      <div className="panel p-4 shadow-2xl" style={{ border: "1px solid var(--color-border)", background: "var(--color-surface)", borderRadius: "16px" }}>
-        <div className="flex items-start gap-3">
-          <div style={{ width: "40px", height: "40px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, background: "var(--color-primary-subtle)" }}>
-            {isIos ? <Share size={18} style={{ color: "var(--color-primary-text)" }} /> : <Download size={18} style={{ color: "var(--color-primary-text)" }} />}
-          </div>
-          <div className="flex-1">
-            <p style={{ fontWeight: 600, fontSize: "14px", color: "var(--color-text-primary)", margin: 0 }}>
-              {isIos ? tr("Добавить на экран", "Ekranga qo'shish") : tr(`Установить ${appName}`, `${appName}ni o'rnatish`)}
-            </p>
-            {isIos ? (
-              <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "6px", lineHeight: 1.5 }}>
-                <p style={{ margin: "0 0 4px" }}>
-                  1. {tr("Нажмите", "Bosing")} <strong>{tr("Поделиться", "Ulashish")}</strong> ↗ {tr("внизу", "pastda")}
-                </p>
-                <p style={{ margin: "0 0 4px" }}>
-                  2. {tr("Выберите", "Tanlang")} <strong>{tr("На экран Домой", "Bosh ekranga")}</strong>
-                </p>
-                <p style={{ margin: 0 }}>
-                  3. {tr("Нажмите", "Bosing")} <strong>{tr("Добавить", "Qo'shish")}</strong>
-                </p>
-              </div>
-            ) : (
-              <p style={{ fontSize: "12px", color: "var(--color-text-secondary)", margin: "4px 0 0" }}>
-                {tr("Работает офлайн, быстрый доступ с экрана", "Oflayn ishlaydi, ekrandan tez kirish")}
-              </p>
-            )}
-          </div>
-          <button onClick={dismiss} style={{ color: "var(--color-text-tertiary)", background: "none", border: "none", cursor: "pointer", flexShrink: 0, padding: 4 }}>
-            <X size={16} />
-          </button>
+    <aside className="float-card" aria-label={tr("Установка приложения", "Ilovani o'rnatish")}>
+      <div>
+        <KpiIcon icon={isIos ? Share : Download} color="teal" size={44} iconSize={21} />
+        <div>
+          <b>{isIos ? tr("Добавить на экран", "Ekranga qo'shish") : tr(`Установить ${appName}`, `${appName}ni o'rnatish`)}</b>
+          {isIos ? (
+            <ol>
+              <li>{tr("Нажмите", "Bosing")} <strong>{tr("Поделиться", "Ulashish")}</strong> {tr("внизу", "pastda")}</li>
+              <li>{tr("Выберите", "Tanlang")} <strong>{tr("На экран Домой", "Bosh ekranga")}</strong></li>
+              <li>{tr("Нажмите", "Bosing")} <strong>{tr("Добавить", "Qo'shish")}</strong></li>
+            </ol>
+          ) : (
+            <p>{tr("Работает офлайн, быстрый доступ с экрана", "Oflayn ishlaydi, ekrandan tez kirish")}</p>
+          )}
         </div>
-        {!isIos && (
-          <div className="flex gap-2 mt-3">
-            <button onClick={install} className="flex-1 py-2 text-sm" style={{ borderRadius: "10px", border: "none", background: "var(--color-primary)", color: "var(--color-on-primary, #ffffff)", fontWeight: 600, cursor: "pointer" }}>{tr("Установить", "O'rnatish")}</button>
-            <button onClick={dismiss} className="flex-1 py-2 text-sm" style={{ borderRadius: "10px", border: "1px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text-secondary)", cursor: "pointer" }}>{tr("Не сейчас", "Hozir emas")}</button>
-          </div>
-        )}
-        {isIos && (
-          <button onClick={dismiss} className="w-full mt-3 py-2 text-sm" style={{ borderRadius: "10px", border: "1px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text-secondary)", cursor: "pointer" }}>{tr("Понятно", "Tushunarli")}</button>
-        )}
+        <button type="button" onClick={dismiss} aria-label={tr("Закрыть", "Yopish")}><X size={18} /></button>
       </div>
-    </div>
+      {isIos
+        ? <button type="button" className="neo-btn" onClick={dismiss}>{tr("Понятно", "Tushunarli")}</button>
+        : (
+          <p>
+            <button type="button" className="neo-btn" onClick={dismiss}>{tr("Не сейчас", "Hozir emas")}</button>
+            <button type="button" className="neo-btn-primary" onClick={install}>{tr("Установить", "O'rnatish")}</button>
+          </p>
+        )}
+    </aside>
   );
 }

@@ -15,7 +15,7 @@ import { PageHead } from "@/components/PageHead";
 import { SearchField } from "@/components/phone/kit";
 import { plural } from "@/lib/plural";
 import { errorText } from "@/lib/error-text";
-import { parseSum } from "@/lib/decimal-input";
+import { SumInput } from "@/components/ui/SumInput";
 
 /**
  * «Мои долги» — то, что магазины должны по заказам этого агента.
@@ -212,8 +212,7 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
     onError: e => notify.error(errorText(e)),
   });
 
-  // «150.000» — сто пятьдесят тысяч, а не сто пятьдесят: точка тут отделяет разряды.
-  const value = parseSum(amount) ?? 0;
+  const value = Number(amount);
   /*
     Больше остатка принять нельзя — это же правило стоит и на сервере
     («Сумма оплаты не может превышать сумму заказа»). Здесь оно повторено не
@@ -246,11 +245,10 @@ function CollectModal({ debt, onClose, onDone }: { debt: Debt; onClose: () => vo
       <div className="form-stack">
         <label className="field">
           <span>{t("Сумма", "Summa")}</span>
-          <input
+          <SumInput
             className="neo-input"
-            inputMode="decimal"
             value={amount}
-            onChange={e => setAmount(e.target.value)}
+            onValueChange={setAmount}
             data-testid="collect-amount"
           />
           <small style={tooMuch ? { fontWeight: 600, color: "var(--color-danger-text)" } : undefined}>

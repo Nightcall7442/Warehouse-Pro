@@ -101,7 +101,7 @@ export default function CourierHome() {
                 <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: tone.dot }} />
                 <div className="flex-1 min-w-0">
                   <p className="truncate font-data" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{d.orderNumber}</p>
-                  <p className="truncate" style={{ fontSize: 12, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{d.shopName ?? "—"}</p>
+                  <p className="line-clamp-2" style={{ fontSize: 12.5, lineHeight: 1.35, overflowWrap: "anywhere", color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>{d.shopName ?? "—"}</p>
                 </div>
                 <StatusPill dot={tone.dot} text={tone.text} label={deliveryStatusWord(d.deliveryStatus ?? "", lang)} />
               </ListRow>

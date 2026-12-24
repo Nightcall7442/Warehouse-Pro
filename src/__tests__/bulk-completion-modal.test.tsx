@@ -60,9 +60,9 @@ describe("массовое завершение заказов", () => {
     const onSave = vi.fn();
     open(onSave);
     // Первый заказ ничего не платил — остаток равен сумме.
-    expect((payField("№101") as HTMLInputElement).value).toBe("300000");
+    expect((payField("№101") as HTMLInputElement).value.replace(/\D/g, "")).toBe("300000");
     // По второму уже принято 50 000 из 200 000 — предлагается 150 000.
-    expect((payField("№102") as HTMLInputElement).value).toBe("150000");
+    expect((payField("№102") as HTMLInputElement).value.replace(/\D/g, "")).toBe("150000");
   });
 
   it("отправляет все строки каждого заказа", () => {

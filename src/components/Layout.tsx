@@ -23,7 +23,6 @@ import { useShownPageTitle } from "@/lib/page-title";
 import { useLang } from "@/i18n";
 import { ROLE_LABEL } from "@contracts/entity-labels";
 import { trpc } from "@/providers/trpc";
-import { ConsoleShell } from "@/components/superadmin/console/ConsoleShell";
 import {
   LayoutDashboard, Store, Package, ClipboardList, Truck,
   Warehouse, BarChart3, Users, Settings, PlusCircle, MapPin,
@@ -236,6 +235,8 @@ const MenuFoot = memo(function MenuFoot({ onClose, unreadCount = 0, withBell = t
 });
 
 const NavRail = lazyWithRecovery(() => import("@/components/NavRail"));
+// Консоль платформы нужна одному человеку — остальные её не качают.
+const ConsoleShell = lazyWithRecovery(() => import("@/components/superadmin/console/ConsoleShell").then(m => ({ default: m.ConsoleShell })));
 
 /** Меню планшета — те же разделы и группы узкой колонкой (components/NavRail). */
 const TabletMenu = memo(function TabletMenu({ unreadCount }: { unreadCount: number }) {
@@ -420,12 +421,12 @@ const MobileHeader = memo(function MobileHeader({ onMenuClick, unreadCount }: { 
    * (см. InstallPrompt.tsx), то есть именно они чаще всего в standalone.
    *
    * Вид — как PageHeader мобилки v8 (владелец, 24.09.2026: «PWA точно как
-   * мобайл»): заголовок слева жирным, круглые кнопки 36 на поверхности,
+   * мобайл»): заголовок слева жирным, круглые кнопки 40 на поверхности,
    * холст под шапкой и линия снизу. Заголовок по центру тонким шрифтом
    * читался как чужой сайт в браузере, а не как приложение.
    */
   const roundBtn = "neo-btn-icon flex-shrink-0 relative";
-  const roundSize = { width: 36, height: 36, borderRadius: 999 };
+  const roundSize = { width: 40, height: 40, borderRadius: 999 };
   return (
     <header className="md:hidden flex items-center px-3 sticky top-0 z-40 gap-2.5 mobile-header-premium h-[calc(56px+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)]">
       {hasParent ? (
@@ -434,13 +435,13 @@ const MobileHeader = memo(function MobileHeader({ onMenuClick, unreadCount }: { 
           // из заказа: набранное живёт в родителе, и шаги — это история.
           onClick={() => (isOrderCard ? backToOrders() : location.pathname.startsWith("/orders/new/") ? navigate(-1) : navigate(meta.parentPath!))}
           className={roundBtn} style={roundSize} aria-label={lang === "uz" ? "Orqaga" : "Назад"}>
-          <ArrowLeft size={18} color="var(--color-text-primary)" />
+          <ArrowLeft size={20} color="var(--color-text-primary)" />
         </button>
       ) : (
         <button onClick={onMenuClick} className={roundBtn} style={roundSize} aria-label={lang === "uz" ? "Menyu" : "Меню"}>
           <div className="flex flex-col gap-[4px]">
-            <span className="block w-[16px] h-[1.75px] rounded" style={{ background: "var(--color-text-primary)" }} />
-            <span className="block w-[16px] h-[1.75px] rounded" style={{ background: "var(--color-text-primary)" }} />
+            <span className="block w-[17px] h-[1.75px] rounded" style={{ background: "var(--color-text-primary)" }} />
+            <span className="block w-[17px] h-[1.75px] rounded" style={{ background: "var(--color-text-primary)" }} />
             <span className="block w-[12px] h-[1.75px] rounded" style={{ background: "var(--color-text-primary)" }} />
           </div>
         </button>
@@ -451,19 +452,15 @@ const MobileHeader = memo(function MobileHeader({ onMenuClick, unreadCount }: { 
           {(hasParent && docName) || meta.title || appName}
         </p>
         {hasParent && (
-          <p className="truncate" style={{ fontSize: "11.5px", lineHeight: 1.3, color: "var(--color-text-tertiary)", margin: 0 }}>{meta.parent}</p>
+          <p className="truncate" style={{ fontSize: "12px", lineHeight: 1.3, color: "var(--color-text-tertiary)", margin: 0 }}>{meta.parent}</p>
         )}
       </div>
 
       <OfflineQueueBadge />
 
       <button onClick={() => navigate("/notifications")} className={roundBtn} style={roundSize} aria-label={lang === "uz" ? "Bildirishnomalar" : "Уведомления"}>
-        <Bell size={17} />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full text-white text-[10px] font-bold flex items-center justify-center px-1" style={{ background: "var(--color-danger-strong)" }}>
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
+        <Bell size={19} />
+        <NavBadge n={unreadCount} />
       </button>
     </header>
   );
@@ -718,7 +715,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     (components/superadmin/console/ConsoleShell). Настройки и уведомления
     открываются в ней же — та же колонка слева и те же вкладки внизу.
   */
-  if (user.role === "superadmin") return <ConsoleShell>{children}</ConsoleShell>;
+  if (user.role === "superadmin") return <Suspense fallback={null}><ConsoleShell>{children}</ConsoleShell></Suspense>;
 
   return (
     <div className="min-h-screen">
@@ -738,7 +735,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {tablet ? <TabletMenu unreadCount={unreadCount} /> : <Sidebar unreadCount={unreadCount} />}
       </aside>
 
-      <main className="app-main min-h-screen">
+      {/* Высоту держит обёртка: своя «во весь экран» под шапкой телефона давала каждой короткой странице пустую прокрутку. */}
+      <main className="app-main">
         <div key={pageKey(location.pathname)} className="p-5 md:p-6 pb-[calc(60px+env(safe-area-inset-bottom,0px))] md:pb-6 animate-fade-up">
           {children}
         </div>

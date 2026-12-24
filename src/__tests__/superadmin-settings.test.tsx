@@ -118,16 +118,19 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const show = (node: React.ReactNode) => render(<LangProvider>{node}</LangProvider>);
 
 describe("меню суперадмина", () => {
-  it("в колонке консоли — карточка «кто вошёл», и она ведёт в профиль настроек", () => {
+  // Оболочка консоли грузится отдельно от сайта — сначала дождаться её.
+  it("в колонке консоли — карточка «кто вошёл», и она ведёт в профиль настроек", async () => {
     const { container } = show(<Layout><div /></Layout>);
+    await screen.findByTestId("console-account");
     const aside = container.querySelector("aside")!;
     expect(aside, "колонка консоли не отрисовалась").toBeTruthy();
     fireEvent.click(within(aside as HTMLElement).getByTestId("console-account"));
     expect(h.state.navigated).toEqual(["/settings?section=profile"]);
   });
 
-  it("на телефоне — «Ещё», а там строка профиля туда же", () => {
+  it("на телефоне — «Ещё», а там строка профиля туда же", async () => {
     const { container } = show(<Layout><div /></Layout>);
+    await screen.findByTestId("console-account");
     const bottom = container.querySelector("nav.bottom-nav-premium") as HTMLElement;
     expect(bottom, "нижние вкладки не отрисовались").toBeTruthy();
     fireEvent.click(within(bottom).getByRole("button", { name: "Ещё" }));
@@ -213,8 +216,9 @@ describe("логин в профиле", () => {
 });
 
 describe("«кто вошёл» в консоли", () => {
-  it("карточка без формы: логин, второй фактор выключен — сказано", () => {
+  it("карточка без формы: логин, второй фактор выключен — сказано", async () => {
     const { container } = show(<Layout><div /></Layout>);
+    await screen.findByTestId("console-account");
     const card = within(container.querySelector("aside") as HTMLElement).getByTestId("console-account");
     expect(card.textContent).toContain("superadmin@system.local");
     expect(card.textContent).toContain("Вход с кодом из приложения выключен");

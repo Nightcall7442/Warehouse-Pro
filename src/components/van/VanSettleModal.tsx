@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { SectionNotice } from "@/components/SectionNotice";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
@@ -130,7 +131,7 @@ export function VanSettleModal({ van, onClose }: { van: VanRef; onClose: () => v
             <div>
               <span className={modalSectionLabel} style={{ color: COLORS.textTertiary }}>{t("Наличные", "Naqd pul")}</span>
               <div className="flex flex-wrap items-center gap-3">
-                <DecimalInput className="neo-input font-data" style={{ width: 180 }} value={cash} onValueChange={setCash} aria-label={t("Курьер отдал наличными", "Kuryer naqd berdi")} placeholder={t("Сколько отдал", "Qancha berdi")} data-testid="van-settle-cash" />
+                <SumInput className="neo-input font-data" style={{ width: 180 }} value={cash} onValueChange={setCash} aria-label={t("Курьер отдал наличными", "Kuryer naqd berdi")} placeholder={t("Сколько отдал", "Qancha berdi")} data-testid="van-settle-cash" />
                 <button type="button" className="neo-btn neo-btn-sm" onClick={() => setCash(String(claimed))} data-testid="van-settle-cash-all">{t("Вся сумма", "Butun summa")} · {fmt(claimed)}</button>
                 {cashShort > 0 && <span className="text-sm" style={{ color: "var(--color-danger-text)" }}>{t("не хватает", "yetishmaydi")} {fmt(cashShort)}</span>}
               </div>

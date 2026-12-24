@@ -54,7 +54,7 @@ describe("полоса у оплаченного", () => {
   it("за неделю — «заканчивается через N дн.» и «Продлить» на /billing", () => {
     state.sub = paid(5);
     render(<TrialBanner />);
-    expect(screen.getByText("Оплаченный срок заканчивается через 5 дн.")).toBeTruthy();
+    expect(screen.getByText("Оплаченный срок заканчивается через 5 дней")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Продлить/ }));
     expect(state.navigated).toEqual(["/billing"]);
   });

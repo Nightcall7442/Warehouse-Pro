@@ -4,7 +4,7 @@ import { AlertTriangle, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { useTranslate } from "@/i18n";
 import { expiryWarning } from "@contracts/subscription-access";
-import { colorMix } from "@/lib/color-mix";
+import { plural } from "@/lib/plural";
 
 /*
   Сколько дней до конца срока полоса уже видна. Оплаченному — за неделю:
@@ -33,28 +33,12 @@ export function TrialBanner() {
     const isCeo = sub.access.canRenew;
     const w = expiryWarning(new Date(sub.access.closesAt), isCeo);
     return (
-      <div role="alert" data-testid="expiry-warning" style={{
-        width: "100%", padding: "10px 16px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap",
-        fontSize: "13px", fontFamily: "'Manrope', sans-serif",
-        // Токены, не числа: на красном — «обратный» текст, белый в светлой
-        // теме и тёмный в тёмной (там красный ярче).
-        background: "var(--color-danger)", color: "var(--color-text-inverse)",
-      }}>
-        <AlertTriangle size={16} style={{ flexShrink: 0 }}/>
-        <span style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <b>{t(w.title, w.titleUz)}.</b> {t(w.body, w.bodyUz)}
-        </span>
+      <div role="alert" data-testid="expiry-warning" className="page-strip" data-tone="danger">
+        <AlertTriangle size={19} />
+        <p><b>{t(w.title, w.titleUz)}.</b> {t(w.body, w.bodyUz)}</p>
         {isCeo && (
-          <button
-            data-testid="expiry-renew"
-            onClick={() => navigate("/billing")}
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 700,
-              padding: "8px 14px", minHeight: 36, borderRadius: "8px", border: "none", cursor: "pointer",
-              fontFamily: "'Manrope', sans-serif", background: colorMix("var(--color-text-inverse)", 20), color: "inherit", flexShrink: 0,
-            }}
-          >
-            <Zap size={12}/>{t("Продлить", "Uzaytirish")}
+          <button type="button" data-testid="expiry-renew" onClick={() => navigate("/billing")}>
+            <Zap size={15} />{t("Продлить", "Uzaytirish")}
           </button>
         )}
       </div>
@@ -96,44 +80,26 @@ export function TrialBanner() {
     message = t("Ошибка оплаты. Обновите платёжные данные.", "To'lovda xatolik. To'lov ma'lumotlarini yangilang.");
     urgent  = true;
   } else if (trialUrgent) {
-    message = t(`Пробный период заканчивается через ${days} дн.`, `Sinov muddati tugashiga ${days} kun qoldi`);
+    message = t(`Пробный период заканчивается через ${days}\u00A0${plural(days, "день", "дня", "дней")}`, `Sinov muddati tugashiga ${days} kun qoldi`);
     urgent  = days <= 1;
   } else if (paidEnding) {
-    message = t(`Оплаченный срок заканчивается через ${days} дн.`, `To'langan muddat tugashiga ${days} kun qoldi`);
+    message = t(`Оплаченный срок заканчивается через ${days}\u00A0${plural(days, "день", "дня", "дней")}`, `To'langan muddat tugashiga ${days} kun qoldi`);
     urgent  = days <= 1;
   }
 
   if (!message) return null;
 
   return (
-    <div style={{
-      width: "100%", padding: "10px 16px", display: "flex", alignItems: "center", gap: "12px",
-      fontSize: "13px", fontFamily: "'Manrope', sans-serif",
-      background: urgent ? "var(--color-danger)" : "var(--color-warning-subtle, #fffbeb)",
-      color: urgent ? "#fff" : "var(--color-warning, #d4973a)",
-      borderBottom: urgent ? "none" : "1px solid rgba(217,119,6,0.2)",
-    }}>
-      <AlertTriangle size={16} style={{ flexShrink: 0 }}/>
-      <span style={{ flex: 1 }}>{message}</span>
+    <div role="status" className="page-strip" data-tone={urgent ? "danger" : "warning"}>
+      <AlertTriangle size={19} />
+      <p>{message}</p>
       {/* Тарифы в сумах и заявка. /settings/billing — Stripe в долларах,
           который здесь не настроен: «Подключить» там отвечало ошибкой. */}
-      <button
-        onClick={() => navigate("/billing")}
-        style={{
-          display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 600,
-          padding: "6px 12px", borderRadius: "6px", border: "none", cursor: "pointer",
-          fontFamily: "'Manrope', sans-serif",
-          background: urgent ? "rgba(255,255,255,0.2)" : "var(--color-warning)",
-          color: urgent ? "#fff" : "#fff",
-          flexShrink: 0,
-        }}
-      >
-        <Zap size={12}/>{paid ? t("Продлить", "Uzaytirish") : t("Подключить", "Ulash")}
+      <button type="button" onClick={() => navigate("/billing")}>
+        <Zap size={15} />{paid ? t("Продлить", "Uzaytirish") : t("Подключить", "Ulash")}
       </button>
       {!urgent && (
-        <button onClick={() => setDismissed(true)} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", opacity: 0.6, flexShrink: 0 }}>
-          <X size={16}/>
-        </button>
+        <button type="button" data-close="" onClick={() => setDismissed(true)} aria-label={t("Закрыть", "Yopish")}><X size={18} /></button>
       )}
     </div>
   );

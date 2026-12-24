@@ -2,6 +2,8 @@ import { useState } from "react";
 import { AlertTriangle, Banknote, CreditCard, Repeat } from "lucide-react";
 import { useTranslate, useLang } from "@/i18n";
 import { AppModal, modalSectionLabel, modalFieldLabel } from "@/components/ui/AppModal";
+import { QuantityInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { cleanNum } from "@/lib/invoice-templates";
 import { unitShort } from "@/lib/units";
 
@@ -75,8 +77,6 @@ export function CompletionFlowModal({
   const showReturnItems = mode === "partial_return" || mode === "combined";
   const showPayment = mode === "partial_payment" || mode === "combined";
   const total = Number(orderTotal);
-  const debt = Math.max(0, total - Number(paidAmount || 0));
-
   /**
    * Какие именно позиции сейчас в окне.
    *
@@ -149,9 +149,17 @@ export function CompletionFlowModal({
     из двух: всё или ничего. Кнопки ставят эти два числа; «всё» — за вычетом
     возвратов, иначе при частичном возврате в поле уходил бы итог целиком,
     и проверка ниже отказывала.
+
+    Скидка заказа — процент: сервер снимает её с того, что осталось
+    (applyPartialDelivery), поэтому из итога вычитается не цена товара по
+    накладной, а его доля вместе со скидкой.
   */
+  const goodsValue = itemStates.reduce((s, it) => s + it.orderedQty * it.unitPrice, 0);
   const returnedValue = itemStates.reduce((s, it) => s + it.returnedQty * it.unitPrice, 0);
-  const dueAmount = Math.max(0, total - returnedValue);
+  const dueAmount = returnedValue > 0 && goodsValue > 0
+    ? Math.round(Math.max(0, goodsValue - returnedValue) * total / goodsValue * 100) / 100
+    : total;
+  const debt = Math.max(0, Math.round((dueAmount - Number(paidAmount || 0)) * 100) / 100);
 
   function toggleReturned(idx: number) {
     setItemStates(prev => prev.map((it, i) => {
@@ -185,8 +193,11 @@ export function CompletionFlowModal({
       if (paidAmount && (isNaN(paid) || paid < 0)) {
         return lang === "uz" ? "Noto'g'ri to'lov summasi" : "Некорректная сумма оплаты";
       }
-      if (paid > total) {
-        return lang === "uz" ? "To'lov summasi buyurtma summasidan oshmasligi kerak" : "Сумма оплаты не может превышать сумму заказа";
+      if (paid > dueAmount) {
+        const due = `${cleanNum(dueAmount)} ${currency}`;
+        return returnedValue > 0
+          ? t(`Больше, чем стоит оставленный товар: ${due}`, `Qoldirilgan tovar narxidan ko'p: ${due}`)
+          : t("Сумма оплаты не может превышать сумму заказа", "To'lov summasi buyurtma summasidan oshmasligi kerak");
       }
     }
     return null;
@@ -202,7 +213,8 @@ export function CompletionFlowModal({
 
     const deliveredItems = itemStates.map(it => ({
       itemId: it.itemId,
-      deliveredQuantity: it.isReturned ? 0 : it.orderedQty - it.returnedQty,
+      // Вернули часть строки — довезли остальное, а не ничего.
+      deliveredQuantity: it.orderedQty - it.returnedQty,
       returnReason: it.isReturned || it.returnedQty > 0 ? (it.reason || undefined) : undefined,
     }));
 
@@ -265,7 +277,7 @@ export function CompletionFlowModal({
                     <div className="doc-fields">
                       <label className="field">
                         <span>{t("Вернулось", "Qaytdi")}, {unitLabel}</span>
-                        <input className="neo-input" type="number" min={0} max={it.orderedQty} value={it.returnedQty} onChange={e => setReturnedQty(idx, Number(e.target.value))} />
+                        <QuantityInput className="neo-input" value={it.returnedQty} onValueChange={n => setReturnedQty(idx, n)} />
                       </label>
                       <label className="field">
                         <span>{t("Причина", "Sabab")}</span>
@@ -287,18 +299,21 @@ export function CompletionFlowModal({
       {/* ── Сколько отдали ── */}
       {showPayment && (
         <>
-          <div className="sums"><p data-total=""><span>{t("Сумма заказа", "Buyurtma summasi")}</span><b>{cleanNum(total)} {currency}</b></p></div>
+          <div className="sums">
+            {returnedValue > 0 && <p><span>{t("Сумма заказа", "Buyurtma summasi")}</span><b>{cleanNum(total)} {currency}</b></p>}
+            <p data-total=""><span>{returnedValue > 0 ? t("К оплате без возврата", "Qaytarishsiz to'lanadigan") : t("Сумма заказа", "Buyurtma summasi")}</span><b data-testid="completion-due">{cleanNum(dueAmount)} {currency}</b></p>
+          </div>
           <div>
             <label htmlFor="paid-amount" className={modalFieldLabel}>{t("Сумма оплаты", "To'lov summasi")}</label>
-            <input id="paid-amount" data-testid="completion-paid" className="neo-input done-paid" type="number" min={0} max={total} inputMode="decimal"
-              value={paidAmount} onChange={e => { setPaidAmount(e.target.value); setError(null); }} placeholder="0" />
+            <SumInput id="paid-amount" data-testid="completion-paid" className="neo-input done-paid"
+              value={paidAmount} onValueChange={v => { setPaidAmount(v); setError(null); }} placeholder="0" />
             <div className="done-quick">
               <button type="button" className="neo-btn" onClick={() => { setPaidAmount(String(dueAmount)); setError(null); }}>{t("Полностью", "To'liq")}</button>
               <button type="button" className="neo-btn" onClick={() => { setPaidAmount("0"); setError(null); }}>{t("Ничего", "Hech narsa")}</button>
             </div>
           </div>
 
-          {paidAmount && Number(paidAmount) > 0 && Number(paidAmount) < total && (
+          {paidAmount && Number(paidAmount) > 0 && debt > 0 && (
             <div className="notice" data-tone="warning"><AlertTriangle size={17} /><p>{t("В долг", "Qarzga")}: <b>{cleanNum(debt)} {currency}</b></p></div>
           )}
 

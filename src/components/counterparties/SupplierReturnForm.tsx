@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { trpc } from "@/providers/trpc";
 import { formatQty } from "@/lib/format";
 import type { PayableSupply } from "./PaymentForm";
@@ -96,7 +97,7 @@ export function SupplierReturnForm({ open, supply, isPending, lang, onSubmit, on
               <div key={l.productId} className="grid gap-2 items-center" style={{ gridTemplateColumns: "1fr 90px 120px 32px" }} data-testid={`supplier-return-line-${l.productId}`}>
                 <span className="text-sm truncate" style={{ color: "var(--color-text-primary)" }}>{l.name}</span>
                 <DecimalInput className="neo-input" style={{ textAlign: "right", padding: "6px 8px" }} value={l.quantity} onValueChange={v => setLines(ls => ls.map((x, k) => k === i ? { ...x, quantity: v } : x))} />
-                <DecimalInput className="neo-input" style={{ textAlign: "right", padding: "6px 8px" }} value={l.unitCost} onValueChange={v => setLines(ls => ls.map((x, k) => k === i ? { ...x, unitCost: v } : x))} />
+                <SumInput className="neo-input" style={{ textAlign: "right", padding: "6px 8px" }} value={l.unitCost} onValueChange={v => setLines(ls => ls.map((x, k) => k === i ? { ...x, unitCost: v } : x))} />
                 <button type="button" onClick={() => setLines(ls => ls.filter((_, k) => k !== i))} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-danger-text)" }} aria-label={t("Убрать", "Olib tashlash")}><Trash2 size={14} /></button>
               </div>
             ))}

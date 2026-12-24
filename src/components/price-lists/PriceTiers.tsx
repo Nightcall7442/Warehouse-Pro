@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, Layers, Plus, X } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
+import { KpiIcon } from "@/components/KpiIcon";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
+import { unitShort } from "@/lib/units";
 import { errorText } from "@/lib/error-text";
 
 type Tier = { id: number; productId: number; productName: string | null; price: string; minQuantity: string; unitPrice: string | null };
-type Product = { id: number; name: string; code?: string | null; unitPrice?: string | null };
+type Product = { id: number; name: string; code?: string | null; unit?: string | null; unitPrice?: string | null };
 
 /**
  * Цена от количества: «от 10 штук — по 11 000».
@@ -39,52 +42,67 @@ export function PriceTiers({ listId, tiers, products }: { listId: number; tiers:
     if (s.length < 2 || picked) return [];
     return products.filter(p => p.name.toLowerCase().includes(s) || (p.code ?? "").toLowerCase().includes(s)).slice(0, 8);
   }, [q, picked, products]);
+  const units = useMemo(() => new Map(products.map(p => [p.id, unitShort(p.unit)])), [products]);
 
   const add = () => {
     if (!picked) return notify.error(t("Выберите товар", "Mahsulotni tanlang"));
     const n = Number(minQty), p = Number(price);
-    if (!(n > 1)) return notify.error(t("Ступень — от 2 штук и больше", "Pog'ona — 2 donadan"));
+    if (!(n > 1)) return notify.error(t("Ступень — больше одной единицы", "Pog'ona — bittadan ko'p"));
     if (!(p >= 0) || price.trim() === "") return notify.error(t("Укажите цену", "Narxni kiriting"));
     upsert.mutate({ priceListId: listId, productId: picked.id, price: p, minQuantity: n });
   };
 
   return (
-    <details className="neo-card neo-card-static" style={{ borderRadius: 20, padding: 16 }} data-testid="price-tiers">
-      <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>
-        {t(`Цена от количества · ${tiers.length}`, `Miqdordan narx · ${tiers.length}`)}
+    <details className="section-card price-tiers" data-testid="price-tiers">
+      <summary className="section-card-head">
+        <div className="card-title">
+          <KpiIcon icon={Layers} color="blue" size={36} iconSize={17} />
+          <div className="min-w-0">
+            <h2>{t("Цена от количества", "Miqdordan narx")}{tiers.length > 0 && ` · ${tiers.length}`}</h2>
+            <p>{t("Берут много — платят меньше: от 10 штук по 11 000", "Ko'p olsa — arzonroq: 10 donadan 11 000 dan")}</p>
+          </div>
+        </div>
+        <ChevronDown size={18} aria-hidden="true" />
       </summary>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 2fr) 110px 140px auto", gap: 8, marginTop: 12, alignItems: "start" }}>
-        <div style={{ position: "relative" }}>
-          <input className="neo-input" placeholder={t("Товар…", "Mahsulot…")} value={picked ? picked.name : q}
-            onChange={e => { setQ(e.target.value); setPicked(null); }} data-testid="price-tier-product" />
-          {found.length > 0 && (
-            <div className="neo-card" style={{ position: "absolute", zIndex: 10, left: 0, right: 0, top: "100%", marginTop: 4, padding: 4, borderRadius: 12 }}>
-              {found.map(p => (
-                <button key={p.id} onClick={() => { setPicked(p); setPrice(String(Number(p.unitPrice ?? 0) || "")); }}
-                  style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 10px", border: "none", background: "transparent", cursor: "pointer", fontSize: 13, borderRadius: 8 }}>
-                  {p.name} <span style={{ color: "var(--color-text-tertiary)" }}>· {p.code}</span>
-                </button>
-              ))}
-            </div>
-          )}
+      <div className="section-card-body">
+        <div className="price-tier-form">
+          <label className="field">
+            <span>{t("Товар", "Mahsulot")}</span>
+            <input className="neo-input" placeholder={t("Название или код", "Nomi yoki kodi")} value={picked ? picked.name : q}
+              onChange={e => { setQ(e.target.value); setPicked(null); }} data-testid="price-tier-product" />
+          </label>
+          <label className="field">
+            <span>{t("От", "Dan")}{picked && `, ${unitShort(picked.unit)}`}</span>
+            <DecimalInput className="neo-input" value={minQty} onValueChange={setMinQty} placeholder="10" data-testid="price-tier-min" />
+          </label>
+          <label className="field">
+            <span>{t("Цена за единицу", "Birlik narxi")}</span>
+            <SumInput className="neo-input" value={price} onValueChange={setPrice} placeholder="0" data-testid="price-tier-price" />
+          </label>
+          <button type="button" className="neo-btn-primary" onClick={add} disabled={upsert.isPending} data-testid="price-tier-add"><Plus size={17} />{t("Добавить", "Qo'shish")}</button>
         </div>
-        <DecimalInput className="neo-input" value={minQty} onValueChange={setMinQty} placeholder={t("от, шт", "dan, dona")} data-testid="price-tier-min" />
-        <DecimalInput className="neo-input" value={price} onValueChange={setPrice} placeholder={t("цена", "narx")} data-testid="price-tier-price" />
-        <button className="neo-btn-primary" onClick={add} disabled={upsert.isPending} aria-label={t("Добавить ступень", "Pog'ona qo'shish")} data-testid="price-tier-add"><Plus size={15} /></button>
+        {found.length > 0 && (
+          <div className="pick-box" data-h="short">
+            {found.map(p => (
+              <button type="button" key={p.id} className="pick-row" onClick={() => { setPicked(p); setPrice(String(Number(p.unitPrice ?? 0) || "")); }}>
+                <span><b>{p.name}</b><small>{[p.code, fmt(Number(p.unitPrice ?? 0))].filter(Boolean).join(" · ")}</small></span>
+              </button>
+            ))}
+          </div>
+        )}
+        {tiers.length > 0 && (
+          <ul className="price-tier-list">
+            {tiers.map(tr => (
+              <li key={tr.id}>
+                <span><b>{tr.productName ?? "—"}</b><small>{t("от", "dan")} {Number(tr.minQuantity)} {units.get(tr.productId)}</small></span>
+                <span><s>{fmt(Number(tr.unitPrice ?? 0))}</s><b>{fmt(Number(tr.price))}</b></span>
+                <button type="button" className="sheet-remove" disabled={removeItem.isPending} onClick={() => removeItem.mutate({ id: tr.id })}
+                  aria-label={t(`Убрать ступень: ${tr.productName ?? ""}`, `Pog'onani olib tashlash: ${tr.productName ?? ""}`)}><X size={16} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {tiers.length > 0 && (
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 4 }}>
-          {tiers.map(tr => (
-            <div key={tr.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-              <span style={{ flex: 1, color: "var(--color-text-secondary)" }}>{tr.productName ?? "—"} · {t("от", "dan")} {Number(tr.minQuantity)}</span>
-              <span style={{ color: "var(--color-text-tertiary)", textDecoration: "line-through" }}>{fmt(Number(tr.unitPrice ?? 0))}</span>
-              <b style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(Number(tr.price))}</b>
-              <button onClick={() => removeItem.mutate({ id: tr.id })} aria-label={t("Убрать", "Olib tashlash")}
-                style={{ border: "none", background: "transparent", color: "var(--color-text-tertiary)", cursor: "pointer" }}><X size={14} /></button>
-            </div>
-          ))}
-        </div>
-      )}
     </details>
   );
 }

@@ -206,7 +206,7 @@ export default function AgentOrders() {
                   <Clipboard size={16} color="var(--color-primary-text)" />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate" style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-primary)" }}>
+                  <span className="line-clamp-2" style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)" }}>
                     {o.shopName ?? o.orderNumber}
                   </span>
                   <span className="flex items-center gap-1.5 flex-wrap" style={{ fontSize: 12, marginTop: 2 }}>

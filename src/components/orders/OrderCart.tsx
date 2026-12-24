@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Minus, Plus, ShoppingCart, Trash2, X } from "lucide
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
 import { formatQty } from "@/lib/format";
+import { QuantityInput } from "@/components/ui/DecimalInput";
 import { unitLabel } from "./types";
 import type { OrderItem } from "./types";
 
@@ -65,10 +66,11 @@ export function OrderCart({ items, inSheet, stockOf, onClose, onClear, onStep, o
                   <div>
                     <span className="stepper">
                       <button type="button" aria-label={t("Меньше", "Kamroq")} onClick={() => onStep(item.productId, -1)}><Minus size={16} /></button>
-                      <input
+                      {/* Пусто и «0» строку не убирают: с нуля начинается и «0,5». Для этого есть корзина рядом. */}
+                      <QuantityInput
                         data-testid={`cart-qty-${item.productId}${inSheet ? "-sheet" : ""}`}
-                        type="number" min="0" inputMode="decimal" aria-label={t("Количество", "Miqdori")}
-                        value={item.quantity} onFocus={e => e.currentTarget.select()} onChange={e => onSet(item.productId, e.target.value)}
+                        aria-label={t("Количество", "Miqdori")}
+                        value={Number(item.quantity) || 0} onFocus={e => e.currentTarget.select()} onValueChange={n => onSet(item.productId, n ? String(n) : "")}
                       />
                       <button type="button" aria-label={t("Больше", "Ko'proq")} onClick={() => onStep(item.productId, 1)}><Plus size={16} /></button>
                     </span>

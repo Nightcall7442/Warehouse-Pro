@@ -7,6 +7,7 @@ import { errorText } from "@/lib/error-text";
 import { isBadTaxId } from "@contracts/tax-requisites";
 import { parseLocationFromUrl } from "@contracts/parse-location";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SumInput } from "@/components/ui/SumInput";
 import { TaxRequisitesFields } from "./TaxRequisitesFields";
 
 type Shop = { id: number; gpsLat?: string | null; gpsLng?: string | null; taxId?: string | null; vatPayer?: boolean | null };
@@ -56,8 +57,10 @@ export function ShopEditForm({ shop, agents, focusGps, onDone }: {
         {FIELDS.map(f => (
           <label key={f.key} className="field" data-half={f.wide || undefined}>
             <span>{lang === "uz" ? f.uz : f.ru}</span>
-            <input className="neo-input" inputMode={f.numeric ? "decimal" : f.key === "phone" ? "tel" : undefined}
-              defaultValue={known[f.key] as string ?? ""} onChange={e => put({ [f.key]: e.target.value })} />
+            {f.key === "creditLimit"
+              ? <SumInput className="neo-input" value={String(editData.creditLimit ?? known.creditLimit ?? "")} onValueChange={v => put({ creditLimit: v })} />
+              : <input className="neo-input" inputMode={f.numeric ? "numeric" : f.key === "phone" ? "tel" : undefined}
+                  defaultValue={known[f.key] as string ?? ""} onChange={e => put({ [f.key]: e.target.value })} />}
             {f.hintRu && <small>{lang === "uz" ? f.hintUz : f.hintRu}</small>}
           </label>
         ))}

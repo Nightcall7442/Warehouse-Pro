@@ -9,6 +9,7 @@ import type { OrderItem, PaymentMethod } from "./types";
 import { plural } from "@/lib/plural";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { SectionCard } from "@/components/SectionCard";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 
 interface OrderReviewProps {
   shopName: string;
@@ -80,9 +81,9 @@ export function OrderReview({
           <p><span>{t("Сумма товаров", "Mahsulotlar summasi")}</span><b>{fmt(subtotal.toFixed(2))}</b></p>
           <label className="order-discount">
             <span>{t("Скидка, %", "Chegirma, %")}</span>
-            <input
-              className="neo-input" type="number" inputMode="decimal" min="0" max={100} step="0.01" placeholder="0"
-              value={discount} onFocus={e => e.currentTarget.select()} onChange={e => onDiscountChange(e.target.value)}
+            <DecimalInput
+              className="neo-input" placeholder="0"
+              value={discount} onFocus={e => e.currentTarget.select()} onValueChange={onDiscountChange}
             />
           </label>
           {disc > 0 && <p><span>{t("Сумма скидки", "Chegirma summasi")}</span><b>−{fmt(disc.toFixed(2))}</b></p>}

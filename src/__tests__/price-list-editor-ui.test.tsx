@@ -67,6 +67,8 @@ const show = () => render(
     </MemoryRouter>
   </LangProvider>,
 );
+// Цена стоит в клетке с разрядами: «11 160».
+const digits = (v: string) => v.replace(/\D/g, "");
 const cell = (id: number) => screen.getByTestId(`price-cell-${id}`) as HTMLInputElement;
 beforeEach(() => { stub.state.setItems.mockClear(); stub.state.setShops.mockClear(); });
 afterEach(cleanup);
@@ -74,8 +76,8 @@ afterEach(cleanup);
 describe("цены", () => {
   it("пустая клетка — цена по правилу; сохраняется только изменённое", async () => {
     show();
-    expect(cell(1).placeholder).toBe("11160");
-    expect(cell(2).value).toBe("2500");
+    expect(digits(cell(1).placeholder)).toBe("11160");
+    expect(digits(cell(2).value)).toBe("2500");
     fireEvent.change(cell(1), { target: { value: "11000" } });
     expect(screen.getByTestId("price-grid-pending").textContent).toContain("1");
     fireEvent.click(screen.getByTestId("price-grid-save"));

@@ -2,10 +2,11 @@ import { Fragment, useMemo, useState } from "react";
 import { X, Package, Check, ChevronDown } from "lucide-react";
 import { useLang } from "@/i18n";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { unitShort } from "@/lib/units";
 import { formatQty } from "@/lib/format";
 import {
-  type SheetRow, type EditableCol, diff, markupPct, pctText, boxesToQuantity, quantityToBoxes, pasteRange, problems, daysLeft,
+  type SheetRow, type EditableCol, MONEY_COLS, diff, markupPct, pctText, boxesToQuantity, quantityToBoxes, pasteRange, problems, daysLeft,
 } from "@/lib/arrival-sheet";
 import { gridKey, pastedRange } from "@/lib/grid-nav";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -80,7 +81,9 @@ export function ArrivalSheet({ rows, onChange, readOnly, arrivalDate, onAddClick
       onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select(),
       "data-testid": `arrival-cell-${col}-${i}`,
     };
-    return opts.numeric
+    return MONEY_COLS.has(col)
+      ? <SumInput {...common} value={r[col]} onValueChange={v => set(i, { [col]: v })} />
+      : opts.numeric
       ? <DecimalInput {...common} value={r[col]} onValueChange={v => set(i, { [col]: v })} />
       : <input {...common} type={opts.type ?? "text"} min={opts.min} value={r[col]} onChange={e => set(i, { [col]: e.target.value })} />;
   };

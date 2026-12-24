@@ -4,7 +4,7 @@ import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { SectionNotice } from "@/components/SectionNotice";
 import { AppModal } from "@/components/ui/AppModal";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { formatQty } from "@/lib/format";
@@ -78,7 +78,7 @@ export function VanHistory({ canRepay }: { canRepay: boolean }) {
             </div>
           }>
           <p className="text-sm mb-3" style={{ color: COLORS.textSecondary }}>{t("Долг", "Qarz")}: <b className="font-data">{fmt(pay.balance)}</b></p>
-          <DecimalInput className="neo-input w-full font-data" value={amount} onValueChange={setAmount} aria-label={t("Сумма", "Summa")} data-testid="van-repay-amount" />
+          <SumInput className="neo-input w-full font-data" value={amount} onValueChange={setAmount} aria-label={t("Сумма", "Summa")} data-testid="van-repay-amount" />
         </AppModal>
       )}
     </>

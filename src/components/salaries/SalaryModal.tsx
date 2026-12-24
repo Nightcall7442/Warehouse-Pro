@@ -5,6 +5,8 @@ import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { AppModal } from "@/components/ui/AppModal";
+import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import type { SalaryRow } from "./salary-model";
 
 /** Оклад и ставка комиссии одного человека. */
@@ -32,11 +34,11 @@ export function SalaryModal({ row, onClose, onDone }: { row: SalaryRow; onClose:
       <div className="wage-form">
         <label className="field">
           <span>{t("Оклад за месяц", "Oylik maosh")}</span>
-          <input className="neo-input" type="number" inputMode="decimal" value={base} onChange={e => setBase(e.target.value)} data-testid="salary-base" />
+          <SumInput className="neo-input" value={base} onValueChange={setBase} data-testid="salary-base" />
         </label>
         <label className="field">
           <span>{t("Комиссия, % от продаж", "Komissiya, sotuvdan %")}</span>
-          <input className="neo-input" type="number" inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} data-testid="salary-rate" />
+          <DecimalInput className="neo-input" value={rate} onValueChange={setRate} data-testid="salary-rate" />
           <small>
             {t("Считается от заказов, которые человек оформил сам. У оператора и курьера выйдет ноль.",
                "Xodim o'zi rasmiylashtirgan buyurtmalardan hisoblanadi. Operator va kuryerda nol chiqadi.")}

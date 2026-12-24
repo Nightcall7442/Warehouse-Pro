@@ -4,7 +4,7 @@ import { Banknote, Loader2, Plus } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { labelled, PAYMENT_METHOD_LABEL } from "@/lib/entity-labels";
 import { errorText } from "@/lib/error-text";
@@ -90,7 +90,7 @@ export function SupplierDebtSection({ arrivalId }: { arrivalId: number }) {
         {hasDebt && showPayForm && (
           <div className="doc-fields" style={{ marginTop: 14 }}>
             <label className="field"><span>{t("Сумма", "Summa")}, {supply.currency === "UZS" ? t("сум", "so'm") : supply.currency}</span>
-              <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={payAmount} onValueChange={setPayAmount} />
+              <SumInput className="neo-input" style={{ textAlign: "right" }} value={payAmount} onValueChange={setPayAmount} />
             </label>
             <label className="field"><span>{t("Способ", "Usul")}</span>
               <PremiumSelect value={payMethod} onChange={v => setPayMethod(v as "cash" | "card" | "transfer")}

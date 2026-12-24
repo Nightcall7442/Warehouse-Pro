@@ -6,6 +6,7 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { AppModal } from "@/components/ui/AppModal";
+import { SumInput } from "@/components/ui/SumInput";
 import type { SalaryRow } from "./salary-model";
 
 /** Выдача денег одному человеку: выплата или аванс. */
@@ -59,7 +60,7 @@ export function PayoutModal({ row, due, period, offset, periodName, onClose, onD
 
         <label className="field">
           <span>{t("Сумма", "Summa")}</span>
-          <input className="neo-input" type="number" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} data-testid="payout-amount" />
+          <SumInput className="neo-input" signed value={amount} onValueChange={setAmount} data-testid="payout-amount" />
         </label>
         <div className="wage-form-quick">
           {due > 0 && (
@@ -68,6 +69,9 @@ export function PayoutModal({ row, due, period, offset, periodName, onClose, onD
               <button type="button" onClick={() => setAmount(String(Math.round(due / 2)))} className="row-btn tap">50%</button>
             </>
           )}
+          {/* На цифровой клавиатуре iPhone минуса нет, а ошибочную выдачу перекрывают только им. */}
+          <button type="button" className="row-btn tap" aria-pressed={amount.startsWith("-")} data-testid="payout-minus"
+            onClick={() => setAmount(a => (a.startsWith("-") ? a.slice(1) : `-${a}`))}>{t("С минусом", "Minus bilan")}</button>
           <small>
             {due > 0
               ? `${t("Остаток", "Qoldiq")}: ${fmt(due)}`

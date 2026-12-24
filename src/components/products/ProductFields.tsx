@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { UNITS } from "@/lib/units";
 import { CategoryAutocomplete } from "./CategoryAutocomplete";
@@ -34,6 +35,9 @@ export function ProductFields({ lang, value, onChange, categories, isNew }: {
   const number = (key: ProductFieldKey, testId?: string, placeholder?: string) => (
     <DecimalInput className="neo-input font-data" data-testid={testId} placeholder={placeholder} value={value(key)} onValueChange={v => onChange({ [key]: v })} />
   );
+  const money = (key: ProductFieldKey, testId?: string) => (
+    <SumInput className="neo-input font-data" data-testid={testId} value={value(key)} onValueChange={v => onChange({ [key]: v })} />
+  );
   const code = field(t("Код", "Kod") + star, text("code", "product-code"));
   const name = field(t("Название", "Nomi") + star, text("name", "product-name"), true);
   return (
@@ -45,8 +49,8 @@ export function ProductFields({ lang, value, onChange, categories, isNew }: {
         <CategoryAutocomplete value={value("category")} onChange={v => onChange({ category: v })} categories={categories} placeholder={t("Выбрать", "Tanlash")} />)}
       {field(t("Ед. измерения", "O'lchov birligi"),
         <PremiumSelect value={value("unit")} onChange={v => onChange({ unit: v })} options={UNITS.map(u => ({ value: u.value, label: lang === "uz" ? u.uz : u.ru }))} width="100%" />)}
-      {field(t("Себестоимость", "Tannarx"), number("costPrice"))}
-      {field(t("Цена продажи", "Sotish narxi") + star, number("unitPrice", "product-price"))}
+      {field(t("Себестоимость", "Tannarx"), money("costPrice"))}
+      {field(t("Цена продажи", "Sotish narxi") + star, money("unitPrice", "product-price"))}
       {field(t("Масса 1 ед. в кг", "1 dona vazni, kg"), number("unitWeight", undefined, t("ящик = 8", "quti = 8")))}
       {field(t("Порог дозаказа", "Qayta buyurtma chegarasi"), number("reorderPoint"))}
       {/* Упаковка: «12» и «коробка». Пусто — тары нет. */}

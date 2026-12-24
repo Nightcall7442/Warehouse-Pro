@@ -10,7 +10,6 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { QuickOrderHost } from "@/components/orders/QuickOrderHost";
 import { NoAccess } from "@/components/NoAccess";
 import Login                from "./pages/Login";
-import Register             from "./pages/Register";
 /*
   Лендинг — отдельным куском, а не во входном файле.
 
@@ -27,14 +26,16 @@ const Pitch                = lazyWithRecovery(() => import("./pages/Pitch"));
 const PitchDemo            = lazyWithRecovery(() => import("./pages/PitchDemo"));
 /* Сравнение с Sales Doctor и Smartup — публичная страница сайта. */
 const Compare              = lazyWithRecovery(() => import("./pages/Compare"));
-import ForgotPassword       from "./pages/ForgotPassword";
-import ResetPassword        from "./pages/ResetPassword";
-import VerifyEmail          from "./pages/VerifyEmail";
 import NotFound             from "./pages/NotFound";
 import Home                 from "./pages/Home";
-import SubscriptionBlocked  from "./pages/SubscriptionBlocked";
-import AcceptInvite         from "./pages/AcceptInvite";
-import Onboarding           from "./pages/Onboarding";
+// Сюда заходят раз в жизни организации: ехать в каждый запуск им незачем. Вход — обычным import, его видят все.
+const Register             = lazyWithRecovery(() => import("./pages/Register"));
+const ForgotPassword       = lazyWithRecovery(() => import("./pages/ForgotPassword"));
+const ResetPassword        = lazyWithRecovery(() => import("./pages/ResetPassword"));
+const VerifyEmail          = lazyWithRecovery(() => import("./pages/VerifyEmail"));
+const AcceptInvite         = lazyWithRecovery(() => import("./pages/AcceptInvite"));
+const SubscriptionBlocked  = lazyWithRecovery(() => import("./pages/SubscriptionBlocked"));
+const Onboarding           = lazyWithRecovery(() => import("./pages/Onboarding"));
 
 const Dashboard            = lazyWithRecovery(() => import("./pages/Dashboard"));
 const Shops                = lazyWithRecovery(() => import("./pages/Shops"));

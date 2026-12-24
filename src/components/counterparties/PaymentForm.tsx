@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { AppModal, modalFieldLabel } from "@/components/ui/AppModal";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { COLORS, money, PAYMENT_METHODS } from "./constants";
 
@@ -87,7 +87,7 @@ export function PaymentForm({ open, supply, isPending, lang, onPay, onClose }: {
 
         <div>
           <label className={modalFieldLabel}>{t("Сумма платежа", "To'lov summasi")} ({supply.currency})</label>
-          <DecimalInput
+          <SumInput
             data-testid="payment-amount"
             className="neo-input"
             style={{ width: "100%", textAlign: "right", fontSize: "17px", fontWeight: 600 }}

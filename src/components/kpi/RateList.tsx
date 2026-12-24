@@ -3,6 +3,8 @@ import { Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { KpiColor } from "@/components/KpiIcon";
 import { SectionCard } from "@/components/SectionCard";
+import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { notify } from "@/lib/toast";
 import type { Tr } from "./kpi-types";
 
@@ -24,7 +26,6 @@ export interface RateKind {
   */
   label: string;
   max: number;
-  step: string;
   saved: (personId: number) => number;
   onSave: (personId: number, value: number) => void;
 }
@@ -84,7 +85,7 @@ export function RateList({ t, icon, color, people, savingId, title, hint, empty,
     if (raw === undefined) return;
 
     const { label, max } = kind;
-    const val = Number(raw.replace(",", "."));
+    const val = Number(raw);
     const stored = kind.saved(id);
 
     if (raw.trim() === "" || !Number.isFinite(val)) {
@@ -138,13 +139,15 @@ export function RateList({ t, icon, color, people, savingId, title, hint, empty,
                   ))}
                 </span>
               )}
-              {fields.map(kind => (
+              {fields.map(kind => {
+                // «15.000» за доставку — пятнадцать тысяч, а «7.5» процента — семь с половиной.
+                const RateInput = kind.id === "percent" ? DecimalInput : SumInput;
+                return (
                 <label key={kind.id} className="rate-field">
-                  <input
-                    type="number" inputMode="decimal" min="0" max={kind.max} step={kind.step}
+                  <RateInput
                     aria-label={`${title}: ${person.name}${kinds.length > 1 ? `, ${kind.label}` : ""}`}
                     value={drafts[keyOf(person.id, kind)] ?? String(kind.saved(person.id))}
-                    onChange={e => setDrafts(prev => ({ ...prev, [keyOf(person.id, kind)]: e.target.value }))}
+                    onValueChange={v => setDrafts(prev => ({ ...prev, [keyOf(person.id, kind)]: v }))}
                     onBlur={() => commit(person.id, kind)}
                     // Enter сохраняет, не заставляя уводить палец с поля.
                     onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -154,7 +157,8 @@ export function RateList({ t, icon, color, people, savingId, title, hint, empty,
                   {/* Где есть переключатель, единицу уже назвал он. */}
                   {!onMode && <small>{kind.label}</small>}
                 </label>
-              ))}
+                );
+              })}
             </span>
           </div>
         );

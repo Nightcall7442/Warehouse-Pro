@@ -89,7 +89,7 @@ describe("вставка из Excel", () => {
 
   it("диапазон вправо: пришло → закупка → продажа; «1 200,50» — число; мусор пропускается", () => {
     const r = pasteRange([row(juice)], 0, "quantity", parseClipboard("10\t1 200,50\tабв"));
-    expect(r[0]).toMatchObject({ quantity: "10", costPrice: "1200.50", sellingPrice: "12000" });
+    expect(r[0]).toMatchObject({ quantity: "10", costPrice: "1200.5", sellingPrice: "12000" });
   });
 
   it("нормализация и признаки вставки", () => {

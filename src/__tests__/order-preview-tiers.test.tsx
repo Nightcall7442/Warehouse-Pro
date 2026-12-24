@@ -122,7 +122,7 @@ describe("правка состава: новая строка идёт за с�
     addMilk();
     type(screen.getByLabelText("Количество: Молоко"), "12");
     const price = screen.getByLabelText("Цена: Молоко") as HTMLInputElement;
-    expect(price.value).toBe("8500");
+    expect(price.value.replace(/\D/g, "")).toBe("8500");
     save();
     expect(sent(0), "нетронутая цена ушла ручной — сервер не запишет прайс-лист").toEqual([{ productId: 7, quantity: 12 }]);
 

@@ -6,6 +6,7 @@ import { useCurrency } from "@/hooks/useCurrency";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { AppModal, modalSectionLabel } from "@/components/ui/AppModal";
 import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { SectionNotice } from "@/components/SectionNotice";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
@@ -113,7 +114,7 @@ export function VanSaleModal({ van, onClose }: { van: VanRef; onClose: () => voi
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="range-pills">{METHODS.map(([k, label]) => <button key={k} type="button" className={"range-pill tap" + (method === k ? " active" : "")} onClick={() => { setMethod(k); setPaid(""); }} data-testid={`van-sale-method-${k}`}>{label}</button>)}</div>
-          {method !== "debt" && <DecimalInput className="neo-input font-data" style={{ width: 160 }} value={paid} onValueChange={setPaid} placeholder={total ? String(total) : ""} aria-label={t("Заплатил сейчас", "Hozir to'ladi")} data-testid="van-sale-paid" />}
+          {method !== "debt" && <SumInput className="neo-input font-data" style={{ width: 160 }} value={paid} onValueChange={setPaid} placeholder={total ? String(total) : ""} aria-label={t("Заплатил сейчас", "Hozir to'ladi")} data-testid="van-sale-paid" />}
         </div>
       </div>
     </AppModal>

@@ -7,7 +7,7 @@ import { useCan } from "@/hooks/useCan";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
 import { notify } from "@/lib/toast";
-import { normalizeDecimalInput } from "@/lib/decimal-input";
+import { SumInput } from "@/components/ui/SumInput";
 import { SectionNotice } from "@/components/SectionNotice";
 import { KpiIcon } from "@/components/KpiIcon";
 import { PremiumSelect } from "@/components/PremiumSelect";
@@ -167,7 +167,7 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
           <div className="doc-fields">
             <label className="field" data-wide="">
               <span>{t("Получено наличными", "Naqd olindi")}</span>
-              <input className="neo-input" inputMode="decimal" value={cash} onChange={e => setCashInput(normalizeDecimalInput(e.target.value))} data-testid="close-cash" />
+              <SumInput className="neo-input" value={cash} onValueChange={setCashInput} data-testid="close-cash" />
               {m.claimed > 0 && <small>{t("Заявлено", "E'lon qilingan")}: {money(m.claimed)}</small>}
             </label>
             <label className="field">
@@ -177,7 +177,7 @@ export function MoneyBlock({ orderId, status, courierName }: { orderId: number; 
             </label>
             <label className="field">
               <span>{t("Сумма", "Summa")}</span>
-              <input className="neo-input" inputMode="decimal" value={extra} onChange={e => setExtra(normalizeDecimalInput(e.target.value))} placeholder="0" data-testid="close-extra" />
+              <SumInput className="neo-input" value={extra} onValueChange={setExtra} placeholder="0" data-testid="close-extra" />
             </label>
           </div>
 

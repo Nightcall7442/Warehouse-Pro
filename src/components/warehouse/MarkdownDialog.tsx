@@ -4,6 +4,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useMoney } from "./use-money";
 import { notify } from "@/lib/toast";
+import { SumInput } from "@/components/ui/SumInput";
 import { normalizeDecimalInput } from "@/lib/decimal-input";
 import { formatQty } from "@/lib/format";
 import { discountMoney, discountedPrice } from "@contracts/expiry";
@@ -52,8 +53,7 @@ export function MarkdownDialog({ row, seesCost, onClose }: { row: ExpiryRowView;
     const n = Number(v);
     if (n > 0 && n < 100) setPrice(String(discountedPrice(row.price, n)));
   };
-  const onPrice = (raw: string) => {
-    const v = normalizeDecimalInput(raw);
+  const onPrice = (v: string) => {
     setPrice(v);
     const n = Number(v);
     if (n > 0 && row.price > 0) setPct(String(Math.round((1 - n / row.price) * 1000) / 10));
@@ -83,7 +83,7 @@ export function MarkdownDialog({ row, seesCost, onClose }: { row: ExpiryRowView;
         </div>
         <div>
           <label className={modalFieldLabel} htmlFor="md-price">{t("Цена за", "Narx:")} {unit}</label>
-          <input id="md-price" className="neo-input w-full font-data tap" inputMode="decimal" value={price} onChange={e => onPrice(e.target.value)} data-testid="markdown-price" />
+          <SumInput id="md-price" className="neo-input w-full font-data tap" value={price} onValueChange={onPrice} data-testid="markdown-price" />
         </div>
       </div>
 

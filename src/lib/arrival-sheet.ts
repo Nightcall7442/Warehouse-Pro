@@ -6,7 +6,7 @@
  * сколько пришло против накладной, итоги, вставка столбца из Excel и то,
  * что уходит на сервер, — всё здесь.
  */
-import { normalizeNumber } from "./grid-nav";
+import { normalizeNumber, normalizeSum } from "./grid-nav";
 import { bizDay } from "@/lib/business-time";
 
 export type SheetRow = {
@@ -38,7 +38,9 @@ export type SheetRow = {
 export const EDITABLE_COLS = ["expected", "quantity", "costPrice", "sellingPrice", "batchNumber", "expiresAt"] as const;
 export type EditableCol = typeof EDITABLE_COLS[number];
 
-const NUMERIC: ReadonlySet<EditableCol> = new Set(["expected", "quantity", "costPrice", "sellingPrice"]);
+const NUMERIC: ReadonlySet<EditableCol> = new Set(["expected", "quantity"]);
+/** Столбцы денег: точка перед тремя цифрами в них — разряды. */
+export const MONEY_COLS: ReadonlySet<EditableCol> = new Set(["costPrice", "sellingPrice"]);
 
 export type ProductLike = {
   id: number; name: string; code?: string | null; unit?: string | null; unitWeight?: string | number | null;
@@ -160,7 +162,7 @@ export function pasteRange(rows: SheetRow[], row: number, col: EditableCol, matr
     line.forEach((raw, dc) => {
       const key = EDITABLE_COLS[c0 + dc];
       if (!key) return;
-      const v = NUMERIC.has(key) ? normalizeNumber(raw) : raw;
+      const v = MONEY_COLS.has(key) ? normalizeSum(raw) : NUMERIC.has(key) ? normalizeNumber(raw) : raw;
       if (v != null) target[key] = v;
     });
   });

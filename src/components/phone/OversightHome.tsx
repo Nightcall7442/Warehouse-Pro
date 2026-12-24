@@ -228,9 +228,9 @@ export function OversightHome() {
           ) : activity.slice(0, 10).map((o, i) => (
             <ListRow key={o.id} first={i === 0} onClick={() => navigate(`/orders/${o.id}`)}>
               <div className="flex-1 min-w-0">
-                <p className="truncate" style={{ fontSize: 14.5, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.agentName ?? "—"}</p>
+                <p className="line-clamp-2" style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)", margin: 0 }}>{o.shopName ?? o.agentName ?? "—"}</p>
                 {/* Время — сразу за номером: в конце строки его съедало имя агента. */}
-                <p className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>
+                <p className="line-clamp-2" style={{ fontSize: 12.5, lineHeight: 1.4, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>
                   {o.orderNumber}{o.createdAt ? ` · ${format(new Date(o.createdAt), "HH:mm")}` : ""}{o.shopName && o.agentName ? ` · ${o.agentName}` : ""}
                 </p>
               </div>

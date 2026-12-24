@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { DecimalInput } from "@/components/ui/DecimalInput";
+import { SumInput } from "@/components/ui/SumInput";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import type { ArrivalDraft } from "@/pages/Arrivals.draft";
 
@@ -40,7 +40,7 @@ export function ArrivalHead({ head, setHead, readOnly, draft, setDraft, supplier
   if (!draft && !trip.some(filled)) return null;
 
   const money = (key: "fuelCost" | "tollCost" | "otherCost", label: string, testId?: string) => filled(head[key]) && (
-    <Field label={label}><DecimalInput className="neo-input" disabled={readOnly} style={{ textAlign: "right" }} value={head[key]} onValueChange={v => setHead({ [key]: v })} data-testid={testId} /></Field>
+    <Field label={label}><SumInput className="neo-input" disabled={readOnly} style={{ textAlign: "right" }} value={head[key]} onValueChange={v => setHead({ [key]: v })} data-testid={testId} /></Field>
   );
   const fromSheet = t("Взять сумму закупки из листа", "Xarid summasini olish");
 
@@ -73,7 +73,7 @@ export function ArrivalHead({ head, setHead, readOnly, draft, setDraft, supplier
           )}
           <Field label={t("Долг поставщику", "Yetkazib beruvchiga qarz")} wide={phone}>
             <div style={{ display: "flex", gap: 6 }}>
-              <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={draft.supplyAmount} placeholder={costSum > 0 ? String(costSum) : "0"}
+              <SumInput className="neo-input" style={{ textAlign: "right" }} value={draft.supplyAmount} placeholder={costSum > 0 ? String(costSum) : "0"}
                 onValueChange={v => setDraft(x => ({ ...x, supplyAmount: v }))} data-testid="arrival-supply-amount" />
               {costSum > 0 && draft.supplyCurrency === "UZS" && (
                 <button className="tool-btn" type="button" title={fromSheet} aria-label={fromSheet}
@@ -86,7 +86,7 @@ export function ArrivalHead({ head, setHead, readOnly, draft, setDraft, supplier
           </Field>
           {draft.supplyCurrency === "USD" && (
             <Field label={t("Курс, сум за $1", "Kurs, 1$ uchun so'm")}>
-              <DecimalInput className="neo-input" style={{ textAlign: "right" }} value={draft.supplyRate} onValueChange={v => setDraft(x => ({ ...x, supplyRate: v }))} />
+              <SumInput className="neo-input" style={{ textAlign: "right" }} value={draft.supplyRate} onValueChange={v => setDraft(x => ({ ...x, supplyRate: v }))} />
             </Field>
           )}
           <Field label={t("Срок оплаты", "To'lov muddati")}>

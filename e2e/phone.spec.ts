@@ -11,8 +11,8 @@ import { login } from "./harness";
  *
  * Нарочная поломка: в ScrollToTop замени `type !== "PUSH"` на сравнение
  * pathname — упадёт «пункт меню повторно»; верни директору шесть вкладок —
- * упадёт «главная директора»; убери ветку isMobile в KpiCard — упадут
- * «карточки-показатели».
+ * упадёт «главная директора»; поставь .stat на телефоне подпись под значок — упадут
+ * «плитки показателей».
  */
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -87,13 +87,13 @@ test.describe("телефон", () => {
     expect(await sidewaysOverflow(page), "заказы шире экрана").toBeLessThanOrEqual(0);
   });
 
-  test("товары: карточки-показатели на телефоне компактные", async ({ page }) => {
+  test("товары: плитки показателей на телефоне компактные", async ({ page }) => {
     await login(page, "ceo");
     await page.goto("/products");
-    const cards = page.locator("[data-kpi-compact]");
-    await expect(cards).toHaveCount(3);
-    const heights = await cards.evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
-    for (const h of heights) expect(h, "карточка-показатель во весь рост").toBeLessThan(80);
+    const tiles = page.locator("main .stat");
+    await expect(tiles).toHaveCount(3);
+    const heights = await tiles.evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
+    for (const h of heights) expect(h, "плитка показателя во весь рост").toBeLessThan(110);
   });
 
   test("пункт меню повторно открывает настройки с начала", async ({ page }) => {

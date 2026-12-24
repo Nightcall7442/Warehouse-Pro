@@ -2346,22 +2346,87 @@ select:autofill {
    что видит человек в системе, выглядело как чужой продукт.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Поле со значком слева. Тот же вдавленный приём, что у .neo-input, но с
-   местом под иконку — иначе она ложится на текст. */
+/* Разворот: слева тёмная половина, справа карточка. На телефоне половина
+   становится плашкой сверху, и карточка наезжает на неё снизу. */
+.auth { display: flex; min-height: 100vh; background: var(--color-canvas); }
+
+/* Левая половина экрана входа. Всегда тёмная — это и есть «премиальность»
+   разворота: светлая карточка на глубоком фоне. Класс dark поверх неё
+   переключает токены на тёмную палитру приложения, поэтому цветов числом здесь
+   нет вовсе, а панель сама собой оказывается фирменной. */
+.auth-hero {
+  position: relative; overflow: hidden; flex-shrink: 0; width: 52%;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+  padding: 48px 56px; color: var(--color-text-primary);
+  background:
+    radial-gradient(120% 90% at 12% 8%, color-mix(in srgb, var(--color-primary) 22%, transparent) 0%, transparent 55%),
+    linear-gradient(155deg, var(--color-surface-raised) 0%, var(--color-canvas) 60%);
+}
+/* Ткань фона: едва различимая сетка. Заметна не сама по себе, а тем, что
+   плоскость перестаёт выглядеть заливкой. */
+.auth-hero::before {
+  content: ''; position: absolute; inset: 0; opacity: 0.06; pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-text-primary) 60%, transparent) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+.auth-hero > * { position: relative; }
+.auth-hero-text { max-width: 440px; }
+.auth-hero-text > h1 { margin: 0 0 18px; font-size: 38px; font-weight: 800; line-height: 1.12; letter-spacing: -0.035em; white-space: pre-line; color: var(--color-text-primary); }
+.auth-hero-text > p { margin: 0 0 32px; font-size: 15px; line-height: 1.6; color: var(--color-text-secondary); }
+.auth-hero-line { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--color-text-secondary); }
+.auth-hero-line + .auth-hero-line { margin-top: 12px; }
+.auth-hero-dot, .auth-hero-live { flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); }
+.auth-hero-live { background: var(--color-success); }
+.auth-hero > footer { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--color-text-tertiary); }
+.auth-hero > footer > span { display: flex; align-items: center; gap: 6px; }
+.auth-hero-steps { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.auth-hero-steps > li { display: flex; align-items: center; gap: 14px; }
+.auth-hero-steps i { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 14px; font-size: 16px; font-style: normal; font-weight: 800; color: var(--color-primary-text); background: var(--color-primary-subtle); }
+.auth-hero-steps b { display: block; font-size: 15px; font-weight: 700; color: var(--color-text-primary); }
+.auth-hero-steps small { display: block; margin-top: 2px; font-size: 13px; color: var(--color-text-secondary); }
+
+.auth-sign { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+
+.auth-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; }
+.auth-phone-hero { display: none; }
+.auth-box { width: 100%; max-width: 412px; }
+.auth-box-sign { display: none; }
+.auth-card { padding: 34px 32px; }
+.auth-card > h2 { margin: 0 0 20px; font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: -0.025em; overflow-wrap: anywhere; color: var(--color-text-primary); }
+.auth-card > h2:has(+ .auth-note) { margin-bottom: 6px; }
+.auth-note { margin: 0 0 24px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-secondary); }
+.auth-footer { margin-top: 14px; font-size: 14px; text-align: center; color: var(--color-text-secondary); }
+.auth-link { display: inline-flex; align-items: center; gap: 6px; padding: 10px 2px; font-weight: 700; text-decoration: none; color: var(--color-primary-text); }
+.auth-link[data-quiet] { font-weight: 600; color: var(--color-text-secondary); }
+
+.auth-form { display: flex; flex-direction: column; gap: 16px; }
+.auth-forgot { margin: 0 0 -10px; font-size: 13.5px; text-align: right; }
+.auth-field > label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+.auth-field > label > small { font-size: 12.5px; font-weight: 500; color: var(--color-text-tertiary); }
+.auth-field > div { position: relative; }
+.auth-field > p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--color-text-tertiary); }
+
+/* Поле. Тот же вдавленный приём, что у .neo-input, но с местом под значок —
+   иначе он ложится на текст. */
 .auth-input {
   width: 100%;
+  min-height: 48px;
   box-sizing: border-box;
   border: none;
   outline: none;
   background: var(--color-canvas, #e8e6e1);
   border-radius: 14px;
-  padding: 13px 16px 13px 44px;
+  padding: 12px 16px;
   font-family: 'Manrope', sans-serif;
   font-size: 14px;
   color: var(--color-text-primary, #2b2a28);
   box-shadow: var(--shadow-pressed), inset 0 0 0 1px var(--color-border, #d8d5cd);
   transition: box-shadow 0.2s ease;
 }
+.auth-input[data-start="icon"] { padding-left: 44px; }
+.auth-input[data-start="lead"] { padding-left: 62px; font-variant-numeric: tabular-nums; }
+.auth-input[data-eye] { padding-right: 50px; }
+select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
 .auth-input::placeholder { color: var(--color-text-tertiary, #6b6760); }
 .auth-input:focus {
   box-shadow: var(--shadow-pressed), 0 0 0 2px color-mix(in srgb, var(--color-primary) 30%, transparent);
@@ -2370,55 +2435,55 @@ select:autofill {
 
 /* Значок внутри поля. Не перехватывает нажатия: щелчок по нему должен ставить
    курсор в поле, а не проваливаться в пустоту. */
-.auth-icon {
-  position: absolute;
-  left: 15px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--color-text-tertiary, #6b6760);
-  pointer-events: none;
-  display: flex;
-}
+.auth-icon { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; color: var(--color-text-tertiary, #6b6760); }
+.auth-icon[data-end] { left: auto; right: 15px; }
+.auth-lead { font-size: 14px; font-weight: 600; color: var(--color-text-secondary); }
+.auth-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; cursor: pointer; color: var(--color-text-tertiary); }
+.auth-eye:hover { color: var(--color-text-primary); }
 
-/* Левая половина экрана входа. Всегда тёмная — это и есть «премиальность»
-   разворота: светлая карточка на глубоком фоне. Класс dark поверх неё
-   переключает токены на тёмную палитру приложения, поэтому цветов числом здесь
-   нет вовсе, а панель сама собой оказывается фирменной. */
-.auth-hero {
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 12% 8%, color-mix(in srgb, var(--color-primary) 22%, transparent) 0%, transparent 55%),
-    linear-gradient(155deg, var(--color-surface-raised) 0%, var(--color-canvas) 60%);
-}
+/* «Войти» — главное действие экрана (--color-cta): на телефоне жёлтое, как в
+   мобилке v8; на большом экране cta и есть фирменный цвет. */
+.auth-submit { width: 100%; min-height: 50px; border-radius: 14px; font-size: 15px; text-decoration: none; color: var(--color-on-cta); background: var(--color-cta); }
+.auth-terms { margin: 0; font-size: 12.5px; line-height: 1.5; text-align: center; color: var(--color-text-tertiary); }
+.auth-terms a { text-decoration: underline; color: var(--color-text-secondary); }
 
-/* Ткань фона: едва различимая сетка. Заметна не сама по себе, а тем, что
-   плоскость перестаёт выглядеть заливкой. */
-.auth-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-text-primary) 60%, transparent) 1px, transparent 1px);
-  background-size: 26px 26px;
-  opacity: 0.06;
-  pointer-events: none;
-}
+.auth-strength { margin-top: 10px; }
+.auth-strength > p { display: flex; align-items: center; gap: 12px; margin: 0; }
+.auth-strength > p > span { flex: 1; display: flex; gap: 5px; }
+.auth-strength i { flex: 1; height: 5px; border-radius: 3px; background: var(--color-border); }
+.auth-strength b { font-size: 12.5px; font-weight: 700; }
+.auth-strength[data-tone="danger"] b { color: var(--color-danger-text); }
+.auth-strength[data-tone="warning"] b { color: var(--color-warning-text); }
+.auth-strength[data-tone="success"] b { color: var(--color-success-text); }
+.auth-strength[data-tone="danger"] i[data-on] { background: var(--color-danger); }
+.auth-strength[data-tone="warning"] i[data-on] { background: var(--color-warning); }
+.auth-strength[data-tone="success"] i[data-on] { background: var(--color-success); }
+.auth-strength ul { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 0; list-style: none; }
+.auth-strength li { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--color-text-tertiary); }
+.auth-strength li > svg { opacity: 0.35; }
+.auth-strength li[data-ok] { color: var(--color-success-text); }
+.auth-strength li[data-ok] > svg { opacity: 1; }
 
-.auth-hero-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13.5px;
-  color: var(--color-text-secondary);
-}
-.auth-hero-dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--color-primary);
-  flex-shrink: 0;
-}
+.auth-error { display: flex; align-items: flex-start; gap: 9px; padding: 12px 14px; border-radius: 13px; font-size: 13.5px; font-weight: 500; line-height: 1.45; color: var(--color-danger-text, var(--color-danger)); background: var(--color-danger-subtle); }
+.auth-error > svg { flex-shrink: 0; margin-top: 2px; }
+.auth-orgs { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--color-primary-subtle); }
+.auth-orgs > p { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--color-primary-text); }
+.auth-orgs > .neo-btn { justify-content: flex-start; width: 100%; min-height: 46px; text-align: left; overflow-wrap: anywhere; }
+.auth-done { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 4px; }
+.auth-wait { display: flex; justify-content: center; padding: 14px 0; color: var(--color-text-tertiary); }
 
 @media (max-width: 1023px) {
   .auth-hero { display: none !important; }
+  .auth-box-sign { display: flex; justify-content: center; margin-bottom: 28px; }
+}
+@media (max-width: 767px) {
+  .auth-side { justify-content: flex-start; padding: 0 0 calc(32px + env(safe-area-inset-bottom, 0px)); }
+  .auth-phone-hero { display: block; width: 100%; padding: calc(env(safe-area-inset-top, 0px) + 36px) 24px 60px; color: var(--color-on-hero); background: var(--color-hero); }
+  .auth-phone-hero > h1 { margin: 28px 0 0; font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; white-space: pre-line; color: var(--color-on-hero); }
+  .auth-phone-hero > p { margin: 12px 0 0; font-size: 14px; line-height: 1.55; color: var(--color-on-hero-soft); }
+  .auth-box { margin-top: -32px; padding: 0 14px; }
+  .auth-box-sign { display: none; }
+  .auth-card { padding: 26px 22px; }
 }
 
 
@@ -2773,6 +2838,31 @@ select:autofill {
     display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; flex-shrink: 0;
     font: 800 10.5px 'Manrope', sans-serif; font-variant-numeric: tabular-nums; color: #fff; background: var(--color-danger-strong, var(--color-danger));
   }
+  /* Шапка телефона: число на колокольчике и запас вокруг круглых кнопок под палец. */
+  .mobile-header-premium .neo-btn-icon > .nav-badge { position: absolute; top: -3px; right: -4px; }
+  .mobile-header-premium .neo-btn-icon::after { content: ""; position: absolute; inset: -4px; }
+  .queue-pill { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-width: 40px; height: 40px; padding: 0 11px; border-radius: 999px; cursor: pointer; font: 700 13.5px 'Manrope', sans-serif; font-variant-numeric: tabular-nums; color: var(--color-warning-text); background: var(--color-warning-subtle); }
+  .queue-pill[data-tone="danger"] { color: var(--color-danger-text); background: var(--color-danger-subtle); }
+
+  /* Полосы над страницей: срок подписки, демо-режим. */
+  .page-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 16px 24px 0; padding: 7px 8px 7px 16px; border-radius: 18px; font-size: 13.5px; line-height: 1.45; color: var(--color-text-primary); background: var(--color-warning-subtle); box-shadow: var(--shadow-sm); }
+  .page-strip > svg { flex-shrink: 0; color: var(--color-warning-text); }
+  .page-strip > p { flex: 1 1 200px; min-width: 0; margin: 0; padding: 5px 0; font-weight: 600; }
+  .page-strip > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex-shrink: 0; min-height: 44px; padding: 0 16px; border-radius: 13px; cursor: pointer; font: 700 13.5px 'Manrope', sans-serif; white-space: nowrap; color: var(--color-warning-text); background: color-mix(in srgb, var(--color-warning) 16%, transparent); }
+  .page-strip > button[data-close] { width: 44px; padding: 0; color: var(--color-text-tertiary); background: none; }
+  /* До закрытия доступа меньше суток — сплошной красный; «обратный» текст белый в светлой теме и тёмный в тёмной. */
+  .page-strip[data-tone="danger"], .page-strip[data-tone="danger"] > :is(svg, button) { color: var(--color-text-inverse); }
+  .page-strip[data-tone="danger"] { background: var(--color-danger); }
+  .page-strip[data-tone="danger"] > p { font-weight: 500; }
+  .page-strip[data-tone="danger"] > button { background: color-mix(in srgb, var(--color-text-inverse) 20%, transparent); }
+  /* На телефоне: крестик — у текста, кнопка — строкой ниже во всю ширину. */
+  @media (max-width: 767.98px) {
+    .page-strip { margin: 12px 20px 0; padding-left: 14px; }
+    .page-strip > p { flex-basis: 0; min-width: calc(100% - 90px); text-wrap: pretty; }
+    .page-strip > button:not([data-close]) { order: 2; flex: 1 1 100%; margin-left: -6px; }
+    .page-strip > button[data-close] { order: 1; margin: -4px -4px -4px -12px; }
+  }
+
   .menu-pop { width: 236px !important; padding: 8px !important; border-radius: 20px !important; border: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent) !important; background: var(--color-surface-raised, var(--color-surface)) !important; box-shadow: var(--shadow-lg) !important; }
   .menu-pop-account { width: 280px !important; padding: 18px !important; }
   .menu-pop-title { margin: 0; padding: 8px 12px 6px; font-size: 12px; font-weight: 700; color: var(--color-text-tertiary); }
@@ -3143,6 +3233,7 @@ select:autofill {
   .wells > div { min-width: 0; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--color-bg) 55%, transparent); border: 1px solid color-mix(in srgb, var(--color-text-primary) 5%, transparent); }
   .wells span { display: block; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--color-text-secondary); }
   .wells b { display: block; margin-top: 4px; font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--color-text-primary); }
+  @media (max-width: 400px) { .wells { padding: 12px 14px 16px; } .wells > div { padding: 11px 12px; } .wells b { font-size: 15.5px; } }
   .wells small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); }
 
   /* Строки внутри карточки: что и когда — слева, сумма — справа. */
@@ -3716,6 +3807,127 @@ select:autofill {
     .scan-view { aspect-ratio: 1 / 1; max-height: 58dvh; width: 100%; }
   }
 
+  /* ── Карточка поверх страницы: предложение установить приложение ── */
+  .float-card { position: fixed; right: 24px; bottom: 24px; z-index: 50; width: 350px; padding: 16px; border-radius: 22px; border: 1px solid var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-raised), 0 18px 44px rgba(0,0,0,.28); }
+  .float-card > div { display: flex; align-items: flex-start; gap: 12px; }
+  .float-card > div > div:nth-child(2) { flex: 1; min-width: 0; }
+  .float-card b { display: block; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--color-text-primary); }
+  .float-card div p, .float-card ol { margin: 4px 0 0; padding: 0; font-size: 13px; line-height: 1.5; color: var(--color-text-secondary); }
+  .float-card ol { padding-left: 18px; list-style: decimal; }
+  .float-card strong { font-weight: 700; color: var(--color-text-primary); }
+  .float-card > div > button { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -10px -10px 0 0; border: 0; border-radius: 12px; background: none; cursor: pointer; color: var(--color-text-tertiary); }
+  .float-card > p { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; }
+  .float-card .neo-btn, .float-card .neo-btn-primary { min-height: 44px; }
+  .float-card > .neo-btn { width: 100%; margin-top: 14px; }
+  @media (max-width: 767px) {
+    .float-card { left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); width: auto; }
+  }
+
+  /* ── Первый запуск: склад, товар, сотрудник ── */
+  .first-run { display: flex; justify-content: center; min-height: 100vh; padding: 48px 20px; background: var(--color-canvas); }
+  .first-run > div { width: 100%; max-width: 620px; display: flex; flex-direction: column; gap: 26px; }
+  .first-step { padding: 26px; }
+  .first-step > header { display: flex; align-items: center; gap: 14px; }
+  .first-step h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; color: var(--color-text-primary); }
+  .first-step header p, .first-step-end > p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--color-text-secondary); }
+  .first-step-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; margin: 22px 0; }
+  .first-step-fields .neo-input, .first-step-fields .premium-select-trigger { height: 48px; min-height: 48px; }
+  .first-step > footer { display: flex; justify-content: flex-end; gap: 10px; }
+  .first-step .neo-btn, .first-step .neo-btn-primary { min-height: 48px; padding: 0 22px; font-size: 14px; }
+  .first-step-roles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .first-step-roles > button { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; border: 1px solid var(--color-border); text-align: left; cursor: pointer; background: color-mix(in srgb, var(--color-text-primary) 3%, transparent); }
+  .first-step-roles > button[aria-checked="true"] { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+  .first-step-roles b { display: block; font-size: 14px; font-weight: 700; color: var(--color-text-primary); }
+  .first-step-roles small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-text-secondary); }
+  .first-step-end { display: flex; flex-direction: column; align-items: center; padding: 40px 26px; text-align: center; }
+  .first-step-end > h1 { margin-top: 18px; }
+  .first-step-end > p { max-width: 380px; margin-bottom: 24px; }
+  @media (max-width: 767px) {
+    .first-run { padding: calc(28px + env(safe-area-inset-top, 0px)) 14px 28px; }
+    .first-run > div { gap: 20px; }
+    .first-step { padding: 20px 18px; }
+    .first-step-fields, .first-step-roles { grid-template-columns: minmax(0, 1fr); }
+    .first-step > footer { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .first-step .neo-btn, .first-step .neo-btn-primary { padding: 0 14px; }
+  }
+
+  /* ── Прайс-лист: правило, сетка цен, ступени ── */
+  .pct-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .pct-field > .seg > button { min-height: 38px; padding: 0 14px; }
+  .pct-box { position: relative; display: block; width: 104px; }
+  .pct-box > .neo-input { height: 46px; padding: 0 34px 0 14px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pct-box > span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 14px; font-weight: 600; color: var(--color-text-tertiary); pointer-events: none; }
+  .price-wait { display: flex; justify-content: center; padding: 64px; color: var(--color-primary-text); }
+  .price-rule { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; }
+  .price-rule > p { margin: 0; font-size: 13.5px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  .price-rule > p b { font-weight: 800; color: var(--color-text-primary); }
+  .price-rule > .neo-btn-primary { min-height: 46px; padding: 0 20px; margin-left: auto; }
+  .price-tools-label { margin-left: auto; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-text-secondary); }
+  .price-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .price-bulk .pct-box { width: 92px; }
+  .price-bulk .pct-box > .neo-input { height: 44px; }
+  .price-bulk > .neo-btn { min-height: 44px; padding: 0 16px; }
+  .price-scroll { max-height: min(70vh, 900px); overflow: auto; }
+  .price-scroll[data-free] { max-height: none; overflow: visible; }
+  .price-table td { height: 52px; }
+  .price-table td[data-w="list-price"] { width: 168px; padding-block: 5px; }
+  .price-table .sheet-title { max-width: 100%; }
+  .price-table .sheet-input { height: 40px; padding: 0 12px; font-size: 14px; font-weight: 700; border-color: var(--color-border); background: var(--color-canvas); }
+  .price-table .sheet-input::placeholder { font-weight: 500; }
+  .price-table .sheet-title small > .price-steps { display: inline-block; margin-right: 4px; font-size: inherit; line-height: inherit; white-space: nowrap; color: var(--color-primary-text); }
+  .price-table th:first-child { padding-left: 14px; }
+  .price-pct small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--color-text-tertiary); }
+  .sheet-total[data-tone="success"] { color: var(--color-success-text); }
+  .price-foot { margin: 0; font-size: 13px; line-height: 1.45; color: var(--color-text-tertiary); }
+  .table-card + div > .price-foot, .list-stack + div > .price-foot { margin-top: 10px; }
+  .price-shops .pick-row > .tick-box { width: 22px; height: 22px; border-radius: 7px; background: transparent; color: var(--color-on-primary); }
+  .price-shops .pick-row > .tick-box[data-on] { background: var(--color-primary); }
+  .price-shops .pick-row > em { flex: none; max-width: 46%; text-align: right; font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--color-text-tertiary); }
+  .price-shops .pick-row > em[data-tone="warning"], .doc-bar > p > b { font-weight: 600; color: var(--color-warning-text); }
+  .price-card { padding: 14px; }
+  .price-card-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; gap: 14px; margin-top: 10px; }
+  .price-card-row dl { margin: 0; display: grid; gap: 3px; }
+  .price-card-row dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; line-height: 1.35; }
+  .price-card-row dt { color: var(--color-text-tertiary); }
+  .price-card-row dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+  .price-card-row dd > small { display: none; }
+  .price-card-row dl > [data-tone="danger"] dd { color: var(--color-danger-text); }
+  .price-card-loss { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--color-danger-text); }
+  .price-tiers { overflow: visible; }
+  .price-tiers > summary { padding-bottom: 16px; cursor: pointer; list-style: none; flex-wrap: nowrap; }
+  .price-tiers > summary::-webkit-details-marker { display: none; }
+  .price-tiers > summary > svg { flex-shrink: 0; color: var(--color-text-tertiary); transition: transform .15s ease; }
+  .price-tiers[open] > summary > svg { transform: rotate(180deg); }
+  .price-tiers > .section-card-body { padding-top: 0; }
+  .price-tier-form { display: grid; grid-template-columns: minmax(0, 2fr) 110px minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+  .price-tier-form .neo-input { height: 46px; }
+  .price-tier-form > .neo-btn-primary { min-height: 46px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .price-tier-form + .pick-box { margin-top: 10px; }
+  .price-tier-list { list-style: none; margin: 16px 0 0; padding: 0; }
+  .price-tier-list > li { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--color-border-subtle); }
+  .price-tier-list > li > span:first-child { flex: 1; min-width: 0; }
+  .price-tier-list > li > span:first-child b { font-size: 14px; font-weight: 600; }
+  .price-tier-list small { display: block; font-size: 12.5px; color: var(--color-text-tertiary); }
+  .price-tier-list > li > span:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+  .price-tier-list > li > span:nth-child(2) b { font-size: 14px; font-weight: 800; white-space: nowrap; }
+  .price-tier-list s { margin-right: 10px; font-size: 13px; color: var(--color-text-tertiary); white-space: nowrap; }
+  @media (max-width: 767.98px) {
+    .doc-bar[data-two] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+    .price-tools > .tool-btn { flex: 1 1 auto; justify-content: center; }
+    .price-tools > .tool-btn[aria-expanded] { gap: 6px; }
+    .price-bulk { flex: 1 1 100%; padding-top: 4px; }
+    .price-bulk > .neo-btn { flex: 1 1 auto; min-height: 48px; }
+    .pct-field { flex: 1 1 100%; flex-wrap: nowrap; }
+    .pct-field > .seg { flex: 1; min-width: 0; }
+    .pct-field > .seg > button { flex: 1; padding: 0 8px; min-height: 42px; }
+    .pct-box, .price-bulk .pct-box { width: 104px; flex-shrink: 0; }
+    .pct-box > .neo-input, .price-bulk .pct-box > .neo-input { height: 50px; }
+    .price-rule > .neo-btn-primary { flex: 1 1 100%; min-height: 48px; }
+    .price-tier-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+    .price-tier-form > :is(.field:first-child, .neo-btn-primary) { grid-column: 1 / -1; }
+    .price-tier-list s { display: block; margin: 0; font-size: 12.5px; }
+  }
+
   /* ── Отчёты, финансы, журнал ── */
   /* Верх страницы: имя, срок, разделы, выгрузки. На телефоне и планшете разделы стоят раньше срока — лента не прыгает, когда у раздела срок свой. */
   .report-top { display: grid; align-items: center; gap: 14px 10px; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name period actions actions" "tabs tabs tabs hub"; }
@@ -4125,6 +4337,7 @@ select:autofill {
   .wage-form > .neo-btn, .wage-form > .neo-btn-primary { min-height: 48px; font-size: 14px; }
   .wage-form-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: -6px; }
   .wage-form-quick > .row-btn { height: 40px; }
+  .wage-form-quick > .row-btn[aria-pressed="true"] { border-color: var(--color-primary); color: var(--color-primary-text); }
   .wage-form-quick > small { font-size: 12.5px; color: var(--color-text-secondary); }
   .wage-form-hint { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--color-text-secondary); }
   .wage-form-hint > svg { flex-shrink: 0; margin-top: 1px; color: var(--color-text-tertiary); }

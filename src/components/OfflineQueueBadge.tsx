@@ -46,25 +46,19 @@ export function OfflineQueueBadge() {
   const shown = user ? count : 0;
   if (shown === 0 && online) return null;
 
+  /*
+    В шапке телефона — значок и число: словами «ожидает»/«офлайн» мельчайшим
+    шрифтом они отнимали место у названия раздела. Слова — для диктора и подсказкой.
+  */
+  const words = [
+    !online && t("Нет связи", "Aloqa yo'q"),
+    shown > 0 && t(`Ждут отправки: ${shown}`, `Yuborilishini kutmoqda: ${shown}`),
+  ].filter(Boolean).join(". ");
   return (
-    <button
-      onClick={() => navigate("/offline-orders")}
-      style={{
-        display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px",
-        borderRadius: "8px", border: "none", cursor: "pointer",
-        background: online
-          ? "var(--color-warning-subtle, rgba(232,168,48,0.12))"
-          : "var(--color-danger-subtle, rgba(232,80,80,0.12))",
-        color: online ? "var(--color-warning-text)" : "var(--color-danger-text)",
-        fontSize: "12px", fontWeight: 600, fontFamily: "'Manrope', sans-serif",
-        transition: "all 0.2s",
-      }}
-    >
-      {online ? <RefreshCw size={12} /> : <WifiOff size={12} />}
-      <span>{shown}</span>
-      <span style={{ fontSize: "10px", opacity: 0.8 }}>
-        {online ? t("ожидает", "kutilmoqda") : t("офлайн", "oflayn")}
-      </span>
+    <button type="button" className="queue-pill" data-tone={online ? "warning" : "danger"} data-testid="offline-badge"
+      aria-label={words} title={words} onClick={() => navigate("/offline-orders")}>
+      {online ? <RefreshCw size={16} /> : <WifiOff size={16} />}
+      {shown > 0 && <b>{shown > 99 ? "99+" : shown}</b>}
     </button>
   );
 }

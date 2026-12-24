@@ -25,7 +25,7 @@ export function OrderPhoneCard({ order: o, lang, total, selected, onToggle, onOp
       )}
       <div className="order-card-body" style={{ paddingLeft: onToggle ? 0 : 16 }}>
         <div className="flex items-baseline justify-between gap-3">
-          <b className="truncate" style={{ fontSize: 15.5, fontWeight: 700, color: "var(--color-text-primary)" }}>{o.shopName ?? "—"}</b>
+          <b className="line-clamp-2" style={{ fontSize: 15.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: "anywhere", color: "var(--color-text-primary)" }}>{o.shopName ?? "—"}</b>
           <span data-testid="order-card-total" className="font-data flex-shrink-0" style={{ fontSize: 15.5, fontWeight: 800, color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>{total}</span>
         </div>
         <p className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "3px 0 9px" }}>

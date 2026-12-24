@@ -29,7 +29,8 @@ const SPACES = /[\s\u00A0\u202F\u2009']/g;
 export function normalizeDecimalInput(raw: string): string {
   let s = raw.replace(SPACES, "").replace(/,/g, ".");
 
-  const negative = s.startsWith("-");
+  // Минус бывает и типографский: «−7» вставляют из текста, и скидка читалась наценкой.
+  const negative = /^[-\u2212\u2013]/.test(s);
   s = s.replace(/[^0-9.]/g, "");
 
   // Набранное после второй точки отбрасывается вместе с ней. Склеить
@@ -75,6 +76,25 @@ export function isDecimalInput(raw: string | null | undefined): boolean {
 export function parseSum(raw: string | null | undefined): number | null {
   const s = String(raw ?? "").replace(SPACES, "");
   if (s === "") return null;
-  const n = Number(s.replace(/[.,](?=\d{3}(?:\D|$))/g, "").replace(",", "."));
+  // С нуля разряды не начинаются: «0,125» — дробь.
+  const plain = /^0[.,]/.test(s) ? s : s.replace(/[.,](?=\d{3}(?:\D|$))/g, "");
+  const n = Number(plain.replace(",", "."));
   return n >= 0 ? n : NaN;
+}
+
+const MINUS = /^\s*[-\u2212\u2013]/;
+
+/** Набранная сумма → число строкой, для состояния формы. Непонятное отдаётся как есть: его назовёт проверка формы. */
+export function sumText(raw: string, signed = false): string {
+  const minus = signed && MINUS.test(raw);
+  const n = parseSum(raw.replace(MINUS, ""));
+  if (n === null) return minus ? "-" : "";
+  if (Number.isNaN(n)) return raw.trim();
+  return String(minus && n !== 0 ? -n : n);
+}
+
+/** Число строкой → как его читают: «1250000.5» → «1 250 000,5». Не число — как есть. */
+export function sumView(value: string): string {
+  if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
+  return Number(value).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 }

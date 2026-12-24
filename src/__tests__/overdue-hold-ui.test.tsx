@@ -134,7 +134,7 @@ describe("карточка магазина", () => {
     fireEvent.click(screen.getByRole("button", { name: /Изменить/ }));
     const grace = screen.getByLabelText(/^Отсрочка оплаты, дней/) as HTMLInputElement;
     expect(grace.value).toBe("30");
-    expect((screen.getByLabelText(/^Кредитный лимит/) as HTMLInputElement).value).toBe("5000000.00");
+    expect((screen.getByLabelText(/^Кредитный лимит/) as HTMLInputElement).value.replace(/\D/g, "")).toBe("5000000");
     // Что значит пустое поле — сказано под ним, а не внутри, где подсказку закрывает число.
     expect(screen.getByText("Пусто — как у организации")).toBeTruthy();
     expect(screen.getByText("Пусто — без лимита")).toBeTruthy();

@@ -93,7 +93,7 @@ describe("отменённая правка товара не сохраняет
     // Поля были неуправляемыми: набранное обратно показать было нечем.
     for (const [label, key] of [["Себестоимость", "costPrice"], ["Цена продажи", "unitPrice"], ["Масса 1 ед. в кг", "unitWeight"], ["Порог дозаказа", "reorderPoint"]] as const) {
       type(label, "12,5");
-      expect(field(label).value, label).toBe("12.5");
+      expect(field(label).value.replace(",", "."), label).toBe("12.5");
       press("Сохранить");
       expect(stub.sent, label).toHaveBeenLastCalledWith(expect.objectContaining({ [key]: "12.5" }));
     }

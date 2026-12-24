@@ -9,6 +9,7 @@ import { DecimalInput } from "@/components/ui/DecimalInput";
 import { notify } from "@/lib/toast";
 import { Field, FieldGroup, FieldRow, SaveBar, SetWait } from "@/components/settings/ui";
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { PercentField } from "@/components/price-lists/PercentField";
 import { errorText } from "@/lib/error-text";
 import { plural } from "@/lib/plural";
 
@@ -127,8 +128,8 @@ export function PriceListSettings() {
             </Field>
             {/* Правило «к карточке»: −7 — все товары на 7 % дешевле карточки; строки списка — исключения поверх. */}
             <Field label={t("К цене карточки, %", "Karta narxiga, %")} hint={t("−7 — скидка, 5 — наценка; пусто — только строки", "−7 — chegirma, 5 — ustama; bo'sh — faqat qatorlar")}>
-              <input className="neo-input font-data" inputMode="decimal" value={form.markupPct} placeholder="−7" data-testid="price-list-markup"
-                onChange={e => setForm(f => ({ ...f, markupPct: e.target.value.replace(/[^0-9.,-]/g, "").replace(",", ".") }))} />
+              <PercentField label={t("К цене карточки, %", "Karta narxiga, %")} value={form.markupPct} data-testid="price-list-markup"
+                onValueChange={v => setForm(f => ({ ...f, markupPct: v }))} />
             </Field>
             <Field wide label={t("Описание", "Tavsif")}>
               <input className="neo-input" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
