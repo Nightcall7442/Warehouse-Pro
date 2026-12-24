@@ -290,10 +290,13 @@ export const kpiRouter = createRouter({
   salary: selfKpiQuery
     .input(z.object({
       period: z.enum(["week", "month", "quarter"]).default("month"),
+      // Сколько периодов назад. Первого числа «начислено» обнуляется, а платят
+      // как раз за прошлый месяц: сверить полученное человеку было не с чем.
+      offset: z.number().int().min(0).max(36).default(0),
     }).optional())
     .query(({ input, ctx }) => {
-      const period = input?.period ?? "month";
-      const p = getPeriod(period);
+      const period = input?.period ?? "month", offset = input?.offset ?? 0;
+      const p = getPeriod(period, offset);
 
       /*
         Only the "month" view is allowed to write back to the agent's one
@@ -308,7 +311,8 @@ export const kpiRouter = createRouter({
         SELECT … FOR UPDATE шёл бы на каждое попадание, и «без базы» не было бы.
       */
       return reportCached(ctx.tenant.id, "kpi.salary", { userId: ctx.user.id, ...span(p) }, ReportTTL.minute, () =>
-        calculateSalary(getDb(), ctx.user.id, ctx.tenant.id, p.periodStart, p.periodEnd, undefined, period === "month"));
+        // Прошлый месяц — только взгляд: закрытую строку расчёта просмотром не трогаем.
+        calculateSalary(getDb(), ctx.user.id, ctx.tenant.id, p.periodStart, p.periodEnd, undefined, period === "month" && offset === 0));
     }),
 
   /*

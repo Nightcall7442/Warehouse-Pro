@@ -12,6 +12,7 @@ import { badRequest } from "../lib/errors";
 import { TRPCError } from "@trpc/server";
 import { isDuplicateOf } from "../lib/db-errors";
 import { tiyin } from "./payment";
+import { eventTime } from "../lib/event-time";
 
 /*
   Общее для служб заказа: типы, права, доступ, склад-дельта, следы в
@@ -770,6 +771,8 @@ export type OrderPaymentInput = {
    * путь нет.
    */
   idempotencyKey?: string;
+  /** Когда деньги взяли: запись, ждавшая связи, остаётся своим днём (lib/event-time). */
+  recordedAt?: string;
 };
 
 /** Деньги сравниваются в тийинах, а не в double: см. проверку остатка ниже. */
@@ -937,7 +940,7 @@ export async function applyPartialPayment(
     // handing the driver a Date instead would shift the stored day by the
     // server's UTC offset. Same reasoning as services/kpi.ts.
     debtDueDate: input.debtDueDate != null ? sql`${input.debtDueDate}` : null,
-    paidAt: new Date(),
+    paidAt: eventTime(input.recordedAt),
     notes: input.notes ?? null,
     createdBy: userId,
     idempotencyKey: input.idempotencyKey ?? null,

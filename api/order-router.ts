@@ -1040,6 +1040,7 @@ export const orderRouter = createRouter({
       debtDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в формате ГГГГ-ММ-ДД").optional(),
       notes: z.string().max(500).optional(),
       idempotencyKey: z.string().min(8).max(100).optional(),
+      recordedAt: recordedAtInput,
     }))
     .mutation(async ({ input, ctx }) => {
       return OrderService.recordPartialPayment(ctx.db, ctx.tenant.id, { id: ctx.user.id, role: ctx.user.role }, input);

@@ -7,6 +7,21 @@ import type { Db, Actor, OrderPaymentInput } from "./order-shared";
 import { traceDebtChange, applyPartialPayment, applyPartialDelivery, isRepeatOfCompletedDelivery } from "./order-shared";
 import { updateStatus } from "./order-status";
 
+/**
+ * Записана ли уже эта самая оплата.
+ *
+ * До уникального ключа повтор часто не доходил: первая попытка погасила остаток
+ * целиком, вторая видела «оплачено» и получала «Сумма оплаты не может превышать
+ * сумму заказа». Ответ потерялся в дороге — и человек считал, что деньги не
+ * записаны, хотя они записаны.
+ */
+async function paidWithKey(db: Db, tenantId: number, input: OrderPaymentInput): Promise<boolean> {
+  const [row] = await db.select({ id: payments.id }).from(payments)
+    .where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, input.orderId), eq(payments.idempotencyKey, input.idempotencyKey ?? "")))
+    .limit(1);
+  return row !== undefined;
+}
+
 export async function recordPartialPayment(
   db: Db, tenantId: number, actor: Actor,
   input: OrderPaymentInput,
@@ -17,7 +32,7 @@ export async function recordPartialPayment(
     // Повтор той же попытки: транзакция откатилась целиком, лишней строки
     // нет, долг не тронут. Разбирать код безопасно только при переданном
     // ключе — без ключа конфликтовать нечему (см. services/payment.ts).
-    if (input.idempotencyKey && isDuplicateOf(e, "uq_payments_idempotency")) {
+    if (input.idempotencyKey && (isDuplicateOf(e, "uq_payments_idempotency") || await paidWithKey(db, tenantId, input))) {
       return { success: true, duplicate: true };
     }
     throw e;
