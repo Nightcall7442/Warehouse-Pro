@@ -42,7 +42,7 @@ vi.mock("@/lib/toast", () => ({ notify: { success: (m: string) => h.s.toasts.pus
 const { TerritoryManager } = await import("@/components/shops/TerritoryManager");
 
 const CENTER = { id: 1, name: "Центр", color: "#3a7ca5", centerLat: "41.55340000", centerLng: "60.62070000", radiusKm: "7.50", shopCount: 21 };
-const show = () => render(<LangProvider><TerritoryManager onClose={() => {}} /></LangProvider>);
+const show = (canManage = true) => render(<LangProvider><TerritoryManager canManage={canManage} onClose={() => {}} /></LangProvider>);
 const type = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
 const save = () => screen.getByTestId("territory-save") as HTMLButtonElement;
 
@@ -64,6 +64,27 @@ describe("список", () => {
     fireEvent.click(screen.getByRole("button", { name: "Удалить" }));
     await Promise.resolve();
     expect(h.s.sent).toEqual([["delete", { id: 1 }]]);
+  });
+});
+
+describe("оператор — только посмотреть", () => {
+  /*
+    Менять территории сервер даёт директору и супервайзеру. Оператор видел все
+    кнопки окна, заполнял форму и получал отказ.
+  */
+  it("список на месте, кнопок нет, и сказано, к кому идти", () => {
+    show(false);
+    expect(screen.getByTestId("territory-1").textContent).toContain("21 магазин");
+    for (const id of ["territory-new", "territory-collect", "territory-auto"]) expect(screen.queryByTestId(id), id).toBeNull();
+    expect(screen.queryByRole("button", { name: /Изменить|Удалить/ })).toBeNull();
+    expect(screen.getByText("Меняют территории директор и супервайзер.")).toBeTruthy();
+  });
+
+  it("пустой список не зовёт заводить", () => {
+    h.s.rows = [];
+    show(false);
+    expect(screen.getByText(/Их заводит директор или супервайзер/)).toBeTruthy();
+    expect(screen.queryByText(/Заведите первую/)).toBeNull();
   });
 });
 

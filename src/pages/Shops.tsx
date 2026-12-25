@@ -14,7 +14,7 @@ import { ActionBar } from "@/components/ActionBar";
 import { PageHead } from "@/components/PageHead";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
-import { canOperate } from "@/lib/permissions";
+import { canOperate, canSupervise } from "@/lib/permissions";
 import type { AppRouter } from "../../api/router";
 import type { inferRouterOutputs } from "@trpc/server";
 
@@ -291,7 +291,7 @@ function DesktopShops() {
         actions={<ActionBar actions={[
           { icon: FileDown, label: "Excel", onClick: () => void exportShown(), busy: exporting },
           canEdit && can("import.run") && { icon: Upload, label: t("Импорт", "Import"), onClick: () => setShowImport(v => !v), pressed: showImport },
-          // Территории супервайзеру открыты: territory.create и соседи — supervisorQuery, это его работа.
+          // Территории меняют директор и супервайзер (supervisorQuery); оператору окно — только посмотреть.
           { icon: MapIcon, label: t("Территории", "Territoriyalar"), onClick: () => setShowTerritoryManager(true) },
           canEdit && { icon: Plus, label: t("Добавить", "Qo'shish"), onClick: () => setShowForm(!showForm), primary: true },
         ]} />} />
@@ -380,7 +380,7 @@ function DesktopShops() {
       </div>
 
       <div key="territory-manager">
-        {showTerritoryManager && <TerritoryManager onClose={() => setShowTerritoryManager(false)} />}
+        {showTerritoryManager && <TerritoryManager canManage={canSupervise(user?.role)} onClose={() => setShowTerritoryManager(false)} />}
       </div>
     </div>
   );
