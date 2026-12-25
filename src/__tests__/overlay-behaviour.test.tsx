@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { useState, type ReactNode } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { lockScroll, scrollLockDepth, useOverlay } from "@/lib/overlay";
 import { LangProvider } from "@/i18n";
+import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
+import { setTheme } from "@/hooks/useTheme";
 
 const stub = vi.hoisted(() => ({ mutate: vi.fn(), invalidate: vi.fn() }));
 vi.mock("@/providers/trpc", () => ({ trpc: {
@@ -138,8 +141,8 @@ describe("окно с формой", () => {
 
 describe("все окна — на общем поведении", () => {
   const walk = (dir: string): string[] => readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".tsx") ? [p] : []; });
-  // Не окна: выпадашки со слоем-ловушкой клика и слои Radix (react-remove-scroll держит их сам).
-  const NOT_MODAL = new Set(["src/components/PremiumSelect.tsx", "src/components/products/CategoryAutocomplete.tsx", "src/components/orders/ColumnSettings.tsx", "src/components/ui/sheet.tsx", "src/components/Layout.tsx"]);
+  // Не окна: сообщения, выпадашки со слоем-ловушкой клика и слои Radix (react-remove-scroll держит их сам).
+  const NOT_MODAL = new Set(["src/components/ui/sonner.tsx", "src/components/PremiumSelect.tsx", "src/components/products/CategoryAutocomplete.tsx", "src/components/orders/ColumnSettings.tsx", "src/components/ui/sheet.tsx", "src/components/Layout.tsx"]);
   it("файл с полноэкранным слоем зовёт useOverlay или стоит на AppModal", () => {
     const offenders: string[] = [];
     for (const abs of walk(join(ROOT, "src"))) {
@@ -157,6 +160,33 @@ describe("все окна — на общем поведении", () => {
     expect(read("src/components/BarcodeScanner.tsx")).toContain("fixed inset-0 z-[20000]");
     expect(read("src/components/ui/AppModal.tsx")).toContain("z-[10000]");
     expect(read("src/components/ConfirmDialog.tsx")).toContain("zIndex: 99999");
+  });
+  it("сообщение — выше любого окна: живёт в body, а не под слоем #root", async () => {
+    /*
+      Сообщения стояли внутри #root, у которого свой слой: отказ сервера
+      оставался под затемнением окна, а на телефоне — и под самим окном.
+      «Нажимаю «Сохранить», ничего не происходит». Нарочная поломка: верни
+      Toaster на место без createPortal.
+    */
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    expect(read("src/index.css"), "у #root своего слоя больше нет — проверка стережёт прошлое").toMatch(/#root \{[^}]*z-index: 1;/);
+    const root = document.body.appendChild(document.createElement("div"));
+    root.id = "root";
+    render(<Toaster />, { container: root });
+    act(() => { toast.error("Недостаточно товара"); });
+    const said = await screen.findByText("Недостаточно товара");
+    expect(root.contains(said)).toBe(false);
+    expect(said.closest("section")?.parentElement).toBe(document.body);
+    // Тема сайта, а не системы; шрифт сайта; на iPhone — ниже часов.
+    const list = said.closest("ol")!;
+    act(() => { setTheme("dark"); });
+    expect(list.dataset.sonnerTheme).toBe("dark");
+    act(() => { setTheme("light"); });
+    expect(list.dataset.sonnerTheme).toBe("light");
+    expect(list.style.fontFamily).toBe("inherit");
+    for (const v of ["--offset-top", "--mobile-offset-top"]) expect(list.style.getPropertyValue(v), v).toContain("safe-area-inset-top");
+    vi.unstubAllGlobals();
+    root.remove();
   });
   it("AppModal и ConfirmDialog не держат свой замок — только общий", () => {
     for (const p of ["src/components/ui/AppModal.tsx", "src/components/ConfirmDialog.tsx", "src/components/orders/ProductSelector.tsx"]) {
