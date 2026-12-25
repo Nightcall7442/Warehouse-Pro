@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { orders, shops, products, users, arrivals, loadingLists, stockCounts, priceLists, apiKeys, tenants, supplies, suppliers, returns, payments } from "@db/schema";
+import { LISTED_AT_MOST } from "@contracts/audit-text";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -110,4 +111,26 @@ export async function labelsFor(db: Db, tenantId: number, rows: Array<{ targetTy
     } catch { /* без подписи, но с записью */ }
   }));
   return out;
+}
+
+/**
+ * Номера заказов вместо служебных чисел — для показа. «Напечатаны накладные ·
+ * Заказы: 170, 171»: таких чисел нет ни на одном экране, и найти по ним заказ
+ * нельзя (25.12.2026). В самой записи остаются id. Длинный список журнал
+ * печатает одним количеством — за его номерами в базу не ходим.
+ */
+export async function withOrderNumbers<T extends { meta: unknown }>(db: Db, tenantId: number, rows: T[]): Promise<T[]> {
+  const idsOf = (r: T): number[] => {
+    const ids = (r.meta as { orderIds?: unknown } | null)?.orderIds;
+    return Array.isArray(ids) && ids.length <= LISTED_AT_MOST ? ids.map(Number) : [];
+  };
+  const want = [...new Set(rows.flatMap(idsOf))];
+  if (want.length === 0) return rows;
+  try {
+    const found = await db.select({ id: orders.id, n: orders.orderNumber }).from(orders).where(and(eq(orders.tenantId, tenantId), inArray(orders.id, want)));
+    const numbers = new Map(found.map(o => [o.id, o.n]));
+    return rows.map(r => idsOf(r).length ? { ...r, meta: { ...(r.meta as object), orderIds: idsOf(r).map(id => numbers.get(id) ?? `#${id}`) } } : r);
+  } catch {
+    return rows; // номера — украшение записи, а не её условие
+  }
 }

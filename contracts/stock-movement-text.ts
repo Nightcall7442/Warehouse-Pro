@@ -54,6 +54,7 @@ const NUMBERED: Record<string, { ru: string; uz: string }> = {
   return_completed: { ru: "Оформленный возврат", uz: "Rasmiylashtirilgan qaytarish" },
   transfer_out:     { ru: "Перемещение со склада", uz: "Ombordan ko'chirish" },
   transfer_in:      { ru: "Перемещение на склад",  uz: "Omborga ko'chirish" },
+  inventory:        { ru: "Инвентаризация",     uz: "Inventarizatsiya" },
 };
 
 /** События без своего документа: номера у них нет и быть не может. */
@@ -61,6 +62,7 @@ const UNNUMBERED: Record<string, { ru: string; uz: string }> = {
   manual_adjustment: { ru: "Ручная правка",     uz: "Qo'lda tuzatish" },
   import:            { ru: "Загрузка из файла", uz: "Fayldan yuklash" },
   onec_sync:         { ru: "Обмен с 1С",        uz: "1C bilan almashinuv" },
+  supplier_return:   { ru: "Возврат поставщику", uz: "Yetkazib beruvchiga qaytarish" },
 };
 
 /**

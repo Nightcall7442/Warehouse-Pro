@@ -24,7 +24,7 @@ const KEY_LABEL: Record<string, Label> = {
   bankRef: { ru: "Операция банка", uz: "Bank operatsiyasi" }, recordedBy: { ru: "Записал", uz: "Yozgan" },
   van: { ru: "Машина", uz: "Mashina" }, plate: { ru: "Госномер", uz: "Davlat raqami" }, driverId: { ru: "Водитель", uz: "Haydovchi" },
   goodsShortage: { ru: "Недостача товара", uz: "Tovar kamomadi" }, cashShortage: { ru: "Недостача наличных", uz: "Naqd kamomadi" }, cashReceived: { ru: "Принято наличных", uz: "Qabul qilingan naqd" },
-  shortage: { ru: "Недостача", uz: "Kamomad" }, paid: { ru: "Оплачено", uz: "To'langan" },
+  shortage: { ru: "Недостача", uz: "Kamomad" }, surplus: { ru: "Излишек", uz: "Ortiqcha" }, paid: { ru: "Оплачено", uz: "To'langan" },
   // «Принять по заявленному» — вечерняя сдача курьера пачкой (services/order-close-batch.ts).
   batch: { ru: "Пачкой", uz: "To'plam bilan" },
   system: { ru: "По системе", uz: "Tizim bo'yicha" }, counted: { ru: "Пересчёт", uz: "Sanash" }, stornoOf: { ru: "Сторно документа", uz: "Hujjat stornosi" },
@@ -161,6 +161,8 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
 };
 
 /** Служебные номера: человеку они ничего не говорят, а имя рядом уже есть. */
+/** Список длиннее печатается одним числом: «Заказы: 14». */
+export const LISTED_AT_MOST = 6;
 const HIDDEN = new Set(["shopId", "productId", "warehouseId", "agentId", "orderId", "paymentId", "reversalId", "fromWarehouseId", "toWarehouseId"]);
 const MONEY_KEYS = new Set(["amount", "total", "sum", "remaining", "creditLimit", "price", "was", "unitPrice", "costPrice", "credited", "baseSalary", "totalBefore", "totalAfter"]);
 const PERCENT_KEYS = new Set(["discountPct", "commissionRate"]);
@@ -237,7 +239,7 @@ function word(key: string, v: unknown, lang: Lang): string {
   if (key === "failed" || key === "updated") return Array.isArray(v) ? String(v.length) : String(v);
   if (key === "changed" && Array.isArray(v)) return v.map(f => FIELD_LABEL[String(f)]?.[lang] ?? String(f)).join(", ");
   if (key === "scopes" && Array.isArray(v)) return v.join(", ");
-  if (Array.isArray(v)) return v.length > 6 ? `${v.length}` : v.map(x => String(x)).join(", ");
+  if (Array.isArray(v)) return v.length > LISTED_AT_MOST ? `${v.length}` : v.map(x => String(x)).join(", ");
   if (typeof v === "number") return num(v);
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);

@@ -83,7 +83,8 @@ export async function planForecast(db: Db, tenantId: number, now: Date = new Dat
     const isAgent = u.role === "agent";
     const active = u.status === "active";
     // Офис, оформивший заказ, — не агент с планом: его выручка — в компании.
-    if (!(isAgent && active) && !(p && active) && !(isAgent && gross.has(id))) continue;
+    // Норма только по визитам (мерчандайзер) — не план продаж: сумма в ней ноль.
+    if (!(isAgent && active) && !((p?.amount ?? 0) > 0 && active) && !(isAgent && gross.has(id))) continue;
     const fact = (gross.get(id) ?? 0) - (returned.get(id)?.amount ?? 0);
     agents.push({ ...forecastLine(fact, p?.amount ?? null, days), userId: id, name: u.name ?? `#${id}`, planStart: p?.since ?? null });
   }

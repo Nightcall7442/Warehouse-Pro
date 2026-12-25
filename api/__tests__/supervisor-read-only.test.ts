@@ -126,7 +126,7 @@ describe("магазины и заказы в меню супервайзера"
 
 describe("магазины: смотреть можно, править нельзя", () => {
   it("страница знает, кто перед ней", () => {
-    expect(SHOPS).toContain('import { canOperate } from "@/lib/permissions"');
+    expect(SHOPS).toMatch(/import \{[^}]*\bcanOperate\b[^}]*\} from "@\/lib\/permissions"/);
     expect(SHOPS).toContain("const canEdit = canOperate(user?.role);");
   });
 

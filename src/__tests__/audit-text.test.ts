@@ -70,6 +70,9 @@ describe("describeMeta — все ключи журнала", () => {
   it("инвентаризация: номер, который уже в заголовке, не повторяется", () => {
     expect(describeMeta({ number: "ИНВ-1", warehouseId: 1 }, "ru", "ИНВ-1")).toBe("");
     expect(describeMeta({ number: "ИНВ-1" }, "ru")).toBe("Номер: ИНВ-1");
+    // Проведение пишет в журнал весь свой ответ: «surplus: 2» стояло там кодом (25.12.2026).
+    expect(describeMeta({ number: "ИНВ-1", applied: 36, changed: 3, surplus: 2, shortage: 7 }, "ru", "ИНВ-1")).toBe("Применено: 36 · Изменено: 3 · Излишек: 2 · Недостача: 7");
+    expect(describeMeta({ surplus: 2 }, "uz")).toBe("Ortiqcha: 2");
   });
 
   it("правка сотрудника: before/after — «поле: было → стало», статусы и роли словами", () => {

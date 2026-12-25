@@ -65,5 +65,20 @@ describe("номер документа за движением", () => {
     expect(movementDocument("arrival", "ARR-0007", "uz")).toBe("Kirim №ARR-0007");
     expect(movementDocument("order_delivery", null)).toBe("Доставка заказа");
     expect(movementDocument("supplier_return", null)).not.toContain("№");
+    expect(movementDocument("inventory", "ИНВ-1")).toBe("Инвентаризация №ИНВ-1");
+  });
+
+  /*
+    «inventory №ИНВ-1» и «supplier_return» стояли в истории кодом: причину
+    завели на сервере, а слов ей не дали (25.12.2026). Список причин — из
+    самого типа: новая без имени уронит тест, а не выйдет на экран.
+  */
+  it("у каждой причины движения есть имя на обоих языках", () => {
+    const type = /export type StockMovementReason =([\s\S]*?);/.exec(readFileSync(join(ROOT, "api/services/stock-ledger.ts"), "utf8"))?.[1] ?? "";
+    const reasons = [...type.matchAll(/"(\w+)"/g)].map(m => m[1]);
+    expect(reasons.length).toBeGreaterThan(10);
+    for (const reason of reasons) {
+      for (const lang of ["ru", "uz"]) expect(movementDocument(reason, null, lang), `${reason}, ${lang}`).not.toContain(reason);
+    }
   });
 });
