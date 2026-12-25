@@ -86,12 +86,15 @@ describe("главные — раскладка мобилки", () => {
     expect(src).toContain(".slice(0, 5)");
     expect(src).toContain('data-testid="agent-trend"');
   });
-  it("надзорная главная: подсказки, долги, динамика, статусы, «Трекинг», последние заказы", () => {
+  it("надзорная главная: «Новый заказ», подсказки, долги, динамика, статусы, «Трекинг», последние заказы", () => {
     const src = strip(read("src/components/phone/OversightHome.tsx"));
     for (const call of ["dashboard.trends", "dashboard.statusBreakdown", "dashboard.activity", "notification.smartAlerts", "shop.receivablesAging"]) {
       expect(src).toContain(`trpc.${call}.useQuery(`);
     }
-    expect(src).toContain('<CtaTile icon={MapPin} label={t("Трекинг", "Kuzatuv")}');
+    // Залитая кнопка на экране одна: заказ. «Трекинг» рядом с ней — обычная плитка.
+    expect(src).toContain('className="home-order" onClick={() => navigate("/orders/new")}');
+    expect(src).toContain('<Tile big icon={MapPin} label={t("Трекинг", "Kuzatuv")}');
+    expect(src).not.toContain("<CtaTile");
   });
   it("курьерская главная: день в числах из списка и kpi.courierKpi(today)", () => {
     const src = strip(read("src/pages/CourierHome.tsx"));
