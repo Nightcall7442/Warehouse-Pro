@@ -104,8 +104,9 @@ const WEB_SCENARIOS = {
       marks: [["status", "testid=order-status"], ["docs", "testid=order-print"], ["money", "testid=order-money"], ["courier", "testid=order-courier"], ["debt", "testid=order-shop-debt"]] },
     { name: "quick-order", path: "/orders", do: [["click", T.newOrder], ["wait", 1200]],
       marks: [["shop", "css=[role=dialog] input >> nth=0"]] },
+    // Заказ стоит в одном листе, а база на все языки одна: узбекский прогон берёт следующие две строки.
     { name: "loading-list-create", path: "/orders",
-      do: [["click", "css=table tbody tr td:first-child button >> nth=0"], ["click", "css=table tbody tr td:first-child button >> nth=1"], ["wait", 600], ["click", T.bulkList], ["wait", 1200]],
+      do: lang => [...(lang === "uz" ? [2, 3] : [0, 1]).map(n => ["click", `css=table tbody tr td:first-child button >> nth=${n}`]), ["wait", 600], ["click", T.bulkList], ["wait", 1200]],
       marks: [["make", T.makeList]], after: [] },
     { name: "loading-list-preview", path: null, do: [["click", T.makeList], ["wait", 2500]],
       marks: [["print", "text=/^(Печать|Chop etish)$/"], ["done", T.doneNoPrint]], after: [["click", T.doneNoPrint], ["wait", 600]] },
@@ -145,7 +146,6 @@ const WEB_SCENARIOS = {
     { name: "product-form", path: "/products", do: [["click", "testid=product-new"], ["wait", 1200]] },
     { name: "shop-detail", path: "/shops", do: [["click", "text=/^(Все магазины|Barcha do'konlar)$/ >> nth=0"], ["wait", 1200], ["click", "css=[data-testid=shop-row] >> nth=0"], ["wait", 1800]] },
     { name: "shops-import", path: "/shops", do: [["click", "role=button:/Импорт|Import/"], ["wait", 1200]] },
-    { name: "territories", path: "/shops", do: [["click", "role=button:/Территории|Territoriyalar/"], ["wait", 1500]] },
     /* Вкладки «Склада»: сравнение и перемещения есть только при нескольких складах — в засеве их три. */
     { name: "warehouse-deadstock", path: "/warehouse", do: [["click", T.tab("Мёртвый сток|O'lik stok")], ["wait", 1200]], after: [] },
     { name: "warehouse-reorder", path: null, do: [["click", T.tab("Дозаказ|Qayta buyurtma")], ["wait", 1200]], after: [] },
@@ -165,6 +165,8 @@ const WEB_SCENARIOS = {
   ceo: [
     { name: "dashboard", path: "/",
       marks: [["revenue", "text=/^(Выручка сегодня|Bugungi tushum)$/"], ["delivered", "text=/^(довезено|yetkazildi) /"], ["debt", "text=/^(Долг клиентов|Mijozlar qarzi)$/"], ["alerts", "css=.hint[role=link] >> nth=0"]] },
+    // Заводят и меняют территории директор и супервайзер; у оператора то же окно без кнопок.
+    { name: "territories", path: "/shops", do: [["click", "role=button:/Территории|Territoriyalar/"], ["wait", 1500]] },
     { name: "kpi", path: "/agent/kpi", marks: [["row", "css=table tbody tr >> nth=0"]] },
     { name: "kpi-agent", path: "/agent/kpi", do: [["click", "css=table tbody tr >> nth=0"], ["wait", 2500], ["scroll", "css=.detail-title >> nth=0", "start"], ["wait", 500]] },
     { name: "map", path: "/supervisor", marks: [["states", "text=/На связи|Aloqada/ >> nth=0"]] },
@@ -193,7 +195,7 @@ const WEB_SCENARIOS = {
     { name: "salaries-payouts", path: "/salaries", do: [["click", "testid=salaries-tab-payouts"], ["wait", 1200]], after: [] },
     { name: "users-invite", path: "/users", do: [["click", "role=button:/^(Создать|Yaratish)$/"], ["wait", 1000]] },
     { name: "settings-company", path: "/settings?section=company" },
-    { name: "settings-invoices", path: "/settings?section=invoices", marks: [["templates", "testid=invoice-template-compact"], ["toggles", "testid=invoice-showShopPhone"], ["preview", "testid=invoice-preview"]] },
+    { name: "settings-invoices", path: "/settings?section=invoices", marks: [["templates", "testid=invoice-template-compact"], ["toggles", "text=/^(Что печатать|Nimani chop etish)$/"], ["preview", "testid=invoice-preview"]] },
     { name: "settings-branding", path: "/settings?section=branding" },
     { name: "settings-warehouses", path: "/settings?section=warehouses" },
     { name: "settings-prices", path: "/settings?section=prices" },
@@ -321,7 +323,8 @@ const MOBILE_SCENARIOS = {
       marks: [["pay", "testid=pay-cash"], ["debt", "testid=pay-debt"], ["day", "role=button:/^(День доставки|Yetkazish kuni)/ >> nth=0"], ["note", "testid=order-notes"], ["confirm", "testid=order-submit"]], after: [] },
     { name: "order-detail", path: "/orders", do: [["wait", 1200], ["click", "role=button:/ORD-/ >> nth=0"], ["wait", 1500]],
       marks: [["stages", "testid=order-stages"], ["change", "testid=order-change"], ["repeat", "testid=order-repeat"], ["cancel", "testid=order-cancel"], ["shop", "testid=order-shop"], ["share", "testid=order-share"]], after: [] },
-    { name: "shop-detail", path: "/shop/1", do: [["wait", 1500]],
+    // Второй магазин: за ним долг, и на карточке есть «Принять оплату».
+    { name: "shop-detail", path: "/shop/2", do: [["wait", 1500], ["scroll", "css=[data-testid^=shop-light-]:not([data-testid=shop-light-label]) >> nth=0", "end"], ["wait", 500]],
       marks: [["debt", "testid=shop-debt"], ["order", "testid=shop-new-order"], ["pay", "testid=shop-collect-open"], ["call", B.call], ["light", "css=[data-testid^=shop-light-]:not([data-testid=shop-light-label]) >> nth=0"], ["edit", "testid=shop-edit"]] },
     { name: "shop-new", path: "/shop/new", do: [["wait", 1200]],
       marks: [["photo", "testid=shop-photo"], ["name", "testid=shop-name"], ["create", "testid=shop-create"]] },
@@ -493,12 +496,13 @@ async function marksOf(page, marks = []) {
   return out;
 }
 
-async function runScenarios(page, base, scenarios, dir, entry, kind, role) {
+async function runScenarios(page, base, scenarios, dir, entry, kind, role, lang) {
   for (const sc of scenarios) {
     if (ONLY && !ONLY.has(sc.name)) continue;
     try {
       if (sc.path) { await page.goto(`${base}${sc.path}`, { waitUntil: "domcontentloaded" }); await settle(page); }
-      for (const step of sc.do ?? []) await act(page, step);
+      const steps = typeof sc.do === "function" ? sc.do(lang) : sc.do ?? [];
+      for (const step of steps) await act(page, step);
       let marks = await marksOf(page, [...(sc.marks ?? []), ...extraMarks(kind, role, sc.name)]);
       // Телефонный кадр — один экран, а страница длиннее: метка ниже края
       // легла бы цифрой на нижнюю кромку снимка. Такой выноски просто нет.
@@ -511,7 +515,7 @@ async function runScenarios(page, base, scenarios, dir, entry, kind, role) {
       entry.push({ screen: sc.name, path: sc.path, marks });
       console.log(`  ${dir}/${sc.name} (${marks.length} меток)`);
       for (const step of sc.after ?? []) await act(page, step).catch(() => {});
-      if (sc.do?.length && !sc.after) await page.keyboard.press("Escape").catch(() => {});
+      if (steps.length && !sc.after) await page.keyboard.press("Escape").catch(() => {});
     } catch (e) {
       index.failures.push({ where: dir, step: sc.name, error: String(e).slice(0, 300) });
     }
@@ -556,7 +560,7 @@ async function shootWeb(browser, kind = "web", byRole = WEB_SCENARIOS, view = { 
       }
       const dir = join(OUT, kind, lang, role); mkdirSync(dir, { recursive: true });
       const entry = [];
-      await runScenarios(page, WEB, scenarios, dir, entry, kind, role);
+      await runScenarios(page, WEB, scenarios, dir, entry, kind, role, lang);
       for (const e of entry) index[kind].push({ lang, role, ...e, file: `${kind}/${lang}/${role}/${e.screen}.png` });
       await ctx.close();
     }
@@ -607,7 +611,7 @@ async function shootMobile(browser) {
         await ctx.close();
         continue;
       }
-      await runScenarios(page, MOBILE, scenarios, dir, entry, "mobile", role);
+      await runScenarios(page, MOBILE, scenarios, dir, entry, "mobile", role, lang);
       for (const e of entry) index.mobile.push({ lang, role, ...e, file: `mobile/${lang}/${role}/${e.screen}.png` });
       await ctx.close();
     }
