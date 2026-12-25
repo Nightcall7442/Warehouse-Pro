@@ -10,6 +10,14 @@ import { errorText } from "@/lib/error-text";
 import { KpiIcon } from "@/components/KpiIcon";
 import { Field, FieldGroup, SetRow, SetWait } from "./ui";
 
+/** Разметка бота на экране: жирное — жирным. Раньше сводка показывала сам код, «<b>Дайджест…</b>». */
+function telegramText(text: string) {
+  return text.split(/(<b>[\s\S]*?<\/b>)/).map((part, i) => {
+    const plain = part.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+    return part.startsWith("<b>") ? <b key={i}>{plain}</b> : plain;
+  });
+}
+
 export function TelegramSettings() {
   const [chatId, setChatId] = useState("");
   const { lang } = useLang();
@@ -28,7 +36,7 @@ export function TelegramSettings() {
   */
   const [testText, setTestText] = useState("");
   const [showDigest, setShowDigest] = useState(false);
-  const digestQ = trpc.telegram.dailyDigest.useQuery(undefined, { enabled: showDigest });
+  const digestQ = trpc.telegram.dailyDigest.useQuery({ lang: lang === "uz" ? "uz" : "ru" }, { enabled: showDigest });
   /*
     Проверка связи говорит, что вышло НА САМОМ ДЕЛЕ.
 
@@ -159,7 +167,7 @@ export function TelegramSettings() {
                 не пересобранный из чисел. Иначе экран говорил бы одно, а
                 сообщение приходило другое, и проверить это было бы нечем.
               */
-              <pre className="set-digest">{digestQ.data?.text}</pre>
+              <pre className="set-digest">{telegramText(digestQ.data?.text ?? "")}</pre>
             )
           )}
         </FieldGroup>

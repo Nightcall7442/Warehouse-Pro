@@ -23,7 +23,7 @@ describe("describeMeta", () => {
 
   it("узбекский — той же формой", () => {
     const s = describeMeta({ amount: 5000, method: "card", actorRole: "courier" }, "uz");
-    expect(s).toContain("Summa: 5 000 сум");
+    expect(s).toContain("Summa: 5 000 so'm");
     expect(s).toContain("Rol: ");
     expect(s).not.toContain("actorRole");
   });

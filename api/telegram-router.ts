@@ -5,13 +5,12 @@ import { createRouter, authedQuery, adminQuery, managementQuery } from "./middle
 import { getDb } from "./queries/connection";
 import { users, telegramRules, telegramGroups } from "@db/schema";
 import { env } from "./lib/env";
-import { onDay, onDate } from "./lib/date-range";
 import { createLinkToken, createGroupToken } from "./telegram/link-token";
 import { NotificationService } from "./services/NotificationService";
 
 import { tgEscape, sendTelegram, TELEGRAM_TIMEOUT_MS } from "./lib/telegram";
-import { lowStockCondition, onDefaultWarehouse } from "./services/reorder";
-import { businessToday } from "@contracts/business-time";
+import { answerSummary, currencyOf } from "./telegram/answers";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 // Транспорт переехал в lib/telegram.ts; здесь — прежние имена для роутеров и тестов.
 export { tgEscape, sendTelegram, notifyAdmin, notifyUserById, notifyTenantRole, tgMessages } from "./lib/telegram";
@@ -397,73 +396,14 @@ export const telegramRouter = createRouter({
    * заводится: сегодня её никто не запрашивает, а пустая процедура «на всякий
    * случай» — ещё одна дверь, которую придётся сторожить.
    */
-  dailyDigest: managementQuery.query(async ({ ctx }) => {
-    const db = getDb();
-    const tenantId = ctx.tenant.id;
-    const today = businessToday();
-
-    const { orders, warehouseStock, products, dailyPlans } = await import("@db/schema");
-    const { eq, and, sql } = await import("drizzle-orm");
-
-    const [todayStats, lowStock, planProgress] = await Promise.all([
-      // Today's orders
-      db.select({
-        totalOrders: sql<number>`count(*)`,
-        completedOrders: sql<number>`count(CASE WHEN ${orders.status} = 'delivered' THEN 1 END)`,
-        totalRevenue: sql<string>`COALESCE(SUM(CASE WHEN ${orders.status} = 'delivered' THEN ${orders.total} ELSE 0 END), 0)`,
-      }).from(orders).where(and(
-        eq(orders.tenantId, tenantId),
-        onDay(orders.createdAt, today),
-      )),
-
-      // Low stock items
-      db.select({
-        productName: products.name,
-        available: warehouseStock.available,
-      }).from(warehouseStock)
-        .leftJoin(products, and(eq(warehouseStock.productId, products.id), eq(products.tenantId, ctx.tenant.id)))
-        .where(and(eq(warehouseStock.tenantId, tenantId), onDefaultWarehouse(tenantId), lowStockCondition()))
-        .limit(5),
-
-      // Today's plan progress
-      db.select({
-        total: sql<number>`count(*)`,
-        visited: sql<number>`count(CASE WHEN ${dailyPlans.status} = 'visited' THEN 1 END)`,
-      }).from(dailyPlans).where(and(
-        eq(dailyPlans.tenantId, tenantId),
-        onDate(dailyPlans.planDate, today),
-      )),
-    ]);
-
-    const stats = todayStats[0];
-    const plan = planProgress[0];
-    const planPct = plan && Number(plan.total) > 0 ? Math.round((Number(plan.visited) / Number(plan.total)) * 100) : 0;
-
-    // Build digest message
-    const lines = [
-      `📊 <b>Дайджест за ${today}</b>`,
-      ``,
-      `🛒 Заказов: ${stats?.totalOrders ?? 0} (${stats?.completedOrders ?? 0} выполнено)`,
-      `💰 Выручка: ${Number(stats?.totalRevenue ?? 0).toLocaleString("ru")} сум`,
-      `📅 План: ${plan?.visited ?? 0}/${plan?.total ?? 0} (${planPct}%)`,
-    ];
-
-    if (lowStock.length > 0) {
-      lines.push(``, `⚠️ Мало на складе:`);
-      lowStock.forEach(s => {
-        lines.push(`  • ${s.productName}: ${Number(s.available ?? 0).toFixed(1)} кг`);
-      });
-    }
-
-    return {
-      text: lines.join("\n"),
-      stats: {
-        totalOrders: Number(stats?.totalOrders ?? 0),
-        completedOrders: Number(stats?.completedOrders ?? 0),
-        totalRevenue: Number(stats?.totalRevenue ?? 0),
-        planPct,
-        lowStockCount: lowStock.length,
-      },
-    };
-  }),
+  dailyDigest: managementQuery
+    .input(z.object({ lang: z.enum(["ru", "uz"]) }).optional())
+    .query(async ({ ctx, input }) => {
+      // Тот же текст, что бот шлёт вечером (cron/telegram-digest). Своя сборка
+      // разошлась с ним: другие строки, «кг» у штучного товара, только русский.
+      const lang = input?.lang ?? "ru";
+      const currency = currencySymbolFor(await currencyOf(ctx.tenant.id), lang);
+      const { text } = await answerSummary({ tenantId: ctx.tenant.id, lang, currency }, "today");
+      return { text };
+    }),
 });

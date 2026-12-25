@@ -1,6 +1,7 @@
 import { COUNTS_FOR_DEBT } from "./shop-debt";
 import { sql } from "drizzle-orm";
 import type { getDb } from "../queries/connection";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -66,6 +67,8 @@ export type ShopScore = {
   tier: ShopTier;
   /** Человеческое объяснение цвета — его показывают в подсказке на карте. */
   reason: string;
+  /** Оно же для узбекского экрана: по-русски оно стояло и там. */
+  reasonUz: string;
 };
 
 /**
@@ -87,10 +90,10 @@ export function classify(s: {
   orderCount: number;
   debtShare: number;
   oldestUnpaidDays: number;
-}): { tier: ShopTier; reason: string } {
+}): { tier: ShopTier; reason: string; reasonUz: string } {
   // Серый — только когда сказать действительно нечего.
   if (s.orderCount === 0) {
-    return { tier: "new", reason: "Заказов ещё не было" };
+    return { tier: "new", reason: "Заказов ещё не было", reasonUz: "Hali buyurtma bo'lmagan" };
   }
 
   // Привычка — это про повторяемость, поэтому доля считается только при
@@ -100,13 +103,15 @@ export function classify(s: {
   if (s.debt > 0 && s.oldestUnpaidDays >= SLOW_PAYER_DAYS) {
     return {
       tier: "red",
-      reason: `Долг ${fmt(s.debt)}, самый старый неоплаченный заказ — ${s.oldestUnpaidDays} дн. назад`,
+      reason: `Долг ${fmt(s.debt, "ru")}, самый старый неоплаченный заказ — ${s.oldestUnpaidDays} дн. назад`,
+      reasonUz: `Qarz ${fmt(s.debt, "uz")}, eng eski to'lanmagan buyurtma — ${s.oldestUnpaidDays} kun oldin`,
     };
   }
   if (habitual && s.debt > 0 && s.oldestUnpaidDays >= SLOW_PAYER_DAYS_HABITUAL) {
     return {
       tier: "red",
       reason: `Почти всё берёт в долг (${pct(s.debtShare)}) и не рассчитывается ${s.oldestUnpaidDays} дн.`,
+      reasonUz: `Deyarli hammasini qarzga oladi (${pct(s.debtShare)}), ${s.oldestUnpaidDays} kundan beri to'lamaydi`,
     };
   }
   if (s.debt === 0) {
@@ -115,16 +120,18 @@ export function classify(s: {
       reason: habitual
         ? `Берёт в долг (${pct(s.debtShare)}), но рассчитывается полностью`
         : "Открытых долгов нет",
+      reasonUz: habitual ? `Qarzga oladi (${pct(s.debtShare)}), lekin to'liq to'laydi` : "Ochiq qarz yo'q",
     };
   }
   return {
     tier: "yellow",
-    reason: `Долг ${fmt(s.debt)}, самому старому заказу ${s.oldestUnpaidDays} дн.`,
+    reason: `Долг ${fmt(s.debt, "ru")}, самому старому заказу ${s.oldestUnpaidDays} дн.`,
+    reasonUz: `Qarz ${fmt(s.debt, "uz")}, eng eski buyurtma — ${s.oldestUnpaidDays} kunlik`,
   };
 }
 
-function fmt(v: number): string {
-  return `${Math.round(v).toLocaleString("ru")} сум`;
+function fmt(v: number, lang: "ru" | "uz"): string {
+  return `${Math.round(v).toLocaleString("ru")} ${currencySymbolFor(null, lang)}`;
 }
 
 function pct(v: number): string {
@@ -234,7 +241,7 @@ export async function shopScores(db: Db, tenantId: number, limit = 500): Promise
     const debtShare = orderCount > 0 ? debtOrders / orderCount : 0;
     const oldestUnpaidDays = Number(row.oldest_unpaid_days ?? 0);
 
-    const { tier, reason } = classify({ debt, orderCount, debtShare, oldestUnpaidDays });
+    const { tier, reason, reasonUz } = classify({ debt, orderCount, debtShare, oldestUnpaidDays });
 
     return {
       shopId: Number(row.shop_id),
@@ -251,6 +258,7 @@ export async function shopScores(db: Db, tenantId: number, limit = 500): Promise
       lastOrderAt: row.last_order_at == null ? null : String(row.last_order_at),
       tier,
       reason,
+      reasonUz,
     };
   });
 }
