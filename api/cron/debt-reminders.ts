@@ -6,6 +6,7 @@ import { NotificationService } from "../services/NotificationService";
 import { orderStillOwes } from "../lib/order-status";
 import { dateColumnDay } from "../lib/period";
 import { businessToday } from "@contracts/business-time";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -39,9 +40,9 @@ async function namingFor(db: Db, reminders: Reminder[]) {
   return {
     shop: (id: number) => shopName.get(Number(id)) ?? `магазин №${id}`,
     agentOf: (id: number) => shopAgent.get(Number(id)) ?? null,
-    money: (tenantId: number, amount: unknown) => {
+    money: (tenantId: number, amount: unknown, lang: "ru" | "uz" = "ru") => {
       const c = currency.get(Number(tenantId));
-      const symbol = c?.symbol ?? "сум";
+      const symbol = currencySymbolFor(c?.symbol, lang);
       const value = Number(amount).toLocaleString("ru");
       return c?.position === "before" ? `${symbol} ${value}` : `${value} ${symbol}`;
     },
@@ -53,8 +54,8 @@ async function namingFor(db: Db, reminders: Reminder[]) {
  *
  * Напоминание жило само по себе: строка создавалась при частичной оплате и
  * дальше рассылалась по сроку, что бы ни случилось с заказом. Магазин
- * рассчитался, заказ отменили, заказ удалили как ошибку ввода — «ПРОСРОЧЕННЫЙ
- * ДОЛГ» всё равно приходил директору каждый день.
+ * рассчитался, заказ отменили, заказ удалили как ошибку ввода — «Просроченный
+ * долг» всё равно приходил директору каждый день.
  *
  * Условие «заказ ещё должен» здесь ровно то же, что в services/shop-debt.ts:
  * живой, не отменённый и не возвращённый, и при этом либо долговой, либо уже
@@ -93,7 +94,7 @@ async function settledReminderIds(db: Db, reminders: Reminder[]): Promise<Set<nu
     Их здесь не было, и остаток считался как «сумма заказа минус оплаты». Тот,
     кто вместо доплаты ВЕРНУЛ товар, оставался должен навсегда: shops.debt у
     него падал до нуля (пересчёт долга возвраты знает), а напоминание жило
-    своей арифметикой и каждый день слало директору «ПРОСРОЧЕННЫЙ ДОЛГ» — и в
+    своей арифметикой и каждый день слало директору «Просроченный долг» — и в
     приложение, и в телеграм. Ровно тот случай, ради которого это условие и
     сверяли с services/shop-debt.ts: похожее, но не совпадающее правило.
   */
@@ -122,7 +123,7 @@ async function settledReminderIds(db: Db, reminders: Reminder[]): Promise<Set<nu
  * Закрыто ли напоминание по этому заказу.
  *
  * Вынесено отдельной функцией не ради красоты: решение отправить директору
- * «ПРОСРОЧЕННЫЙ ДОЛГ» — это деньги и репутация, а проверить его внутри крона с
+ * «Просроченный долг» — это деньги и репутация, а проверить его внутри крона с
  * поддельной базой почти нечем. Здесь его можно померить числами.
  *
  * Два условия, и оба обязательные:
@@ -202,7 +203,7 @@ export async function runDebtReminders() {
           title: { ru: "Напоминание о долге", uz: "Qarz haqida eslatma" },
           message: {
             ru: `Завтра срок погашения долга ${upcomingNames.money(reminder.tenantId, reminder.amount)} — ${upcomingNames.shop(reminder.shopId)}`,
-            uz: `Ertaga ${upcomingNames.money(reminder.tenantId, reminder.amount)} qarzni to'lash muddati — ${upcomingNames.shop(reminder.shopId)}`,
+            uz: `Ertaga ${upcomingNames.money(reminder.tenantId, reminder.amount, "uz")} qarzni to'lash muddati — ${upcomingNames.shop(reminder.shopId)}`,
           },
           link: reminder.orderId ? `/orders/${reminder.orderId}` : undefined,
         });
@@ -250,10 +251,10 @@ export async function runDebtReminders() {
           tenantId: reminder.tenantId,
           userIds: ceos.map(ceo => ceo.id),
           type: "system",
-          title: { ru: "ПРОСРОЧЕННЫЙ ДОЛГ", uz: "MUDDATI O'TGAN QARZ" },
+          title: { ru: "Просроченный долг", uz: "Muddati o'tgan qarz" },
           message: {
             ru: `Долг ${overdueNames.money(reminder.tenantId, reminder.amount)} просрочен на ${daysOverdue} дн. — ${overdueNames.shop(reminder.shopId)}`,
-            uz: `${overdueNames.money(reminder.tenantId, reminder.amount)} qarz ${daysOverdue} kun kechikdi — ${overdueNames.shop(reminder.shopId)}`,
+            uz: `${overdueNames.money(reminder.tenantId, reminder.amount, "uz")} qarz ${daysOverdue} kun kechikdi — ${overdueNames.shop(reminder.shopId)}`,
           },
           link: reminder.orderId ? `/orders/${reminder.orderId}` : undefined,
         });

@@ -19,7 +19,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "date-fns";
 import { dateLocale } from "@/lib/date-locale";
-import { currencySymbolFor } from "@/hooks/useCurrency";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 function* walk(dir: string): Generator<string> {
   for (const e of readdirSync(dir)) {

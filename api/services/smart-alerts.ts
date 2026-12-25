@@ -14,6 +14,7 @@ import { lowStockRows } from "./reorder";
 import { seesCost } from "./expiry-plan";
 import { plural } from "./org-health";
 import { moneyWithSymbol } from "@contracts/hold-reason";
+import { currencySymbolFor } from "@contracts/currency-word";
 import { BUSINESS_OFFSET_MS, businessToday } from "@contracts/business-time";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
@@ -132,7 +133,7 @@ export async function smartAlerts(db: Db, tenantId: number, lang: "ru" | "uz" = 
     alerts.push({
       type: "high_debt",
       title: T(`Долг: ${s.shopName}`, `Qarz: ${s.shopName}`),
-      message: moneyWithSymbol(Number(s.debt ?? 0), { symbol: cfg?.symbol || T("сум", "so'm"), position: cfg?.position ?? "after" }),
+      message: moneyWithSymbol(Number(s.debt ?? 0), { symbol: currencySymbolFor(cfg?.symbol, lang), position: cfg?.position ?? "after" }),
       severity: "danger",
     });
   }
