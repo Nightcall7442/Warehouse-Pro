@@ -6,11 +6,11 @@ import { MOBILE_SCREENS } from "@/components/pitch/mobile-screens";
 
 function useTr() {
   const { lang } = useLang();
-  return { tr: (uz: string, ru: string) => (lang === "uz" ? uz : ru) };
+  return { lang, tr: (uz: string, ru: string) => (lang === "uz" ? uz : ru) };
 }
 
 export function MobileScreens() {
-  const { tr } = useTr();
+  const { lang, tr } = useTr();
   return (
     <Chapter
       id="ilova"
@@ -29,11 +29,11 @@ export function MobileScreens() {
         style={{ display: "flex", alignItems: "flex-start", gap: 20, overflowX: "auto", scrollSnapType: "x mandatory", overscrollBehaviorX: "contain", paddingBottom: 12, margin: "0 -4px", paddingInline: 4 }}
       >
         {MOBILE_SCREENS.map(s => (
-          <figure key={s.src} role="listitem" style={{ flex: "0 0 auto", width: "min(62vw, 232px)", margin: 0, scrollSnapAlign: "start", display: "grid", alignContent: "start", gap: 12 }}>
-            <div style={{ borderRadius: 30, padding: 7, background: LX.deviceBody, boxShadow: `${WARM_SHADOW}, inset 0 0 0 1px ${LX.whiteHalo}` }}>
-              <img src={s.src} width={520} height={1016} loading="lazy" decoding="async"
+          <figure key={s.ru} role="listitem" style={{ flex: "0 0 auto", width: "min(62vw, 232px)", margin: 0, scrollSnapAlign: "start", display: "grid", alignContent: "start", gap: 12 }}>
+            <div style={{ borderRadius: 22, padding: 7, background: LX.deviceBody, boxShadow: `${WARM_SHADOW}, inset 0 0 0 1px ${LX.whiteHalo}` }}>
+              <img src={s.src(lang)} width={390} height={844} loading="lazy" decoding="async"
                 alt={tr(`${s.uz} — ilova ekrani`, `${s.ru} — экран приложения`)}
-                style={{ display: "block", width: "100%", height: "auto", borderRadius: 24 }} />
+                style={{ display: "block", width: "100%", height: "auto", borderRadius: 15 }} />
             </div>
             <figcaption style={{ display: "grid", gap: 4 }}>
               <strong style={{ fontSize: 15, lineHeight: 1.3 }}>{tr(s.uz, s.ru)}</strong>

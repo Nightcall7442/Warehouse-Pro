@@ -83,12 +83,12 @@ export default function MoneySection() {
           title={tr("Долги, прибыль и зарплата — по факту, а не по обещаниям", "Qarz, foyda va ish haqi — va'da bo'yicha emas, haqiqat bo'yicha")}
         />
 
-        {/* Одно число главы: что заработали — из заказов и приходов, без ручных таблиц. */}
+        {/* Одно число главы: что заработали — из заказов и приходов, без ручных таблиц. Числа — с кадра «Доходы и расходы» ниже: после пересъёмки сверить. */}
         <Monument
           className="mt-14"
           parts={[
-            { value: 24_653_066, suffix: tr("сум", "so'm"), label: tr("Заработали за 12 месяцев", "12 oyda ishlab topildi"), brass: true },
-            { value: 27, suffix: "%", label: tr("Чистая маржа", "Sof marja") },
+            { value: 27_882_185, suffix: tr("сум", "so'm"), label: tr("Заработали за 12 месяцев", "12 oyda ishlab topildi"), brass: true },
+            { value: 21, suffix: "%", label: tr("Чистая маржа", "Sof marja") },
           ]}
           note={tr("демо-данные · P&L считается из заказов и приходов сам", "demo-ma'lumotlar · P&L buyurtma va kirimlardan o'zi hisoblanadi")}
         />
