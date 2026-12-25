@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { LangProvider } from "@/i18n";
 
 /**
@@ -44,7 +44,7 @@ const trpcStub = vi.hoisted(() => {
       // Проверка настройки и сводка за день — обе ручки теперь зовутся с
       // экрана, и без заглушки раздел падает на чтении несуществующей.
       testBroadcast: { useMutation: mutation },
-      dailyDigest: { useQuery: query({ text: "", stats: {} }) },
+      dailyDigest: { useQuery: query({ text: "<b>📊 Сводка · сегодня</b>\n<i>25 декабря</i>\n\n🏆 Лучший: Чой &amp; Ко — <b>3</b>" }) },
       /*
         Подключение сотрудников: список, кто уже в боте, и общая группа.
         Без заглушек раздел падает на чтении несуществующей ручки — а именно
@@ -131,6 +131,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const show = (node: React.ReactNode) => render(<LangProvider>{node}</LangProvider>);
+
+it("сводка бота на экране — текстом, а не кодом разметки", () => {
+  show(<TelegramSettings />);
+  fireEvent.click(screen.getByRole("button", { name: "Показать сводку за день" }));
+  const shown = document.querySelector(".set-digest")!;
+  expect(shown.textContent).toBe("📊 Сводка · сегодня\n25 декабря\n\n🏆 Лучший: Чой & Ко — 3");
+  expect([...shown.querySelectorAll("b")].map(b => b.textContent)).toEqual(["📊 Сводка · сегодня", "3"]);
+});
 
 describe("разделы настроек отрисовываются", () => {
   it("профиль — имя и телефон редактируются, адрес показан как значение", () => {

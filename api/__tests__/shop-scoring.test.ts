@@ -34,6 +34,16 @@ describe("новый магазин", () => {
   });
 });
 
+it("узбекский экран: пояснение целиком узбекское, цвет тот же", () => {
+  const cases = [
+    { ...base, orderCount: 0 }, { ...base }, { ...base, debtShare: 0.9 },
+    { ...base, debt: 850_000, oldestUnpaidDays: 115 }, { ...base, debt: 850_000, debtShare: 0.9, oldestUnpaidDays: 20 }, { ...base, debt: 850_000, oldestUnpaidDays: 3 },
+  ].map(classify);
+  for (const c of cases) expect(c.reasonUz, c.reason).not.toMatch(/[А-Яа-яЁё]/);
+  expect(new Set(cases.map(c => c.reasonUz)).size).toBe(6);
+  expect(cases[3].reasonUz.replace(/\s/g, " ")).toBe("Qarz 850 000 so'm, eng eski to'lanmagan buyurtma — 115 kun oldin");
+});
+
 describe("красный — держит наши деньги", () => {
   it("долг и самому старому заказу месяц", () => {
     const r = classify({ ...base, debt: 4_800_000, oldestUnpaidDays: 30 });

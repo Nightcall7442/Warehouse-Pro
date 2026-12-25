@@ -50,7 +50,13 @@ export default function OrdersSection() {
     if (!q || !back || !debt || !tag) return;
     const s = { qty: 100, back: 0, debt: 1_250_000 };
     const fmt = (n: number) => Math.round(n).toLocaleString("ru-RU");
-    const tl = createTimeline({ loop: true, defaults: { ease: "outCubic" }, onLoop: () => { s.qty = 100; s.back = 0; s.debt = 1_250_000; } });
+    // В разметке стоит итог: его и видит тот, у кого движение выключено. Круг начинается с отгрузки.
+    const rewind = () => {
+      Object.assign(s, { qty: 100, back: 0, debt: 1_250_000 });
+      q.textContent = fmt(s.qty); back.textContent = fmt(s.back); debt.textContent = fmt(s.debt);
+    };
+    rewind();
+    const tl = createTimeline({ loop: true, defaults: { ease: "outCubic" }, onLoop: rewind });
     tl.add(s, { qty: 80, duration: 900, delay: 1400, modifier: utils.round(0), onUpdate: () => { q.textContent = fmt(s.qty); } })
       .add(tag, { opacity: [0, 1], y: [6, 0], duration: 320 }, "<+=100")
       .add(s, { back: 20, duration: 700, modifier: utils.round(0), onUpdate: () => { back.textContent = fmt(s.back); } }, "<")
@@ -116,8 +122,8 @@ export default function OrdersSection() {
               <dl className="mt-5 text-[14.5px]">
                 {[
                   [tr("Отгружено", "Jo'natildi"), <span key="s" style={MONO}>100</span>],
-                  [tr("Магазин принял", "Do'kon qabul qildi"), <span key="q" data-qty style={{ ...MONO, fontWeight: 600 }}>100</span>],
-                  [tr("Вернулось на склад", "Omborga qaytdi"), <span key="b" data-back style={MONO}>0</span>],
+                  [tr("Магазин принял", "Do'kon qabul qildi"), <span key="q" data-qty style={{ ...MONO, fontWeight: 600 }}>80</span>],
+                  [tr("Вернулось на склад", "Omborga qaytdi"), <span key="b" data-back style={MONO}>20</span>],
                 ].map(([k, v]) => (
                   <div key={String(k)} className="flex justify-between gap-4 py-2.5" style={{ borderBottom: `1px solid ${LX.rule}` }}>
                     <dt style={{ color: LX.inkSoft }}>{k}</dt>
@@ -126,7 +132,7 @@ export default function OrdersSection() {
                 ))}
                 <div className="flex justify-between items-baseline gap-4 pt-4">
                   <dt className="font-semibold" style={{ color: LX.ink }}>{tr("Долг магазина", "Do'kon qarzi")}</dt>
-                  <dd className="text-[22px] font-bold" style={{ ...MONO, color: LX.ink, letterSpacing: "-0.01em" }}><span data-debt>1 250 000</span> <span className="text-[12px] font-normal" style={{ color: LX.inkFaint }}>{tr("сум", "so'm")}</span></dd>
+                  <dd className="text-[22px] font-bold" style={{ ...MONO, color: LX.ink, letterSpacing: "-0.01em" }}><span data-debt>1 000 000</span> <span className="text-[12px] font-normal" style={{ color: LX.inkFaint }}>{tr("сум", "so'm")}</span></dd>
                 </div>
               </dl>
               <p className="mt-5 text-[13.5px] leading-relaxed" style={{ color: LX.inkSoft }}>

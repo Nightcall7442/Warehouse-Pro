@@ -3,6 +3,7 @@ import {
   type Label, type Lang,
 } from "./entity-labels";
 import { movementKind } from "./stock-movement-text";
+import { currencySymbolFor } from "./currency-word";
 
 /* ── Подробности словами ──────────────────────────────────────────────────────
    Директор видел «amount: 150000», «from: shipped», «method: cash» — ключи из
@@ -24,7 +25,7 @@ const KEY_LABEL: Record<string, Label> = {
   bankRef: { ru: "Операция банка", uz: "Bank operatsiyasi" }, recordedBy: { ru: "Записал", uz: "Yozgan" },
   van: { ru: "Машина", uz: "Mashina" }, plate: { ru: "Госномер", uz: "Davlat raqami" }, driverId: { ru: "Водитель", uz: "Haydovchi" },
   goodsShortage: { ru: "Недостача товара", uz: "Tovar kamomadi" }, cashShortage: { ru: "Недостача наличных", uz: "Naqd kamomadi" }, cashReceived: { ru: "Принято наличных", uz: "Qabul qilingan naqd" },
-  shortage: { ru: "Недостача", uz: "Kamomad" }, paid: { ru: "Оплачено", uz: "To'langan" },
+  shortage: { ru: "Недостача", uz: "Kamomad" }, surplus: { ru: "Излишек", uz: "Ortiqcha" }, paid: { ru: "Оплачено", uz: "To'langan" },
   // «Принять по заявленному» — вечерняя сдача курьера пачкой (services/order-close-batch.ts).
   batch: { ru: "Пачкой", uz: "To'plam bilan" },
   system: { ru: "По системе", uz: "Tizim bo'yicha" }, counted: { ru: "Пересчёт", uz: "Sanash" }, stornoOf: { ru: "Сторно документа", uz: "Hujjat stornosi" },
@@ -161,6 +162,8 @@ export const AUDIT_ACTION_LABEL: Record<string, Label> = {
 };
 
 /** Служебные номера: человеку они ничего не говорят, а имя рядом уже есть. */
+/** Список длиннее печатается одним числом: «Заказы: 14». */
+export const LISTED_AT_MOST = 6;
 const HIDDEN = new Set(["shopId", "productId", "warehouseId", "agentId", "orderId", "paymentId", "reversalId", "fromWarehouseId", "toWarehouseId"]);
 const MONEY_KEYS = new Set(["amount", "total", "sum", "remaining", "creditLimit", "price", "was", "unitPrice", "costPrice", "credited", "baseSalary", "totalBefore", "totalAfter"]);
 const PERCENT_KEYS = new Set(["discountPct", "commissionRate"]);
@@ -195,12 +198,15 @@ const FORMAT: Record<string, Label> = {
   aggregated: { ru: "сводный", uz: "jamlangan" }, byRoute: { ru: "по маршрутам", uz: "marshrut bo'yicha" },
 };
 
-function money(v: unknown): string {
+function money(v: unknown, lang: Lang): string {
   const n = Number(v);
   // Разряды через обычный пробел, а не через toLocaleString: у него пробел
   // неразрывный и зависит от ICU — в тестах и в CSV это разные строки.
-  return Number.isFinite(n) ? `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} сум` : String(v);
+  return Number.isFinite(n) ? `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ${currencySymbolFor(null, lang)}` : String(v);
 }
+
+/** Имя платежа записано при записи по-русски: «Барака · 150 000 сум». У узбекского экрана слово валюты своё. */
+export const labelText = (label: string, lang: Lang) => lang === "uz" ? label.replace(/(\d) сум$/, `$1 ${currencySymbolFor(null, lang)}`) : label;
 
 /** Число без хвоста двоичной дроби: 510.2000000000001 → «510,2». */
 function num(v: unknown): string {
@@ -223,7 +229,7 @@ function day(v: unknown): string {
 function word(key: string, v: unknown, lang: Lang): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "boolean") return v ? BOOL[lang] : BOOL_NO[lang];
-  if (MONEY_KEYS.has(key)) return money(v);
+  if (MONEY_KEYS.has(key)) return money(v, lang);
   if (PERCENT_KEYS.has(key)) return `${num(v)} %`;
   if (WEIGHT_KEYS.has(key)) return `${num(v)} ${lang === "uz" ? "kg" : "кг"}`;
   if (DATE_KEYS.has(key)) return day(v);
@@ -237,7 +243,7 @@ function word(key: string, v: unknown, lang: Lang): string {
   if (key === "failed" || key === "updated") return Array.isArray(v) ? String(v.length) : String(v);
   if (key === "changed" && Array.isArray(v)) return v.map(f => FIELD_LABEL[String(f)]?.[lang] ?? String(f)).join(", ");
   if (key === "scopes" && Array.isArray(v)) return v.join(", ");
-  if (Array.isArray(v)) return v.length > 6 ? `${v.length}` : v.map(x => String(x)).join(", ");
+  if (Array.isArray(v)) return v.length > LISTED_AT_MOST ? `${v.length}` : v.map(x => String(x)).join(", ");
   if (typeof v === "number") return num(v);
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
@@ -268,7 +274,7 @@ export function describeMeta(meta: Record<string, unknown> | null | undefined, l
     delete m.from; delete m.to;
   }
   if (m.totalBefore !== undefined && m.totalAfter !== undefined) {
-    parts.push(`${KEY_LABEL.total[lang]}: ${money(m.totalBefore)} → ${money(m.totalAfter)}`);
+    parts.push(`${KEY_LABEL.total[lang]}: ${money(m.totalBefore, lang)} → ${money(m.totalAfter, lang)}`);
     delete m.totalBefore; delete m.totalAfter;
   }
   // Пары «было / стало» полей: changes из правки магазина, before/after из правки сотрудника.

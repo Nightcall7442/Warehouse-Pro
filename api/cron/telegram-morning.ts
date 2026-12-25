@@ -7,6 +7,7 @@ import { hasSubscriptionAccess } from "../lib/feature-gating";
 import { notifyEvent } from "../services/telegram-notify";
 import { morningForAgent, morningForTeam, currencyOf } from "../telegram/answers";
 import type { Lang } from "../telegram/texts";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 /**
  * Утро в Telegram: план на день.
@@ -44,10 +45,10 @@ export async function runTelegramMorning(): Promise<{ agents: number; managers: 
     ));
 
   const currencies = new Map<number, string>();
-  const currency = async (tenantId: number) => {
+  const currency = async (tenantId: number, lang: Lang) => {
     let c = currencies.get(tenantId);
     if (!c) { c = await currencyOf(tenantId); currencies.set(tenantId, c); }
-    return c;
+    return currencySymbolFor(c, lang);
   };
 
   let agents = 0, managers = 0;
@@ -62,14 +63,14 @@ export async function runTelegramMorning(): Promise<{ agents: number; managers: 
       if (!open.has(u.tenantId)) open.set(u.tenantId, await hasSubscriptionAccess(u.tenantId));
       if (!open.get(u.tenantId)) continue;
       if (u.role === "agent" || u.role === "merchandiser") {
-        const text = await morningForAgent({ tenantId: u.tenantId, lang, currency: await currency(u.tenantId), agentId: u.id, agentName: u.name });
+        const text = await morningForAgent({ tenantId: u.tenantId, lang, currency: await currency(u.tenantId, lang), agentId: u.id, agentName: u.name });
         const r = await notifyEvent({ tenantId: u.tenantId, event: "plan.morning", onlyUserId: u.id, text });
         agents += r.sent + r.queued;
       } else {
         const key = `${u.tenantId}:${lang}`;
         let reply = teamReady.get(key);
         if (!reply) {
-          reply = await morningForTeam({ tenantId: u.tenantId, lang, currency: await currency(u.tenantId) });
+          reply = await morningForTeam({ tenantId: u.tenantId, lang, currency: await currency(u.tenantId, lang) });
           teamReady.set(key, reply);
         }
         const r = await notifyEvent({ tenantId: u.tenantId, event: "plan.morning", onlyUserId: u.id, text: reply.text, extra: reply.extra });

@@ -7,6 +7,7 @@ import { failuresSince } from "../services/delivery-failures";
 import { likeTerm } from "../lib/search-text";
 import { tgEscape, fmtMoney, fmtQty, inlineKeyboard, appLink, ORDER_STATE, PAY_LABEL } from "../lib/telegram";
 import { T, type Lang, type Period } from "./texts";
+import { PAYMENT_METHOD_LABEL } from "@contracts/entity-labels";
 import { lowStockRows, lowStockCondition, onDefaultWarehouse } from "../services/reorder";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -106,6 +107,10 @@ const todayLabel = (now = new Date()) => {
 };
 
 /** Карточка: заголовок, подзаголовок, строки; пустой список говорит об этом словами. */
+/** Чем заплатили: в узбекской сводке стояло русское «наличные». */
+const payWord = (method: string | null, lang: Lang): string =>
+  (lang === "uz" ? PAYMENT_METHOD_LABEL[method as keyof typeof PAYMENT_METHOD_LABEL]?.uz.toLowerCase() : PAY_LABEL[method ?? ""]) ?? String(method);
+
 function card(title: string, sub: string | null, lines: string[], empty?: string): string {
   const head = `<b>${title}</b>${sub ? `\n<i>${sub}</i>` : ""}`;
   if (lines.length === 0) return `${head}\n\n${empty ?? ""}`.trimEnd();
@@ -167,7 +172,7 @@ export async function answerSummary(scope: Scope, period: Period = "today", now 
 
   const paidTotal = paid.reduce((s, p) => s + Number(p.total), 0);
   const paidParts = paid.filter(p => Number(p.total) > 0)
-    .map(p => `${PAY_LABEL[p.method ?? ""] ?? p.method} ${fmtMoney(p.total, "").trim()}`).join(" · ");
+    .map(p => `${payWord(p.method, lang)} ${fmtMoney(p.total, "").trim()}`).join(" · ");
   const vTotal = Number(visits?.total ?? 0), vDone = Number(visits?.done ?? 0);
   const pct = vTotal > 0 ? Math.round((vDone / vTotal) * 100) : 0;
 
@@ -325,7 +330,7 @@ export async function answerDeliveries(scope: Scope, now = new Date()): Promise<
 
   if (courierId) {
     const lines = rows.map(r =>
-      `${DS[r.ds] ?? "•"} <b>${tgEscape(r.number)}</b> · ${tgEscape(r.shop ?? "—")} — ${fmtMoney(r.total, currency)} · ${PAY_LABEL[r.pay] ?? r.pay}` +
+      `${DS[r.ds] ?? "•"} <b>${tgEscape(r.number)}</b> · ${tgEscape(r.shop ?? "—")} — ${fmtMoney(r.total, currency)} · ${payWord(r.pay, lang)}` +
       (r.address ? `\n   📍 ${tgEscape(r.address)}` : ""));
     lines.push(...failed.map(f => `❌ <b>${tgEscape(f.number)}</b> · ${tgEscape(f.shop ?? "—")}${f.reason ? ` — ${tgEscape(f.reason)}` : ""}`));
     return { text: card(`🚚 ${T.hMyDeliveries[lang]}`, todayLabel(now), lines, T.wNoDeliveries[lang]) };

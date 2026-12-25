@@ -32,6 +32,7 @@ import { AbcTab } from "@/components/reports/AbcTab";
 import { SalesMapTab } from "@/components/reports/SalesMapTab";
 import { PlanForecastCard } from "@/components/plans/PlanForecast";
 import { useUrlState, urlEnum } from "@/hooks/useUrlState";
+import { canSupervise } from "@/lib/permissions";
 import { keepPreviousData } from "@tanstack/react-query";
 import { SectionPeriodPicker } from "@/components/SectionPeriodPicker";
 import { useSectionPeriod } from "@/hooks/useSectionPeriod";
@@ -98,7 +99,16 @@ export default function Reports() {
     директор и супервайзер — кнопку раздел прячет сам.
   */
   const seesMap = seesNoOrder;
-  const tab: TabKey = (urlTab === "noorder" && !seesNoOrder) || (urlTab === "profit" && !seesProfit) || (urlTab === "map" && !seesMap) ? "overview" : urlTab;
+  /*
+    «Долги» — тому же кругу (shop.receivablesAging — managementQuery), то есть
+    не мерчендайзеру. Журнал задолженности под ними уже: shop.debtJournal —
+    supervisorQuery, директор и супервайзер. Оператору на его месте стояло «не
+    загрузилось», и «Повторить» повторял отказ — в каталоге выгрузок карточка
+    того же журнала от него спрятана давно.
+  */
+  const seesDebts = seesNoOrder;
+  const seesDebtJournal = canSupervise(user?.role);
+  const tab: TabKey = (urlTab === "noorder" && !seesNoOrder) || (urlTab === "profit" && !seesProfit) || (urlTab === "map" && !seesMap) || (urlTab === "debts" && !seesDebts) ? "overview" : urlTab;
   const ownPeriod = OWN_PERIOD.includes(tab);
   /*
     У каталога выгрузок тоже свой период — одно поле сверху на все файлы.
@@ -276,7 +286,7 @@ export default function Reports() {
     { key: "overview" as const, ru: "Обзор", uz: "Umumiy", icon: <LayoutDashboard size={16} /> },
     { key: "sales" as const, ru: "Продажи", uz: "Sotuvlar", icon: <ShoppingCart size={16} /> },
     { key: "agents" as const, ru: "Агенты", uz: "Agentlar", icon: <Award size={16} /> },
-    { key: "debts" as const, ru: "Долги", uz: "Qarzlar", icon: <Wallet size={16} /> },
+    ...(seesDebts ? [{ key: "debts" as const, ru: "Долги", uz: "Qarzlar", icon: <Wallet size={16} /> }] : []),
     ...(seesNoOrder ? [{ key: "noorder" as const, ru: "Без заказа", uz: "Buyurtmasiz", icon: <CircleSlash size={16} /> }] : []),
     ...(seesProfit ? [{ key: "profit" as const, ru: "Прибыль", uz: "Foyda", icon: <TrendingUp size={16} /> }] : []),
     { key: "abc" as const, ru: "ABC", uz: "ABC", icon: <ChartBarStacked size={16} /> },
@@ -489,7 +499,7 @@ export default function Reports() {
             отвечают, сколько висит сейчас; почему долг вырос за месяц и когда
             точка платила в последний раз — из остатка не видно.
           */}
-          <div className="report-panel"><DebtJournalPanel /></div>
+          {seesDebtJournal && <div className="report-panel"><DebtJournalPanel /></div>}
         </>
       )}
     </div>

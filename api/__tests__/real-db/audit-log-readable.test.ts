@@ -75,6 +75,17 @@ describe.skipIf(!hasRealDb)("журнал действий: читаемый и 
     expect(actors.map(a => a.name).sort()).toEqual(["Агент", "Курьер"]);
   });
 
+  it("список заказов — номерами, а не служебными id; чужой заказ не называется", async () => {
+    const [alien] = await db.insert(schema.orders).values({ tenantId: s.otherTenantId, orderNumber: "ORD-9999", shopId: s.shopId, agentId: s.agentId, subtotal: "1.00", total: "1.00" });
+    const long = Array.from({ length: 7 }, (_, i) => orderId + i);
+    for (const orderIds of [[orderId, Number(alien.insertId)], long]) {
+      await recordAudit(db as never, { tenantId: s.tenantId, actorId: s.agentId, actorName: "Агент", action: "order.invoices_printed", targetType: "order", meta: { orderIds, count: orderIds.length } });
+    }
+    const metas = (await getAuditLog(db as never, s.tenantId)).data.map(r => (r.meta as { orderIds: unknown[] }).orderIds).sort((a, b) => a.length - b.length);
+    expect(metas[0]).toEqual(["ORD-0123", `#${Number(alien.insertId)}`]);
+    expect(metas[1]).toEqual(long); // печатается одним количеством — за номерами не ходим
+  });
+
   it("CSV несёт подпись объекта, а не только тип и номер строки", async () => {
     await recordAudit(db as never, { tenantId: s.tenantId, actorId: s.agentId, actorName: "Агент", action: "order.create", targetType: "order", targetId: orderId });
     const { data } = await getAuditLog(db as never, s.tenantId);

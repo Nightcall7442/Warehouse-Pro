@@ -7,6 +7,7 @@ import { answerSummary, currencyOf, type Reply } from "../telegram/answers";
 import { logger } from "../lib/logger";
 import { hasSubscriptionAccess } from "../lib/feature-gating";
 import type { Lang } from "../telegram/texts";
+import { currencySymbolFor } from "@contracts/currency-word";
 
 /**
  * Вечерняя сводка в Telegram.
@@ -78,7 +79,7 @@ export async function runTelegramDigest(): Promise<{ sent: number; tenants: numb
       if (!reply) {
         let currency = currencies.get(row.tenantId);
         if (!currency) { currency = await currencyOf(row.tenantId); currencies.set(row.tenantId, currency); }
-        reply = await answerSummary({ tenantId: row.tenantId, lang, currency }, "today");
+        reply = await answerSummary({ tenantId: row.tenantId, lang, currency: currencySymbolFor(currency, lang) }, "today");
         ready.set(key, reply);
       }
       if (await sendTelegram(row.chatId!, reply.text, reply.extra)) sent++;

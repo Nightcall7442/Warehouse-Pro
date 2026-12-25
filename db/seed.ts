@@ -12,13 +12,11 @@ import * as schema from "./schema";
 import { hashPassword } from "../api/auth/password";
 import { daysAgo, hoursAfter } from "./seed-dates";
 import { assertSeedTarget, wipeAll } from "./seed-reset";
+import { seedToday } from "./seed-today";
 import { actualsForTargets } from "../api/services/sales-target-actuals";
 import { dayKey, monthRange } from "../api/lib/period";
 import { workDaysOf } from "../contracts/plan-forecast";
 import { env } from "../api/lib/env";
-
-const PLACEHOLDER_PHOTO =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUAAScY42YAAAAASUVORK5CYII=";
 
 function randomPrice(min: number, max: number): string {
   return (Math.floor(Math.random() * (max - min) + min) / 100).toFixed(2);
@@ -197,7 +195,7 @@ async function seed() {
   const supervisorId = Number(supR.insertId);
 
   // Merchandisers (2)
-  await db.insert(schema.users).values({
+  const [m1R] = await db.insert(schema.users).values({
     tenantId,
     name: "Қурбонов Аброр",
     email: "merch1@demo-uz.uz",
@@ -215,8 +213,8 @@ async function seed() {
     status: "active",
     lastSignInAt: new Date(),
   });
-  // NOTE: merchandiser demo data is currently minimal — unlike agents, no shop
-  // assignments or visit_reports are seeded for this role yet.
+  // Обход, отчёты и норма первого мерчандайзера — в seed-today.ts.
+  const merchandiserId = Number(m1R.insertId);
 
   // Couriers (2)
   const [c1R] = await db.insert(schema.users).values({
@@ -384,35 +382,35 @@ async function seed() {
   console.log("Creating shops...");
   const shopDefs: (typeof schema.shops.$inferInsert)[] = [
     // Urgench (10)
-    { tenantId, name: "Олтин Дала savdo", ownerName: "Эркаев Дилшод", phone: "+998 91 100 00 01", city: "Urgench", district: "Марказ", address: "Ал-Хоразмий кўчаси, 22", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5530", gpsLng: "60.6318", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Бараka Market", ownerName: "Юсупова Дилноза", phone: "+998 91 100 00 02", city: "Urgench", district: "Ёшлик", address: "Хонқа йўли, 5", agentId: agentIds[0], debt: "850000.00", gpsLat: "41.5462", gpsLng: "60.6402", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Файз Продукт", ownerName: "Рашидов Алишер", phone: "+998 91 100 00 03", city: "Urgench", district: "Ал-Беруний", address: "Беруний кўчаси, 41", agentId: agentIds[0], debt: "320000.00", gpsLat: "41.5581", gpsLng: "60.6227", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Гулистон do'koni", ownerName: "Назарова Зулфия", phone: "+998 91 100 00 04", city: "Urgench", district: "Марказ", address: "Тинчлик кўчаси, 17", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5507", gpsLng: "60.6285", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Рахмат Савдо", ownerName: "Ибрагимов Рустам", phone: "+998 91 100 00 05", city: "Urgench", district: "Гуллан", address: "Гуллан кўчаси, 8", agentId: agentIds[0], debt: "150000.00", gpsLat: "41.5398", gpsLng: "60.6176", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Чойхона Марказий", ownerName: "Каримова Гулнара", phone: "+998 91 100 00 06", city: "Urgench", district: "Ёшлик", address: "Мустақиллик кўчаси, 33", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5551", gpsLng: "60.6431", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Dokon Super", ownerName: "Холматов Бекзод", phone: "+998 91 100 00 07", city: "Urgench", district: "Янгиарик", address: "Урганч–Хива йўли, 112", agentId: agentIds[0], debt: "570000.00", gpsLat: "41.5312", gpsLng: "60.6089", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Умид Мағозин", ownerName: "Тўхтасинова Нилуфар", phone: "+998 91 100 00 08", city: "Urgench", district: "Бешмерган", address: "Бешмерган кўчаси, 19", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5624", gpsLng: "60.6489", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Кўпчilik Market", ownerName: "Салимов Акмал", phone: "+998 91 100 00 09", city: "Urgench", district: "Ал-Беруний", address: "Абу Райхон кўчаси, 45", agentId: agentIds[0], debt: "200000.00", gpsLat: "41.5487", gpsLng: "60.6151", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Навруз Савдо", ownerName: "Дустматова Гулзода", phone: "+998 91 100 00 10", city: "Urgench", district: "Гуллан", address: "Ибн Сино кўчаси, 7", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5442", gpsLng: "60.6537", photoUrl: PLACEHOLDER_PHOTO },
+    { tenantId, name: "Олтин Дала savdo", ownerName: "Эркаев Дилшод", phone: "+998 91 100 00 01", city: "Urgench", district: "Марказ", address: "Ал-Хоразмий кўчаси, 22", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5530", gpsLng: "60.6318" },
+    { tenantId, name: "Бараka Market", ownerName: "Юсупова Дилноза", phone: "+998 91 100 00 02", city: "Urgench", district: "Ёшлик", address: "Хонқа йўли, 5", agentId: agentIds[0], debt: "850000.00", gpsLat: "41.5462", gpsLng: "60.6402" },
+    { tenantId, name: "Файз Продукт", ownerName: "Рашидов Алишер", phone: "+998 91 100 00 03", city: "Urgench", district: "Ал-Беруний", address: "Беруний кўчаси, 41", agentId: agentIds[0], debt: "320000.00", gpsLat: "41.5581", gpsLng: "60.6227" },
+    { tenantId, name: "Гулистон do'koni", ownerName: "Назарова Зулфия", phone: "+998 91 100 00 04", city: "Urgench", district: "Марказ", address: "Тинчлик кўчаси, 17", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5507", gpsLng: "60.6285" },
+    { tenantId, name: "Рахмат Савдо", ownerName: "Ибрагимов Рустам", phone: "+998 91 100 00 05", city: "Urgench", district: "Гуллан", address: "Гуллан кўчаси, 8", agentId: agentIds[0], debt: "150000.00", gpsLat: "41.5398", gpsLng: "60.6176" },
+    { tenantId, name: "Чойхона Марказий", ownerName: "Каримова Гулнара", phone: "+998 91 100 00 06", city: "Urgench", district: "Ёшлик", address: "Мустақиллик кўчаси, 33", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5551", gpsLng: "60.6431" },
+    { tenantId, name: "Dokon Super", ownerName: "Холматов Бекзод", phone: "+998 91 100 00 07", city: "Urgench", district: "Янгиарик", address: "Урганч–Хива йўли, 112", agentId: agentIds[0], debt: "570000.00", gpsLat: "41.5312", gpsLng: "60.6089" },
+    { tenantId, name: "Умид Мағозин", ownerName: "Тўхтасинова Нилуфар", phone: "+998 91 100 00 08", city: "Urgench", district: "Бешмерган", address: "Бешмерган кўчаси, 19", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5624", gpsLng: "60.6489" },
+    { tenantId, name: "Кўпчilik Market", ownerName: "Салимов Акмал", phone: "+998 91 100 00 09", city: "Urgench", district: "Ал-Беруний", address: "Абу Райхон кўчаси, 45", agentId: agentIds[0], debt: "200000.00", gpsLat: "41.5487", gpsLng: "60.6151" },
+    { tenantId, name: "Навруз Савдо", ownerName: "Дустматова Гулзода", phone: "+998 91 100 00 10", city: "Urgench", district: "Гуллан", address: "Ибн Сино кўчаси, 7", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5442", gpsLng: "60.6537" },
 
     // Samarkand (8)
-    { tenantId, name: "Регистан Маркет", ownerName: "Шарипов Мирзокирим", phone: "+998 91 200 00 01", city: "Samarkand", district: "Марказий", address: "Регистон кўчаси, 3", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6542", gpsLng: "66.9756", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Самарқанд Таомлари", ownerName: "Назарова Дилдор", phone: "+998 91 200 00 02", city: "Samarkand", district: "Марказий", address: "Амир Темур кўчаси, 28", agentId: agentIds[1], debt: "430000.00", gpsLat: "39.6520", gpsLng: "66.9770", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Хўжа Дийдор savdo", ownerName: "Абдуллаев Сардор", phone: "+998 91 200 00 03", city: "Samarkand", district: "Самарқанд", address: "Бўстонсарай кўчаси, 12", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6517", gpsLng: "66.9842", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Лазервёрк Маркет", ownerName: "Тўраева Гулчеҳра", phone: "+998 91 200 00 04", city: "Samarkand", district: "Марказий", address: "Сиёб кўчаси, 55", agentId: agentIds[1], debt: "175000.00", gpsLat: "39.6470", gpsLng: "66.9615", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Нуроний Market", ownerName: "Эргашев Бахром", phone: "+998 91 200 00 05", city: "Samarkand", district: "Самарқанд", address: "Улугбек кўчаси, 8", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6530", gpsLng: "66.9698", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Дўстлик Савдо", ownerName: "Исмоилова Малика", phone: "+998 91 200 00 06", city: "Samarkand", district: "Марказий", address: "Дўстлик кўчаси, 21", agentId: agentIds[1], debt: "80000.00", gpsLat: "39.6488", gpsLng: "66.9720", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Олтин Сари Маркет", ownerName: "Худойдодов Жамшид", phone: "+998 91 200 00 07", city: "Samarkand", district: "Самарқанд", address: "Пойариқ кўчаси, 14", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6460", gpsLng: "66.9590", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Фермер Маркет", ownerName: "Ботирова Шохина", phone: "+998 91 200 00 08", city: "Samarkand", district: "Марказий", address: "Афросиёб кўчаси, 31", agentId: agentIds[1], debt: "620000.00", gpsLat: "39.6610", gpsLng: "66.9805", photoUrl: PLACEHOLDER_PHOTO },
+    { tenantId, name: "Регистан Маркет", ownerName: "Шарипов Мирзокирим", phone: "+998 91 200 00 01", city: "Samarkand", district: "Марказий", address: "Регистон кўчаси, 3", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6542", gpsLng: "66.9756" },
+    { tenantId, name: "Самарқанд Таомлари", ownerName: "Назарова Дилдор", phone: "+998 91 200 00 02", city: "Samarkand", district: "Марказий", address: "Амир Темур кўчаси, 28", agentId: agentIds[1], debt: "430000.00", gpsLat: "39.6520", gpsLng: "66.9770" },
+    { tenantId, name: "Хўжа Дийдор savdo", ownerName: "Абдуллаев Сардор", phone: "+998 91 200 00 03", city: "Samarkand", district: "Самарқанд", address: "Бўстонсарай кўчаси, 12", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6517", gpsLng: "66.9842" },
+    { tenantId, name: "Лазервёрк Маркет", ownerName: "Тўраева Гулчеҳра", phone: "+998 91 200 00 04", city: "Samarkand", district: "Марказий", address: "Сиёб кўчаси, 55", agentId: agentIds[1], debt: "175000.00", gpsLat: "39.6470", gpsLng: "66.9615" },
+    { tenantId, name: "Нуроний Market", ownerName: "Эргашев Бахром", phone: "+998 91 200 00 05", city: "Samarkand", district: "Самарқанд", address: "Улугбек кўчаси, 8", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6530", gpsLng: "66.9698" },
+    { tenantId, name: "Дўстлик Савдо", ownerName: "Исмоилова Малика", phone: "+998 91 200 00 06", city: "Samarkand", district: "Марказий", address: "Дўстлик кўчаси, 21", agentId: agentIds[1], debt: "80000.00", gpsLat: "39.6488", gpsLng: "66.9720" },
+    { tenantId, name: "Олтин Сари Маркет", ownerName: "Худойдодов Жамшид", phone: "+998 91 200 00 07", city: "Samarkand", district: "Самарқанд", address: "Пойариқ кўчаси, 14", agentId: agentIds[1], debt: "0.00", gpsLat: "39.6460", gpsLng: "66.9590" },
+    { tenantId, name: "Фермер Маркет", ownerName: "Ботирова Шохина", phone: "+998 91 200 00 08", city: "Samarkand", district: "Марказий", address: "Афросиёб кўчаси, 31", agentId: agentIds[1], debt: "620000.00", gpsLat: "39.6610", gpsLng: "66.9805" },
 
     // Bukhara (7)
-    { tenantId, name: "Истиклол Маркет", ownerName: "Камилов Акбар", phone: "+998 91 300 00 01", city: "Bukhara", district: "Марказий", address: "Истиклол кўчаси, 9", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7747", gpsLng: "64.4217", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Бухоро Таомлари", ownerName: "Сатторова Фируза", phone: "+998 91 300 00 02", city: "Bukhara", district: "Марказий", address: "Коракўл кўчаси, 18", agentId: agentIds[2], debt: "290000.00", gpsLat: "39.7762", gpsLng: "64.4231", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Самоний Market", ownerName: "Рустамов Дилшод", phone: "+998 91 300 00 03", city: "Bukhara", district: "Бухоро", address: "Алишер Навоий кўчаси, 6", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7735", gpsLng: "64.4189", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Пойтахт Савдо", ownerName: "Махмудова Гулнора", phone: "+998 91 300 00 04", city: "Bukhara", district: "Марказий", address: "Навоий кўчаси, 42", agentId: agentIds[2], debt: "150000.00", gpsLat: "39.7700", gpsLng: "64.4175", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Чойхона Мир", ownerName: "Тўхтаев Феруз", phone: "+998 91 300 00 05", city: "Bukhara", district: "Бухоро", address: "Мир Аравalon кўчаси, 3", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7780", gpsLng: "64.4250", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Бозор Маркет", ownerName: "Холматова Малика", phone: "+998 91 300 00 06", city: "Bukhara", district: "Марказий", address: "Таџик кўчаси, 15", agentId: agentIds[2], debt: "480000.00", gpsLat: "39.7715", gpsLng: "64.4200", photoUrl: PLACEHOLDER_PHOTO },
-    { tenantId, name: "Роҳат Мағозин", ownerName: "Эргашева Дилноза", phone: "+998 91 300 00 07", city: "Bukhara", district: "Бухоро", address: "Ал-Bukhari кўчаси, 27", agentId: agentIds[2], debt: "0.00", status: "inactive", gpsLat: "39.7755", gpsLng: "64.4210", photoUrl: PLACEHOLDER_PHOTO },
+    { tenantId, name: "Истиклол Маркет", ownerName: "Камилов Акбар", phone: "+998 91 300 00 01", city: "Bukhara", district: "Марказий", address: "Истиклол кўчаси, 9", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7747", gpsLng: "64.4217" },
+    { tenantId, name: "Бухоро Таомлари", ownerName: "Сатторова Фируза", phone: "+998 91 300 00 02", city: "Bukhara", district: "Марказий", address: "Коракўл кўчаси, 18", agentId: agentIds[2], debt: "290000.00", gpsLat: "39.7762", gpsLng: "64.4231" },
+    { tenantId, name: "Самоний Market", ownerName: "Рустамов Дилшод", phone: "+998 91 300 00 03", city: "Bukhara", district: "Бухоро", address: "Алишер Навоий кўчаси, 6", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7735", gpsLng: "64.4189" },
+    { tenantId, name: "Пойтахт Савдо", ownerName: "Махмудова Гулнора", phone: "+998 91 300 00 04", city: "Bukhara", district: "Марказий", address: "Навоий кўчаси, 42", agentId: agentIds[2], debt: "150000.00", gpsLat: "39.7700", gpsLng: "64.4175" },
+    { tenantId, name: "Чойхона Мир", ownerName: "Тўхтаев Феруз", phone: "+998 91 300 00 05", city: "Bukhara", district: "Бухоро", address: "Мир Аравalon кўчаси, 3", agentId: agentIds[2], debt: "0.00", gpsLat: "39.7780", gpsLng: "64.4250" },
+    { tenantId, name: "Бозор Маркет", ownerName: "Холматова Малика", phone: "+998 91 300 00 06", city: "Bukhara", district: "Марказий", address: "Таџик кўчаси, 15", agentId: agentIds[2], debt: "480000.00", gpsLat: "39.7715", gpsLng: "64.4200" },
+    { tenantId, name: "Роҳат Мағозин", ownerName: "Эргашева Дилноза", phone: "+998 91 300 00 07", city: "Bukhara", district: "Бухоро", address: "Ал-Bukhari кўчаси, 27", agentId: agentIds[2], debt: "0.00", status: "inactive", gpsLat: "39.7755", gpsLng: "64.4210" },
   ];
 
   const shopIds: number[] = [];
@@ -579,23 +577,23 @@ async function seed() {
     def: typeof schema.shops.$inferInsert;
     orders: Array<{ daysBack: number; discountPct?: number; lines: Array<[code: string, qty: number, price?: number]> }>;
   }> = [
-    { def: { tenantId, name: "Нукус Савдо", ownerName: "Ережепов Азамат", phone: "+998 91 400 00 01", city: "Nukus", district: "Марказ", address: "Дўстлик кўчаси, 4", agentId: agentIds[3], debt: "0.00", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Нукус Савдо", ownerName: "Ережепов Азамат", phone: "+998 91 400 00 01", city: "Nukus", district: "Марказ", address: "Дўстлик кўчаси, 4", agentId: agentIds[3], debt: "0.00" },
       orders: [
         { daysBack: 2, lines: [["MLK-001", 20], ["MLK-004", 6], ["MLK-002", 4], ["BEV-001", 24]] },
         { daysBack: 9, lines: [["MLK-001", 18], ["MLK-004", 6], ["GRC-002", 15]] },
       ] },
-    { def: { tenantId, name: "Арал Маркет", ownerName: "Калимбетова Гулшат", phone: "+998 91 400 00 02", city: "Nukus", district: "Марказ", address: "Бердах кўчаси, 17", agentId: agentIds[3], debt: "0.00", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Арал Маркет", ownerName: "Калимбетова Гулшат", phone: "+998 91 400 00 02", city: "Nukus", district: "Марказ", address: "Бердах кўчаси, 17", agentId: agentIds[3], debt: "0.00" },
       orders: [{ daysBack: 5, lines: [["MLK-001", 12], ["MLK-002", 4], ["SWE-001", 10]] }] },
-    { def: { tenantId, name: "Бешмерган Савдо", ownerName: "Матёқубов Шерзод", phone: "+998 91 100 00 11", city: "Urgench", district: "Бешмерган", address: "Бешмерган кўчаси, 40", agentId: agentIds[0], debt: "640000.00", gpsLat: "41.5612", gpsLng: "60.6461", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Бешмерган Савдо", ownerName: "Матёқубов Шерзод", phone: "+998 91 100 00 11", city: "Urgench", district: "Бешмерган", address: "Бешмерган кўчаси, 40", agentId: agentIds[0], debt: "640000.00", gpsLat: "41.5612", gpsLng: "60.6461" },
       orders: [
         { daysBack: 38, lines: [["GRC-002", 60], ["GRC-004", 40], ["BEV-003", 12]] },
         { daysBack: 52, lines: [["GRC-001", 120], ["GRC-003", 80]] },
       ] },
-    { def: { tenantId, name: "Хонқа Маркет", ownerName: "Бобожонова Нодира", phone: "+998 91 100 00 12", city: "Urgench", district: "Бешмерган", address: "Хонқа йўли, 61", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5641", gpsLng: "60.6512", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Хонқа Маркет", ownerName: "Бобожонова Нодира", phone: "+998 91 100 00 12", city: "Urgench", district: "Бешмерган", address: "Хонқа йўли, 61", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5641", gpsLng: "60.6512" },
       orders: [{ daysBack: 44, lines: [["BEV-005", 48], ["BEV-002", 30], ["SWE-002", 40]] }] },
-    { def: { tenantId, name: "Янги Бозор do'koni", ownerName: "Отажонов Санжар", phone: "+998 91 100 00 13", city: "Urgench", district: "Бешмерган", address: "Янги бозор, 3", agentId: agentIds[0], debt: "210000.00", gpsLat: "41.5598", gpsLng: "60.6523", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Янги Бозор do'koni", ownerName: "Отажонов Санжар", phone: "+998 91 100 00 13", city: "Urgench", district: "Бешмерган", address: "Янги бозор, 3", agentId: agentIds[0], debt: "210000.00", gpsLat: "41.5598", gpsLng: "60.6523" },
       orders: [{ daysBack: 41, lines: [["MEA-004", 20], ["MLK-004", 24], ["BRD-001", 40]] }] },
-    { def: { tenantId, name: "Хоразм Улгуржи", ownerName: "Собиров Даврон", phone: "+998 91 100 00 14", city: "Urgench", district: "Марказ", address: "Марказий бозор, 1-қатор", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5566", gpsLng: "60.6372", photoUrl: PLACEHOLDER_PHOTO },
+    { def: { tenantId, name: "Хоразм Улгуржи", ownerName: "Собиров Даврон", phone: "+998 91 100 00 14", city: "Urgench", district: "Марказ", address: "Марказий бозор, 1-қатор", agentId: agentIds[0], debt: "0.00", gpsLat: "41.5566", gpsLng: "60.6372" },
       orders: [
         // Опт со скидкой 18 % — сахар уходит в ноль, арбуз ниже закупки.
         { daysBack: 18, discountPct: 18, lines: [["GRC-003", 1000], ["GRC-001", 800], ["GRC-002", 300], ["FRU-004", 600, 2900]] },
@@ -861,24 +859,6 @@ async function seed() {
   await db.insert(schema.priceListAssignments).values(shopIds.slice(3, 5).map(shopId => ({ priceListId: plBulkId, shopId })));
   console.log("✓ 2 price lists created\n");
 
-  // ── Stock Movements (20) ────────────────────────────────────────────────────
-  console.log("Creating stock movements...");
-  for (let i = 0; i < 20; i++) {
-    const pIdx = Math.floor(Math.random() * productIds.length);
-    const moveType: "in" | "out" | "adjustment" = i % 3 === 0 ? "in" : i % 3 === 1 ? "out" : "adjustment";
-    await db.insert(schema.stockMovements).values({
-      tenantId,
-      productId: productIds[pIdx],
-      type: moveType,
-      quantity: String(Math.floor(Math.random() * 50) + 5),
-      referenceType: moveType === "out" ? "order" : moveType === "in" ? "arrival" : "adjustment",
-      referenceId: null,
-      notes: moveType === "adjustment" ? "Инвентаризация" : null,
-      createdAt: daysAgo(Math.floor(i / 3)),
-    });
-  }
-  console.log("✓ Stock movements created\n");
-
   // ── Daily Plans (last 30 days) ─────────────────────────────────────────────
   /*
     Месяц планов, а не неделя: отчёт «Визиты и заказы» и план на месяц у
@@ -1038,6 +1018,19 @@ async function seed() {
   }
   console.log("✓ Notifications created\n");
 
+  // ── Последние недели: документы, деньги, журнал (seed-today.ts) ─────────────
+  console.log("Creating recent documents...");
+  const recent = await seedToday(db, {
+    tenantId, ceoId, operatorIds: [operator1Id, operator2Id], supervisorId, merchandiserId,
+    agentIds, courierIds: [courier1Id, courier2Id], warehouseIds, shopIds, nextOrderNo: extraOrderNo,
+    product: code => {
+      const def = productDefs[idxOf(code)];
+      return { id: productIds[idxOf(code)], name: def.name, unitPrice: def.unitPrice!, costPrice: def.costPrice! };
+    },
+  });
+  orderCount += recent.orders;
+  console.log(`✓ Recent documents created, ${recent.entries} journal entries\n`);
+
   console.log(`
 ╔══════════════════════════════════════════════════════════════════╗
 ║           DATABASE SEEDED SUCCESSFULLY                          ║
@@ -1066,7 +1059,7 @@ async function seed() {
 ║    ${orderCount} orders (30-day spread, 4 statuses)                     ║
 ║    ${planCount} daily plans (7-day coverage, 5 agents)                    ║
 ║    ${productIds.length} stock records (5 low-stock items)                ║
-║    8 arrivals · 15 payments · 20 stock movements               ║
+║    8 arrivals · 15 payments · история движений склада          ║
 ║    30 agent GPS locations · 10 notifications                    ║
 ╚══════════════════════════════════════════════════════════════════╝
 `);

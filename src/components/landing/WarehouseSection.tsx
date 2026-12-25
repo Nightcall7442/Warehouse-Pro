@@ -68,13 +68,13 @@ export default function WarehouseSection() {
           lead={tr("Остаток складывается из приходов, отгрузок, приёмок и возвратов, а пересчёт и ручная корректировка оставляют след в движениях. Программа отгружает то, что портится раньше.", "Qoldiq kirim, jo'natish, qabul va qaytarishlardan yig'iladi, qayta sanash va qo'lda tuzatish esa harakatlarda iz qoldiradi. Dastur avval buziladigan mahsulotni birinchi jo'natadi.")}
         />
 
-        {/* Одно число главы: остаток — три числа, а не одно; доступно — то, что можно продать. */}
+        {/* Одно число главы: остаток — три числа, а не одно; доступно — то, что можно продать. Числа — первая строка кадра «Склад» ниже: после пересъёмки сверить. */}
         <Monument
           className="mt-14"
           parts={[
-            { value: 126, label: tr("Всего на складе", "Omborda jami") },
-            { value: 11, label: tr("Резерв под заказы", "Buyurtmalar zaxirasi") },
-            { value: 115, label: tr("Доступно к продаже", "Sotuvga tayyor"), brass: true },
+            { value: 89, label: tr("Всего на складе", "Omborda jami") },
+            { value: 7, label: tr("Резерв под заказы", "Buyurtmalar zaxirasi") },
+            { value: 82, label: tr("Доступно к продаже", "Sotuvga tayyor"), brass: true },
           ]}
           note={tr("демо-данные · остаток складывается из приходов, отгрузок и возвратов; ручные правки и инвентаризация тоже попадают в историю движений", "demo-ma'lumotlar · qoldiq kirim, jo'natish va qaytarishlardan yig'iladi; qo'lda tuzatishlar va inventarizatsiya ham harakat tarixiga tushadi")}
         />

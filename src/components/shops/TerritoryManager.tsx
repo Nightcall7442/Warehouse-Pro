@@ -18,8 +18,12 @@ import { TerritoryFromShops } from "./TerritoryFromShops";
  * Правка открывается своим окном. Раньше поля раскрывались прямо в строке
  * списка — с кнопками в 18 точек и координатами в `type="number"`, где запятая
  * стирала набранное, — а половина цветов при правке пропадала из выбора.
+ *
+ * Менять территории вправе директор и супервайзер (territory.create и соседи —
+ * supervisorQuery). Оператор открывает то же окно, чтобы увидеть, как поделены
+ * магазины: раньше он видел и все кнопки, а каждая отвечала отказом.
  */
-export function TerritoryManager({ onClose }: { onClose: () => void }) {
+export function TerritoryManager({ onClose, canManage }: { onClose: () => void; canManage: boolean }) {
   const t = useTranslate();
   const utils = trpc.useUtils();
   const { confirm, dialog } = useConfirm();
@@ -72,13 +76,13 @@ export function TerritoryManager({ onClose }: { onClose: () => void }) {
     <AppModal open onClose={onClose} maxWidth={600} title={t("Территории", "Territoriyalar")}
       subtitle={t("Кто за какой район отвечает: по ним делят магазины и планы", "Kim qaysi hududga javobgar: do'konlar va rejalar shu bo'yicha bo'linadi")}
     >
-      <div className="terr-acts">
+      {canManage && <div className="terr-acts">
         <button type="button" className="neo-btn-primary" onClick={() => setForm("new")} data-testid="territory-new"><Plus size={17} />{t("Новая территория", "Yangi territoriya")}</button>
         <button type="button" className="neo-btn" onClick={() => setFromShops(true)} data-testid="territory-collect"><Layers size={16} />{t("Из магазинов", "Do'konlardan")}</button>
         <button type="button" className="neo-btn" onClick={() => autoAssign.mutate()} disabled={autoAssign.isPending || territories.length === 0} data-testid="territory-auto">
           {autoAssign.isPending ? <Loader2 size={16} className="animate-spin" /> : <MapPin size={16} />}{t("Разложить по карте", "Xarita bo'yicha")}
         </button>
-      </div>
+      </div>}
 
       {list.isError ? <SectionNotice kind="error" message={errorText(list.error)} onRetry={() => list.refetch()} />
         : list.isLoading ? <p className="pick-empty">{t("Загружаю…", "Yuklanmoqda…")}</p>
@@ -86,7 +90,9 @@ export function TerritoryManager({ onClose }: { onClose: () => void }) {
           <p className="pick-empty" data-tall="">
             <MapPin size={26} aria-hidden />
             <b>{t("Территорий пока нет", "Hozircha territoriyalar yo'q")}</b>
-            {t("Заведите первую или соберите сразу все по городам из карточек магазинов.", "Birinchisini yarating yoki do'kon kartochkalaridagi shaharlar bo'yicha hammasini yig'ing.")}
+            {canManage
+              ? t("Заведите первую или соберите сразу все по городам из карточек магазинов.", "Birinchisini yarating yoki do'kon kartochkalaridagi shaharlar bo'yicha hammasini yig'ing.")
+              : t("Их заводит директор или супервайзер.", "Ularni direktor yoki supervayzer yaratadi.")}
           </p>
         ) : (
           <div className="count-list">
@@ -101,12 +107,16 @@ export function TerritoryManager({ onClose }: { onClose: () => void }) {
                     {x.centerLat && x.centerLng ? t(`радиус ${formatQty(x.radiusKm ?? 10)} км`, `radius ${formatQty(x.radiusKm ?? 10)} km`) : t("без центра на карте", "xaritada markazi yo'q")}
                   </small>
                 </span>
-                <button type="button" className="sheet-remove" onClick={() => setForm(x.id)} aria-label={`${t("Изменить", "O'zgartirish")} ${x.name}`}><Pencil size={17} /></button>
-                <button type="button" className="sheet-remove" onClick={() => askRemove(x)} disabled={remove.isPending} aria-label={`${t("Удалить", "O'chirish")} ${x.name}`}><Trash2 size={17} /></button>
+                {canManage && <><button type="button" className="sheet-remove" onClick={() => setForm(x.id)} aria-label={`${t("Изменить", "O'zgartirish")} ${x.name}`}><Pencil size={17} /></button>
+                <button type="button" className="sheet-remove" onClick={() => askRemove(x)} disabled={remove.isPending} aria-label={`${t("Удалить", "O'chirish")} ${x.name}`}><Trash2 size={17} /></button></>}
               </div>
             ))}
           </div>
         )}
+
+      {!canManage && territories.length > 0 && (
+        <p className="modal-note">{t("Меняют территории директор и супервайзер.", "Territoriyalarni direktor va supervayzer o'zgartiradi.")}</p>
+      )}
 
       {form === "new" && (
         <TerritoryForm isPending={create.isPending} onClose={() => setForm(null)}

@@ -125,7 +125,7 @@ describe.skipIf(!hasRealDb)("просроченный долг ставит за
       .from(schema.notifications).where(eq(schema.notifications.link, `/orders/${created.id}`));
     const hold = notes.find(x => x.message?.includes(reason));
     expect(hold, "офис не получил уведомления с причиной").toBeTruthy();
-    expect(hold!.messageUz).toContain("Muddati o'tgan qarz: 800 сум, eng eskisi — 40 kun");
+    expect(hold!.messageUz).toContain("Muddati o'tgan qarz: 800 so'm, eng eskisi — 40 kun");
   });
 
   it("3. явный срок из напоминания главнее отсрочки: прошёл — держит, впереди — нет", async () => {

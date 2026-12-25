@@ -220,8 +220,14 @@ export const warehouseMultiRouter = createRouter({
     }))
     .mutation(({ input, ctx }) => transferStock(getDb(), ctx.tenant.id, { id: ctx.user.id, name: ctx.user.name, role: ctx.user.role }, input)),
 
-  /** Complete a stock transfer */
-  completeTransfer: adminQuery
+  /**
+   * Провести строку, застрявшую «в пути».
+   *
+   * Право то же, что у самого перемещения: кнопку «Провести» оператор с
+   * «warehouse.adjust» видел, а отвечала она отказом — ручка осталась
+   * директорской с тех времён, когда перемещал только он.
+   */
+  completeTransfer: operatorQuery.use(can("warehouse.adjust"))
     .input(z.object({ transferId: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
