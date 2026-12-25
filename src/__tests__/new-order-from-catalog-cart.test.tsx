@@ -33,7 +33,8 @@ import { saveOfflineCopy, setSessionOwner } from "@/lib/offline-copy";
  *   · сделай ключ копии общим для всех магазинов (keyFor без scope) —
  *     «без связи копия другого магазина не берётся»;
  *   · верни мастеру имя магазина только из шага «Магазин» —
- *     «магазин пришёл в адресе, без имени».
+ *     «магазин пришёл в адресе, без имени»;
+ *   · верни мастеру один ключ повтора на всё время — «ответ потерялся…».
  */
 
 const h = vi.hoisted(() => {
@@ -60,6 +61,8 @@ const h = vi.hoisted(() => {
     info: [] as string[],
     // Нет связи: сервер не отвечает, живого каталога нет.
     offline: false,
+    // Заказ ушёл, а ответ не дошёл.
+    lost: false,
     // Телефон: кнопка-итог и «Продолжить» в панели снизу, корзины колонкой нет.
     phone: false,
   };
@@ -89,7 +92,7 @@ vi.mock("@/providers/trpc", () => ({
         useMutation: (opts: { onSuccess: (r: { held: boolean }) => void }) => {
           h.onSuccess = opts.onSuccess;
           // Сервер принял — сразу отвечает успехом, как настоящий onSuccess.
-          return { mutate: (p: unknown) => { h.sent.push(p); h.onSuccess?.({ held: false }); }, isPending: false };
+          return { mutate: (p: unknown) => { h.sent.push(p); if (!h.lost) h.onSuccess?.({ held: false }); }, isPending: false };
         },
       },
     },
@@ -172,6 +175,7 @@ beforeEach(() => {
   // Владельца копий кладёт настоящий useAuth, здесь он подменён.
   setSessionOwner(1);
   h.offline = false;
+  h.lost = false;
   h.phone = false;
   h.user = { id: 1, role: "agent", name: "Агент" };
   h.sent = [];
@@ -193,6 +197,19 @@ describe("корзина уезжает в заказ и больше не ви�
     expect((h.sent[0] as { items: unknown }).items).toEqual([{ productId: 7, quantity: "2" }]);
     expect(where()).toBe("/agent");
     expect(loadCart(1), "корзина осталась полной — агент оформит заказ второй раз").toEqual([]);
+  });
+
+  it("ответ потерялся: ещё раз — тот же ключ повтора; взяли другой магазин — другой", () => {
+    h.lost = true;
+    render(tree());
+    click("shop-5"); next(); next();
+    next(); next();
+    back(); back();
+    click("shop-6"); next(); next(); next();
+    const sent = h.sent as Array<{ shopId: number; idempotencyKey: string }>;
+    expect(sent.map(o => o.shopId)).toEqual([5, 5, 6]);
+    expect(sent[1].idempotencyKey).toBe(sent[0].idempotencyKey);
+    expect(sent[2].idempotencyKey, "сервер вернёт заказ на прежний магазин").not.toBe(sent[0].idempotencyKey);
   });
 
   it("офлайн: корзина пуста после записи в очередь, итог — по ценам магазина", async () => {

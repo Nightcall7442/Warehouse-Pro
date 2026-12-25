@@ -10,6 +10,7 @@ import { useTranslate } from "@/i18n";
 import { useShopSearch, type PickedShop } from "@/hooks/useShopSearch";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useRepeatKey } from "@/hooks/useRepeatKey";
 import { priceAt } from "@contracts/price-tiers";
 import { holdReasonText } from "@contracts/hold-reason";
 import type { QuickOrderLine, QuickOrderStart } from "@/lib/quick-order";
@@ -111,8 +112,10 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
     return p ? { ...c, unitPrice: Number(priceAt(String(p.unitPrice), p.tiers, c.quantity)) } : c;
   }), [cart, catalogOf]);
 
+  const { keyOf, sent } = useRepeatKey();
   const createOrder = trpc.order.create.useMutation({
     onSuccess: (created) => {
+      sent();
       // Заказ встал на решение офиса (скидка, просрочка) — сказать и почему.
       if ("held" in created && created.held) {
         const why = holdReasonText(created.holdReason, t("ru", "uz"));
@@ -213,14 +216,15 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
 
   const handleSubmit = () => {
     if (!shopId || cart.length === 0) return;
-    createOrder.mutate({
+    const order = {
       shopId,
       items: cart.map(c => ({ productId: c.productId, quantity: c.quantity })),
       notes: notes || undefined,
       discount,
       paymentMethod,
       priceListId: effectivePriceListId,
-    });
+    };
+    createOrder.mutate({ ...order, idempotencyKey: keyOf(order) });
   };
 
   const shopName = filteredShops.find(s => s.id === shopId)?.name;

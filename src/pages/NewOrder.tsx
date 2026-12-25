@@ -5,6 +5,7 @@ import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useRepeatKey } from "@/hooks/useRepeatKey";
 import { useNavigate, useSearchParams, useLocation, Outlet, useOutletContext } from "react-router";
 import { useLang } from "@/i18n";
 import { ArrowRight, Check, ChevronUp, Loader2, ShoppingCart, WifiOff } from "lucide-react";
@@ -190,7 +191,7 @@ export default function NewOrder() {
     const meLabel = lang === "uz" ? "siz" : "вы";
     return [{ id: user.id, name: `${user.name} (${meLabel})` }, ...others];
   }, [canAssign, agentList, user, lang]);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const { keyOf, sent } = useRepeatKey();
   // Открыта ли панель корзины. Признак нужен только на мобильном, но живёт
   // здесь: кнопка-итог стоит в нижней строке этой страницы, а сама панель —
   // внутри ProductSelector, и общий родитель у них только этот.
@@ -363,6 +364,7 @@ export default function NewOrder() {
   const invalidateOrderCaches = useInvalidateOrderCaches();
   const createOrder = trpc.order.create.useMutation({
     onSuccess: (created) => {
+      sent();
       invalidateOrderCaches();
       // Заказ ушёл — черновику конец. Иначе следующий заход на «Заказ»
       // предложил бы продолжить только что отправленный.
@@ -399,11 +401,10 @@ export default function NewOrder() {
   const handleNext = () => {
     if (step < 3) { goToStep(step + 1); return; }
 
-    const payload = {
+    const order = {
       shopId,
       // Ноль означает «не выбирали» — тогда заказ за создающим, как и раньше.
       agentId: agentId > 0 ? agentId : (user?.id ?? 0),
-      idempotencyKey,
       items:   items
         .filter(i => i.productId > 0 && Number(i.quantity) > 0)
         .map(i => ({ productId: i.productId, quantity: i.quantity })),
@@ -417,6 +418,7 @@ export default function NewOrder() {
       */
       promisedDeliveryAt: promisedAt ? fromBizInput(promisedAt)?.toISOString() : undefined,
     };
+    const payload = { ...order, idempotencyKey: keyOf(order) };
 
     if (!navigator.onLine) {
       if (!user) {

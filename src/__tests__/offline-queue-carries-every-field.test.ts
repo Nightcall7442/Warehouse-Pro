@@ -54,11 +54,14 @@ function blockAfter(src: string, marker: string): string {
 }
 
 describe("офлайн-очередь довозит то же, что и обычная отправка", () => {
-  const ONLINE = blockAfter(read("src/pages/NewOrder.tsx"), "const payload = {");
+  const PAGE = read("src/pages/NewOrder.tsx");
+  const ONLINE = blockAfter(PAGE, "const order = {");
   const OFFLINE = blockAfter(read("src/hooks/useOfflineSync.ts"), "await createOrder.mutateAsync({");
 
   it("наборы полей совпадают", () => {
-    const online = topLevelKeys(ONLINE).sort();
+    // Ключ повтора считается по самому заказу и потому добавляется к нему отдельно.
+    expect(PAGE).toContain("const payload = { ...order, idempotencyKey: keyOf(order) };");
+    const online = [...topLevelKeys(ONLINE), "idempotencyKey"].sort();
     // Время записи знает только очередь: обычная отправка и есть «сейчас».
     expect(topLevelKeys(OFFLINE), "вечерний заказ станет завтрашним").toContain("recordedAt");
     const offline = topLevelKeys(OFFLINE).filter(k => k !== "recordedAt").sort();
