@@ -48,7 +48,7 @@ vi.mock("../queries/tenants", () => ({
 // этого не воспроизводит: он говорит «да» и на null, и на живой ключ.
 
 import {
-  apiKeys, tenants, users, orders, warehouseStock, dailyPlans, passwordResetTokens,
+  apiKeys, tenants, users, passwordResetTokens,
 } from "@db/schema";
 import { sendEmail } from "../lib/mailer";
 import { hasSubscriptionAccess } from "../lib/feature-gating";
@@ -77,19 +77,11 @@ function resultOf(rows: any[]) {
 // 1. telegram.dailyDigest — выручка компании курьеру
 // ═══════════════════════════════════════════════════════════════════════════
 
-function makeDigestDb(rowsByTable: Map<unknown, any[]>) {
-  return {
-    select: () => {
-      let table: unknown = null;
-      const chain: any = {
-        from(t: unknown) { table = t; return chain; },
-        leftJoin() { return chain; },
-        where() { return resultOf(rowsByTable.get(table) ?? []); },
-      };
-      return chain;
-    },
-  };
-}
+vi.mock("../telegram/answers", async original => ({
+  ...await original<typeof import("../telegram/answers")>(),
+  currencyOf: vi.fn(async () => "сум"),
+  answerSummary: vi.fn(async (scope: { tenantId: number; lang: string; currency: string }) => ({ text: `сводка ${scope.tenantId} ${scope.lang} ${scope.currency}` })),
+}));
 
 function ctxFor(role: string, userId: number) {
   return asTestContext({
@@ -102,14 +94,6 @@ function ctxFor(role: string, userId: number) {
 }
 
 describe("дневной дайджест — сводка для руководства, а не для поля", () => {
-  beforeEach(() => {
-    const rows = new Map<unknown, any[]>();
-    rows.set(orders,         [{ totalOrders: 12, completedOrders: 5, totalRevenue: "48500000.00" }]);
-    rows.set(warehouseStock, [{ productName: "Мука в/с", available: "4.500" }]);
-    rows.set(dailyPlans,     [{ total: 10, visited: 4 }]);
-    mockDb = makeDigestDb(rows);
-  });
-
   // Курьер — самый показательный случай: его роли нет ни в fieldSalesQuery, ни
   // в reportsQuery, то есть отчётов он не видит нигде, а дайджест отдавал ему
   // дневную выручку организации в сумах одним запросом.
@@ -127,15 +111,11 @@ describe("дневной дайджест — сводка для руковод
     ["ceo",        111],
     ["operator",   112],
     ["supervisor", 113],
-  ])("%s получает выручку, план и остатки", async (role, userId) => {
+  ])("%s видит ту же сводку, что шлёт бот, — на языке экрана", async (role, userId) => {
     const { telegramRouter } = await import("../telegram-router");
     const caller = telegramRouter.createCaller(ctxFor(role, userId));
-    const digest = await caller.dailyDigest();
-
-    expect(digest.stats.totalOrders).toBe(12);
-    expect(digest.stats.totalRevenue).toBe(48_500_000);
-    expect(digest.stats.planPct).toBe(40);
-    expect(digest.text).toContain("Мука в/с");
+    expect(await caller.dailyDigest()).toEqual({ text: "сводка 7 ru сум" });
+    expect(await caller.dailyDigest({ lang: "uz" })).toEqual({ text: "сводка 7 uz so'm" });
   });
 });
 

@@ -73,6 +73,8 @@ it("один товар — его остаток и порог; товар в �
 });
 
 it("на языке экрана: в узбекских подсказках русского нет, кроме названий; кэш — по языку", async () => {
+  // Валюта в настройках записана по-русски — у узбекского экрана она своя.
+  mem.put(t.settings, { tenantId: 1, currencySymbol: "сум", symbolPosition: "after" });
   lowGoods("Кола", 3); lowGoods("Фанта", 2); debtor("Барака", 9_000_000); order(); visits(4, 1);
   const own = /Кола|Фанта|Барака/g;
   for (const a of await alerts("uz")) expect((a.title + a.message).replace(own, "")).not.toMatch(/[А-Яа-яЁё]/);

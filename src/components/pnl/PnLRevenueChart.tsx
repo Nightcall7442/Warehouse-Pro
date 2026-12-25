@@ -212,7 +212,8 @@ export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: P
                     const y = Number(props.y ?? 0);
                     return (
                       <text
-                        x={phone ? x + 2 : x + 8}
+                        // Справа от последнего столбца: на нём число терялось наполовину.
+                        x={phone ? x + 2 : x + BAR[granularity] + 6}
                         y={y - 8}
                         textAnchor={phone ? "end" : "start"}
                         fontSize={11}
@@ -221,7 +222,7 @@ export function PnLRevenueChart({ points, granularity, fmt, t, lang, period }: P
                         fill={COLORS.textPrimary}
                         // На телефоне подпись ложится на столбцы — читается по обводке цветом карточки.
                         stroke={COLORS.surface}
-                        strokeWidth={phone ? 4 : 0}
+                        strokeWidth={4}
                         paintOrder="stroke"
                       >
                         {short(Number(props.value ?? 0))}

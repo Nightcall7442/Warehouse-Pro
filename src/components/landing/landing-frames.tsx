@@ -119,9 +119,11 @@ export function Sheet({ title, aside, children, className = "", style }: {
 }
 
 /* ── Корпус телефона ─────────────────────────────────────────────────────────
-   Пропорции современного телефона: тонкая кромка (2,4 % ширины), большое
-   скругление корпуса, экран с чуть меньшим скруглением, «остров» сверху,
-   кнопки по бокам, блик стекла. Ширина задаёт всё остальное — корпус
+   Пропорции современного телефона: тонкая кромка (2,4 % ширины), кнопки по
+   бокам, блик стекла. Кадр занимает экран целиком, без полосы часов, поэтому
+   камера сидит на кромке — «остров» поверх кадра закрывал заголовок «Мой
+   день», — а углы такие, чтобы не срезать подпись крайней вкладки («Bosh
+   sahifa»). Ширина задаёт всё остальное — корпус
    масштабируется без искажений. Экран держит MOBILE_ASPECT, чтобы кадр
    390×844 ложился целиком, с нижней панелью вкладок.                       */
 export function Phone({
@@ -138,7 +140,7 @@ export function Phone({
 }) {
   const { lang } = useLang();
   const bezel = Math.max(6, Math.round(width * 0.024));
-  const radius = Math.round(width * 0.155);
+  const radius = Math.round(width * 0.085);
   return (
     <div
       className={`relative shrink-0 ${className}`}
@@ -155,8 +157,8 @@ export function Phone({
       <span aria-hidden="true" className="absolute rounded-l-sm" style={{ left: -2, top: width * 0.27, width: 2, height: width * 0.075, background: LX.deviceButton }} />
       <span aria-hidden="true" className="absolute rounded-l-sm" style={{ left: -2, top: width * 0.37, width: 2, height: width * 0.075, background: LX.deviceButton }} />
       <span aria-hidden="true" className="absolute rounded-r-sm" style={{ right: -2, top: width * 0.32, width: 2, height: width * 0.12, background: LX.deviceButton }} />
-      {/* остров */}
-      <span aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 z-20" style={{ top: bezel + Math.round(width * 0.028), width: width * 0.27, height: width * 0.072, borderRadius: 999, background: LX.deviceIsland }} />
+      {/* камера */}
+      <span aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 rounded-full" style={{ top: bezel / 2 - 2, width: 4, height: 4, background: LX.deviceButton }} />
       <div
         ref={screenRef}
         className="relative overflow-hidden"

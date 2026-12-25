@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createRouter, supervisorQuery } from "./middleware";
+import { createRouter, managementQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { orderItems, orders, products } from "@db/schema";
 import { eq, and, sql, gte, desc , inArray, isNull } from "drizzle-orm";
@@ -18,9 +18,19 @@ import {
   getReorderRecommendations,
 } from "./services/stock-predictor";
 
+/*
+  Прогноз — чтение, и открыт тем же, кто видит команду: директор, оператор,
+  супервайзер.
+
+  Стоял supervisorQuery (директор и супервайзер), а вкладка живёт на странице
+  «Склад», которую супервайзер не открывает вовсе: она для директора и
+  оператора. Оператор, который и заказывает товар, видел «Не удалось построить
+  прогноз», и «Повторить» повторял тот же отказ. Нового он здесь не узнаёт:
+  остатки, заказы и отчёт «Продажи» ему открыты и так.
+*/
 export const forecastRouter = createRouter({
   /** Demand forecast for a specific product */
-  demandForecast: supervisorQuery
+  demandForecast: managementQuery
     .input(z.object({
       productId: z.number(),
       horizon: z.number().min(1).max(90).default(14),
@@ -60,7 +70,7 @@ export const forecastRouter = createRouter({
     }),
 
   /** Stockout predictions for all products */
-  stockoutPrediction: supervisorQuery
+  stockoutPrediction: managementQuery
     .input(z.object({
       lookbackDays: z.number().min(7).max(90).default(30),
     }).optional())
@@ -71,7 +81,7 @@ export const forecastRouter = createRouter({
     }),
 
   /** Reorder recommendations */
-  reorderRecommendation: supervisorQuery
+  reorderRecommendation: managementQuery
     .input(z.object({
       lookbackDays: z.number().min(7).max(90).default(30),
       leadTimeDays: z.number().min(1).max(30).default(3),
@@ -90,7 +100,7 @@ export const forecastRouter = createRouter({
   */
 
   /** Top products by demand velocity */
-  trendingProducts: supervisorQuery
+  trendingProducts: managementQuery
     .input(z.object({
       period: z.enum(["7d", "30d"]).default("7d"),
     }).optional())

@@ -24,7 +24,7 @@ import { Pager } from "@/components/Pager";
 import { PremiumSelect } from "@/components/PremiumSelect";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { type Label, type Lang } from "@/lib/entity-labels";
-import { describeMeta, AUDIT_ACTION_LABEL } from "@/lib/audit-text";
+import { describeMeta, labelText, AUDIT_ACTION_LABEL } from "@/lib/audit-text";
 import { errorText } from "@/lib/error-text";
 
 /*
@@ -375,7 +375,7 @@ export default function AuditLog() {
                       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
                       <span className="icon-tile" style={{ "--tile": config.gradient } as CSSProperties} aria-hidden><Icon size={18} /></span>
                       <div className="log-text">
-                        <p><b>{AUDIT_ACTION_LABEL[entry.action]?.[L] ?? entry.action}</b>{entry.targetLabel && <span> — {entry.targetLabel}</span>}</p>
+                        <p><b>{AUDIT_ACTION_LABEL[entry.action]?.[L] ?? entry.action}</b>{entry.targetLabel && <span> — {labelText(entry.targetLabel, L)}</span>}</p>
                         {/* Кто и что именно: без ключей из кода */}
                         <p><b>{entry.actorName ?? t("Система", "Tizim")}</b>{details ? ` · ${details}` : ""}</p>
                       </div>

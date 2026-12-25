@@ -18,6 +18,8 @@
  * Причин может быть две сразу (скидка и просрочка) — они идут через «; ».
  */
 
+import { currencySymbolFor } from "./currency-word";
+
 type Lang = string;
 
 /** Столбец orders.hold_reason — varchar(255). */
@@ -53,10 +55,13 @@ export function joinHoldReasons(...parts: Array<string | null | undefined>): str
 const OVERDUE = /^Просроченный долг: (.+), самый старый — (\d+) дн\.$/;
 const DISCOUNT = /^Скидка (\S+)% выше порога (\S+)% для полевых сотрудников$/;
 
+/** «1 200 000 сум» → «1 200 000 so'm»; доллары и цифры — как есть. */
+const inUzbek = (money: string) => money.split(" ").map(w => w && currencySymbolFor(w, "uz")).join(" ");
+
 function onePart(part: string, lang: Lang): string {
   if (lang !== "uz") return part;
   const o = OVERDUE.exec(part);
-  if (o) return `Muddati o'tgan qarz: ${o[1]}, eng eskisi — ${o[2]} kun`;
+  if (o) return `Muddati o'tgan qarz: ${inUzbek(o[1])}, eng eskisi — ${o[2]} kun`;
   const d = DISCOUNT.exec(part);
   if (d) return `Chegirma ${d[1]}% dala xodimlari uchun ${d[2]}% chegaradan yuqori`;
   // Незнакомая причина (старая строка, будущий шаблон) — как есть, но не пусто.

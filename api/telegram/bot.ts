@@ -11,6 +11,7 @@ import { safeEqual } from "../lib/safe-compare";
 import { checkRateLimit } from "../lib/rate-limit";
 import { sendTelegram, tgEscape, answerCallback } from "../lib/telegram";
 import { readLinkToken, readGroupToken } from "./link-token";
+import { currencySymbolFor } from "@contracts/currency-word";
 import { T, MENUS, menuGroup, detectIntent, detectPeriod, type Lang, type Period, type Intent } from "./texts";
 import {
   answerStock, answerOrders, answerPending, answerAgents, answerSummary, answerTop, answerDebts, answerDeliveries,
@@ -93,7 +94,7 @@ const helpFor = (user: Linked, lang: Lang): string => {
 async function scopeFor(user: Linked, lang: Lang): Promise<Scope> {
   const g = menuGroup(user.role);
   return {
-    tenantId: user.tenantId, lang, currency: await currencyOf(user.tenantId),
+    tenantId: user.tenantId, lang, currency: currencySymbolFor(await currencyOf(user.tenantId), lang),
     agentId: g === "agent" ? user.id : undefined,
     courierId: g === "courier" ? user.id : undefined,
     agentName: user.name,

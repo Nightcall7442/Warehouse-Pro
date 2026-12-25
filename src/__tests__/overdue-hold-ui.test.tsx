@@ -173,7 +173,7 @@ describe("причина удержания на заказе", () => {
 
     rerender(<HoldReasonBanner status="pending" holdReason={reason} lang="uz" canConfirm={false} />);
     expect(screen.getByTestId("order-hold-reason").textContent)
-      .toBe("Ofis tasdig'ini kutmoqda: Muddati o'tgan qarz: 1 200 000 сум, eng eskisi — 45 kun");
+      .toBe("Ofis tasdig'ini kutmoqda: Muddati o'tgan qarz: 1 200 000 so'm, eng eskisi — 45 kun");
 
     rerender(<HoldReasonBanner status="new" holdReason={reason} lang="ru" canConfirm />);
     expect(screen.queryByTestId("order-hold-reason")).toBeNull();

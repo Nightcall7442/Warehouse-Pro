@@ -12,7 +12,7 @@ docs/manual/img/*.webp с нарисованными цифрами выносо
 """
 import os, sys, json, html, base64, hashlib, re
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -38,6 +38,32 @@ def shot_entry(kind, lang, role, screen):
             return e
     return None
 
+def number_spot(shot, m, r, taken):
+    """Куда поставить номер выноски, чтобы он не закрыл подпись соседней кнопки.
+
+    Номер стоял всегда слева от элемента — и в ряду кнопок прятал ту, что
+    рядом: под «3» пропадало «Выбрать даты». Теперь слева он встаёт, только
+    если там пусто; иначе — справа или на свободный угол рамки. Пусто или нет,
+    говорят перепады яркости: буквы дают их много, край карточки — одну черту.
+    Всё в пикселях окна: снимок телефона для этого уменьшен до них же.
+    """
+    left, top, right, low = m["x"], m["y"], m["x"] + m["w"], m["y"] + m["h"]
+    mid = top + min(m["h"], 40) / 2
+    best = None
+    for cx, cy in ((left - r - 4, mid), (left, top), (right, top), (right + r + 4, mid), (left, low), (right, low)):
+        x = round(max(r + 2, min(shot.width - r - 2, cx)))
+        y = round(max(r + 2, min(shot.height - r - 2, cy)))
+        edges = shot.crop((x - r - 1, y - r - 1, x + r + 1, y + r + 1)).filter(ImageFilter.FIND_EDGES)
+        cost = ImageStat.Stat(edges.crop((1, 1, 2 * r + 1, 2 * r + 1))).mean[0]
+        cost += 20 * (abs(x - cx) + abs(y - cy)) / r   # край снимка сдвинул номер внутрь самого элемента
+        cost += 100 * any(abs(x - tx) < 2 * r and abs(y - ty) < 2 * r for tx, ty in taken)
+        if best is None or cost < best[0]:
+            best = (cost, x, y)
+        if cost < 8:
+            break
+    taken.append(best[1:])
+    return best[1:]
+
 def render_image(kind, lang, role, screen, callouts):
     """PNG → webp с нарисованными цифрами; возвращает (относительный путь, список найденных номеров)."""
     src = SHOTS / kind / lang / role / f"{screen}.png"
@@ -55,27 +81,23 @@ def render_image(kind, lang, role, screen, callouts):
     marks = {m["key"]: m for m in entry.get("marks", [])}
     im = Image.open(src).convert("RGB")
     draw = ImageDraw.Draw(im)
-    found = []
     # Координаты выносок — в CSS-пикселях окна (веб 1440, телефон 390);
     # снимок телефона снят с плотностью 3 — масштабируем.
     k = im.width / (1440 if kind == "web" else 390)
     r = int((20 if kind == "web" else 13) * k)
     f = font(int((22 if kind == "web" else 14) * k))
-    for key, _text in callouts:
-        m0 = marks.get(key)
-        if not m0:
-            continue
-        n = len(found) + 1   # нумеруем только то, что нашлось на снимке
-        m = {kk: int(round(m0[kk] * k)) for kk in ("x", "y", "w", "h")}
-        cx = max(r + 2, min(im.width - r - 2, m["x"] - r - 4))
-        cy = max(r + 2, min(im.height - r - 2, m["y"] + min(m["h"], 40) // 2))
-        # обводка элемента
+    boxes = {key: {kk: int(round(marks[key][kk] * k)) for kk in ("x", "y", "w", "h")} for key, _text in callouts if marks.get(key)}
+    found = list(enumerate(boxes, 1))   # нумеруем только то, что нашлось на снимке
+    shot, taken = im.convert("L").resize((round(im.width / k), round(im.height / k))), []   # без рамок, в пикселях окна; места номеров
+    # Сначала все обводки, потом номера: номер не ляжет под чужую рамку.
+    for m in boxes.values():
         draw.rounded_rectangle([m["x"] - 3, m["y"] - 3, m["x"] + m["w"] + 3, m["y"] + m["h"] + 3], radius=int(8 * k), outline=(214, 88, 40), width=max(2, int(3 * k)))
+    for n, key in found:
+        cx, cy = (v * k for v in number_spot(shot, marks[key], 20 if kind == "web" else 13, taken))
         # кружок с номером
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(214, 88, 40), outline=(255, 255, 255), width=max(2, int(3 * k)))
         tw = draw.textlength(str(n), font=f)
         draw.text((cx - tw / 2, cy - f.size * 0.58), str(n), fill=(255, 255, 255), font=f)
-        found.append((n, key))
     maxw = 1400 if kind == "web" else 640
     if im.width > maxw:
         im = im.resize((maxw, round(im.height * maxw / im.width)), Image.LANCZOS)

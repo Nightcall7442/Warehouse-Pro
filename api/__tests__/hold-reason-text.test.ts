@@ -34,10 +34,10 @@ describe("причина удержания", () => {
   it("узбекский экран переводит обе причины, по отдельности и вместе", () => {
     const overdue = overdueHoldReason({ amount: 1_200_000, oldestDays: 45 }, SUM);
     const discount = "Скидка 15% выше порога 10% для полевых сотрудников";
-    expect(holdReasonText(overdue, "uz")).toBe("Muddati o'tgan qarz: 1 200 000 сум, eng eskisi — 45 kun");
+    expect(holdReasonText(overdue, "uz")).toBe("Muddati o'tgan qarz: 1 200 000 so'm, eng eskisi — 45 kun");
     expect(holdReasonText(discount, "uz")).toBe("Chegirma 15% dala xodimlari uchun 10% chegaradan yuqori");
     expect(holdReasonText(`${discount}; ${overdue}`, "uz"))
-      .toBe("Chegirma 15% dala xodimlari uchun 10% chegaradan yuqori; Muddati o'tgan qarz: 1 200 000 сум, eng eskisi — 45 kun");
+      .toBe("Chegirma 15% dala xodimlari uchun 10% chegaradan yuqori; Muddati o'tgan qarz: 1 200 000 so'm, eng eskisi — 45 kun");
     // Русский — как лежит в базе.
     expect(holdReasonText(overdue, "ru")).toBe(overdue);
     // Незнакомое — как есть; пустое — пусто.

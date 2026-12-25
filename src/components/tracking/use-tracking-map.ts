@@ -12,7 +12,7 @@ import type { TrackedAgent } from "./agent-roster";
 /** Магазин на карте: где стоит, как платит и сколько принёс. */
 export interface MapShop {
   name: string; lat: number | null; lng: number | null;
-  tier: string; reason: string; ltv: number; orderCount: number; debt: number;
+  tier: string; reason: string; reasonUz?: string; ltv: number; orderCount: number; debt: number;
 }
 
 /**
@@ -201,7 +201,7 @@ export function useTrackingMap({ agentPoints, placedShops, showShops, selected, 
             balloonContentHeader: `<b style="font-family:Manrope,sans-serif;font-size:14px">${esc(shop.name)}</b>`,
             balloonContentBody: `
               <div style="font-family:Manrope,sans-serif;font-size:12px;color:#666;padding:4px 0;line-height:1.6">
-                <div><b style="color:${color}">${esc(t(TIER_LABEL[tier].ru, TIER_LABEL[tier].uz))}</b> — ${esc(shop.reason)}</div>
+                <div><b style="color:${color}">${esc(t(TIER_LABEL[tier].ru, TIER_LABEL[tier].uz))}</b> — ${esc(t(shop.reason, shop.reasonUz ?? shop.reason))}</div>
                 <div>${esc(t("Принёс за всё время", "Butun davr uchun keltirgan"))}: <b>${esc(fmt(shop.ltv))}</b></div>
                 <div>${esc(t("Заказов", "Buyurtmalar"))}: ${shop.orderCount}${shop.debt > 0 ? ` · ${esc(t("долг", "qarz"))} ${esc(fmt(shop.debt))}` : ""}</div>
               </div>

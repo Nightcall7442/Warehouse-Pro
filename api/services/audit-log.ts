@@ -4,7 +4,7 @@ import { eq, and, or, desc, sql, gte, lte, like } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { likeTerm } from "../lib/search-text";
 import { getClientIp } from "../lib/rate-limit";
-import { labelFor, labelsFor } from "./audit-labels";
+import { labelFor, labelsFor, withOrderNumbers } from "./audit-labels";
 import { BUSINESS_OFFSET_MS } from "@contracts/business-time";
 
 type Db = ReturnType<typeof import("../queries/connection").getDb>;
@@ -146,7 +146,7 @@ export async function getAuditLog(
     conditions.push(lte(auditLog.createdAt, new Date(opts.dateTo)));
   }
 
-  const [data, countResult] = await Promise.all([
+  const [found, countResult] = await Promise.all([
     db.select()
       .from(auditLog)
       .where(and(...conditions))
@@ -159,6 +159,7 @@ export async function getAuditLog(
   ]);
 
   // Строки, записанные до появления подписи, получают её при чтении.
+  const data = await withOrderNumbers(db, tenantId, found);
   const labels = await labelsFor(db, tenantId, data);
   return {
     data: data.map(r => ({ ...r, targetLabel: r.targetLabel ?? (r.targetType && r.targetId ? labels.get(`${r.targetType}:${r.targetId}`) ?? null : null) })),
