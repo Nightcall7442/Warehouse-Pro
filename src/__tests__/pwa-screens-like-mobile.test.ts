@@ -86,6 +86,14 @@ describe("главные — раскладка мобилки", () => {
     expect(src).toContain(".slice(0, 5)");
     expect(src).toContain('data-testid="agent-trend"');
   });
+  it("«Мой день» с телефона: «Новый заказ» стоит до визитов, и залитая кнопка на экране одна", () => {
+    const src = strip(read("src/pages/AgentDashboard.tsx"));
+    const top = src.indexOf('className="home-order" onClick={() => navigate("/orders/new")}');
+    expect(top).toBeGreaterThan(0);
+    expect(top).toBeLessThan(src.indexOf('t("Визиты сегодня"'));
+    expect(src).toContain("{sells && phone && (");
+    expect(src).toContain("{sells && !phone && <CtaTile icon={Plus}");
+  });
   it("надзорная главная: «Новый заказ», подсказки, долги, динамика, статусы, «Трекинг», последние заказы", () => {
     const src = strip(read("src/components/phone/OversightHome.tsx"));
     for (const call of ["dashboard.trends", "dashboard.statusBreakdown", "dashboard.activity", "notification.smartAlerts", "shop.receivablesAging"]) {

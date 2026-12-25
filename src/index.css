@@ -2316,7 +2316,7 @@ select.auth-input { appearance: none; padding-right: 44px; cursor: pointer; }
 /* «Войти» — главное действие экрана (--color-cta): на телефоне жёлтое, как в
    мобилке v8; на большом экране cta и есть фирменный цвет. */
 .auth-submit { width: 100%; min-height: 50px; border-radius: 14px; font-size: 15px; text-decoration: none; color: var(--color-on-cta); background: var(--color-cta); }
-/* «Новый заказ» на главной директора — та же кнопка, что MainButton мобилки. */
+/* «Новый заказ» на главной телефона, у агента и директора, — та же кнопка, что MainButton мобилки. */
 .home-order { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 58px; border: 0; border-radius: 18px; font-size: 17px; font-weight: 700; color: var(--color-on-cta); background: var(--color-cta); cursor: pointer; transition: transform 120ms ease-out; }
 .home-order:active { transform: scale(0.98); }
 .auth-terms { margin: 0; font-size: 12.5px; line-height: 1.5; text-align: center; color: var(--color-text-tertiary); }

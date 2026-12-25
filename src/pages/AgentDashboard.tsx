@@ -4,6 +4,7 @@ import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useAuth } from "@/hooks/useAuth";
 import { pingNow } from "@/hooks/useLocationPing";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useNavigate } from "react-router";
 import { plural } from "@/lib/plural";
 import { bizToday, format } from "@/lib/business-time";
@@ -26,10 +27,13 @@ import { errorText } from "@/lib/error-text";
   app/(tabs)/index.tsx, AgentHome). Владелец, 24–25.09.2026: «PWA точно как
   мобайл», «все сделай абсолютно».
 
-  Порядок тот же, что на телефоне: визиты на сегодня → динамика продаж за
-  неделю → главное действие («Новый заказ» жёлтой плиткой) и плитки
-  быстрых переходов → долги магазинов → «Мои заказы сегодня»: плашка
-  выручки и сами заказы. Подписи — обычными буквами.
+  Порядок: визиты на сегодня → динамика продаж за неделю → плитки быстрых
+  переходов → долги магазинов → «Мои заказы сегодня»: плашка выручки и сами
+  заказы. Подписи — обычными буквами.
+
+  «Новый заказ» с телефона — первой кнопкой, как в приложении: плиткой под
+  визитами она при дюжине точек уезжала на два экрана вниз. На широком экране
+  места хватает, там она остаётся плиткой справа.
 */
 
 // ── Статусы визитов: цвет и подпись общие (phone/tones.ts), значок — свой ─────
@@ -124,6 +128,8 @@ export default function AgentDashboard() {
   const { lang }    = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
 
+  const phone = useIsMobile();
+
   // Мерчендайзер не продаёт: ни нового заказа, ни сканера, ни выручки — как в мобилке (sells).
   const sells = user?.role !== "merchandiser";
 
@@ -177,6 +183,13 @@ export default function AgentDashboard() {
       <HomeGreeting title={t("Мой день", "Mening kunim")} />
       {gate.dialog}
 
+      {sells && phone && (
+        <button type="button" className="home-order" onClick={() => navigate("/orders/new")} data-testid="agent-new-order">
+          <Plus size={22} strokeWidth={2.2} />
+          {t("Новый заказ", "Yangi buyurtma")}
+        </button>
+      )}
+
       {/* ── Визиты сегодня ── */}
       <section className="field-home-main">
         <SectionHead
@@ -226,14 +239,15 @@ export default function AgentDashboard() {
       {/* ── Быстрые действия ── */}
       <div className="space-y-3">
         <div className="flex gap-3">
-          {sells && <CtaTile icon={Plus} label={t("Новый заказ", "Yangi buyurtma")} onClick={() => navigate("/orders/new")} testId="agent-new-order" />}
+          {sells && !phone && <CtaTile icon={Plus} label={t("Новый заказ", "Yangi buyurtma")} onClick={() => navigate("/orders/new")} testId="agent-new-order" />}
           <Tile big icon={ShoppingBag} label={t("Магазины", "Do'konlar")} tint="var(--color-primary-text)" onClick={() => navigate("/agent/shops")} />
+          {/* GPS открыт только агенту (RoleGuard /agent/gps), сканер — тому, кто продаёт. */}
+          {sells && phone && <Tile big icon={Navigation} label="GPS" tint="var(--color-success-text)" onClick={() => navigate("/agent/gps")} />}
           {!sells && <Tile big icon={User} label={t("Профиль", "Profil")} tint="var(--color-info-text)" onClick={() => navigate("/settings")} />}
         </div>
-        {/* GPS открыт только агенту (RoleGuard /agent/gps), сканер — тому, кто продаёт. */}
         {sells && (
           <div className="flex gap-3">
-            <Tile icon={Navigation} label="GPS" tint="var(--color-success-text)" onClick={() => navigate("/agent/gps")} />
+            {!phone && <Tile icon={Navigation} label="GPS" tint="var(--color-success-text)" onClick={() => navigate("/agent/gps")} />}
             <Tile icon={Maximize} label={t("Штрих-код", "Shtrix-kod")} tint="var(--color-primary-text)" onClick={() => navigate("/barcode")} />
             <Tile icon={User} label={t("Профиль", "Profil")} tint="var(--color-info-text)" onClick={() => navigate("/settings")} />
           </div>
