@@ -147,6 +147,8 @@ async function listActiveShops(tenantId: number, input: ShopDirectoryInput) {
       district: shops.district, status: shops.status,
       photoUrl: photoRef("shop", shops.id, shops.photoUrl, shops.updatedAt),
       debt: shops.debt, gpsLat: shops.gpsLat, gpsLng: shops.gpsLng,
+      // Кто ведёт магазин: оформляя заказ за агента, директор видит, чей он.
+      agentId: shops.agentId,
     })
       .from(shops)
       .where(and(...conditions))
