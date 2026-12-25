@@ -83,12 +83,12 @@ export default function MoneySection() {
           title={tr("Долги, прибыль и зарплата — по факту, а не по обещаниям", "Qarz, foyda va ish haqi — va'da bo'yicha emas, haqiqat bo'yicha")}
         />
 
-        {/* Одно число главы: что заработали — из заказов и приходов, без ручных таблиц. */}
+        {/* Одно число главы: что заработали — из заказов и приходов, без ручных таблиц. Числа — с кадра «Доходы и расходы» ниже: после пересъёмки сверить. */}
         <Monument
           className="mt-14"
           parts={[
-            { value: 24_653_066, suffix: tr("сум", "so'm"), label: tr("Заработали за 12 месяцев", "12 oyda ishlab topildi"), brass: true },
-            { value: 27, suffix: "%", label: tr("Чистая маржа", "Sof marja") },
+            { value: 27_882_185, suffix: tr("сум", "so'm"), label: tr("Заработали за 12 месяцев", "12 oyda ishlab topildi"), brass: true },
+            { value: 21, suffix: "%", label: tr("Чистая маржа", "Sof marja") },
           ]}
           note={tr("демо-данные · P&L считается из заказов и приходов сам", "demo-ma'lumotlar · P&L buyurtma va kirimlardan o'zi hisoblanadi")}
         />
@@ -129,8 +129,8 @@ export default function MoneySection() {
         {/* B. P&L: кадр во весь горизонт, реестр под ним */}
         <Stage
           className="mt-20 md:mt-24"
-          frame={<Browser shot="pnl" content aspect={STAGE_ASPECT} alt={tr("Прибыль и убытки: выручка, себестоимость, прибыль, динамика по месяцам", "Foyda va zarar: tushum, tannarx, foyda, oylar dinamikasi")} />}
-          caption={tr("Прибыль и убытки · выручка, себестоимость, прибыль по месяцам · демо-данные", "Foyda va zarar · tushum, tannarx, oylik foyda · demo-ma'lumotlar")}
+          frame={<Browser shot="pnl" content aspect={STAGE_ASPECT} alt={tr("Доходы и расходы: выручка, себестоимость, прибыль, динамика по месяцам", "Foyda va zarar: tushum, tannarx, foyda, oylar dinamikasi")} />}
+          caption={tr("Доходы и расходы · выручка, себестоимость, прибыль по месяцам · демо-данные", "Foyda va zarar · tushum, tannarx, oylik foyda · demo-ma'lumotlar")}
         />
         <div className="mt-10">{label(tr("P&L и отчётность", "P&L va hisobot"))}<Ledger items={pnlCaps} start={7} /></div>
 

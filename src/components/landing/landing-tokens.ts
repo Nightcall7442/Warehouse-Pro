@@ -64,7 +64,6 @@ export const LX = {
   deviceBody:   "linear-gradient(155deg, #3d3934 0%, #1f1d1a 45%, #2c2925 100%)",
   deviceEdge:   "#121110",
   deviceButton: "#3a3733",
-  deviceIsland: "#0b0a09",
   screenBlank:  "#f3f4f6",   // экран телефона до загрузки кадра
   appCanvas:    "#f4f5f7",   // холст приложения под веб-кадром
   white:        "#fff",

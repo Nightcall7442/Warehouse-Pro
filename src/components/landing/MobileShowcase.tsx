@@ -39,7 +39,7 @@ export default function MobileShowcase() {
     { key: "plan", label: tr("План визитов", "Tashriflar rejasi"), tag: tr("Отметка и точка GPS", "Belgi va GPS nuqtasi"), text: tr("Точки на сегодня: какие пройдены, какие остались. Был — отметил; если геолокация включена, руководитель по GPS видит, подходил ли агент к магазину.", "Bugungi nuqtalar: qaysilariga tashrif qilindi, qaysilari qoldi. Bordi — belgiladi; geolokatsiya yoqilgan bo'lsa, rahbar GPS orqali agent do'konga borgan-bormaganini ko'radi.") },
     { key: "debts", label: tr("Долги", "Qarzlar"), tag: tr("Кому ехать первым", "Kimga birinchi borish"), text: tr("К кому ехать собирать и сколько: сначала самые старые долги, у каждого — дата заказа и сколько дней прошло. Магазину можно позвонить прямо из списка.", "Kimdan yig'ish kerak va qancha: avval eng eski qarzlar, har birida buyurtma sanasi va necha kun o'tgani. Do'konga ro'yxatdan to'g'ridan-to'g'ri qo'ng'iroq qilish mumkin.") },
     { key: "salary", label: tr("Зарплата", "Ish haqi"), tag: tr("Получил — подтвердил", "Oldi — tasdiqladi"), text: tr("Агенту — оклад и комиссия, курьеру — оклад, оплата за доставки, обед и дорожные. Каждая сумма сверх оклада — отдельной строкой с пояснением, как она посчитана.", "Agentga — oklad va komissiya, kuryerga — oklad, yetkazish uchun haq, tushlik va yo'l puli. Okladdan ortiq har bir summa — alohida qatorda, qanday hisoblangani izohi bilan.") },
-    { key: "gps", label: tr("GPS и батарея", "GPS va batareya"), tag: tr("Стоит — не пишет", "Turibdi — yozmaydi"), text: tr("Честное раскрытие перед включением, выключается в одно касание. Пока стоит на месте, фоновое слежение новых точек не пишет — батарея цела.", "Yoqishdan oldin halol tushuntirish, bir teginishda o'chadi. Joyida turganda fon kuzatuvi yangi nuqta yozmaydi — batareya butun.") },
+    { key: "gps", label: tr("GPS и батарея", "GPS va batareya"), tag: tr("В пути — раз в 2 минуты", "Yo'lda — 2 daqiqada bir"), text: tr("Честное раскрытие перед включением, выключается в одно касание. В пути точка уходит раз в 2 минуты, на месте — раз в 10. Вместе с точкой руководитель видит заряд телефона.", "Yoqishdan oldin halol tushuntirish, bir teginishda o'chadi. Yo'lda nuqta 2 daqiqada bir, joyida — 10 daqiqada bir ketadi. Nuqta bilan birga rahbar telefon quvvatini ham ko'radi.") },
   ];
 
   const [active, setActive] = useState(0);
@@ -152,7 +152,7 @@ export default function MobileShowcase() {
               <span className="inline-flex items-center gap-2"><MapPin size={14} style={{ color: LX.brassOnNight }} />{tr("Визит отмечен · точка GPS на карте", "Tashrif belgilandi · GPS nuqtasi xaritada")}</span>
             </div>
             <div data-float className="hidden md:block absolute right-5 bottom-10 md:right-10 md:bottom-14 rounded-lg px-3.5 py-2.5 text-[12.5px]" style={{ background: LX.inkOverlay, color: LX.paperOnInk, border: `1px solid ${LX.ruleOnInk}`, backdropFilter: "blur(6px)" }}>
-              <span className="inline-flex items-center gap-2"><BatteryCharging size={14} style={{ color: LX.brassOnNight }} />{tr("Стоит на месте — батарея цела", "Joyida turibdi — batareya butun")}</span>
+              <span className="inline-flex items-center gap-2"><BatteryCharging size={14} style={{ color: LX.brassOnNight }} />{tr("Заряд телефона виден на карте", "Telefon quvvati xaritada ko'rinadi")}</span>
             </div>
 
             {/* подпись текущего экрана */}

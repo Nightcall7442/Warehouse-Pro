@@ -1,5 +1,5 @@
 /**
- * /pitch показывает экраны мобильного приложения — те, что сняты для App Store.
+ * /pitch показывает экраны мобильного приложения на языке страницы.
  * Каждый кадр лежит в public (ссылка не мёртвая), подписи на двух языках.
  */
 import { describe, it, expect } from "vitest";
@@ -8,11 +8,13 @@ import path from "node:path";
 import { MOBILE_SCREENS } from "@/components/pitch/mobile-screens";
 
 describe("экраны мобилки на /pitch", () => {
-  it("семь кадров, каждый файл на месте и лёгкий", () => {
-    expect(MOBILE_SCREENS.length).toBe(7);
-    for (const s of MOBILE_SCREENS) {
-      const file = path.resolve(__dirname, "../../public", s.src.replace(/^\//, ""));
-      expect(fs.existsSync(file), s.src).toBe(true);
+  it.each(["ru", "uz"] as const)("%s: семь разных кадров, каждый файл на месте и лёгкий", lang => {
+    const addresses = MOBILE_SCREENS.map(s => s.src(lang));
+    expect(new Set(addresses).size).toBe(7);
+    for (const src of addresses) {
+      const file = path.resolve(__dirname, "../../public", src.replace(/^\//, ""));
+      expect(src, "кадр не на языке страницы").toContain(`/${lang}/`);
+      expect(fs.existsSync(file), src).toBe(true);
       expect(fs.statSync(file).size).toBeLessThan(120_000);
     }
   });

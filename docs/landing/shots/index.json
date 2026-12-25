@@ -272,5 +272,16 @@
     }
   ],
   "missing": [],
-  "failures": []
+  "failures": [
+    {
+      "where": "screenshots/mobile/ru/agent",
+      "step": "shop-new-point",
+      "error": "TimeoutError: locator.evaluate: Timeout 8000ms exceeded.\nCall log:\n  - waiting for getByTestId('shop-territory').first()\n"
+    },
+    {
+      "where": "screenshots/mobile/uz/agent",
+      "step": "shop-new-point",
+      "error": "TimeoutError: locator.evaluate: Timeout 8000ms exceeded.\nCall log:\n  - waiting for getByTestId('shop-territory').first()\n"
+    }
+  ]
 }
