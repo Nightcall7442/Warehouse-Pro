@@ -10,21 +10,14 @@ import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { AlertCircle, CheckCircle2, Clock, Info, Loader2, Package, RefreshCw, Send, Trash2, Wifi, WifiOff } from "lucide-react";
 import { deletePendingOrder, clearPendingFailure } from "./OfflineOrders.helpers";
-import { useOfflineSync } from "@/hooks/useOfflineSync";
+import { queuedOrder, useOfflineSync } from "@/hooks/useOfflineSync";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PageHead } from "@/components/PageHead";
 import { KpiIcon } from "@/components/KpiIcon";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
-import type { PaymentMethod } from "@/components/orders";
 import { errorText } from "@/lib/error-text";
 import { bizDateTimeText } from "@/lib/business-time";
 import { plural } from "@/lib/plural";
-
-// Pending orders come back from IndexedDB as untyped records — narrow the
-// stored method back to the union order.create accepts before syncing.
-function toPaymentMethod(value: unknown): PaymentMethod {
-  return value === "card" || value === "transfer" || value === "debt" ? value : "cash";
-}
 
 // ── Component ────────────────────────────────────────────────────────────────
 export default function OfflineOrders() {
@@ -77,15 +70,7 @@ export default function OfflineOrders() {
   const sendOne = async (order: Record<string, unknown>) => {
     setSendingId(order.localId as number);
     try {
-      await createOrder.mutateAsync({
-        shopId:   order.shopId as number,
-        agentId:  (order.agentId as number) ?? user?.id ?? 0,
-        items:    order.items as Array<{ productId: number; quantity: string | number }>,
-        notes:    order.notes as string | undefined,
-        discount: order.discount as string | number | undefined,
-        paymentMethod: toPaymentMethod(order.paymentMethod),
-        idempotencyKey: (order.idempotencyKey as string) || crypto.randomUUID(),
-      });
+      await createOrder.mutateAsync(queuedOrder(order, user?.id ?? 0));
       await deletePendingOrder(order.localId as number);
       notify.success(lang === "uz" ? "Buyurtma yuborildi" : "Заказ отправлен");
     } catch (e: unknown) {

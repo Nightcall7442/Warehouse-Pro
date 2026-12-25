@@ -344,7 +344,7 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
   //
   // held — заказ ждёт офиса (телефон читает только его); holdReason — почему,
   // чтобы сказать это агенту словами, а не «скидка выше порога» про всё.
-  return { id: orderId, orderNumber, total: orderTotal, held: Boolean(holdReason), holdReason, idempotent: false };
+  return { id: orderId, orderNumber, total: orderTotal, held: Boolean(holdReason), holdReason, idempotent: false, cancelled: false };
 }
 
 /**
@@ -352,14 +352,16 @@ export async function create(db: Db, tenantId: number, agentId: number, input: {
  *
  * С суммой и ожиданием, а не одним номером: первый ответ не дошёл, и о том,
  * что итог другой или заказ ждёт офиса, агент иначе не узнал бы никогда.
+ * cancelled — офис успел его отменить или удалить: «создан» говорить нельзя.
  */
 export async function findByKey(db: Db, tenantId: number, key: string) {
   const [row] = await db.select({
-    id: orders.id, orderNumber: orders.orderNumber, total: orders.total, status: orders.status, holdReason: orders.holdReason,
+    id: orders.id, orderNumber: orders.orderNumber, total: orders.total, status: orders.status, holdReason: orders.holdReason, deletedAt: orders.deletedAt,
   }).from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.idempotencyKey, key))).limit(1);
   if (!row) return null;
   const held = row.status === "pending";
-  return { id: row.id, orderNumber: row.orderNumber, total: Number(row.total), held, holdReason: held ? row.holdReason : null, idempotent: true };
+  const cancelled = row.status === "cancelled" || row.deletedAt != null;
+  return { id: row.id, orderNumber: row.orderNumber, total: Number(row.total), held, holdReason: held ? row.holdReason : null, idempotent: true, cancelled };
 }
 
 async function notifyAboutNewOrder(db: Db, o: {

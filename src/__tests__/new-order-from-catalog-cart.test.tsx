@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import type { ReactNode } from "react";
 import type { OrderItem } from "@/components/orders/types";
@@ -34,7 +34,7 @@ import { saveOfflineCopy, setSessionOwner } from "@/lib/offline-copy";
  *     «без связи копия другого магазина не берётся»;
  *   · верни мастеру имя магазина только из шага «Магазин» —
  *     «магазин пришёл в адресе, без имени»;
- *   · верни мастеру один ключ повтора на всё время — «ответ потерялся…».
+ *   · не передай в очередь имя магазина или сумму — «сервер молчит…».
  */
 
 const h = vi.hoisted(() => {
@@ -56,7 +56,7 @@ const h = vi.hoisted(() => {
     prices,
     user: { id: 1, role: "agent", name: "Агент" } as { id: number; role: string; name: string } | null,
     sent: [] as unknown[],
-    onSuccess: null as null | ((r: { held: boolean }) => void),
+    onSuccess: null as null | ((r: { held: boolean }, sent: unknown) => void),
     savePendingOrder: vi.fn(),
     info: [] as string[],
     // Нет связи: сервер не отвечает, живого каталога нет.
@@ -89,10 +89,10 @@ vi.mock("@/providers/trpc", () => ({
       // Подсказка о просрочке магазина — здесь её нет (overdue-hold-ui.test.tsx).
       shopOverdue: { useQuery: () => ({ data: null }) },
       create: {
-        useMutation: (opts: { onSuccess: (r: { held: boolean }) => void }) => {
+        useMutation: (opts: { onSuccess: (r: { held: boolean }, sent: unknown) => void }) => {
           h.onSuccess = opts.onSuccess;
           // Сервер принял — сразу отвечает успехом, как настоящий onSuccess.
-          return { mutate: (p: unknown) => { h.sent.push(p); if (!h.lost) h.onSuccess?.({ held: false }); }, isPending: false };
+          return { mutate: (p: unknown) => { h.sent.push(p); if (!h.lost) h.onSuccess?.({ held: false }, p); }, isPending: false };
         },
       },
     },
@@ -139,6 +139,7 @@ vi.mock("@/components/orders", async () => {
   };
 });
 
+const { PATIENCE_MS } = await import("@/hooks/useSendOrder");
 const { default: NewOrder, NewOrderShopStep, NewOrderItemsStep, NewOrderReviewStep } = await import("@/pages/NewOrder");
 
 // Товар 7 лежит в корзине по цене карточки — так его кладёт каталог.
@@ -183,7 +184,7 @@ beforeEach(() => {
   h.savePendingOrder.mockReset().mockResolvedValue(undefined);
   addToCart(1, MILK, 2);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("корзина уезжает в заказ и больше не висит", () => {
   it("после отправки корзина пуста — признак «из корзины» пережил шаги", () => {
@@ -199,17 +200,17 @@ describe("корзина уезжает в заказ и больше не ви�
     expect(loadCart(1), "корзина осталась полной — агент оформит заказ второй раз").toEqual([]);
   });
 
-  it("ответ потерялся: ещё раз — тот же ключ повтора; взяли другой магазин — другой", () => {
+  it("сервер молчит: тот же заказ — в очереди, с магазином и суммой, корзина пуста", async () => {
+    // Сама отправка, ключ повтора и отказы — wizard-sends-or-queues.test.tsx.
+    vi.useFakeTimers();
     h.lost = true;
     render(tree());
-    click("shop-5"); next(); next();
-    next(); next();
-    back(); back();
-    click("shop-6"); next(); next(); next();
-    const sent = h.sent as Array<{ shopId: number; idempotencyKey: string }>;
-    expect(sent.map(o => o.shopId)).toEqual([5, 5, 6]);
-    expect(sent[1].idempotencyKey).toBe(sent[0].idempotencyKey);
-    expect(sent[2].idempotencyKey, "сервер вернёт заказ на прежний магазин").not.toBe(sent[0].idempotencyKey);
+    click("shop-5"); next(); next(); next();
+    await act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
+    vi.useRealTimers();
+    expect(h.savePendingOrder).toHaveBeenCalledExactlyOnceWith({ ...(h.sent[0] as object), shopName: "Барака", total: 20000 }, 1);
+    expect(where()).toBe("/agent");
+    expect(loadCart(1)).toEqual([]);
   });
 
   it("офлайн: корзина пуста после записи в очередь, итог — по ценам магазина", async () => {

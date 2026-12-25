@@ -27,7 +27,9 @@ const order = (id: number, over: Partial<Row> = {}): Row =>
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => h.phone }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 7, role: h.role, name: "Азиз" } }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ fmt: (v: number) => `${v} сум` }) }));
-vi.mock("@/pages/OfflineOrders.helpers", () => ({ getPendingOrders: () => Promise.resolve(Array.from({ length: h.pending })) }));
+vi.mock("@/pages/OfflineOrders.helpers", () => ({
+  getPendingOrders: () => Promise.resolve(Array.from({ length: h.pending })), onQueueChange: () => () => {},
+}));
 vi.mock("@/providers/trpc", () => {
   const list = (input: Asked) => {
     h.asked.push(input);

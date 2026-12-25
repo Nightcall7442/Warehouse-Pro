@@ -7,9 +7,9 @@ import path from "node:path";
  *
  * ── Почему это отдельный страж ──────────────────────────────────────────────
  *
- * Заказ уходит на сервер двумя путями. Онлайн — payload из NewOrder.tsx.
- * Офлайн — та же запись ложится в очередь, а потом useOfflineSync
- * перечисляет поля РУКАМИ и отправляет заново.
+ * Заказ уходит на сервер двумя путями. Онлайн — order из NewOrder.tsx.
+ * Офлайн — та же запись ложится в очередь, а потом queuedOrder
+ * (useOfflineSync) перечисляет поля РУКАМИ и отправляет заново.
  *
  * Из-за этого новое поле заказа появляется в одном месте и не появляется в
  * другом, а ошибка не видна ничем: заказ уйдёт, ничего не упадёт, просто
@@ -56,11 +56,12 @@ function blockAfter(src: string, marker: string): string {
 describe("офлайн-очередь довозит то же, что и обычная отправка", () => {
   const PAGE = read("src/pages/NewOrder.tsx");
   const ONLINE = blockAfter(PAGE, "const order = {");
-  const OFFLINE = blockAfter(read("src/hooks/useOfflineSync.ts"), "await createOrder.mutateAsync({");
+  const SYNC = read("src/hooks/useOfflineSync.ts");
+  const OFFLINE = blockAfter(SYNC, "export function queuedOrder(order: Record<string, unknown>, userId: number) {").replace(/^[^\n]*\n/, "");
 
   it("наборы полей совпадают", () => {
     // Ключ повтора считается по самому заказу и потому добавляется к нему отдельно.
-    expect(PAGE).toContain("const payload = { ...order, idempotencyKey: keyOf(order) };");
+    expect(read("src/hooks/useSendOrder.ts")).toContain("const payload = { ...order, idempotencyKey: repeatKey(user.id, order) };");
     const online = [...topLevelKeys(ONLINE), "idempotencyKey"].sort();
     // Время записи знает только очередь: обычная отправка и есть «сейчас».
     expect(topLevelKeys(OFFLINE), "вечерний заказ станет завтрашним").toContain("recordedAt");
@@ -72,6 +73,12 @@ describe("офлайн-очередь довозит то же, что и обы
       `офлайн не довозит: ${online.filter(k => !offline.includes(k)).join(", ") || "—"}; ` +
       `лишнее в офлайне: ${offline.filter(k => !online.includes(k)).join(", ") || "—"}`,
     ).toEqual(online);
+  });
+
+  it("кнопка «Отправить» и отправка сама по себе берут один список", () => {
+    // У кнопки был свой, без обещанного срока и без времени записи.
+    expect(SYNC).toContain("mutateAsync(queuedOrder(order, user.id))");
+    expect(read("src/pages/OfflineOrders.tsx")).toContain("mutateAsync(queuedOrder(order, user?.id ?? 0))");
   });
 
   it("обещанный срок среди них", () => {

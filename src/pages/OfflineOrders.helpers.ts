@@ -23,6 +23,20 @@ const STORE      = "pending_orders";
 /** Кому принадлежит запись. Записи без него остались от версии без владельцев. */
 type Owned = { ownerId?: number };
 
+/*
+  Очередь сообщает о переменах сама.
+
+  Отправка (useOfflineSync) читала её один раз, при запуске программы. Заказ,
+  сохранённый без связи позже, она не видела: связь возвращалась — а он лежал,
+  пока человек не откроет «Офлайн» или не перезагрузит страницу.
+*/
+const watchers = new Set<() => void>();
+export function onQueueChange(tell: () => void): () => void {
+  watchers.add(tell);
+  return () => { watchers.delete(tell); };
+}
+const changed = () => watchers.forEach(tell => tell());
+
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -39,7 +53,7 @@ export async function savePendingOrder(order: Record<string, unknown>, ownerId: 
   return new Promise((resolve, reject) => {
     const tx  = db.transaction(STORE, "readwrite");
     const req = tx.objectStore(STORE).add({ ...order, ownerId, savedAt: new Date().toISOString() });
-    req.onsuccess = () => resolve(req.result as number);
+    req.onsuccess = () => { resolve(req.result as number); changed(); };
     req.onerror   = () => reject(req.error);
   });
 }
@@ -82,7 +96,7 @@ export async function deletePendingOrder(localId: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx  = db.transaction(STORE, "readwrite");
     const req = tx.objectStore(STORE).delete(localId);
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => { resolve(); changed(); };
     req.onerror   = () => reject(req.error);
   });
 }
@@ -127,7 +141,7 @@ export async function recordPendingFailure(localId: number, reason: string, maxA
       const next: Record<string, unknown> = { ...row, attempts, lastAttemptAt: new Date().toISOString() };
       if (giveUp) { next.lastError = reason; next.failedAt = new Date().toISOString(); }
       const put = store.put(next);
-      put.onsuccess = () => resolve(giveUp);
+      put.onsuccess = () => { resolve(giveUp); changed(); };
       put.onerror   = () => reject(put.error);
     };
     get.onerror = () => reject(get.error);
@@ -148,7 +162,7 @@ export async function clearPendingFailure(localId: number): Promise<void> {
       // прошлые неудачи не должны съесть эту попытку.
       const { lastError: _l, failedAt: _f, attempts: _a, lastAttemptAt: _t, ...rest } = row;
       const put = store.put(rest);
-      put.onsuccess = () => resolve();
+      put.onsuccess = () => { resolve(); changed(); };
       put.onerror   = () => reject(put.error);
     };
     get.onerror = () => reject(get.error);

@@ -10,9 +10,11 @@ import { useTranslate } from "@/i18n";
 import { useShopSearch, type PickedShop } from "@/hooks/useShopSearch";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useRepeatKey } from "@/hooks/useRepeatKey";
+import { useAuth } from "@/hooks/useAuth";
+import { serverAnswered } from "@/hooks/useOfflineSync";
+import { sayOrderCreated } from "@/lib/order-created";
+import { forgetKey, repeatKey } from "@/lib/repeat-key";
 import { priceAt } from "@contracts/price-tiers";
-import { holdReasonText } from "@contracts/hold-reason";
 import type { QuickOrderLine, QuickOrderStart } from "@/lib/quick-order";
 import { errorText } from "@/lib/error-text";
 import { PickSearch, QuickProductPick, QuickShopPick } from "./QuickOrderPick";
@@ -112,23 +114,21 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
     return p ? { ...c, unitPrice: Number(priceAt(String(p.unitPrice), p.tiers, c.quantity)) } : c;
   }), [cart, catalogOf]);
 
-  const { keyOf, sent } = useRepeatKey();
+  const { user } = useAuth();
+  const userId = user?.id ?? 0;
   const createOrder = trpc.order.create.useMutation({
-    onSuccess: (created) => {
-      sent();
-      // Заказ встал на решение офиса (скидка, просрочка) — сказать и почему.
-      if ("held" in created && created.held) {
-        const why = holdReasonText(created.holdReason, t("ru", "uz"));
-        notify.info(t("Заказ создан и ждёт подтверждения офиса", "Buyurtma yaratildi va ofis tasdig'ini kutmoqda") + (why ? ` — ${why}` : ""));
-      } else {
-        notify.success(t("Заказ создан", "Buyurtma yaratildi"));
-      }
+    onSuccess: (created, order) => {
       invalidateOrderCaches();
+      forgetKey(userId, order.idempotencyKey);
+      if (!sayOrderCreated(created, t("ru", "uz"))) return;
       onCreated?.();
       onOpenChange(false);
       resetForm();
     },
-    onError: (e) => notify.error(errorText(e)),
+    onError: (e) => notify.error(serverAnswered(e) ? errorText(e) : t(
+      "Сервер не ответил. Нажмите ещё раз: второй заказ не создастся",
+      "Server javob bermadi. Yana bosing: ikkinchi buyurtma yaratilmaydi",
+    )),
   });
 
   const resetForm = () => {
@@ -216,15 +216,26 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
 
   const handleSubmit = () => {
     if (!shopId || cart.length === 0) return;
+    // Без связи запрос встал бы на паузу и уехал сам, когда она вернётся, — а
+    // окно к тому времени закрыли («всё пропадёт») и собрали заказ заново.
+    if (!navigator.onLine) {
+      notify.error(t(
+        "Связи нет, заказ не отправлен. Нажмите ещё раз, когда появится интернет",
+        "Aloqa yo'q, buyurtma yuborilmadi. Internet paydo bo'lganda yana bosing",
+      ));
+      return;
+    }
     const order = {
       shopId,
       items: cart.map(c => ({ productId: c.productId, quantity: c.quantity })),
       notes: notes || undefined,
       discount,
       paymentMethod,
-      priceListId: effectivePriceListId,
+      // Как выбрал человек: список магазина приходит позже, и ключ повтора
+      // сменился бы сам собой.
+      priceListId,
     };
-    createOrder.mutate({ ...order, idempotencyKey: keyOf(order) });
+    createOrder.mutate({ ...order, priceListId: effectivePriceListId, idempotencyKey: repeatKey(userId, order) });
   };
 
   const shopName = filteredShops.find(s => s.id === shopId)?.name;
@@ -301,7 +312,11 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
           <div>
             <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
             <PickSearch value={shopSearch} onChange={setShopSearch} placeholder={t("Поиск магазина по названию, владельцу, району…", "Do'kon, egasi, tuman bo'yicha qidirish…")} />
-            <QuickShopPick shops={filteredShops} more={moreShops} picked={shopId} onPick={s => { setShopId(s.id); setPickedShop(s); }} />
+            <QuickShopPick shops={filteredShops} more={moreShops} picked={shopId} onPick={s => {
+              // Список выбран для прежнего магазина: новому заказ ушёл бы по чужим ценам.
+              if (s.id !== shopId) setPriceListId(undefined);
+              setShopId(s.id); setPickedShop(s);
+            }} />
           </div>
 
           <div className="quick-columns">
