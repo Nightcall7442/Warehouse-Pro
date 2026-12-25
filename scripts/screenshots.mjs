@@ -97,15 +97,11 @@ const T = {
 
 const WEB_SCENARIOS = {
   operator: [
-    /*
-      Заказы — за месяц: с фильтром «сегодня» в таблице три строки и пустой
-      экран под ними. Руководство и лендинг показывают таблицу, а не пустоту.
-    */
-    { name: "orders", path: "/orders", do: [["click", "text=/^(Этот месяц|Bu oy)$/"], ["wait", 1200]], after: [],
+    { name: "orders", path: "/orders", after: [],
       marks: [["summary", T.pending], ["search", "ph=/Поиск заказов|Buyurtma/"], ["lists", T.lists], ["new", T.newOrder], ["status", "css=table tbody tr [role=combobox] >> nth=0"], ["complete", "text=/^(Выполнен|Bajarildi)$/ >> nth=0"]] },
     // Карточка заказа — страница /orders/:id (панель справа снята 18.09.2026); имя сценария оставлено ради книги.
     { name: "order-panel", path: "/orders", do: [["click", "css=table tbody tr td >> nth=1"], ["wait", 1800]],
-      marks: [["status", "testid=order-status"], ["docs", "testid=order-print"], ["money", "testid=order-money"], ["courier", "testid=order-courier"], ["debt", "text=/Долг:|Qarz:/ >> nth=0"]] },
+      marks: [["status", "testid=order-status"], ["docs", "testid=order-print"], ["money", "testid=order-money"], ["courier", "testid=order-courier"], ["debt", "testid=order-shop-debt"]] },
     { name: "quick-order", path: "/orders", do: [["click", T.newOrder], ["wait", 1200]],
       marks: [["shop", "css=[role=dialog] input >> nth=0"]] },
     { name: "loading-list-create", path: "/orders",
@@ -122,7 +118,8 @@ const WEB_SCENARIOS = {
        «Пришло» и «Закупка» столбцом. Засев даёт приходы всех трёх статусов. */
     { name: "arrival-picker", path: "/arrivals/new", do: [["click", "testid=arrival-add-products"], ["wait", 1200], ["click", "css=[data-testid^=picker-item-] >> nth=0"], ["click", "css=[data-testid^=picker-item-] >> nth=1"], ["click", "css=[data-testid^=picker-item-] >> nth=2"], ["wait", 400]],
       marks: [["search", "testid=picker-search"], ["all", "testid=picker-all"], ["add", "testid=picker-add"]] },
-    { name: "arrival-form", path: "/arrivals/new", do: [["click", "testid=arrival-add-products"], ["wait", 1200], ["click", "css=[data-testid^=picker-item-] >> nth=0"], ["click", "css=[data-testid^=picker-item-] >> nth=1"], ["click", "css=[data-testid^=picker-item-] >> nth=2"], ["click", "css=[data-testid^=picker-item-] >> nth=3"], ["click", "testid=picker-add"], ["wait", 900]],
+    { name: "arrival-form", path: "/arrivals/new", do: [["click", "testid=arrival-add-products"], ["wait", 1200], ["click", "css=[data-testid^=picker-item-] >> nth=0"], ["click", "css=[data-testid^=picker-item-] >> nth=1"], ["click", "css=[data-testid^=picker-item-] >> nth=2"], ["click", "css=[data-testid^=picker-item-] >> nth=3"], ["click", "testid=picker-add"], ["wait", 900],
+        ["fill", "testid=arrival-cell-expected-0", "40"], ["fill", "testid=arrival-cell-expected-1", "24"], ["fill", "testid=arrival-cell-expected-2", "60"], ["fill", "testid=arrival-cell-expected-3", "12"], ["fill", "testid=arrival-cell-quantity-0", "38"], ["wait", 4500]],
       marks: [["date", "testid=arrival-date"], ["supplier", "text=/^(Поставщик|Yetkazib beruvchi)$/ >> nth=0"], ["add", "testid=arrival-add-products"], ["scan", "testid=arrival-scan"], ["fill", "testid=arrival-fill-expected"], ["sheet", "testid=arrival-sheet"], ["saveComplete", "testid=arrival-save-complete"]], after: [] },
     { name: "arrival-unloading", path: "/arrivals", do: [["click", "text=/ARR-1004/ >> nth=0"], ["wait", 1800]],
       marks: [["diff", "css=[data-testid^=arrival-diff-] >> nth=0"], ["fill", "testid=arrival-fill-expected"], ["complete", "testid=arrival-complete"]], after: [] },
@@ -133,9 +130,15 @@ const WEB_SCENARIOS = {
     { name: "product-detail", path: "/products", do: [["click", "css=[data-testid=product-row] >> nth=0"], ["wait", 1500]] },
     { name: "shops", path: "/shops", marks: [["search", "ph=/Название|Nomi|Поиск|Qidir/"]] },
     { name: "barcode", path: "/barcode" },
+    // «Акт сверки» отдельной страницей: первый должник списка и его акт справа.
+    { name: "reconciliation", path: "/reconciliation", do: [["click", "css=[data-testid^=recon-shop-] >> nth=0"], ["wait", 1800]],
+      marks: [["client", "css=.recon-pick input"], ["period", "css=[data-testid=shop-statement] .card-tools button >> nth=0"], ["excel", "css=[data-testid=shop-statement] .card-tools button:has-text('Excel')"], ["print", "role=button:/^(Печать|Chop etish)$/"]] },
+    // Поиск по программе: Ctrl+K с любой страницы. «олтин» в засеве — и магазины, и товар, и заказы.
+    { name: "palette", path: "/orders", do: [["key", "Control+k"], ["wait", 500], ["fill", "testid=palette-input", "олтин"], ["wait", 1300]],
+      marks: [["field", "testid=palette-input"], ["row", "css=.find-row >> nth=0"]] },
     /* ── вторая волна: вкладки панели заказа, завершение, детали ───────── */
     { name: "order-documents", path: "/orders", do: [["click", T.openOrder], ["wait", 1800], ["click", "testid=order-print"], ["wait", 700]] },
-    { name: "order-complete", path: "/orders", do: [["click", "text=/^(Этот месяц|Bu oy)$/"], ["wait", 1200], ["click", "text=/^(Выполнен|Bajarildi)$/ >> nth=0"], ["wait", 1200]],
+    { name: "order-complete", path: "/orders", do: [["click", "text=/^(Выполнен|Bajarildi)$/ >> nth=0"], ["wait", 1200]],
       marks: [["submit", "role=button:/Завершить заказ|Buyurtmani tugatish/"]] },
     { name: "arrival-detail", path: "/arrivals", do: [["click", "text=/ARR-1001/ >> nth=0"], ["wait", 1800]], marks: [["labels", "testid=arrival-print-labels"], ["invoice", "testid=arrival-print-invoice"]], after: [] },
     { name: "arrivals-suppliers", path: "/arrivals", do: [["click", "testid=arrivals-tab-counterparties"], ["wait", 1500]], after: [] },
@@ -149,7 +152,7 @@ const WEB_SCENARIOS = {
     { name: "warehouse-forecast", path: null, do: [["click", T.tab("Прогноз|Prognoz")], ["wait", 1500]], after: [] },
     { name: "warehouse-compare", path: null, do: [["click", T.tab("Сравнение|Taqqoslash")], ["wait", 1500]], marks: [["search", "testid=compare-search"], ["table", "testid=compare-table"]], after: [] },
     { name: "warehouse-transfers", path: null, do: [["click", T.tab("Перемещения|Ko'chirishlar")], ["wait", 1500]], marks: [["new", "testid=transfer-new"], ["history", "testid=transfer-history"]], after: [] },
-    { name: "warehouse-transfer-form", path: null, do: [["click", "testid=transfer-new"], ["wait", 1000]],
+    { name: "warehouse-transfer-form", path: null, do: [["click", "testid=transfer-new"], ["wait", 1000], ["fill", "testid=transfer-search", "MLK"], ["wait", 1200], ["click", "css=[role=dialog] .pick-row >> nth=0"], ["wait", 300], ["fill", "testid=transfer-search", "BRD"], ["wait", 1200], ["click", "css=[role=dialog] .pick-row >> nth=0"], ["wait", 500]],
       marks: [["search", "testid=transfer-search"], ["lines", "testid=transfer-lines"], ["submit", "testid=transfer-submit"]], after: [] },
     { name: "warehouse-counts", path: "/warehouse", do: [["click", T.tab("Инвентаризация|Inventarizatsiya")], ["wait", 1500]], marks: [["new", "testid=stock-count-new"]], after: [] },
     /* «Сроки» глазами офиса: деньги по цене продажи, уценку ниже закупки ставит директор (засев: партии и уценка сметаны). */
@@ -161,9 +164,9 @@ const WEB_SCENARIOS = {
   ],
   ceo: [
     { name: "dashboard", path: "/",
-      marks: [["revenue", "text=/ВЫРУЧКА · СЕГОДНЯ|TUSHUM · BUGUN/"], ["delivered", "text=/Довезено сегодня|Bugun yetkazildi/"], ["debt", "text=/ДОЛГ КЛИЕНТОВ|MIJOZLAR QARZI/"], ["alerts", "css=.neo-card-sm >> nth=0"]] },
+      marks: [["revenue", "text=/^(Выручка сегодня|Bugungi tushum)$/"], ["delivered", "text=/^(довезено|yetkazildi) /"], ["debt", "text=/^(Долг клиентов|Mijozlar qarzi)$/"], ["alerts", "css=.hint[role=link] >> nth=0"]] },
     { name: "kpi", path: "/agent/kpi", marks: [["row", "css=table tbody tr >> nth=0"]] },
-    { name: "kpi-agent", path: "/agent/kpi", do: [["click", "css=table tbody tr >> nth=0"], ["wait", 2500]] },
+    { name: "kpi-agent", path: "/agent/kpi", do: [["click", "css=table tbody tr >> nth=0"], ["wait", 2500], ["scroll", "css=.detail-title >> nth=0", "start"], ["wait", 500]] },
     { name: "map", path: "/supervisor", marks: [["states", "text=/На связи|Aloqada/ >> nth=0"]] },
     { name: "plans", path: "/supervisor/plans" },
     { name: "plans-month", path: "/supervisor/plans", do: [["click", T.month + " >> nth=0"], ["wait", 2000]] },
@@ -186,7 +189,7 @@ const WEB_SCENARIOS = {
     { name: "reports-sales", path: "/reports?tab=sales" },
     // Сверху — прогноз плана; в первые три рабочих дня месяца вместо цветов «рано судить».
     { name: "reports-agents", path: "/reports?tab=agents",
-      marks: [["forecast", "testid=forecast-card"], ["tones", "role=radiogroup:/^(Цвет прогноза|Prognoz rangi)$/"], ["need", "text=/^(НУЖНО В ДЕНЬ|KUNIGA KERAK)$/"], ["row", "testid=forecast-row >> nth=0"]] },
+      marks: [["forecast", "testid=forecast-card"], ["tones", "role=radiogroup:/^(Цвет прогноза|Prognoz rangi)$/"], ["need", "css=[data-testid=forecast-table] th >> nth=4"], ["row", "testid=forecast-row >> nth=0"]] },
     { name: "salaries-payouts", path: "/salaries", do: [["click", "testid=salaries-tab-payouts"], ["wait", 1200]], after: [] },
     { name: "users-invite", path: "/users", do: [["click", "role=button:/^(Создать|Yaratish)$/"], ["wait", 1000]] },
     { name: "settings-company", path: "/settings?section=company" },
@@ -198,7 +201,7 @@ const WEB_SCENARIOS = {
        Засев: первый список «Сети — минус 5 %», второй «Опт — от количества». */
     { name: "price-list", path: "/settings?section=prices", do: [["click", "css=[data-testid^=price-list-open-] >> nth=0"], ["wait", 1800]],
       marks: [["rule", "testid=price-list-rule"], ["grid", "testid=price-grid"], ["own", "testid=price-grid-only-own"], ["bulk", "testid=price-grid-bulk-pct"]], after: [] },
-    { name: "price-list-shops", path: "/settings?section=prices", do: [["click", "css=[data-testid^=price-list-open-] >> nth=0"], ["wait", 1800], ["click", "testid=price-list-tab-shops"], ["wait", 800]],
+    { name: "price-list-shops", path: "/settings?section=prices", do: [["click", "css=[data-testid^=price-list-open-] >> nth=0"], ["wait", 1800], ["click", "testid=price-list-tab-shops"], ["wait", 800], ["click", "css=[data-testid=price-shops] button >> nth=0"], ["wait", 400]],
       marks: [["search", "testid=price-shops-search"], ["shops", "testid=price-shops"], ["save", "testid=price-shops-save"]], after: [] },
     // Ступени — свёрнутый блок под сеткой, ниже первого экрана: раскрыть
     // «Цена от количества», клик в «от, шт» прокручивает к ступеням.
@@ -210,7 +213,6 @@ const WEB_SCENARIOS = {
     { name: "settings-onec", path: "/settings?section=onec" },
     { name: "plans-norms", path: "/supervisor/plans", do: [["click", "role=tab:/^(Нормы|Normalar)$/"], ["wait", 1500]], after: [] },
     { name: "plans-reports", path: "/supervisor/plans", do: [["click", "role=tab:/^(Отчёты|Hisobotlar)$/"], ["wait", 1500]], after: [] },
-    { name: "map-shops", path: "/supervisor", do: [["click", "role=button:/^(Магазины|Do'konlar)$/"], ["wait", 1500]], after: [] },
     { name: "support", path: "/support" },
     /* ── «Отчёты» директора 02–04.10.2026: прибыль, ABC, прогноз, карта продаж; «Сроки» ──
        Засев: оптовик со скидкой и арбузом ниже закупки (тревожные строки), замолчавший
@@ -218,7 +220,7 @@ const WEB_SCENARIOS = {
     { name: "reports-profit", path: "/reports?tab=profit",
       marks: [["period", "role=group:/^(Период|Davr)$/ >> nth=0"], ["excel", "role=button:/^Excel$/"], ["totals", "testid=profit-totals"], ["reconcile", "testid=profit-reconcile"], ["by", "role=radiogroup:/^(Разрез|Kesim)$/"], ["alarm", "testid=profit-alarm"]] },
     { name: "reports-profit-alarm", path: "/reports?tab=profit&alarm=1",
-      marks: [["alarm", "testid=profit-alarm"], ["loss", "css=[data-testid=profit-row][data-flag=loss] >> nth=0"], ["low", "css=[data-testid=profit-row][data-flag=low] >> nth=0"], ["why", "text=/^(ПОЧЕМУ|NEGA)$/"]] },
+      marks: [["alarm", "testid=profit-alarm"], ["loss", "css=[data-testid=profit-row][data-flag=loss] >> nth=0"], ["low", "css=[data-testid=profit-row][data-flag=low] >> nth=0"], ["why", "text=/^(Почему|Nega)$/"]] },
     { name: "reports-abc", path: "/reports?tab=abc",
       marks: [["of", "role=radiogroup:/^(Что делим|Nimani bo'lamiz)$/"], ["metric", "role=radiogroup:/^(По чему|Nima bo'yicha)$/"], ["tiles", "testid=abc-totals"], ["cStock", "testid=abc-c-stock"], ["cls", "role=radiogroup:/^(Класс|Sinf)$/"], ["excel", "role=button:/^Excel$/"]] },
     { name: "reports-abc-shops", path: "/reports?tab=abc&of=shop",
@@ -233,7 +235,7 @@ const WEB_SCENARIOS = {
     // Карта продаж: верх (период, плитки, карта всей сети), магазин на карте, районы, списки.
     { name: "reports-map", path: "/reports?tab=map", do: [["wait", 2500]],
       marks: [["period", "role=group:/^(Период|Davr)$/ >> nth=0"], ["totals", "testid=sales-map-totals"], ["legend", "testid=sales-map-legend"]] },
-    { name: "reports-map-shop", path: "/reports?tab=map", do: [["wait", 1500], ["click", "css=[data-testid=sales-map-silent-row] button >> nth=0"], ["wait", 3000]],
+    { name: "reports-map-shop", path: "/reports?tab=map", do: [["wait", 1500], ["click", "css=[data-testid=sales-map-silent-row] button:text-matches('На карте|Xaritada') >> nth=0"], ["wait", 3000]],
       marks: [["legend", "testid=sales-map-legend"], ["selected", "testid=sales-map-selected"], ["open", "css=[data-testid=sales-map-selected] a >> nth=0"], ["visit", "css=[data-testid=sales-map-selected] button >> nth=0"]] },
     { name: "reports-map-areas", path: "/reports?tab=map", do: [["wait", 1500], ["scroll", "testid=sales-map-areas", "start"], ["wait", 900]],
       marks: [["areas", "testid=sales-map-areas"], ["area", "testid=sales-map-area >> nth=0"], ["plan", "testid=sales-map-plan-area >> nth=0"]] },
@@ -246,7 +248,8 @@ const WEB_SCENARIOS = {
     { name: "plans-month", path: "/supervisor/plans", do: [["click", T.month + " >> nth=0"], ["wait", 2000]] },
     { name: "kpi", path: "/agent/kpi" },
     { name: "plans-norms", path: "/supervisor/plans", do: [["click", "role=tab:/^(Нормы|Normalar)$/"], ["wait", 1500]], after: [] },
-    { name: "map-shops", path: "/supervisor", do: [["click", "role=button:/^(Магазины|Do'konlar)$/"], ["wait", 1500]], after: [] },
+    { name: "map-agent", path: "/supervisor", do: [["wait", 2500], ["click", "css=.rail-row >> nth=0"], ["wait", 2500]],
+      marks: [["agent", "css=.rail-row >> nth=0"], ["day", "css=.map-day"]], after: [] },
     { name: "shops", path: "/shops" },
     { name: "reports", path: "/reports" },
   ],
@@ -260,61 +263,142 @@ const WEB_SCENARIOS = {
 };
 
 /* ── сценарии мобилки (Expo Router, web) ─────────────────────────────────── */
-const M = {
-  done: "text=/^(Готово|Tayyor)$/",
-  detail: "text=/^(Оформить подробно|Batafsil rasmiylashtirish)$/",
-  fail: "text=/^(Не доставлено|Yetkazilmadi)$/",
-  cancel: "text=/^(Отмена|Bekor)$/",
+/*
+  Приложение: метки держатся на testID и на словах кнопок. Листаем только "nearest":
+  "center" сдвигает и наружную рамку экрана, и внизу кадра остаётся белая полоса. Вкладки — role=tab,
+  плитки и кнопки — role=button. Подписи на экране обычными буквами: КАПСОМ
+  (как в прежнем приложении) их больше нет, и метка по КАПСУ ничего не найдёт.
+*/
+const B = {
+  route: "role=button:/^(Маршрут|Marshrut)/",
+  call: "role=button:/^(Позвонить|Qo'ng'iroq)/",
+  done: "role=button:/^(Готово|Tayyor)$/ >> nth=0",
+  skip: "role=button:/^(Отложить|Keyinga)$/ >> nth=0",
+  quota: "text=/^(План месяца|Oylik reja)$/",
+  passed: "text=/^(Пройдено \\d|\\d+ tadan \\d+ tasi bajarildi)/",
+  visits: "text=/^(Визиты сегодня|Bugungi tashriflar)$/",
+  bell: "role=button:/^(Уведомления|Bildirishnomalar)/",
 };
+const GOODS = "/order/new?shopId=1&shopName=Demo";
+const ADD = "css=[data-testid^=add-] >> nth=0";
 const MOBILE_SCENARIOS = {
   agent: [
-    { name: "home", path: "/", marks: [["visits", "text=/Визиты сегодня|Bugungi tashriflar/"], ["debts", "text=/^(ДОЛГИ|QARZLAR)/"]] },
-    { name: "shops", path: "/shops" },
-    { name: "catalog", path: "/catalog" },
-    { name: "order-step1", path: "/order/new" },
-    { name: "order-step2", path: "/order/new?shopId=1&shopName=Demo", do: [["wait", 1500]] },
-    { name: "orders", path: "/orders" },
-    { name: "plan", path: "/plan", marks: [["done", M.done + " >> nth=0"]] },
-    { name: "debts", path: "/debts" },
-    { name: "gps", path: "/gps" },
-    { name: "salary", path: "/salary" },
-    { name: "profile", path: "/profile", marks: [["lang", "text=/^(ЯЗЫК|TIL)$/"]] },
-    { name: "notifications", path: "/notifications" },
-    /* ── вторая волна: страница товара, выбор товаров, итог заказа, карточки ── */
-    { name: "product", path: "/product/1", do: [["wait", 1500]], marks: [["price", "text=/^(ЦЕНА ЗА|.* NARXI)/"], ["stock", "text=/^(ОСТАТОК|QOLDIQ)$/"], ["qty", "testid=qty"], ["toOrder", "text=/^(В заказ|Buyurtmaga) · /"]] },
-    /* Окно выбора открывается само, пока корзина пуста; товар добавляется нажатием на строку, «−»/«+» появляются после. */
-    { name: "order-picker", path: "/order/new?shopId=1&shopName=Demo", do: [["wait", 1800]],
-      marks: [["row", "css=[data-testid^=picker-stock-] >> nth=0"], ["done", "testid=picker-done"], ["likeLast", "testid=like-last-time"], ["sellFirst", "testid=picker-chip-sell-first"], ["sellRow", "css=[data-testid^=picker-sell-first-] >> nth=0"], ["was", "css=[data-testid^=picker-was-] >> nth=0"], ["lastTime", "css=[data-testid^=last-time-]:not([data-testid=last-time-skipped]) >> nth=0"]], after: [] },
-    { name: "order-step3", path: null,
-      do: [["click", "css=[data-testid^=picker-stock-] >> nth=0"], ["wait", 400], ["click", "css=[data-testid^=stepper-plus-] >> nth=0"], ["click", "testid=picker-done"], ["wait", 800], ["click", "text=/Продолжить|Davom etish/"], ["wait", 1200]],
-      marks: [["confirm", "text=/Подтвердить заказ|Buyurtmani tasdiqlash/"]], after: [] },
-    { name: "order-detail", path: "/orders", do: [["wait", 1200], ["click", "text=/^ORD-\\d+/ >> nth=0"], ["wait", 1500]], after: [] },
-    { name: "shop-detail", path: "/shop/1", do: [["wait", 1500]] },
-    { name: "shop-new", path: "/shop/new", do: [["wait", 1200]] },
-    { name: "barcode", path: "/barcode", do: [["wait", 1200]] },
+    { name: "home", path: "/",
+      marks: [["sum", "text=/^(Выручка за сегодня|Bugungi tushum)$/"], ["newOrder", "role=button:/(Новый заказ|Yangi buyurtma)$/"], ["tiles", "role=button:/^(Штрих-код|Shtrix-kod)$/"], ["visits", B.visits], ["route", B.route + " >> nth=1"], ["bell", B.bell]] },
+    { name: "shops", path: "/shops",
+      marks: [["search", "testid=shops-search"], ["views", "testid=shops-view-near"], ["area", "css=[data-testid^='shops-view-area'] >> nth=0"], ["route", "testid=shops-route"], ["cart", "role=button:/^(Новый заказ|Yangi buyurtma). / >> nth=0"], ["new", "role=button:/^(Новый магазин|Yangi do'kon)$/"]] },
+    { name: "catalog", path: "/catalog",
+      marks: [["search", "testid=catalog-search"], ["scan", "testid=catalog-scan"], ["view", "testid=goods-view"], ["chips", "css=[data-testid^='catalog-chip-cat'] >> nth=0"], ["stock", "css=[data-testid^=catalog-stock-] >> nth=0"], ["add", ADD]] },
+    { name: "order-step1", path: "/order/new",
+      marks: [["search", "testid=order-shop-search"], ["area", "css=[data-testid^='order-shop-area-area'] >> nth=0"], ["shop", "css=[data-testid^=order-shop-]:is([data-testid$='1'],[data-testid$='2'],[data-testid$='3']) >> nth=0"], ["new", "role=button:/^(Новый магазин|Yangi do'kon)$/"]] },
+    { name: "order-step2", path: GOODS, do: [["wait", 1500]],
+      marks: [["search", "testid=picker-search"], ["scan", "testid=picker-scan"], ["sellFirst", "testid=picker-chip-sell-first"], ["likeLast", "testid=like-last-time"], ["add", ADD], ["lastTime", "css=[data-testid^=last-time-]:not([data-testid=last-time-skipped]) >> nth=0"]] },
+    { name: "orders", path: "/orders",
+      marks: [["filter", "testid=orders-filter-new"], ["row", "role=button:/ORD-/ >> nth=0"], ["new", "testid=orders-new"]] },
+    { name: "plan", path: "/plan",
+      marks: [["progress", B.passed], ["quota", B.quota], ["near", "testid=plan-nearest"], ["order", "role=button:/^(Заказ|Buyurtma)$/ >> nth=0"], ["skip", B.skip], ["done", B.done], ["photo", "role=button:/^(Отметить с фото|Foto bilan belgilash)$/ >> nth=0"]] },
+    { name: "debts", path: "/debts",
+      marks: [["search", "testid=debts-search"], ["sum", "text=/^(Осталось собрать|Yig'ish qoldi)$/"], ["order", "css=[data-testid^=debt-order-] >> nth=0"], ["pay", "css=[data-testid^=collect-] >> nth=0"], ["call", B.call + " >> nth=0"]] },
+    { name: "gps", path: "/gps",
+      marks: [["share", "text=/^(Поделиться геолокацией|Joylashuvni yuborish)$/"], ["auto", "role=switch:/^(Авто-слежение|Avto-kuzatuv)$/"]] },
+    { name: "salary", path: "/salary",
+      marks: [["month", "testid=month-prev"], ["accrued", "text=/^(Начислено на сегодня|Bugungi kunga hisoblangan)$/"], ["rest", "testid=salary-rest"], ["parts", "testid=salary-lines"], ["paid", "testid=payouts"]] },
+    { name: "profile", path: "/profile",
+      marks: [["face", "testid=profile-face"], ["quota", B.quota], ["salary", "testid=profile-salary"], ["debts", "testid=profile-debts"]] },
+    { name: "profile-more", path: "/profile", do: [["scroll", "testid=profile-sign-out", "nearest"], ["wait", 600]],
+      marks: [["lang", "testid=lang"], ["name", "testid=profile-name"], ["password", "testid=profile-password"], ["version", "testid=profile-version"], ["logout", "testid=profile-sign-out"]] },
+    { name: "notifications", path: "/notifications",
+      marks: [["filter", "testid=notices-view"], ["row", "css=[data-testid^=notice-] >> nth=0"], ["readAll", "role=button:/^(Отметить всё прочитанным|Hammasini o'qilgan deb belgilash)$/"]] },
+    /* ── вторая волна: страница товара, набор заказа, итог, карточки ── */
+    { name: "product", path: "/product/1", do: [["wait", 1500]],
+      marks: [["price", "testid=product-price"], ["stock", "testid=product-stock"], ["qty", "testid=qty"], ["toOrder", "testid=product-add"]] },
+    /* Первое нажатие кладёт одну штуку, на месте кнопки встают «−» и «+», внизу — плашка заказа. */
+    { name: "order-picker", path: GOODS, do: [["wait", 1500], ["click", ADD], ["wait", 400], ["click", ADD], ["wait", 700]],
+      marks: [["amount", "css=[data-testid^=stepper-] >> nth=0"], ["cart", "testid=picker-summary"], ["done", "testid=picker-done"]], after: [] },
+    { name: "order-step3", path: null, do: [["click", "testid=picker-done"], ["wait", 1200]],
+      marks: [["shop", "testid=order-shop-change"], ["line", "css=[data-testid^=order-line-] >> nth=0"], ["total", "testid=order-total"], ["confirm", "testid=order-submit"]], after: [] },
+    { name: "order-pay", path: null, do: [["scroll", "testid=order-notes", "nearest"], ["wait", 600]],
+      marks: [["pay", "testid=pay-cash"], ["debt", "testid=pay-debt"], ["day", "role=button:/^(День доставки|Yetkazish kuni)/ >> nth=0"], ["note", "testid=order-notes"], ["confirm", "testid=order-submit"]], after: [] },
+    { name: "order-detail", path: "/orders", do: [["wait", 1200], ["click", "role=button:/ORD-/ >> nth=0"], ["wait", 1500]],
+      marks: [["stages", "testid=order-stages"], ["change", "testid=order-change"], ["repeat", "testid=order-repeat"], ["cancel", "testid=order-cancel"], ["shop", "testid=order-shop"], ["share", "testid=order-share"]], after: [] },
+    { name: "shop-detail", path: "/shop/1", do: [["wait", 1500]],
+      marks: [["debt", "testid=shop-debt"], ["order", "testid=shop-new-order"], ["pay", "testid=shop-collect-open"], ["call", B.call], ["light", "css=[data-testid^=shop-light-]:not([data-testid=shop-light-label]) >> nth=0"], ["edit", "testid=shop-edit"]] },
+    { name: "shop-new", path: "/shop/new", do: [["wait", 1200]],
+      marks: [["photo", "testid=shop-photo"], ["name", "testid=shop-name"], ["create", "testid=shop-create"]] },
+    { name: "shop-new-point", path: null, do: [["scroll", "testid=shop-territory", "nearest"], ["wait", 600]],
+      marks: [["address", "testid=shop-address"], ["point", "testid=shop-point"], ["territory", "testid=shop-territory"], ["create", "testid=shop-create"]], after: [] },
+    { name: "barcode", path: "/barcode", do: [["wait", 1200]],
+      marks: [["allow", "role=button:/^(Разрешить|Ruxsat berish)$/"], ["byName", "role=button:/^(Искать по названию|Nomi bo'yicha qidirish)$/"]] },
     // «Продать первым»: фишка в каталоге, бирка на фото, цена до уценки зачёркнута (засев: уценка сметаны).
     { name: "catalog-sell-first", path: "/catalog", do: [["wait", 1200], ["click", "testid=catalog-chip-sell-first"], ["wait", 800]],
       marks: [["chip", "testid=catalog-chip-sell-first"], ["badge", "css=[data-testid^=catalog-sell-first-] >> nth=0"], ["was", "css=[data-testid^=catalog-was-] >> nth=0"]] },
   ],
   courier: [
-    { name: "home", path: "/" },
+    { name: "home", path: "/",
+      marks: [["sum", "text=/^(Доставлено сегодня|Bugun yetkazildi)$/"], ["go", "role=button:/(Доставки|Yetkazish)$/ >> nth=0"], ["cash", "testid=home-cash-card"], ["tab", "role=tab:/^(Доставки|Yetkazish)$/"]] },
     { name: "deliveries", path: "/deliveries",
-      marks: [["all", "text=/Выехал по всем|Hammasiga yo'lga chiqdim/ >> nth=0"], ["delivered", "text=/^(Доставлено|Yetkazildi)$/ >> nth=0"], ["detail", M.detail + " >> nth=0"], ["fail", M.fail + " >> nth=0"]] },
-    { name: "deliver", path: "/deliveries", do: [["click", M.detail + " >> nth=0"], ["wait", 2500]],
-      marks: [["result", "text=/^(Частичный возврат|Qisman qaytarish)$/"], ["submit", "text=/ЗАВЕРШИТЬ ДОСТАВКУ|YETKAZISHNI YAKUNLASH/i"]] },
-    { name: "fail-reason", path: "/deliveries", do: [["click", M.fail + " >> nth=0"], ["wait", 1200]] },
-    { name: "profile", path: "/profile" },
+      marks: [["progress", "text=/^(Довезено \\d|Yetkazildi. \\d)/"], ["near", "testid=route-nearest"], ["all", "testid=take-all"], ["due", "css=[data-testid^=stop-due-] >> nth=0"], ["map", B.route + " >> nth=0"], ["back", "role=button:/^(Возврат|Qaytarish)$/ >> nth=0"], ["fail", "role=button:/^(Не доставлено|Yetkazilmadi)$/ >> nth=0"], ["delivered", "css=[data-testid^=stop-done-] >> nth=0"]] },
+    { name: "deliver", path: "/deliveries", do: [["click", "css=[data-testid^=stop-done-] >> nth=0"], ["wait", 2000]],
+      marks: [["taken", "testid=taken"], ["items", "testid=deliver-items"], ["submit", "testid=deliver-send"]], after: [] },
+    { name: "deliver-debt", path: null, do: [["click", "testid=given-other"], ["wait", 600], ["fill", "testid=deliver-sum", "100000"], ["wait", 600], ["scroll", "testid=deliver-due", "nearest"], ["wait", 500]],
+      marks: [["given", "testid=given"], ["paySum", "testid=deliver-sum"], ["way", "testid=deliver-way"], ["due", "testid=deliver-due"], ["outcome", "testid=deliver-outcome"]], after: [] },
+    { name: "deliver-part", path: "/deliveries", do: [["click", "role=button:/^(Возврат|Qaytarish)$/ >> nth=0"], ["wait", 2000], ["click", "role=button:/(вернули больше|ko'proq qaytdi)$/ >> nth=0"], ["click", "testid=given-full"], ["wait", 600], ["scroll", "testid=taken", "center"], ["wait", 500]],
+      marks: [["part", "testid=taken-part"], ["qty", "css=[data-testid^=return-qty-] >> nth=0"], ["outcome", "testid=deliver-outcome"]] },
+    { name: "fail-reason", path: "/deliveries", do: [["click", "role=button:/^(Не доставлено|Yetkazilmadi)$/ >> nth=0"], ["wait", 1200]],
+      marks: [["closed", "testid=fail-0"], ["other", "testid=fail-other"], ["confirm", "testid=fail-confirm"]] },
+    { name: "profile", path: "/profile",
+      marks: [["face", "testid=profile-face"], ["salary", "testid=profile-salary"], ["theme", "testid=theme"]] },
   ],
   merchandiser: [
-    { name: "home", path: "/" },
-    { name: "plan", path: "/plan", marks: [["done", M.done + " >> nth=0"]] },
-    { name: "visit-report", path: "/merchandiser/visit?planId=1&shopId=1&shopName=Demo", do: [["wait", 2500]] },
-    { name: "shops", path: "/shops" },
-    { name: "profile", path: "/profile" },
+    { name: "home", path: "/",
+      marks: [["shops", "role=button:/^(Магазины|Do'konlar)$/"], ["gps", "role=button:/^GPS$/"], ["visits", B.visits], ["tabPlan", "role=tab:/^(План|Reja)$/"]] },
+    { name: "plan", path: "/plan",
+      marks: [["progress", B.passed], ["quota", B.quota], ["skip", B.skip], ["done", B.done]] },
+    { name: "visit-report", path: "/merchandiser/visit?planId=1&shopId=1&shopName=Demo", do: [["wait", 2500], ["click", "role=button:/^(Есть|Bor)./ >> nth=0"], ["wait", 600]],
+      marks: [["photos", "testid=report-add-photo"], ["checklist", "text=/^(Чек-лист|Ro'yxat)/ >> nth=0"], ["yes", "role=button:/^(Есть|Bor)./ >> nth=0"], ["price", "ph=/^(Цена|Narx)$/ >> nth=0"], ["promo", "ph=/^(Акция|Aksiya)$/ >> nth=0"], ["finish", "testid=visit-send"]] },
+    { name: "shops", path: "/shops",
+      marks: [["search", "testid=shops-search"], ["views", "testid=shops-view-near"], ["route", "testid=shops-route"]] },
+    { name: "profile", path: "/profile",
+      marks: [["face", "testid=profile-face"], ["quota", B.quota], ["salary", "testid=profile-salary"]] },
   ],
   supervisor: [
-    { name: "home", path: "/" }, { name: "map", path: "/tracking" }, { name: "plans", path: "/plans" }, { name: "targets", path: "/targets" }, { name: "shops", path: "/shops" },
-    { name: "debtors", path: "/debtors" },
+    { name: "home", path: "/",
+      marks: [["sum", "text=/^(Выручка сегодня|Bugungi tushum)$/"], ["tiles", "role=button:/^(Планы|Rejalar)$/"], ["debts", "text=/^(Долги|Qarzlar) · / >> nth=0"], ["bell", B.bell]] },
+    { name: "map", path: "/tracking", do: [["wait", 2500]],
+      marks: [["who", "testid=tracking-who"], ["person", "css=[data-testid^=person-] >> nth=0"], ["all", "testid=show-all"], ["big", "testid=map-big"]] },
+    { name: "plans", path: "/plans",
+      marks: [["week", "testid=week-strip"], ["person", "css=[data-testid^=plan-person-] >> nth=0"], ["norms", "role=button:/^(Нормы|Normalar)$/"], ["select", "testid=plans-select"], ["assign", "testid=plans-assign"]] },
+    { name: "plans-assign", path: "/plans", do: [["click", "testid=plans-assign"], ["wait", 1200]],
+      marks: [["who", "testid=assign-who"], ["day", "css=[data-testid^=chip-] >> nth=1"], ["area", "css=[data-testid^='area-all-'] >> nth=0"], ["save", "testid=assign-save"]] },
+    { name: "targets", path: "/targets",
+      marks: [["month", "testid=month-prev"], ["total", "testid=norms-total"], ["normCard", "css=[data-testid^=norm-]:not([data-testid^=norm-set-]) >> nth=0"]] },
+    { name: "shops", path: "/shops" },
+    { name: "debtors", path: "/debtors",
+      marks: [["search", "testid=debtors-search"], ["ages", "testid=debt-ages"], ["sort", "testid=debtors-order"], ["call", B.call + " >> nth=0"]] },
+  ],
+  // Оператор: ответ на ходу — удержанные заказы и заказы фирмы.
+  operator: [
+    { name: "home", path: "/",
+      marks: [["decide", "text=/^(Ждёт вашего решения|Qaroringizni kutmoqda)$/"], ["yes", "css=[data-testid^=hold-yes-] >> nth=0"], ["no", "css=[data-testid^=hold-no-] >> nth=0"], ["bell", B.bell]] },
+    { name: "orders", path: "/orders",
+      marks: [["filter", "testid=company-orders-filter-hold"], ["search", "testid=company-orders-search-open"], ["new", "testid=orders-new"]] },
+  ],
+  // Директор: свои вкладки — решения, заказы фирмы, люди, магазины, деньги.
+  ceo: [
+    { name: "home", path: "/",
+      marks: [["sum", "text=/^(Выручка сегодня|Bugungi tushum)$/"], ["decide", "text=/^(Ждёт вашего решения|Qaroringizni kutmoqda)$/"], ["yes", "css=[data-testid^=hold-yes-] >> nth=0"], ["no", "css=[data-testid^=hold-no-] >> nth=0"], ["bell", B.bell]] },
+    { name: "orders", path: "/orders",
+      marks: [["filter", "testid=company-orders-filter-hold"], ["search", "testid=company-orders-search-open"], ["new", "testid=orders-new"]] },
+    { name: "team", path: "/team",
+      marks: [["who", "testid=team-who"], ["span", "testid=team-span-day"], ["row", "css=[data-testid^=team-agent-] >> nth=0"], ["plans", "role=button:/^(Планы визитов|Tashrif rejalari)$/"], ["map", "role=button:/^(Карта|Xarita)$/"]] },
+    { name: "money", path: "/money",
+      marks: [["month", "testid=month-prev"], ["profit", "text=/^(Чистая прибыль|Toza foyda)$/"], ["parts", "text=/^(Из чего сложилось|Nimadan tashkil topgan)$/"]] },
+    { name: "money-doors", path: null, do: [["scroll", "testid=money-stock", "nearest"], ["wait", 700]],
+      marks: [["debts", "testid=money-debts"], ["hands", "testid=money-hands"], ["salaries", "testid=money-salaries"], ["stock", "testid=money-stock"]], after: [] },
+    { name: "salaries", path: "/money/salaries",
+      marks: [["month", "testid=month-prev"], ["sum", "testid=salary-sum"], ["row", "css=[data-testid^=salary-]:not([data-testid=salary-sum]) >> nth=0"]] },
+    { name: "returns", path: "/returns",
+      marks: [["filter", "testid=returns-filter"], ["yes", "css=[data-testid^=return-approved-] >> nth=0"], ["no", "css=[data-testid^=return-rejected-] >> nth=0"]] },
   ],
 };
 
@@ -366,15 +450,18 @@ const PWA_SCENARIOS = {
     { name: "home", path: "/courier",
       marks: [["stats", "text=/^(Ожидают|Kutilmoqda)$/"], ["progress", "text=/^(Прогресс дня|Kun jarayoni)$/"], ["deliveries", "testid=courier-deliveries"], ["tabs", TABS]] },
     { name: "deliveries", path: "/deliveries",
-      marks: [["summary", "text=/^(Ожидают \\d+ · В пути \\d+|Kutmoqda \\d+ · Yo'lda \\d+)$/"], ["map", "role=link:/^(На карте|Xaritada)$/ >> nth=0"], ["cash", "css=input[type=number] >> nth=0"], ["delivered", "role=button:/^(Доставлено|Yetkazildi)$/ >> nth=0"], ["fail", "role=button:/^(Не доставлено|Yetkazilmadi)$/ >> nth=0"]] },
+      marks: [["summary", "text=/^(Ожидают \\d+ · В пути \\d+|Kutmoqda \\d+ · Yo'lda \\d+)$/"], ["map", "role=link:/^(На карте|Xaritada)$/ >> nth=0"], ["cash", "css=main input[inputmode=decimal] >> nth=0"], ["delivered", "role=button:/^(Доставлено|Yetkazildi)$/ >> nth=0"], ["fail", "role=button:/^(Не доставлено|Yetkazilmadi)$/ >> nth=0"]] },
   ],
   supervisor: [
     { name: "home", path: "/dashboard",
-      marks: [["debts", "testid=oversight-debts"], ["trend", "text=/^(Динамика продаж|Sotuvlar dinamikasi)$/"], ["range", "role=tab:/^(7д|7 k)$/"], ["tabs", TABS]] },
+      marks: [["today", "testid=oversight-today"], ["alerts", "css=main .hint >> nth=0"], ["forecast", "text=/^(Прогноз плана|Reja prognozi)/"], ["tabs", TABS]] },
+    // Ниже первого экрана: долги и график.
+    { name: "home-debts", path: "/dashboard", do: [["scroll", "testid=oversight-debts", "center"], ["wait", 900]],
+      marks: [["debts", "testid=oversight-debts"], ["trend", "text=/^(Динамика продаж|Sotuvlar dinamikasi)$/"], ["range", "testid=home-range"]] },
   ],
   operator: [
     { name: "orders", path: "/orders",
-      marks: [["lists", T.lists], ["new", "role=button:/^(Новый заказ|Yangi buyurtma)$/"], ["tabs", TABS]] },
+      marks: [["filters", "testid=orders-filters"], ["new", "role=button:/^(Новый заказ|Yangi buyurtma)$/"], ["status", "css=main .status-strip >> nth=0"], ["tabs", TABS]] },
   ],
 };
 
@@ -417,8 +504,8 @@ async function runScenarios(page, base, scenarios, dir, entry, kind, role) {
       // легла бы цифрой на нижнюю кромку снимка. Такой выноски просто нет.
       if (kind === "pwa") marks = marks.filter(m => m.y >= 0 && m.y + m.h <= PWA_VIEW.viewport.height);
       // Вебу — хотя бы верх элемента в окне: метка ниже края рисовалась
-      // цифрой на нижней кромке снимка, у пустого места. Мобилку не трогаем:
-      // подписи нижних вкладок стоят у самого края и нужны.
+      // цифрой на нижней кромке снимка, у пустого места.
+      else if (kind === "mobile") { const vh = page.viewportSize()?.height ?? 0; marks = marks.filter(m => m.y + m.h / 2 > 0 && m.y + m.h / 2 < vh); }
       else if (kind === "web") { const vh = page.viewportSize()?.height ?? 0; if (vh) marks = marks.filter(m => m.y + Math.min(m.h, 40) > 0 && m.y < vh - 8); }
       await page.screenshot({ path: join(dir, `${sc.name}.png`) });
       entry.push({ screen: sc.name, path: sc.path, marks });

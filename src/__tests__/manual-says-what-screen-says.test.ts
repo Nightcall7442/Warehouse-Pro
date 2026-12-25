@@ -13,7 +13,7 @@ import { join } from "node:path";
  *     нет, выноска молча пропала, подпись врала.
  *
  * Нарочная поломка: верни в совет «Отменить набранное» — падает первый;
- * верни рисунку подпись «пока норм нет» или метку emptyHint — второй.
+ * верни рисунку подпись «пока норм нет» или убери из метки :not(…) — второй.
  */
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const lines = read("scripts/manual_content.py").split("\n");
@@ -44,12 +44,14 @@ describe("справка и экраны", () => {
     const fig = lines[at] + lines[at + 1];
     expect(fig, "подпись описывает пустой экран").not.toMatch(/норм нет|yo'q ekan|Создайте нормы/);
 
-    const marks = (JSON.parse(read("scripts/screenshot-marks.json")) as Record<string, Record<string, Record<string, [string, string][]>>>)
-      .mobile.supervisor.targets;
-    expect(marks.map(m => m[1]).join("\n"), "метка ищет подсказку пустого экрана").not.toMatch(/Создайте нормы/);
-    // Карточка агента — строка «План: <сумма>»; плитка итогов «План» без двоеточия не подходит.
-    expect(marks).toContainEqual(["normCard", "text=/^(План|Reja): / >> nth=0"]);
-    expect(fig).toContain('"callouts": [["normCard", T(');
+    // Метка — строка человека с нормой. У того, кому норму не ставили, на экране
+    // только кнопка «Поставить» (norm-set-…): она на пустом экране есть тоже.
+    const shots = read("scripts/screenshots.mjs").split("\n");
+    const scene = shots.findIndex(l => l.includes('{ name: "targets"'));
+    expect(scene, "съёмка «Норм» супервайзера пропала").toBeGreaterThan(-1);
+    expect(shots[scene] + shots[scene + 1], "метка подходит и пустому экрану")
+      .toContain('["normCard", "css=[data-testid^=norm-]:not([data-testid^=norm-set-]) >> nth=0"]');
+    expect(fig).toContain('["normCard", T(');
   });
 
   /*
