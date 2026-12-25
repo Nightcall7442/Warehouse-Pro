@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { Camera, CheckCircle2, Circle, ClipboardList, Eye, Loader2, Save, Store, Trash2 } from "lucide-react";
 import { PageHead } from "@/components/PageHead";
 import { SectionCard } from "@/components/SectionCard";
+import { pingNow } from "@/hooks/useLocationPing";
 import { compressImage } from "@/lib/compress-image";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
@@ -41,6 +42,7 @@ export default function MerchandiserVisit() {
 
   const submitReport = trpc.merchandiser.submitReport.useMutation({
     onSuccess: () => {
+      pingNow();
       utils.agent.getPlans.invalidate();
       notify.success(t("Отчёт отправлен!", "Hisobot yuborildi!"));
       navigate("/agent/plans");

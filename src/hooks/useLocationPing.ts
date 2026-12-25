@@ -21,6 +21,14 @@ import { trpc } from "@/providers/trpc";
   доступе к геолокации — молчим до следующего запуска: спрашивать каждые
   десять минут значит раздражать, а не следить.
 
+  «Грубая» — это по вышкам и Wi-Fi: в городе десятки метров, в кишлаке и на
+  трассе — километр, а такую точку сервер не берёт ни на карту, ни в проверку
+  визита. Вышло хуже двухсот метров — один раз спрашиваются спутники.
+
+  И ещё одна точка — в момент отметки визита (pingNow): за десять минут между
+  точками успевают зайти в магазин и уехать, и честный визит выглядел
+  непроверенным. Так же делает мобильное приложение (lib/visit-ping).
+
   Настоящий фоновый след — только у мобильного приложения (там следит
   система, а не вкладка).
 */
@@ -30,6 +38,14 @@ export const PING_MIN = PING_MS / 60_000;
     одного не должна глушить точки другого и подписываться «отправлено» у него. */
 const lastKey = (userId: number) => `gps_last_ping:${userId}`;
 const FIX: PositionOptions = { enableHighAccuracy: false, timeout: 30_000, maximumAge: 5 * 60_000 };
+/** Спутники: когда грубо не вышло и когда отмечают визит. */
+const SHARP: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 };
+/** Хуже — сервер точку не считает (api/services/visit-stay, MAX_ACCURACY_M). */
+const ROUGH_M = 200;
+
+let atShop: (() => void) | null = null;
+/** Визит отмечен — точка сразу, не дожидаясь десяти минут. Не вышло — молча: визит уже отмечен. */
+export const pingNow = () => atShop?.();
 
 /** Пора ли слать: прошло ли PING_MS с последней точки (или её не было). */
 export function shouldPing(lastAt: number | null, now: number): boolean {
@@ -66,22 +82,45 @@ export function useLocationPing(enabled: boolean, userId = 0): void {
   useEffect(() => {
     if (!enabled || typeof navigator === "undefined" || !navigator.geolocation) return;
     let denied = false;
+    let looking = false;
+    let visited = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
-    const ping = () => {
-      if (denied || document.hidden || !navigator.onLine || !shouldPing(getLastPing(userId), Date.now())) return;
+    const done = (pos: GeolocationPosition | null) => {
+      looking = false;
+      if (pos) {
+        saveRef.current.mutate({
+          lat: String(pos.coords.latitude), lng: String(pos.coords.longitude),
+          accuracy: String(Math.round(pos.coords.accuracy)),
+          recordedAt: new Date(pos.timestamp || Date.now()).toISOString(),
+        });
+      }
+      if (visited) visit();
+    };
+    const refused = (e: GeolocationPositionError) => { if (e.code === e.PERMISSION_DENIED) denied = true; return denied; };
+    /** Сначала так; не нашлось или вышло грубо — иначе, и уходит лучшее из двух. */
+    const send = (first: PositionOptions, second: PositionOptions) => {
+      if (denied || looking || document.hidden || !navigator.onLine) return;
+      looking = true;
+      const again = (was: GeolocationPosition | null) => navigator.geolocation.getCurrentPosition(
+        pos => done(was && was.coords.accuracy <= pos.coords.accuracy ? was : pos),
+        e => { refused(e); done(was); },
+        second,
+      );
       navigator.geolocation.getCurrentPosition(
-        pos => {
-          saveRef.current.mutate({
-            lat: String(pos.coords.latitude), lng: String(pos.coords.longitude),
-            accuracy: String(Math.round(pos.coords.accuracy)),
-            recordedAt: new Date(pos.timestamp || Date.now()).toISOString(),
-          });
-        },
-        err => { if (err.code === err.PERMISSION_DENIED) denied = true; },
-        FIX,
+        pos => (pos.coords.accuracy > ROUGH_M ? again(pos) : done(pos)),
+        e => (refused(e) ? done(null) : again(null)),
+        first,
       );
     };
+    const ping = () => { if (shouldPing(getLastPing(userId), Date.now())) send(FIX, SHARP); };
+    // Достали телефон у магазина и сразу отметили: очередная точка ещё ищется, а
+    // она может быть из памяти, пятиминутной давности. Точка визита — следом.
+    const visit = () => {
+      visited = looking;
+      if (!looking) send(SHARP, FIX);
+    };
+    atShop = visit;
 
     // Проверка раз в минуту, а не таймер на десять: вкладка после сна
     // должна отправить сразу, как только прошло время, а не через десять
@@ -91,6 +130,6 @@ export function useLocationPing(enabled: boolean, userId = 0): void {
     const onVisibility = () => (document.hidden ? stop() : start());
     document.addEventListener("visibilitychange", onVisibility);
     if (!document.hidden) start();
-    return () => { document.removeEventListener("visibilitychange", onVisibility); stop(); };
+    return () => { document.removeEventListener("visibilitychange", onVisibility); stop(); atShop = null; };
   }, [enabled, userId]);
 }

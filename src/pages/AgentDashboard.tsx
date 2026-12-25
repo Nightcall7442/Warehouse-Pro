@@ -3,6 +3,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useAuth } from "@/hooks/useAuth";
+import { pingNow } from "@/hooks/useLocationPing";
 import { useNavigate } from "react-router";
 import { plural } from "@/lib/plural";
 import { bizToday, format } from "@/lib/business-time";
@@ -143,7 +144,7 @@ export default function AgentDashboard() {
   const utils                          = trpc.useUtils();
 
   const updatePlan = trpc.agent.updatePlanStatus.useMutation({
-    onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
+    onSuccess: (_r, v) => { if (v.status === "visited") pingNow(); utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
     onError: e => notify.error(errorText(e)),
   });
   // Визит без заказа закрывается только с причиной (components/visits/NoOrderReason).
