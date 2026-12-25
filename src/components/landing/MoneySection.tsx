@@ -129,8 +129,8 @@ export default function MoneySection() {
         {/* B. P&L: кадр во весь горизонт, реестр под ним */}
         <Stage
           className="mt-20 md:mt-24"
-          frame={<Browser shot="pnl" content aspect={STAGE_ASPECT} alt={tr("Прибыль и убытки: выручка, себестоимость, прибыль, динамика по месяцам", "Foyda va zarar: tushum, tannarx, foyda, oylar dinamikasi")} />}
-          caption={tr("Прибыль и убытки · выручка, себестоимость, прибыль по месяцам · демо-данные", "Foyda va zarar · tushum, tannarx, oylik foyda · demo-ma'lumotlar")}
+          frame={<Browser shot="pnl" content aspect={STAGE_ASPECT} alt={tr("Доходы и расходы: выручка, себестоимость, прибыль, динамика по месяцам", "Foyda va zarar: tushum, tannarx, foyda, oylar dinamikasi")} />}
+          caption={tr("Доходы и расходы · выручка, себестоимость, прибыль по месяцам · демо-данные", "Foyda va zarar · tushum, tannarx, oylik foyda · demo-ma'lumotlar")}
         />
         <div className="mt-10">{label(tr("P&L и отчётность", "P&L va hisobot"))}<Ledger items={pnlCaps} start={7} /></div>
 
