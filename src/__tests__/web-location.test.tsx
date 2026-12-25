@@ -23,23 +23,32 @@ const SERVER_M = Number(read("api/services/visit-stay.ts").match(/MAX_ACCURACY_M
 const at = (accuracy: number, lat = 41.55) => ({ coords: { latitude: lat, longitude: 60.63, accuracy }, timestamp: Date.now() }) as GeolocationPosition;
 const no = (code: number) => ({ code, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: "" }) as GeolocationPositionError;
 
-/** Телефон: чем отвечает по вышкам и чем — со спутников. */
+/**
+ * Телефон: чем отвечает по вышкам и чем — со спутников.
+ *
+ * Помнит последнее место, как браузер: моложе maximumAge — отдаёт его же, не
+ * глядя на просьбу о точности. Без этого проверка не видела, что «спутники»
+ * возвращают ту же точку по вышкам, найденную секунду назад.
+ */
 let asked: PositionOptions[] = [];
 let rough: GeolocationPosition | GeolocationPositionError;
 let sharp: GeolocationPosition | GeolocationPositionError;
+let remembered: GeolocationPosition | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse("2026-12-25T06:00:00Z") });
   localStorage.clear();
   saved.mockClear();
   asked = [];
+  remembered = null;
   Object.defineProperty(navigator, "geolocation", {
     configurable: true,
     value: {
       getCurrentPosition: (ok: PositionCallback, fail: PositionErrorCallback, fix: PositionOptions) => {
         asked.push(fix);
-        const answer = fix.enableHighAccuracy ? sharp : rough;
-        if ("coords" in answer) ok(answer); else fail(answer);
+        const recent = remembered && Date.now() - remembered.timestamp < (fix.maximumAge ?? 0) ? remembered : null;
+        const answer = recent ?? (fix.enableHighAccuracy ? sharp : rough);
+        if ("coords" in answer) { remembered = answer; ok(answer); } else fail(answer);
       },
     },
   });
@@ -71,6 +80,23 @@ describe("точка агента", () => {
     rough = no(3); sharp = at(12);
     renderHook(() => useLocationPing(true, 7));
     expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ accuracy: "12" }));
+  });
+
+  it("места нет совсем — спутники раз в десять минут, а не каждую: это батарея", () => {
+    rough = no(2); sharp = no(3);
+    const satellites = () => asked.filter(a => a.enableHighAccuracy).length;
+    renderHook(() => useLocationPing(true, 7));
+    act(() => { vi.advanceTimersByTime(PING_MS - 1000); });
+    expect(asked.length, "дешёвый вопрос по вышкам — каждую минуту").toBeGreaterThan(5);
+    expect(satellites()).toBe(1);
+
+    // Визит — другое дело: его место нужно сейчас.
+    pingNow();
+    expect(satellites()).toBe(2);
+
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(satellites()).toBe(3);
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("отказали — больше не спрашивает: ни через десять минут, ни с отметкой визита", () => {

@@ -38,8 +38,9 @@ export const PING_MIN = PING_MS / 60_000;
     одного не должна глушить точки другого и подписываться «отправлено» у него. */
 const lastKey = (userId: number) => `gps_last_ping:${userId}`;
 const FIX: PositionOptions = { enableHighAccuracy: false, timeout: 30_000, maximumAge: 5 * 60_000 };
-/** Спутники: когда грубо не вышло и когда отмечают визит. */
-const SHARP: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 };
+/** Спутники: когда грубо не вышло и когда отмечают визит. Память — ноль: браузер
+    смотрит только на возраст точки и отдал бы ту же грубую, что нашёл секунду назад. */
+const SHARP: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 };
 /** Хуже — сервер точку не считает (api/services/visit-stay, MAX_ACCURACY_M). */
 const ROUGH_M = 200;
 
@@ -84,6 +85,7 @@ export function useLocationPing(enabled: boolean, userId = 0): void {
     let denied = false;
     let looking = false;
     let visited = false;
+    let sought: number | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
 
     const done = (pos: GeolocationPosition | null) => {
@@ -102,11 +104,19 @@ export function useLocationPing(enabled: boolean, userId = 0): void {
     const send = (first: PositionOptions, second: PositionOptions) => {
       if (denied || looking || document.hidden || !navigator.onLine) return;
       looking = true;
-      const again = (was: GeolocationPosition | null) => navigator.geolocation.getCurrentPosition(
-        pos => done(was && was.coords.accuracy <= pos.coords.accuracy ? was : pos),
-        e => { refused(e); done(was); },
-        second,
-      );
+      const again = (was: GeolocationPosition | null) => {
+        // Под крышей спутников нет, и через минуту не будет: спрашивать их каждую
+        // минуту, пока место не нашлось, — только есть батарею.
+        if (second === SHARP) {
+          if (!shouldPing(sought, Date.now())) { done(was); return; }
+          sought = Date.now();
+        }
+        navigator.geolocation.getCurrentPosition(
+          pos => done(was && was.coords.accuracy <= pos.coords.accuracy ? was : pos),
+          e => { refused(e); done(was); },
+          second,
+        );
+      };
       navigator.geolocation.getCurrentPosition(
         pos => (pos.coords.accuracy > ROUGH_M ? again(pos) : done(pos)),
         e => (refused(e) ? done(null) : again(null)),
