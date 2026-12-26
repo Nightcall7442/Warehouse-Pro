@@ -888,6 +888,7 @@ async function seed() {
           shopId: shopIds[shop.idx],
           planDate: daysAgo(d),
           status,
+          visitedAt: status === "visited" ? daysAgo(d) : null,
           notes: status === "skipped" ? "Магазин закрыт" : null,
           createdBy: supervisorId,
           createdAt: daysAgo(d + 1),
@@ -1003,17 +1004,16 @@ async function seed() {
   // ── Notifications (10) ──────────────────────────────────────────────────────
   console.log("Creating notifications...");
   const notifUsers = [ceoId, operator1Id, supervisorId, agentIds[0], courier1Id];
-  for (let i = 0; i < 10; i++) {
-    const types: Array<"order" | "payment" | "stock" | "system"> = ["order", "payment", "stock", "system"];
-    const nType = types[i % 4];
+  const notes = [
+    { type: "order", title: "Новый заказ", titleUz: "Yangi buyurtma", message: "Поступил новый заказ на сумму 250 000 сум", messageUz: "250 000 so'mlik yangi buyurtma tushdi" },
+    { type: "payment", title: "Оплата получена", titleUz: "To'lov qabul qilindi", message: "Магазин «Барака Market» оплатил 850 000 сум", messageUz: "«Барака Market» do'koni 850 000 so'm to'ladi" },
+    { type: "stock", title: "Низкий остаток", titleUz: "Qoldiq kam", message: "Остаток «Картофель молодой» ниже точки дозаказа", messageUz: "«Картофель молодой» qoldig'i qayta buyurtma chegarasidan past" },
+    { type: "system", title: "Система обновлена", titleUz: "Tizim yangilandi", message: "Версия системы обновлена до 2.1.0", messageUz: "Tizim 2.1.0 versiyagacha yangilandi" },
+  ] as const;
+  // От старых к новым: на экране они идут по номеру записи.
+  for (let i = 9; i >= 0; i--) {
     await db.insert(schema.notifications).values({
-      tenantId,
-      userId: notifUsers[i % notifUsers.length],
-      type: nType,
-      title: nType === "order" ? "Новый заказ" : nType === "payment" ? "Оплата получена" : nType === "stock" ? "Низкий остаток" : "Система обновлена",
-      message: nType === "order" ? "Поступил новый заказ на сумму 250,000 сум" : nType === "payment" ? "Магазин \"Бараka Market\" оплатил 850,000 сум" : nType === "stock" ? "Остаток \"Картофель молодой\" ниже точки дозаказа" : "Версия системы обновлена до 2.1.0",
-      isRead: i > 5,
-      createdAt: daysAgo(i),
+      tenantId, userId: notifUsers[i % notifUsers.length], ...notes[i % notes.length], isRead: i > 5, createdAt: daysAgo(i),
     });
   }
   console.log("✓ Notifications created\n");

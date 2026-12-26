@@ -411,6 +411,8 @@ const MOBILE_SCENARIOS = {
    «Мой день», «План», профиль. Указатели — role=, testid= и css: боковое
    меню на телефоне спрятано, но в разметке есть и несёт те же слова
    («Магазины», «Уведомления»); text= нашёл бы первым его, невидимое. */
+/** Часы Ташкента: машина GitHub живёт по Гринвичу, и на снимках рабочий день начинался в четыре утра. */
+const ZONE = "Asia/Tashkent";
 const PWA_VIEW = {
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
   // Точка — Ургенч, как у мобилки: полевые роли шлют место раз в десять минут.
@@ -530,7 +532,7 @@ async function runScenarios(page, base, scenarios, dir, entry, kind, role, lang)
 async function shootWeb(browser, kind = "web", byRole = WEB_SCENARIOS, view = { viewport: { width: 1440, height: 1000 }, deviceScaleFactor: SHOT_SCALE }) {
   for (const lang of LANGS) {
     if (kind === "web") {
-      const ctx = await browser.newContext({ ...view, locale: lang === "uz" ? "uz" : "ru" });
+      const ctx = await browser.newContext({ ...view, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru" });
       await ctx.addInitScript(l => { try { localStorage.setItem("lang", l); } catch {} }, lang);
       const page = await ctx.newPage();
       await page.goto(`${WEB}/login`).catch(() => {});
@@ -544,7 +546,7 @@ async function shootWeb(browser, kind = "web", byRole = WEB_SCENARIOS, view = { 
     for (const [role, email] of Object.entries(ACCOUNTS)) {
       const scenarios = byRole[role];
       if (!scenarios) continue;
-      const ctx = await browser.newContext({ ...view, locale: lang === "uz" ? "uz" : "ru" });
+      const ctx = await browser.newContext({ ...view, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru" });
       await ctx.addInitScript(l => { try { localStorage.setItem("lang", l); } catch {} }, lang);
       const page = await ctx.newPage();
       try {
@@ -585,7 +587,7 @@ async function shootMobile(browser) {
       // а лендинг рядом подписывает кадр «Отмечен по GPS» (25.09.2026).
       // Точка — Ургенч, где стоят магазины засева.
       const ctx = await browser.newContext({
-        ...phone, locale: lang === "uz" ? "uz" : "ru",
+        ...phone, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru",
         geolocation: { latitude: 41.5506, longitude: 60.6317 }, permissions: ["geolocation"],
       });
       // AsyncStorage в вебе — localStorage с тем же ключом, что и на телефоне.
