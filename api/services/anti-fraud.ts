@@ -4,7 +4,7 @@ import { businessDayStart } from "@contracts/business-time";
 import { haversineKm } from "@contracts/geo";
 import { onDate } from "../lib/date-range";
 import { dateColumnDay } from "../lib/period";
-import { isAccurate, silentAt, staysNear, visitStay } from "./visit-stay";
+import { cleanTrack, isAccurate, silentAt, staysNear, visitStay } from "./visit-stay";
 
 type DrizzleInstance = ReturnType<typeof import("../queries/connection").getDb>;
 
@@ -203,7 +203,9 @@ export async function verifyVisit(
 
     if (gpsVerified) {
       distanceToShop = Math.round(minDistance);
-      const stay = visitStay(staysNear(track, at, GEOFENCE_RADIUS), plan.visitedAt);
+      // Без скачков, как в разборе дня: точка за тридцать километров через две
+      // минуты — не уход, и визит, чистый там, здесь обманом не выглядит.
+      const stay = visitStay(staysNear(cleanTrack(track), at, GEOFENCE_RADIUS), plan.visitedAt);
       visitDuration = stay?.minutes ?? 0;
       // «Слишком быстро» — только если дольше пробыть не мог: см. visit-stay.
       if (stay?.atMost != null && stay.atMost < MIN_VISIT_DURATION) {

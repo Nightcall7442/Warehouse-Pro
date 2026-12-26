@@ -12,18 +12,23 @@
  *     считали по времени получения. +30, «подозрительно», минус к KPI.
  *   · «Приблизительное место» Android и телефон, замолчавший среди дня, читались
  *     как «агент был в полутора километрах от магазина».
+ *   · Одна точка, ошибшаяся на восемьсот метров, рубила сорок минут у магазина
+ *     надвое, и половина у отметки была «не дольше 4 мин».
  *
  * Запросы выполняет база (helpers/memory-db), сервер в UTC — как в бою.
  *
  * Нарочная поломка: верни в visit-geo `eq(dailyPlans.planDate, from)`; отбирай
  * точки дня по created_at; считай визит от первой до последней точки дня;
  * убери isAccurate или silentAt из проверки визита; отбирай точки проверки по
- * recorded_at — каждая роняет свою строку.
+ * recorded_at; закрывай заход на первой точке снаружи; отсчитывай отлучку от
+ * последней точки внутри; суди длительность по следу со скачками — каждая
+ * роняет свою строку.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { agentLocations, dailyPlans, shops, users, visitReports } from "@db/schema";
 import { memoryDb } from "./helpers/memory-db";
-import { buildGeoDay, cleanTrack } from "../services/visit-geo";
+import { buildGeoDay } from "../services/visit-geo";
+import { cleanTrack } from "../services/visit-stay";
 import { verifyVisit, calculateFraudMetrics } from "../services/anti-fraud";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
@@ -190,6 +195,40 @@ describe("проверка визита: честный агент чист", ()
     expect(await check()).toMatchObject({ isSuspicious: false, fraudScore: 0, details: { gpsMissing: true } });
   });
 
+  /** Точки по порядку: сколько метров от магазина и во сколько. */
+  const walk = (...points: Array<[metres: number, hhmm: string]>) => points.forEach(([m, hhmm]) => ping(north(m), at(hhmm)));
+  const clean = { isSuspicious: false, fraudScore: 0, reasons: [] };
+
+  it("телефон на одну точку ошибся местом — визит тот же, и в разборе дня тоже", async () => {
+    walk([3_000, "10:37"], [30, "10:39"], [800, "10:41"], [20, "10:43"], [20, "10:53"], [40, "11:03"], [3_000, "11:07"]);
+    expect(await check()).toMatchObject({ ...clean, details: { visitDuration: 24 } });
+    const d = await day();
+    expect(d.steps[0]).toMatchObject({ arrivedAt: at("10:39").toISOString(), leftAt: at("11:03").toISOString(), minutes: 24, flags: [] });
+    expect(d.minutesInShops).toBe(24);
+  });
+
+  it("ошибся надолго: место вернулось через девять минут", async () => {
+    walk([3_000, "10:37"], [30, "10:39"], [800, "10:41"], [20, "10:50"], [3_000, "10:54"]);
+    expect(await check()).toMatchObject({ ...clean, details: { visitDuration: 11 } });
+  });
+
+  it("стоящий телефон пишет точку раз в десять минут: отлучка — с первой точки снаружи", async () => {
+    walk([3_000, "10:17"], [20, "10:20"], [20, "10:30"], [800, "10:39"], [20, "10:41"], [3_000, "10:43"]);
+    expect(await check()).toMatchObject({ ...clean, details: { visitDuration: 21 } });
+  });
+
+  it("магазин стоит на карте в полукилометре от дверей: след сам скачет через границу", async () => {
+    walk([3_000, "10:35"], [470, "10:37"], [530, "10:39"], [480, "10:41"], [540, "10:43"], [460, "10:45"], [530, "10:47"], [3_000, "10:51"]);
+    expect(await check()).toMatchObject(clean);
+    expect((await day()).steps[0].flags).toEqual([]);
+  });
+
+  it("точка прыгнула за тридцать километров, следующая — через четверть часа", async () => {
+    walk([3_000, "10:37"], [30, "10:39"], [30_000, "10:41"], [20, "10:55"], [20, "11:05"], [3_000, "11:09"]);
+    expect(await check()).toMatchObject({ ...clean, details: { visitDuration: 26 } });
+    expect((await day()).steps[0].flags).toEqual([]);
+  });
+
   it("два магазина подряд, по три минуты пути, — не подлог у обоих", async () => {
     shop(2, north(700)); plan(2, 2, at("10:45"));
     ping(north(0), at("10:35")); ping(north(200), at("10:38")); ping(north(700), at("10:41"));
@@ -237,6 +276,14 @@ describe("проверка визита: обман по-прежнему вид
     const r = await check();
     expect(r.isSuspicious).toBe(true);
     expect(r.reasons.join()).toContain("не дольше 4 мин");
+  });
+
+  it("проехал мимо туда, а через двадцать минут обратно — это не двадцать минут в магазине", async () => {
+    for (const [m, hhmm] of [[3_000, "10:37"], [100, "10:39"], [-2_500, "10:41"], [-2_600, "10:51"], [-2_500, "11:01"], [100, "11:03"], [3_000, "11:05"]] as const) ping(north(m), at(hhmm));
+    const r = await check();
+    expect(r.isSuspicious).toBe(true);
+    expect(r.reasons.join()).toContain("не дольше 4 мин");
+    expect((await day()).minutesInShops).toBe(0);
   });
 
   it("задним числом у магазина не оказаться: точка дня — та, что получена в этот день", async () => {

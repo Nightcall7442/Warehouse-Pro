@@ -4,7 +4,8 @@ import { agentLocations, users } from "@db/schema";
 import { ONLINE_MINUTES } from "@contracts/online";
 import { latitude, longitude } from "../lib/coords";
 import { momentUtc } from "../lib/date-range";
-import { cleanTrack, dayPoints } from "./visit-geo";
+import { dayPoints } from "./visit-geo";
+import { cleanTrack } from "./visit-stay";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Точки GPS: как их принимаем и как отдаём карте.

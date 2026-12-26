@@ -2,7 +2,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { agentLocations, dailyPlans, shops, users, visitReports } from "@db/schema";
 import { haversineKm, pathLengthKm } from "@contracts/geo";
 import { GEOFENCE_RADIUS, MIN_VISIT_DURATION } from "./anti-fraud";
-import { isAccurate, minutesBetween, minutesTogether, silentAt, staysNear, visitStay, type Stay, type TimedPoint } from "./visit-stay";
+import { cleanTrack, minutesBetween, minutesTogether, silentAt, staysNear, visitStay, type Stay } from "./visit-stay";
 import { dayEndUtc, dayStartUtc, onDate } from "../lib/date-range";
 import { businessDayEnd, businessDayStart } from "@contracts/business-time";
 
@@ -43,26 +43,11 @@ type Db = ReturnType<typeof import("../queries/connection").getDb>;
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /**
- * Быстрее этого между двумя точками человек не ездит.
- *
- * Одиночный выброс GPS уводит точку на десятки километров и возвращает
- * обратно. В пробеге это даёт лишние полсотни километров на ровном месте, и
- * именно так дневной пробег превращается в число, которому никто не верит.
- * 150 км/ч — с запасом на трассу; всё, что выше, — прыжок приёмника.
- */
-const MAX_SPEED_KMH = 150;
-
-/** Сколько следующих точек решают, кто соврал: прежняя точка или новая. */
-const WITNESSES = 10;
-
-/**
  * Больше точек за день не читаем. iPhone пишет точку каждые полсотни метров —
  * за день езды их больше двух тысяч, и прежний предел в две тысячи срезал
  * вечер: «закончил в 17:10», хотя человек ехал до семи.
  */
 const DAY_POINTS = 20_000;
-
-export type GeoPing = TimedPoint;
 
 export interface VisitStep {
   planId: number;
@@ -108,44 +93,6 @@ export interface GeoDay {
   mockedPings: number;
   /** Сколько визитов с замечаниями. */
   problems: number;
-}
-
-/**
- * Очистка следа.
- *
- * Два шага и оба нужны: сначала выбрасываем заведомо неточные точки, потом —
- * прыжки, до которых доехать было невозможно. Порядок важен: неточная точка
- * часто и есть прыжок, и убрав её первой, мы не оборвём нормальный след.
- */
-export function cleanTrack<T extends GeoPing & { accuracy?: number | null }>(raw: readonly T[]): T[] {
-  const byTime = [...raw].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const accurate = byTime.filter(p => isAccurate(p.accuracy));
-
-  const out: T[] = [];
-  for (let i = 0; i < accurate.length; i++) {
-    const p = accurate[i];
-    const prev = out[out.length - 1];
-    if (!prev || reachable(prev, p)) { out.push(p); continue; }
-    /*
-      Прыжок. Раньше виноватой всегда считалась новая точка — и если кривой
-      была ПЕРВАЯ (телефон проснулся с последним местом из другого города), за
-      ней выбрасывался весь день: одна точка из сотни. Кто соврал, говорят
-      следующие точки: с кем из двух они сходятся.
-    */
-    const next = accurate.slice(i + 1, i + 1 + WITNESSES);
-    if (next.filter(q => reachable(p, q)).length <= next.filter(q => reachable(prev, q)).length) continue;
-    // Прежних — одна-две, и дальше след идёт не от них: это они кривые. Больше
-    // — дорога (поезд быстрее 150 км/ч), её начало остаётся.
-    if (out.length <= 2) out.length = 0;
-    out.push(p);
-  }
-  return out;
-}
-
-/** Мог ли человек доехать от одной точки до другой. Две точки одной секундой — частая запись, а не прыжок. */
-function reachable(a: GeoPing, b: GeoPing): boolean {
-  const hours = (b.at.getTime() - a.at.getTime()) / 3_600_000;
-  return hours <= 0 || haversineKm(a.lat, a.lng, b.lat, b.lng) / hours <= MAX_SPEED_KMH;
 }
 
 /**
