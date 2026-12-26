@@ -1,3 +1,16 @@
+import { businessDaysAgo, businessDayStart } from "../contracts/business-time";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Дни засева — ташкентские, как «сегодня» на экранах и в запросах сервера.
+
+   Дни считались по часам машины, а на GitHub это UTC: с полуночи до пяти утра
+   по Ташкенту «сегодня» засева было вчера. Съёмка справки 27.12.2026 в 00:50
+   показала «На сегодня визитов нет» на «Плане» агента, мерчандайзера и
+   супервайзера, и с кадров пропали кнопки, о которых говорит текст.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
 /**
  * Дата «n дней назад, в hourOffset часов от восьми утра» — и никогда в
  * будущем. Засев — история, а не план: сегодняшний заказ, датированный
@@ -12,12 +25,22 @@
  * визитов нет» на «Моём дне» и «Плане».
  */
 export function daysAgo(n: number, hourOffset = 0, now = Date.now()): Date {
-  const d = new Date(now - n * 86_400_000);
-  d.setHours(8 + hourOffset, Math.floor(Math.random() * 60), 0, 0);
-  if (d.getTime() > now) {
-    d.setTime(Math.max(new Date(d).setHours(0, 0, 0, 0), now - (1 + Math.floor(Math.random() * 30)) * 60_000));
-  }
-  return d;
+  const midnight = businessDayStart(businessDaysAgo(n, now)).getTime();
+  const at = midnight + (8 + hourOffset) * HOUR + Math.floor(Math.random() * 60) * MINUTE;
+  return new Date(at <= now ? at : Math.max(midnight, now - (1 + Math.floor(Math.random() * 30)) * MINUTE));
+}
+
+/** Тот же день — для колонки DATE: драйвер пишет её по часам машины, и полдень не уедет ни на каких. */
+export function dayAgo(n: number, now = Date.now()): Date {
+  return new Date(`${businessDaysAgo(n, now)}T12:00:00`);
+}
+
+/**
+ * Воскресенья у засева выходные. Кроме сегодняшнего: съёмка справки в
+ * воскресенье давала «0 заказов» и пустой «Мой день» (04.10.2026).
+ */
+export function isDayOff(n: number, now = Date.now()): boolean {
+  return n > 0 && dayAgo(n, now).getDay() === 0;
 }
 
 /**
@@ -27,5 +50,5 @@ export function daysAgo(n: number, hourOffset = 0, now = Date.now()): Date {
  * и у курьера было то, чего ещё не случилось.
  */
 export function hoursAfter(base: Date, hours: number, now = Date.now()): Date {
-  return new Date(Math.min(now, base.getTime() + hours * 3_600_000));
+  return new Date(Math.min(now, base.getTime() + hours * HOUR));
 }

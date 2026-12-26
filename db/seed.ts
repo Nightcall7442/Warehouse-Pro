@@ -10,7 +10,7 @@ import { getDb } from "../api/queries/connection";
 import { and, eq, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import { hashPassword } from "../api/auth/password";
-import { daysAgo, hoursAfter } from "./seed-dates";
+import { dayAgo, daysAgo, hoursAfter, isDayOff } from "./seed-dates";
 import { assertSeedTarget, wipeAll } from "./seed-reset";
 import { seedToday } from "./seed-today";
 import { actualsForTargets } from "../api/services/sales-target-actuals";
@@ -446,10 +446,7 @@ async function seed() {
 
   const orderDays: number[] = [];
   for (let d = 0; d < 30; d++) {
-    const dow = new Date(Date.now() - d * 86_400_000).getDay();
-    // Сегодня — всегда рабочий: съёмка справки в воскресенье давала «0 заказов»
-    // и пустой «Мой день» (04.10.2026). Прошлые воскресенья — выходные.
-    if (dow === 0 && d > 0) continue;
+    if (isDayOff(d)) continue;
     const n = d === 0 ? 5 : 2 + Math.floor(rnd() * 3);
     for (let k = 0; k < n && orderDays.length < 90; k++) orderDays.push(d);
   }
@@ -656,7 +653,6 @@ async function seed() {
     чем лежит.
   */
   console.log("Creating expiring batches...");
-  const dayFromNow = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
   const batchDefs = [
     { code: "MLK-004", warehouseId: warehouseIds[0], qty: 120, days: 5, no: "K-0927" },
     { code: "MLK-002", warehouseId: warehouseIds[0], qty: 150, days: 9, no: "S-0921" },
@@ -669,7 +665,7 @@ async function seed() {
   for (const b of batchDefs) {
     const def = productDefs[idxOf(b.code)];
     const productId = productIds[idxOf(b.code)];
-    const expiresAt = dayFromNow(b.days);
+    const expiresAt = dayAgo(-b.days);
     const [br] = await db.insert(schema.stockBatches).values({
       tenantId, warehouseId: b.warehouseId, productId,
       batchNumber: b.no, expiresAt, batchKey: `${b.no}|${dayKey(expiresAt)}`,
@@ -685,7 +681,7 @@ async function seed() {
   // Уценка сметаны: −20 % до срока партии, выше закупки — её мог поставить и офис.
   await db.insert(schema.markdowns).values({
     tenantId, productId: productIds[idxOf("MLK-002")], batchId: batchIdOf.get("MLK-002")!,
-    price: "10800.00", endsOn: dayFromNow(9), createdBy: ceoId,
+    price: "10800.00", endsOn: dayAgo(-9), createdBy: ceoId,
   });
   console.log(`✓ ${batchDefs.length} batches, 1 markdown created\n`);
 
@@ -733,7 +729,7 @@ async function seed() {
       tollCost: toll.toFixed(2),
       otherCost: other.toFixed(2),
       totalExpense: (fuel + toll + other).toFixed(2),
-      arrivalDate: daysAgo(i),
+      arrivalDate: dayAgo(i),
       arrivalTime: "08:00",
       unloadingTime: i < 6 ? "09:30" : null,
       notes: i % 2 === 0 ? null : "Задержка на таможне",
@@ -772,13 +768,13 @@ async function seed() {
         costPrice: String(def.costPrice),
         sellingPrice: String(def.unitPrice),
         batchNumber: `P${String(2609 - i)}-${j + 1}`,
-        expiresAt: new Date(Date.now() + shelfDays * 86_400_000),
+        expiresAt: dayAgo(-shelfDays),
         condition: j % 3 === 0 ? "Повреждена упаковка" : "Норма",
         notes: null,
         createdAt: daysAgo(i),
       });
     }
-    seededArrivals.push({ id: arrivalId, status: arrivalStatus, sum: invoiceSum, date: daysAgo(i) });
+    seededArrivals.push({ id: arrivalId, status: arrivalStatus, sum: invoiceSum, date: dayAgo(i) });
   }
   console.log("✓ Arrivals created\n");
 
@@ -872,8 +868,7 @@ async function seed() {
     const own = shopDefs.map((sh, idx) => ({ ...sh, idx })).filter(sh => sh.agentId === agentId);
     if (own.length === 0) continue;
     for (let d = 0; d < 30; d++) {
-      const dow = new Date(Date.now() - d * 86_400_000).getDay();
-      if (dow === 0 && d > 0) continue; // сегодня — рабочий, как у заказов выше
+      if (isDayOff(d)) continue;
       const take = Math.min(own.length, 3 + Math.floor(rnd() * 3));
       const offset = Math.floor(rnd() * own.length);
       for (let k = 0; k < take; k++) {
@@ -886,7 +881,7 @@ async function seed() {
           tenantId,
           agentId,
           shopId: shopIds[shop.idx],
-          planDate: daysAgo(d),
+          planDate: dayAgo(d),
           status,
           visitedAt: status === "visited" ? daysAgo(d) : null,
           notes: status === "skipped" ? "Магазин закрыт" : null,
@@ -912,10 +907,9 @@ async function seed() {
     { userId: supervisorId, baseSalary: "3500000.00", commissionRate: "1.00", deliveryRate: "0.00", courierPayMode: "per_delivery", meal: "25000.00", travel: "15000.00" },
   ];
   let payCount = 0;
-  for (const back of [1, 0]) {
-    const now = new Date();
-    const first = new Date(now.getFullYear(), now.getMonth() - back, 1);
-    const last = new Date(now.getFullYear(), now.getMonth() - back + 1, 0);
+  const month = monthRange(new Date());
+  const before = monthRange(new Date(Date.parse(`${month.start}T00:00:00Z`) - 86_400_000));
+  for (const [terms, status] of [[before, "paid"], [month, "pending"]] as const) {
     for (const person of payPeople) {
       await db.insert(schema.commissions).values({
         tenantId,
@@ -927,9 +921,9 @@ async function seed() {
         mealAllowance: person.meal,
         travelAllowance: person.travel,
         periodType: "monthly",
-        periodStart: first,
-        periodEnd: last,
-        status: back ? "paid" : "pending",
+        periodStart: new Date(`${terms.start}T12:00:00`),
+        periodEnd: new Date(`${terms.end}T12:00:00`),
+        status,
       });
       payCount++;
     }
@@ -945,7 +939,6 @@ async function seed() {
     множителем: кто-то выполнит, кто-то отстаёт, как в жизни (ниже).
   */
   console.log("Creating monthly targets...");
-  const month = monthRange(new Date());
   const targetIds: Array<{ id: number; agentId: number }> = [];
   for (const agentId of allAgents) {
     const [r] = await db.insert(schema.salesTargets).values({

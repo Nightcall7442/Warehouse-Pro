@@ -61,10 +61,10 @@ const ACCOUNTS = {
    "ph=/…/"     — по placeholder
    "testid=x"   — data-testid
    "role=button:/…/" — по роли и имени
-   "css=…"      — селектор; суффикс " >> nth=N" — N-й.                          */
+   "css=…"      — селектор; суффикс " >> nth=N" — N-й, " >> nth=-1" — последний. */
 function loc(page, spec) {
   let nth = 0;
-  const m = /^(.*) >> nth=(\d+)$/.exec(spec);
+  const m = /^(.*) >> nth=(-?\d+)$/.exec(spec);
   if (m) { spec = m[1]; nth = Number(m[2]); }
   const rx = s => new RegExp(s.slice(1, s.lastIndexOf("/")), s.endsWith("/i") ? "i" : "");
   let l;
@@ -112,8 +112,11 @@ const WEB_SCENARIOS = {
       marks: [["print", "text=/^(Печать|Chop etish)$/"], ["done", T.doneNoPrint]], after: [["click", T.doneNoPrint], ["wait", 600]] },
     { name: "loading-lists", path: "/orders", do: [["click", T.lists], ["wait", 1500]],
       marks: [["pick", T.pick + " >> nth=0"], ["courier", "css=[role=dialog] [role=combobox] >> nth=0"]], after: [] },
-    { name: "picking", path: null, do: [["click", T.pick + " >> nth=0"], ["wait", 1500]],
-      marks: [["picked", "text=/^(Собрано|Yig'ildi)$/ >> nth=0"], ["confirm", T.confirmPick]] },
+    // Лист собран из первых двух заказов, и товаров в нём бывает больше, чем
+    // входит в окно: «Подтвердить сборку» уходила под край, а с ней выноски
+    // (27.12.2026). Поэтому снимок — с низом листа, метки — у последней строки.
+    { name: "picking", path: null, do: [["click", T.pick + " >> nth=0"], ["wait", 1500], ["scroll", T.confirmPick], ["wait", 400]],
+      marks: [["picked", "text=/^(Собрано|Yig'ildi)$/ >> nth=-1"], ["confirm", T.confirmPick]] },
     { name: "arrivals", path: "/arrivals", marks: [["new", T.newArrival + " >> nth=0"]] },
     /* Приход — страница с сеткой (25.09.2026): товары пачкой из «Товары в приход»,
        «Пришло» и «Закупка» столбцом. Засев даёт приходы всех трёх статусов. */
