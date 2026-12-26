@@ -7,11 +7,14 @@ import path from "node:path";
  *
  * Снимок в scripts/manual_content.py задаётся тройкой (kind, role, screen);
  * scripts/build_manual.py молча выбрасывает фигуру, если PNG нет. Так книга
- * теряла главы без единой ошибки. Здесь три стража:
+ * теряла главы без единой ошибки. Здесь четыре стража:
  *   · у каждой фигуры есть сценарий в scripts/screenshots.mjs для той же роли;
  *   · каждая выноска ссылается на метку — из сценария или screenshot-marks.json;
  *   · собранная книга docs/manual содержит картинку каждой фигуры на обоих
- *     языках — значит, CI на ветке docs/manual-* снял всё и пересобрал.
+ *     языках — значит, CI на ветке docs/manual-* снял всё и пересобрал;
+ *   · на картинке нарисованы все выноски фигуры. Метку, которой на экране не
+ *     нашлось, build_manual.py молча пропускает: 27.12.2026 «сегодня» засева
+ *     было пустым, и книга потеряла 22 выноски из 612 — заметили глазами.
  * Третий страж падает на коммите с новым содержанием, пока CI не пересоберёт
  * книгу, — так и задумано: содержание без картинок в main не попадает.
  */
@@ -68,6 +71,9 @@ const scenarios: Record<string, Record<string, Record<string, Set<string>>>> = {
   scenarios.mobile.agent.login = new Set(["email", "password", "submit"]);
 }
 
+/** Имя файла несёт набор выносок: один снимок в разных главах — разные картинки. */
+const imageOf = (f: Fig, lang: string) => `img/${f.kind}-${lang}-${f.role}-${f.screen}${f.callouts.length ? "-" + f.callouts.join("-") : ""}.webp`;
+
 describe("фигуры руководства обеспечены сценариями", () => {
   it("в книге есть фигуры, а в CI — сценарии", () => {
     expect(figs.length).toBeGreaterThan(100);
@@ -114,12 +120,25 @@ describe("фигуры руководства обеспечены сценар�
       const html = read(`docs/manual/manual.${lang}.html`);
       const missing: string[] = [];
       for (const f of figs) {
-        // Имя файла несёт набор выносок: один снимок в разных главах — разные картинки.
-        const img = `img/${f.kind}-${lang}-${f.role}-${f.screen}${f.callouts.length ? "-" + f.callouts.join("-") : ""}.webp`;
+        const img = imageOf(f, lang);
         if (!html.includes(`src='${img}'`) || !existsSync(path.join(ROOT, "docs/manual", img))) missing.push(img);
       }
       const uniq = [...new Set(missing)];
       expect(uniq, "в docs/manual нет снимков — дождитесь коммита CI «Руководство: пересобрано…» на ветке docs/manual-* или почините сценарий:\n" + uniq.join("\n")).toEqual([]);
+    });
+
+    it(`${lang}: на картинках нарисованы все выноски`, () => {
+      const html = read(`docs/manual/manual.${lang}.html`);
+      const lost: string[] = [];
+      for (const f of figs) {
+        const at = html.indexOf(`src='${imageOf(f, lang)}'`);
+        if (at < 0) continue; // картинки ещё нет — об этом говорит страж выше
+        const drawn = html.slice(at, html.indexOf("</figure>", at)).match(/<span class='n'>/g)?.length ?? 0;
+        // «Рано судить» и «Не дотягивают» в прогнозе — либо одно, либо другое: зависит от дня месяца.
+        const either = f.callouts.includes("early") && f.callouts.includes("lagging") ? 1 : 0;
+        if (drawn < f.callouts.length - either) lost.push(`${imageOf(f, lang)}: ${drawn} из ${f.callouts.length}`);
+      }
+      expect(lost, "на экране не нашлось того, о чём говорит текст, — проверьте засев и метки в scripts/screenshots.mjs:\n" + lost.join("\n")).toEqual([]);
     });
   }
 });
