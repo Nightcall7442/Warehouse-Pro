@@ -67,8 +67,8 @@ vi.mock("../queries/connection", () => ({ getDb: () => mockDb }));
 
 import { warehouseStock, stockMovements, arrivals, stockBatches, orderItems } from "@db/schema";
 
-/** Срок партии на стенде — через три дня от сегодня по календарю сервера. */
-const IN_THREE_DAYS = (() => { const d = new Date(); d.setDate(d.getDate() + 3); return dayKey(d); })();
+/** Срок партии на стенде — через три дня от сегодня по календарю сервера. Считается при чтении: взятый при загрузке файла, он в полночь укорачивался на день. */
+const inThreeDays = () => { const d = new Date(); d.setDate(d.getDate() + 3); return dayKey(d); };
 
 /** Сколько раз код сходил в базу (select … from). */
 let selects = 0;
@@ -96,7 +96,7 @@ function rowsFor(table: unknown, fields: Record<string, unknown> | undefined): u
   }
   if (table === stockBatches) {
     // План «Сроков»: партия через три дня, закупка 80, цена 100, продаж нет.
-    if (has("batchId") && has("productName")) return [{ batchId: 7, productId: 1, productName: "Сахар", productCode: "S-1", unit: "кг", unitPrice: "100.00", warehouseId: 1, warehouseName: "Основной", isDefault: 1, batchNumber: "L-1", expiresAt: IN_THREE_DAYS, quantity: "12.000", costPrice: "80.00" }];
+    if (has("batchId") && has("productName")) return [{ batchId: 7, productId: 1, productName: "Сахар", productCode: "S-1", unit: "кг", unitPrice: "100.00", warehouseId: 1, warehouseName: "Основной", isDefault: 1, batchNumber: "L-1", expiresAt: inThreeDays(), quantity: "12.000", costPrice: "80.00" }];
     return [{ batchId: 7, warehouseId: 1, batchNumber: "L-1", expiresAt: "2026-09-17", quantity: "4.000", receivedAt: "2026-09-01", daysLeft: 3 }];
   }
   return [];

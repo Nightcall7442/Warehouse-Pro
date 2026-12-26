@@ -586,7 +586,7 @@
    "picking": [
     [
      "need",
-     "text=/^(Нужно|Kerak)$/"
+     "text=/^(Нужно|Kerak)$/ >> nth=-1"
     ],
     [
      "short",

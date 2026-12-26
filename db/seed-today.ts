@@ -20,10 +20,11 @@
 import { readFileSync } from "node:fs";
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import * as schema from "./schema";
-import { daysAgo, hoursAfter } from "./seed-dates";
+import { dayAgo, daysAgo, hoursAfter, isDayOff } from "./seed-dates";
 import { onDate } from "../api/lib/date-range";
 import { dayKey, monthRange } from "../api/lib/period";
 import { labelFor } from "../api/services/audit-labels";
+import { roads } from "./seed-roads";
 
 type Db = ReturnType<typeof import("../api/queries/connection").getDb>;
 
@@ -52,7 +53,7 @@ function workday(n: number): number {
   let back = 0;
   for (let left = n; left > 0;) {
     back++;
-    if (new Date(Date.now() - back * DAY).getDay() !== 0) left--;
+    if (!isDayOff(back)) left--;
   }
   return back;
 }
@@ -291,14 +292,14 @@ async function merchandiser(db: Db, c: SeedContext) {
   const shelf = ["MLK-001", "BEV-001", "GRC-001", "SWE-001", "BRD-002"].map(c.product);
   const seen = ["Рядом выложена вода другой марки по 3 900", "Печенье стоит на нижней полке, попросили поднять", null, "Ценник на муку старый — заменили"];
   for (let back = 13; back >= 0; back--) {
-    if (back > 0 && new Date(Date.now() - back * DAY).getDay() === 0) continue;
+    if (isDayOff(back)) continue;
     const today = back === 0;
     for (let k = 0; k < (today ? 5 : 4); k++) {
       const shopId = c.shopIds[(back * 3 + k * 2) % 10];
       const status = today ? (k < 2 ? "visited" : "planned") : k === 3 && back % 4 === 1 ? "skipped" : "visited";
       const at = daysAgo(back, 1 + k);
       const [plan] = await db.insert(schema.dailyPlans).values({
-        tenantId: c.tenantId, agentId: c.merchandiserId, shopId, planDate: daysAgo(back), status,
+        tenantId: c.tenantId, agentId: c.merchandiserId, shopId, planDate: dayAgo(back), status,
         visitedAt: status === "visited" ? at : null, notes: status === "skipped" ? "Магазин закрыт" : null,
         createdBy: c.supervisorId, createdAt: daysAgo(back + 1), updatedAt: at,
       });
@@ -329,7 +330,7 @@ async function moreStops(db: Db, c: SeedContext) {
   const taken = new Set(mine.map(p => p.shopId));
   for (const shopId of c.shopIds.slice(0, 10).filter(id => !taken.has(id)).slice(0, 2)) {
     await db.insert(dailyPlans).values({
-      tenantId: c.tenantId, agentId: c.agentIds[0], shopId, planDate: daysAgo(0), status: "planned",
+      tenantId: c.tenantId, agentId: c.agentIds[0], shopId, planDate: dayAgo(0), status: "planned",
       createdBy: c.supervisorId, createdAt: daysAgo(1), updatedAt: daysAgo(0),
     });
   }
@@ -358,7 +359,7 @@ async function territories(db: Db, c: SeedContext) {
 
 /** Небольшие авансы этого месяца: вкладка «Выплаты» не пустая, а прибыль за месяц остаётся видна. */
 async function payouts(db: Db, c: SeedContext) {
-  const past = new Date().getDate() - 1;
+  const past = dayAgo(0).getDate() - 1;
   const list = [
     { userId: c.agentIds[0], amount: 500_000, back: 5, note: "На бензин и связь", confirmed: true },
     { userId: c.courierIds[0], amount: 300_000, back: 4, note: null, confirmed: true },
@@ -458,6 +459,7 @@ export async function seedToday(db: Db, c: SeedContext) {
   const stock = await warehouse(db, c);
   await merchandiser(db, c);
   await moreStops(db, c);
+  await roads(db, c);
   await payouts(db, c);
   const entries = await journal(db, c, { orders: made, paid, returned, stock });
   return { orders: 3, entries };

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { daysAgo } from "../../db/seed-dates";
+import { dayAgo, daysAgo, isDayOff } from "../../db/seed-dates";
+import { businessDay } from "@contracts/business-time";
 
 /**
  * «Сегодня» засева остаётся сегодня — в любой час прогона.
@@ -11,13 +12,19 @@ import { daysAgo } from "../../db/seed-dates";
  * уводил их во вчера: «Мой день» и «План» на кадрах — «На сегодня визитов
  * нет», при подписи лендинга «Точки на сегодня… Был — отметил».
  *
+ * 27.12.2026 то же вышло у справки в 00:50 по Ташкенту: дни засев считал по
+ * часам машины, а у GitHub они UTC, где было ещё вчера. Дни — ташкентские.
+ *
  * Нарочная поломка: в seed-dates.ts убери Math.max(…полночь…) — падает
  * «сразу после полуночи»; поставь откат вперёд (now + …) — «никогда в
- * будущем»; убери geolocation из контекста мобилки — последний.
+ * будущем»; считай день от Date.now() без сдвига — «до пяти утра»; верни
+ * в засев getDay() или planDate: daysAgo( — «засев берёт общие функции»;
+ * убери geolocation из контекста мобилки — последний.
  */
-const at = (h: number, m: number) => { const d = new Date(2026, 8, 25, h, m, 0, 0); return d.getTime(); };
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** Момент по ташкентским часам — на любой машине. */
+const at = (h: number, m: number, day = "2026-09-25") => Date.parse(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+05:00`);
+/** Число, которое драйвер запишет в колонку DATE: он берёт часы машины. */
+const written = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 describe("засев: сегодня — это сегодня", () => {
   it("сразу после полуночи сегодняшнее не уезжает во вчера", () => {
@@ -25,7 +32,7 @@ describe("засев: сегодня — это сегодня", () => {
       const now = at(0, minute);
       for (let i = 0; i < 50; i++) {
         const d = daysAgo(0, 0, now);
-        expect(sameDay(d, new Date(now)), `00:${minute} → ${d.toString()}`).toBe(true);
+        expect(businessDay(d), `00:${minute} → ${d.toString()}`).toBe("2026-09-25");
       }
     }
   });
@@ -40,17 +47,41 @@ describe("засев: сегодня — это сегодня", () => {
   it("днём сегодняшнее — утро этого дня, вчерашнее — утро вчера", () => {
     const now = at(14, 0);
     const today = daysAgo(0, 0, now);
-    expect(today.getHours()).toBe(8);
-    expect(sameDay(today, new Date(now))).toBe(true);
+    expect(today.getTime()).toBeGreaterThanOrEqual(at(8, 0));
+    expect(today.getTime()).toBeLessThan(at(9, 0));
     const y = daysAgo(1, 0, at(0, 10));
-    expect(y.getDate()).toBe(24);
-    expect(y.getHours()).toBe(8);
+    expect(y.getTime()).toBeGreaterThanOrEqual(at(8, 0, "2026-09-24"));
+    expect(y.getTime()).toBeLessThan(at(9, 0, "2026-09-24"));
   });
 
-  it("засев берёт общую функцию, а съёмка мобилки выдаёт геолокацию", () => {
-    const seed = readFileSync(join(process.cwd(), "db/seed.ts"), "utf-8");
-    expect(seed).toMatch(/import \{ daysAgo\b[^}]*\} from "\.\/seed-dates"/);
-    expect(seed).not.toMatch(/function daysAgo/);
+  it("до пяти утра по Ташкенту — тоже сегодня, хотя по UTC ещё вчера", () => {
+    for (const [h, m] of [[0, 0], [0, 50], [4, 59], [5, 0], [23, 59]] as const) {
+      const now = at(h, m, "2027-01-01");
+      expect(businessDay(daysAgo(0, 0, now)), `${h}:${m}`).toBe("2027-01-01");
+      expect(written(dayAgo(0, now)), `${h}:${m}`).toBe("2027-01-01");
+      expect(written(dayAgo(1, now)), `${h}:${m}`).toBe("2026-12-31");
+      expect(written(dayAgo(-9, now)), `${h}:${m}`).toBe("2027-01-10");
+    }
+  });
+
+  it("воскресенье — выходной, но не сегодняшнее", () => {
+    const now = at(0, 50, "2026-12-27"); // воскресенье
+    expect(isDayOff(0, now)).toBe(false);
+    expect([1, 2, 3, 4, 5, 6, 7].filter(n => isDayOff(n, now))).toEqual([7]);
+  });
+
+  it("засев берёт общие функции, а не часы машины", () => {
+    for (const file of ["db/seed.ts", "db/seed-today.ts"]) {
+      const seed = readFileSync(join(process.cwd(), file), "utf-8");
+      expect(seed, file).toMatch(/import \{[^}]*\bdaysAgo\b[^}]*\} from "\.\/seed-dates"/);
+      expect(seed, file).not.toMatch(/function daysAgo/);
+      // День недели, число и месяц — только от dayAgo и monthRange.
+      expect(seed.replace("dayAgo(0).getDate()", "").match(/\.[gs]et(Day|Date|Month|FullYear|Hours)\(/g), file).toBeNull();
+      expect(seed.match(/\b(planDate|arrivalDate|supplyDate|expiresAt): (daysAgo\(|new Date\(Date)/g), file).toBeNull();
+    }
+  });
+
+  it("съёмка мобилки выдаёт геолокацию", () => {
     const shots = readFileSync(join(process.cwd(), "scripts/screenshots.mjs"), "utf-8");
     const mobileCtx = shots.slice(shots.indexOf("async function shootMobile"));
     expect(mobileCtx).toMatch(/newContext\(\{[\s\S]*?geolocation: \{ latitude: [\d.]+, longitude: [\d.]+ \}, permissions: \["geolocation"\]/);

@@ -61,10 +61,10 @@ const ACCOUNTS = {
    "ph=/…/"     — по placeholder
    "testid=x"   — data-testid
    "role=button:/…/" — по роли и имени
-   "css=…"      — селектор; суффикс " >> nth=N" — N-й.                          */
+   "css=…"      — селектор; суффикс " >> nth=N" — N-й, " >> nth=-1" — последний. */
 function loc(page, spec) {
   let nth = 0;
-  const m = /^(.*) >> nth=(\d+)$/.exec(spec);
+  const m = /^(.*) >> nth=(-?\d+)$/.exec(spec);
   if (m) { spec = m[1]; nth = Number(m[2]); }
   const rx = s => new RegExp(s.slice(1, s.lastIndexOf("/")), s.endsWith("/i") ? "i" : "");
   let l;
@@ -92,6 +92,8 @@ const T = {
   newArrival: "role=button:/Новый приход|Yangi kelish/",
   month: "role=tab:/^(Месяц|Oy)$/",
   openOrder: "css=table tbody tr td >> nth=1",
+  // На карте — тот, у кого на сегодня есть обход: у остальных в карточке дня одни прочерки.
+  onRoute: "css=.rail-row:has(.rail-row-day:text-matches('^[0-9]+/[0-9]+')) >> nth=0",
   tab: name => `role=tab:/^(${name})/`, // вкладки «Склада» — role=tab, счётчик после подписи
 };
 
@@ -112,8 +114,11 @@ const WEB_SCENARIOS = {
       marks: [["print", "text=/^(Печать|Chop etish)$/"], ["done", T.doneNoPrint]], after: [["click", T.doneNoPrint], ["wait", 600]] },
     { name: "loading-lists", path: "/orders", do: [["click", T.lists], ["wait", 1500]],
       marks: [["pick", T.pick + " >> nth=0"], ["courier", "css=[role=dialog] [role=combobox] >> nth=0"]], after: [] },
-    { name: "picking", path: null, do: [["click", T.pick + " >> nth=0"], ["wait", 1500]],
-      marks: [["picked", "text=/^(Собрано|Yig'ildi)$/ >> nth=0"], ["confirm", T.confirmPick]] },
+    // Лист собран из первых двух заказов, и товаров в нём бывает больше, чем
+    // входит в окно: «Подтвердить сборку» уходила под край, а с ней выноски
+    // (27.12.2026). Поэтому снимок — с низом листа, метки — у последней строки.
+    { name: "picking", path: null, do: [["click", T.pick + " >> nth=0"], ["wait", 1500], ["scroll", T.confirmPick], ["wait", 400]],
+      marks: [["picked", "text=/^(Собрано|Yig'ildi)$/ >> nth=-1"], ["confirm", T.confirmPick]] },
     { name: "arrivals", path: "/arrivals", marks: [["new", T.newArrival + " >> nth=0"]] },
     /* Приход — страница с сеткой (25.09.2026): товары пачкой из «Товары в приход»,
        «Пришло» и «Закупка» столбцом. Засев даёт приходы всех трёх статусов. */
@@ -250,8 +255,8 @@ const WEB_SCENARIOS = {
     { name: "plans-month", path: "/supervisor/plans", do: [["click", T.month + " >> nth=0"], ["wait", 2000]] },
     { name: "kpi", path: "/agent/kpi" },
     { name: "plans-norms", path: "/supervisor/plans", do: [["click", "role=tab:/^(Нормы|Normalar)$/"], ["wait", 1500]], after: [] },
-    { name: "map-agent", path: "/supervisor", do: [["wait", 2500], ["click", "css=.rail-row >> nth=0"], ["wait", 2500]],
-      marks: [["agent", "css=.rail-row >> nth=0"], ["day", "css=.map-day"]], after: [] },
+    { name: "map-agent", path: "/supervisor", do: [["wait", 2500], ["click", T.onRoute], ["wait", 2500]],
+      marks: [["agent", T.onRoute], ["day", "css=.map-day"]], after: [] },
     { name: "shops", path: "/shops" },
     { name: "reports", path: "/reports" },
   ],
@@ -411,6 +416,8 @@ const MOBILE_SCENARIOS = {
    «Мой день», «План», профиль. Указатели — role=, testid= и css: боковое
    меню на телефоне спрятано, но в разметке есть и несёт те же слова
    («Магазины», «Уведомления»); text= нашёл бы первым его, невидимое. */
+/** Часы Ташкента: машина GitHub живёт по Гринвичу, и на снимках рабочий день начинался в четыре утра. */
+const ZONE = "Asia/Tashkent";
 const PWA_VIEW = {
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
   // Точка — Ургенч, как у мобилки: полевые роли шлют место раз в десять минут.
@@ -530,7 +537,7 @@ async function runScenarios(page, base, scenarios, dir, entry, kind, role, lang)
 async function shootWeb(browser, kind = "web", byRole = WEB_SCENARIOS, view = { viewport: { width: 1440, height: 1000 }, deviceScaleFactor: SHOT_SCALE }) {
   for (const lang of LANGS) {
     if (kind === "web") {
-      const ctx = await browser.newContext({ ...view, locale: lang === "uz" ? "uz" : "ru" });
+      const ctx = await browser.newContext({ ...view, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru" });
       await ctx.addInitScript(l => { try { localStorage.setItem("lang", l); } catch {} }, lang);
       const page = await ctx.newPage();
       await page.goto(`${WEB}/login`).catch(() => {});
@@ -544,7 +551,7 @@ async function shootWeb(browser, kind = "web", byRole = WEB_SCENARIOS, view = { 
     for (const [role, email] of Object.entries(ACCOUNTS)) {
       const scenarios = byRole[role];
       if (!scenarios) continue;
-      const ctx = await browser.newContext({ ...view, locale: lang === "uz" ? "uz" : "ru" });
+      const ctx = await browser.newContext({ ...view, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru" });
       await ctx.addInitScript(l => { try { localStorage.setItem("lang", l); } catch {} }, lang);
       const page = await ctx.newPage();
       try {
@@ -585,7 +592,7 @@ async function shootMobile(browser) {
       // а лендинг рядом подписывает кадр «Отмечен по GPS» (25.09.2026).
       // Точка — Ургенч, где стоят магазины засева.
       const ctx = await browser.newContext({
-        ...phone, locale: lang === "uz" ? "uz" : "ru",
+        ...phone, timezoneId: ZONE, locale: lang === "uz" ? "uz" : "ru",
         geolocation: { latitude: 41.5506, longitude: 60.6317 }, permissions: ["geolocation"],
       });
       // AsyncStorage в вебе — localStorage с тем же ключом, что и на телефоне.
