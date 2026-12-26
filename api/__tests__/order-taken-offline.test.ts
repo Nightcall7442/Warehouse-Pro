@@ -132,6 +132,28 @@ describe("повтор отправки", () => {
   });
 });
 
+describe("повтор, а прошлый заказ офис уже убрал", () => {
+  /*
+    Ответ потерялся, офис тем временем заказ отменил — например, приняв за
+    двойной. Повтор получал «создан»: магазин оставался без товара, и не знал
+    об этом никто. Второй заказ сервер сам не заводит: очередь приложения
+    повторяет без человека, и отменённое воскресало бы само.
+  */
+  type Edit = { update: (x: unknown) => { set: (v: object) => Promise<unknown> } };
+
+  it.each([
+    ["отменён", { status: "cancelled" }],
+    ["удалён", { deletedAt: new Date() }],
+  ])("%s — так и сказано, нового заказа нет", async (_what, change) => {
+    const first = await send();
+    expect(first).toMatchObject({ cancelled: false });
+    expect(await send(), "живой заказ назван отменённым").toMatchObject({ idempotent: true, cancelled: false });
+    await (db as Edit).update(t.orders).set(change);
+    expect(await send()).toMatchObject({ id: first.id, orderNumber: first.orderNumber, idempotent: true, held: false, cancelled: true });
+    expect(mem.rows(t.orders)).toHaveLength(1);
+  });
+});
+
 describe("порог скидки", () => {
   it.each([7, 7.000000000000001, "7.00"])("ровно порог (%s) — заказ идёт в работу", async (discount) => {
     expect(await send({ discount })).toMatchObject({ held: false });

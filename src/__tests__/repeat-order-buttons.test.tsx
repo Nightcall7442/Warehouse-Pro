@@ -73,6 +73,7 @@ vi.mock("@/providers/trpc", () => ({
   },
 }));
 vi.mock("@/hooks/useOrderCacheSync", () => ({ useInvalidateOrderCaches: () => () => {} }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1, role: "ceo" } }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ symbol: "UZS", fmt: (v: unknown) => String(v) }) }));
 vi.mock("@/lib/toast", () => ({ notify: { error: h.error, success: vi.fn(), info: h.info } }));
 vi.mock("@/components/PremiumSelect", async () => {

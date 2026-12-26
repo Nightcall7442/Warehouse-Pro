@@ -154,7 +154,7 @@ export default function AgentGps() {
           <div className="flex-1 min-w-0">
             <p style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-primary)", margin: 0 }}>{t("Авто-отправка", "Avto-yuborish")}</p>
             <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "2px 0 0" }}>
-              {t(`Раз в ${PING_MIN} ${plural(PING_MIN, "минуту", "минуты", "минут")}, пока приложение открыто`, `Ilova ochiq bo'lganda har ${PING_MIN} daqiqada`)}
+              {t(`Раз в ${PING_MIN} ${plural(PING_MIN, "минуту", "минуты", "минут")}, пока приложение открыто, и когда вы отмечаете визит`, `Ilova ochiq bo'lganda har ${PING_MIN} daqiqada va siz tashrifni belgilaganda`)}
             </p>
           </div>
         </div>

@@ -56,6 +56,9 @@ vi.mock("../../queries/connection", () => ({ getDb: () => current, getPool: () =
 const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 const FROM = dayAgo(29);
 const TO = dayAgo(0);
+/** Конец прошлого периода — здесь же, вместе с FROM: посчитанный внутри проверки,
+ *  он уезжал на день, когда прогон переходил через полночь. */
+const PREV_TO = dayAgo(30);
 
 describe.skipIf(!hasRealDb)("Карта продаж", () => {
   let db: ServiceDb;
@@ -140,7 +143,7 @@ describe.skipIf(!hasRealDb)("Карта продаж", () => {
     expect(m.totals.revenue + m.outside!.revenue).toBe(Math.round(pnl.revenue));
     expect(m.totals.prevRevenue).toBe(2_500);
     expect(m.from).toBe(FROM);
-    expect(m.prevTo).toBe(dayAgo(30));
+    expect(m.prevTo).toBe(PREV_TO);
   });
 
   it("состояния, районы и вердикты; уволенный агент — не агент; зона — первой", async () => {

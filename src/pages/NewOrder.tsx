@@ -1,25 +1,22 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { trpc } from "@/providers/trpc";
-import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
 import { notify } from "@/lib/toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useSendOrder } from "@/hooks/useSendOrder";
 import { useNavigate, useSearchParams, useLocation, Outlet, useOutletContext } from "react-router";
 import { useLang } from "@/i18n";
 import { ArrowRight, Check, ChevronUp, Loader2, ShoppingCart, WifiOff } from "lucide-react";
-import { savePendingOrder } from "./OfflineOrders.helpers";
 import { saveDraft, loadDraft, clearDraft, draftHasWork } from "./NewOrder.draft";
-import { loadCart, clearCart, cartToItems } from "@/lib/catalog-cart";
+import { loadCart, cartToItems } from "@/lib/catalog-cart";
 import { Steps, ShopSelector, ProductSelector, OrderReview } from "@/components/orders";
 import type { OrderItem, PaymentMethod } from "@/components/orders";
 import type { LastTimeHint } from "@/components/orders/ProductSelector";
 import { EMPTY_ITEM } from "@/components/orders";
 import { priceAt } from "@contracts/price-tiers";
-import { holdReasonText } from "@contracts/hold-reason";
 import { OverdueNotice } from "@/components/orders/OverdueNotice";
 import { useShopPrices } from "@/hooks/useOfflineCopy";
-import { errorText } from "@/lib/error-text";
 import { calcDiscount } from "@/lib/order-calculations";
 import { loadOfflineCopy } from "@/lib/offline-copy";
 import { plural } from "@/lib/plural";
@@ -190,7 +187,6 @@ export default function NewOrder() {
     const meLabel = lang === "uz" ? "siz" : "вы";
     return [{ id: user.id, name: `${user.name} (${meLabel})` }, ...others];
   }, [canAssign, agentList, user, lang]);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
   // Открыта ли панель корзины. Признак нужен только на мобильном, но живёт
   // здесь: кнопка-итог стоит в нижней строке этой страницы, а сама панель —
   // внутри ProductSelector, и общий родитель у них только этот.
@@ -360,35 +356,13 @@ export default function NewOrder() {
   */
   const { data: repeatDraft } = trpc.order.repeatDraft.useQuery({ shopId }, { enabled: shopId > 0 });
 
-  const invalidateOrderCaches = useInvalidateOrderCaches();
-  const createOrder = trpc.order.create.useMutation({
-    onSuccess: (created) => {
-      invalidateOrderCaches();
-      // Заказ ушёл — черновику конец. Иначе следующий заход на «Заказ»
-      // предложил бы продолжить только что отправленный.
-      if (user) clearDraft(user.id);
-      // И корзине каталога: её товары только что уехали этим заказом.
-      if (user && fromCart) clearCart(user.id);
-      /*
-        Ждёт офиса — и почему: скидка, просрочка или обе. Причину даёт сервер
-        (holdReason); без неё — как раньше, про скидку: старый ответ другой не знал.
-      */
-      if (created.held) {
-        const why = "holdReason" in created && created.holdReason
-          ? holdReasonText(created.holdReason, lang)
-          : t("скидка выше порога", "chegirma chegaradan yuqori");
-        notify.info(t(`Заказ оформлен и ждёт подтверждения офиса — ${why}`, `Buyurtma rasmiylashtirildi va ofis tasdig'ini kutmoqda — ${why}`));
-      }
-      else notify.success(t("Заказ создан!", "Buyurtma yaratildi!"));
-      const role = user?.role;
-      if (role === "ceo" || role === "operator" || role === "superadmin") {
-        navigate("/orders");
-      } else {
-        navigate("/agent");
-      }
-    },
-    onError: (e) => notify.error(errorText(e)),
-  });
+  const { send, sending } = useSendOrder(fromCart);
+
+  // Для панели снизу: корзину видно, не прокручивая список до конца.
+  const validItems = pricedItems.filter(i => i.productId > 0 && Number(i.quantity) > 0);
+  const cartSubtotal = validItems.reduce((s, i) => s + Number(i.unitPrice) * Number(i.quantity), 0);
+  const toPay = cartSubtotal - calcDiscount(discount, cartSubtotal);
+  const inOrder = t(`${validItems.length} ${plural(validItems.length, "товар", "товара", "товаров")}`, `${validItems.length} ta tovar`);
 
   const canNext = () => {
     if (step === 1) return shopId > 0;
@@ -399,11 +373,10 @@ export default function NewOrder() {
   const handleNext = () => {
     if (step < 3) { goToStep(step + 1); return; }
 
-    const payload = {
+    const order = {
       shopId,
       // Ноль означает «не выбирали» — тогда заказ за создающим, как и раньше.
       agentId: agentId > 0 ? agentId : (user?.id ?? 0),
-      idempotencyKey,
       items:   items
         .filter(i => i.productId > 0 && Number(i.quantity) > 0)
         .map(i => ({ productId: i.productId, quantity: i.quantity })),
@@ -417,57 +390,12 @@ export default function NewOrder() {
       */
       promisedDeliveryAt: promisedAt ? fromBizInput(promisedAt)?.toISOString() : undefined,
     };
-
-    if (!navigator.onLine) {
-      if (!user) {
-        notify.error(t("Сессия не найдена — войдите заново", "Sessiya topilmadi — qayta kiring"));
-        return;
-      }
-      // Владелец записи. Без него запись увидит и отправит следующий, кто
-      // войдёт на этом же компьютере, — а сервер поставит агентом его.
-      /*
-        Сумму кладём отдельным полем.
-
-        В payload.items у позиции только productId и quantity — столько и надо
-        серверу. Экран «Офлайн» считал по ним сумму как unitPrice × quantity и
-        получал «не число сум» у КАЖДОГО сохранённого заказа: цены в записи
-        нет. Агент не видел, на сколько заказ, — а это первое, что он хочет
-        знать про то, что ещё не ушло.
-      */
-      const offlineTotal = pricedItems
-        .filter(i => i.productId > 0 && Number(i.quantity) > 0)
-        .reduce((sum, i) => sum + Number(i.unitPrice) * Number(i.quantity), 0);
-
-      savePendingOrder({ ...payload, shopName, paymentMethod, total: offlineTotal }, user.id)
-        .then(() => {
-          // Заказ лёг в очередь — он больше не черновик.
-          clearDraft(user.id);
-          // И корзине конец: полная корзина говорит агенту «заказ не ушёл»,
-          // он сохраняет его ещё раз, и при связи уезжают два.
-          if (fromCart) clearCart(user.id);
-          notify.success(t("Заказ сохранён офлайн", "Buyurtma oflayn saqlandi"));
-          const role = user?.role;
-          if (role === "ceo" || role === "operator" || role === "superadmin") {
-            navigate("/orders");
-          } else {
-            navigate("/agent");
-          }
-        })
-        .catch(() => notify.error(t("Ошибка сохранения", "Saqlashda xato")));
-      return;
-    }
-
-    createOrder.mutate(payload);
+    // Сумма — рядом с заказом, а не в нём: цен в позициях нет, и экран «Офлайн»
+    // считал по ним «не число сум» — первое, что агент там хочет увидеть.
+    send(order, { shopName, total: toPay });
   };
 
   const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
-
-  // Для панели снизу: сколько позиций и на какую сумму, чтобы корзину было
-  // видно, не прокручивая список до конца.
-  const validItems = pricedItems.filter(i => i.productId > 0 && Number(i.quantity) > 0);
-  const cartSubtotal = validItems.reduce((s, i) => s + Number(i.unitPrice) * Number(i.quantity), 0);
-  const toPay = cartSubtotal - calcDiscount(discount, cartSubtotal);
-  const inOrder = t(`${validItems.length} ${plural(validItems.length, "товар", "товара", "товаров")}`, `${validItems.length} ta tovar`);
 
   /*
     Одна главная кнопка на экран. На телефоне она в панели над вкладками, на
@@ -477,8 +405,8 @@ export default function NewOrder() {
   const isPhone = useIsMobile();
   const nextInCart = step === 2 && !isPhone;
   const next = (
-    <button type="button" data-testid="order-next" className="neo-btn-primary order-next" onClick={handleNext} disabled={!canNext() || createOrder.isPending}>
-      {createOrder.isPending
+    <button type="button" data-testid="order-next" className="neo-btn-primary order-next" onClick={handleNext} disabled={!canNext() || sending}>
+      {sending
         ? <><Loader2 size={17} className="animate-spin" />{t("Отправка…", "Yuborilmoqda…")}</>
         : step === 3
         ? <><Check size={18} />{t(isOffline ? "Сохранить офлайн" : "Подтвердить заказ",

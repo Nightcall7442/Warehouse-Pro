@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login } from "./harness";
+import { login, trpcQuery } from "./harness";
 
 /**
  * Телефон: 390×844, как iPhone у директора.
@@ -54,6 +54,38 @@ test.describe("телефон", () => {
     await page.getByTestId("catalog-checkout").click();
     await expect(page).toHaveURL(/\/orders\/new\?fromCart=1/);
   });
+
+  /*
+    Весь путь заказа пальцем, от первой кнопки главной до строки на сервере.
+    Владелец 25.12.2026: «агенты не могут брать заказы» — и директор тоже.
+    Мастер проверялся только на большом экране и сразу с выбранным магазином.
+  */
+  for (const [role, button] of [["agent", "agent-new-order"], ["ceo", "oversight-new-order"]] as const) {
+    test(`заказ с главной телефона: ${role}`, async ({ page }) => {
+      await login(page, role);
+      const newest = async () => (await trpcQuery<{ data: Array<{ id: number }> }>(page, "order.list", { page: 1, pageSize: 1 })).data[0]?.id ?? 0;
+      const [me, before] = [await trpcQuery<{ id: number }>(page, "auth.me"), await newest()];
+      const next = page.getByTestId("order-next");
+
+      await page.getByTestId(button).tap();
+      const shop = page.locator(".shop-pick").first();
+      const name = await shop.locator("b").innerText();
+      await shop.tap();
+      await next.tap(); // магазин → товары
+      await page.getByTestId(/^product-add-\d+$/).and(page.locator(":enabled")).first().tap();
+      await next.tap(); // товары → проверка
+      expect(await sidewaysOverflow(page), "проверка заказа шире экрана").toBeLessThanOrEqual(0);
+      await next.tap(); // подтвердить
+      await page.waitForURL(url => !url.pathname.startsWith("/orders/new"), { timeout: 20_000 });
+
+      const id = await newest();
+      expect(id, "заказ до сервера не дошёл").toBeGreaterThan(before);
+      const order = await trpcQuery<{ agentId: number; shop?: { name: string }; shopName?: string; items: unknown[] }>(page, "order.getById", { id });
+      expect(order.agentId, "продажа не за тем, кто оформил").toBe(me.id);
+      expect(order.shop?.name ?? order.shopName).toBe(name);
+      expect(order.items).toHaveLength(1);
+    });
+  }
 
   test("шапка лендинга: «Ру/Uz» и меню — цели в 44 точки и нажимаются", async ({ page }) => {
     // 25.09.2026: «в браузере телефона эти кнопки не нажимаются, особенно в

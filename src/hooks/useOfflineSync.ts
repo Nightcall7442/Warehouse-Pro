@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/hooks/useAuth";
 import { useInvalidateOrderCaches } from "@/hooks/useOrderCacheSync";
-import { getPendingOrders, deletePendingOrder, recordPendingFailure } from "@/pages/OfflineOrders.helpers";
+import { getPendingOrders, deletePendingOrder, onQueueChange, recordPendingFailure } from "@/pages/OfflineOrders.helpers";
 import type { PaymentMethod } from "@/components/orders";
 import { uiText } from "@/lib/ui-text";
 
@@ -61,6 +61,49 @@ export function serverAnswered(error: unknown): boolean {
   return Boolean(code) && code !== "SERVICE_UNAVAILABLE";
 }
 
+/** Сессия закончилась или запросов слишком много — тоже не отказ по заказу: после входа уйдёт. */
+function notAboutOrder(error: unknown): boolean {
+  const code = (error as { data?: { code?: string } })?.data?.code;
+  return !serverAnswered(error) || code === "UNAUTHORIZED" || code === "TOO_MANY_REQUESTS";
+}
+
+/**
+ * Запись очереди → заказ для сервера.
+ *
+ * Поля перечислены руками, и забытое пропадает молча: заказ уйдёт, а обещание,
+ * названное магазину, до системы не доедет. Так и было у кнопки «Отправить» на
+ * экране «Офлайн»: свой список, без срока и без времени записи. Список один на
+ * всех; что он полон, стережёт offline-queue-carries-every-field.
+ */
+export function queuedOrder(order: Record<string, unknown>, userId: number) {
+  return {
+    shopId:   order.shopId as number,
+    agentId:  (order.agentId as number) ?? userId,
+    items:    order.items as Array<{ productId: number; quantity: string | number }>,
+    notes:    order.notes as string | undefined,
+    discount: order.discount as string | number | undefined,
+    paymentMethod: toPaymentMethod(order.paymentMethod),
+    promisedDeliveryAt: (order.promisedDeliveryAt as string | undefined) || undefined,
+    // Когда заказ записали: иначе вечерний заказ стал бы завтрашним.
+    recordedAt: (order.savedAt as string | undefined) || undefined,
+    // Ключ повторной отправки берётся сохранённый: без него повтор
+    // после обрыва на полпути завёл бы второй такой же заказ.
+    idempotencyKey: (order.idempotencyKey as string) || crypto.randomUUID(),
+  };
+}
+
+/** Проход один на вкладку: хук живёт и в оболочке, и на экране «Офлайн». */
+const running = { current: false };
+/** Значок связи горит, а запрос не доезжает — события «связь появилась» не будет. */
+export const RETRY_MS = 60_000;
+/** Сервер молчит — проход не ждёт минутами, пока сдастся браузер, а кончается. Повторить не страшно: ключ прежний. */
+export const SILENCE_MS = 30_000;
+function orSilence<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const silence = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("нет ответа")), SILENCE_MS); });
+  return Promise.race([answer, silence]).finally(() => clearTimeout(timer));
+}
+
 function reasonOf(error: unknown): string {
   const message = (error as { message?: string })?.message;
   return message && message.length < 300 ? message : uiText("Сервер отклонил заказ", "Server buyurtmani rad etdi");
@@ -89,11 +132,6 @@ export function useOfflineSync(): OfflineSync {
   const [pending, setPending] = useState<Pending[]>([]);
   const [syncing, setSyncing] = useState(false);
 
-  // Запрет на два одновременных прохода. Признак в состоянии для этого не
-  // годится: он обновляется к следующей отрисовке, а второй вызов может
-  // прийти раньше — от события связи, пока первый ещё идёт.
-  const running = useRef(false);
-
   useEffect(() => {
     const goOnline  = () => setOnline(true);
     const goOffline = () => setOnline(false);
@@ -116,6 +154,9 @@ export function useOfflineSync(): OfflineSync {
     }
   }, [user]);
 
+  // Запрет на два одновременных прохода. Признак в состоянии для этого не
+  // годится: он обновляется к следующей отрисовке, а второй вызов может
+  // прийти раньше — от события связи, пока первый ещё идёт.
   const syncAll = useCallback(async () => {
     if (running.current || !navigator.onLine || !user) return { synced: 0, failed: 0 };
     running.current = true;
@@ -129,33 +170,12 @@ export function useOfflineSync(): OfflineSync {
 
       for (const order of queue) {
         try {
-          await createOrder.mutateAsync({
-            shopId:   order.shopId as number,
-            agentId:  (order.agentId as number) ?? user.id,
-            items:    order.items as Array<{ productId: number; quantity: string | number }>,
-            notes:    order.notes as string | undefined,
-            discount: order.discount as string | number | undefined,
-            paymentMethod: toPaymentMethod(order.paymentMethod),
-            /*
-              Обещанный срок едет вместе с заказом.
-
-              Здесь поля перечислены руками, и забытое поле пропадает молча:
-              заказ уйдёт, а обещание, названное магазину, до системы не
-              доедет — и никто этого не заметит. На это есть страж
-              offline-queue-carries-every-field.
-            */
-            promisedDeliveryAt: (order.promisedDeliveryAt as string | undefined) || undefined,
-            // Когда заказ записали: иначе вечерний заказ стал бы завтрашним.
-            recordedAt: (order.savedAt as string | undefined) || undefined,
-            // Ключ повторной отправки берётся сохранённый: без него повтор
-            // после обрыва на полпути завёл бы второй такой же заказ.
-            idempotencyKey: (order.idempotencyKey as string) || crypto.randomUUID(),
-          });
+          await orSilence(createOrder.mutateAsync(queuedOrder(order, user.id)));
           await deletePendingOrder(order.localId);
           synced++;
         } catch (e) {
           failed++;
-          if (!serverAnswered(e)) break; // связь оборвалась — дальше по очереди то же самое
+          if (notAboutOrder(e)) break; // связь оборвалась — дальше по очереди то же самое
           // Ответ пришёл: засчитываем попытку. Набралось достаточно —
           // заказ уходит из автоматической очереди человеку на глаза.
           await recordPendingFailure(order.localId, reasonOf(e));
@@ -172,7 +192,8 @@ export function useOfflineSync(): OfflineSync {
   }, [user, createOrder, reload, invalidateOrderCaches]);
 
   /*
-    Первое чтение очереди из базы браузера.
+    Первое чтение очереди из базы браузера — и каждое изменение после него:
+    заказ, сохранённый без связи уже после запуска, иначе лежал бы незамеченным.
 
     Правило про setState в эффекте снимается осознанно: это и есть чтение из
     внешней системы, ради которого эффекты существуют. Синхронного вызова тут
@@ -180,7 +201,7 @@ export function useOfflineSync(): OfflineSync {
     правило разбирает вызов статически и цепочку не прослеживает.
   */
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void reload(); return onQueueChange(() => void reload()); }, [reload]);
 
   /*
     Отправка при появлении связи.
@@ -195,7 +216,14 @@ export function useOfflineSync(): OfflineSync {
   useEffect(() => { syncRef.current = syncAll; }, [syncAll]);
 
   useEffect(() => {
-    if (online && pending.length > 0) void syncRef.current();
+    if (!online || pending.length === 0) return;
+    const send = () => void syncRef.current();
+    send();
+    const again = setInterval(send, RETRY_MS);
+    // Телефон достали из кармана — сразу, не дожидаясь минуты.
+    const back = () => { if (!document.hidden) send(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(again); document.removeEventListener("visibilitychange", back); };
   }, [online, pending.length]);
 
   return { online, pending, syncing, syncAll, reload };

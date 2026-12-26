@@ -9,6 +9,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/hooks/useCurrency";
+import { pingNow } from "@/hooks/useLocationPing";
 import { notify } from "@/lib/toast";
 import { tintInk } from "@/lib/color-mix";
 import { compactNumber } from "@/lib/compact-number";
@@ -61,6 +62,7 @@ export function useVisitPhoto() {
 
   const save = trpc.agent.saveVisitPhoto.useMutation({
     onSuccess: () => {
+      pingNow();
       utils.agent.getPlans.invalidate();
       utils.salesTarget.myQuota.invalidate();
       notify.success(t("Визит отмечен с фото", "Tashrif foto bilan belgilandi"));
@@ -213,7 +215,7 @@ export function PhonePlan() {
   const isToday = dayStr === bizToday();
   const { data: plans, isLoading, isError, refetch } = trpc.agent.getPlans.useQuery({ date: dayStr });
   const update = trpc.agent.updatePlanStatus.useMutation({
-    onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
+    onSuccess: (_r, v) => { if (v.status === "visited") pingNow(); utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
     // Отметка не должна пропадать молча: агент жмёт ещё раз и бросает.
     onError: e => notify.error(t(`Отметка не сохранена: ${errorText(e)}`, `Belgi saqlanmadi: ${errorText(e)}`)),
   });

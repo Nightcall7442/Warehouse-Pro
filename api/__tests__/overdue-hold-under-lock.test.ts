@@ -52,7 +52,7 @@ describe("просрочка под замком магазина", () => {
 
   it("веб-очередь без связи: «ждёт офиса» — успех, заказ уходит из очереди", () => {
     const sync = read("src/hooks/useOfflineSync.ts");
-    const call = sync.indexOf("await createOrder.mutateAsync({");
+    const call = sync.indexOf("createOrder.mutateAsync(queuedOrder(");
     const drop = sync.indexOf("await deletePendingOrder(order.localId);", call);
     expect(call).toBeGreaterThan(0);
     expect(drop).toBeGreaterThan(call);

@@ -4,7 +4,7 @@ import { trpc } from "@/providers/trpc";
 import { useNavigate } from "react-router";
 import { notify } from "@/lib/toast";
 import { useLang } from "@/i18n";
-import { AlertCircle, ChevronRight, Loader2, MapPin, Phone, Plus, PlusCircle, Search, Store } from "lucide-react";
+import { AlertCircle, ChevronRight, MapPin, Phone, Plus, PlusCircle, Search, Store } from "lucide-react";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useAuth } from "@/hooks/useAuth";
 import { useOfflineCopy } from "@/hooks/useOfflineCopy";
@@ -16,6 +16,7 @@ import { PageHead } from "@/components/PageHead";
 import { plural } from "@/lib/plural";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ShopBrowser } from "@/components/phone/ShopBrowser";
+import { ShopPointButton, type ShopPoint } from "@/components/shops/ShopPointButton";
 import { useRenderWindow } from "@/hooks/useRenderWindow";
 import { ShopLightDot } from "@/components/shops/ShopLight";
 import { useShopLights } from "@/components/shops/shop-light-ui";
@@ -31,8 +32,7 @@ function AddShopModal({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({
     name: "", ownerName: "", phone: "", address: "", city: "", district: "", notes: "",
   });
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsCoords, setGpsCoords] = useState<{ lat: string; lng: string } | null>(null);
+  const [point, setPoint] = useState<ShopPoint | null>(null);
 
   const createMutation = trpc.agent.createShop.useMutation({
     onSuccess: () => {
@@ -43,34 +43,18 @@ function AddShopModal({ onClose }: { onClose: () => void }) {
     onError: (e) => notify.error(errorText(e)),
   });
 
-  const captureGps = () => {
-    if (!navigator.geolocation) { notify.error(t("GPS недоступен", "GPS mavjud emas")); return; }
-    setGpsLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsCoords({
-          lat: pos.coords.latitude.toFixed(8),
-          lng: pos.coords.longitude.toFixed(8),
-        });
-        setGpsLoading(false);
-        notify.success(t("GPS определён", "GPS aniqlandi"));
-      },
-      () => { notify.error(t("Не удалось определить GPS", "GPS aniqlanmadi")); setGpsLoading(false); }
-    );
-  };
-
   const handleSave = () => {
     if (!form.name.trim()) { notify.error(t("Введите название", "Nom kiriting")); return; }
     createMutation.mutate({
       ...form,
-      gpsLat: gpsCoords?.lat,
-      gpsLng: gpsCoords?.lng,
+      gpsLat: point?.lat,
+      gpsLng: point?.lng,
     });
   };
 
   // Окно с работой не закрывается промахом мимо панели: восемь полей и GPS
   // стирались одним неточным касанием.
-  const dirty = Object.values(form).some(v => v.trim() !== "") || gpsCoords !== null;
+  const dirty = Object.values(form).some(v => v.trim() !== "") || point !== null;
 
   return (
     <AppModal
@@ -141,12 +125,7 @@ function AddShopModal({ onClose }: { onClose: () => void }) {
             onChange={e => setForm({ ...form, district: e.target.value })}
           />
         </label>
-        <button type="button" onClick={captureGps} disabled={gpsLoading} className="row-btn row-btn-tall" style={{ gridColumn: "1 / -1" }}>
-          {gpsLoading
-            ? <Loader2 size={16} className="animate-spin" />
-            : <MapPin size={16} className={gpsCoords ? "text-success" : ""} />}
-          {gpsCoords ? `GPS: ${gpsCoords.lat}, ${gpsCoords.lng}` : t("Определить GPS", "GPS aniqlash")}
-        </button>
+        <ShopPointButton point={point} onTake={setPoint} />
         <label className="field" data-wide="">
           <span>{t("Заметки", "Eslatmalar")}</span>
           <textarea

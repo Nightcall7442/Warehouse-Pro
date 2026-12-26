@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { bizToday, format } from "@/lib/business-time";
-import { AlertCircle, TrendingDown, TrendingUp, PieChart, MapPin, Calendar, ShoppingBag, User, Clipboard, Banknote, Wallet, ChartLine, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { AlertCircle, TrendingDown, TrendingUp, PieChart, MapPin, Calendar, ShoppingBag, User, Clipboard, Banknote, Wallet, ChartLine, ArrowUpRight, ArrowDownRight, Plus } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -15,7 +15,7 @@ import { WeekBars } from "@/components/home/bars";
 import { ExpiryHomeCard } from "@/components/warehouse/ExpiryHomeCard";
 import { useExpiryHome, EXPIRY_ALERT_TYPES } from "@/components/warehouse/use-expiry-home";
 import {
-  ListCard, ListRow, SectionHead, Tile, CtaTile, EmptyState, HomeGreeting, Segmented, Donut,
+  ListCard, ListRow, SectionHead, Tile, EmptyState, HomeGreeting, Segmented, Donut,
 } from "./kit";
 import { CARD, orderTone, orderStatusWord } from "./tones";
 import { PlanForecastCompact } from "@/components/plans/PlanForecast";
@@ -25,12 +25,15 @@ import { formatPct } from "@/lib/format";
 
 /*
   Главная надзорных ролей на телефоне — SupervisorHome мобилки v8
-  (Warehouse-Pro-Mobile, app/(tabs)/index.tsx): подсказки → долги магазинов
-  → динамика продаж → статусы заказов → быстрые действия («Трекинг» —
-  главное действие) → последние заказы.
+  (Warehouse-Pro-Mobile, app/(tabs)/index.tsx): сегодня → «Новый заказ» →
+  подсказки → долги магазинов → динамика продаж → статусы заказов → быстрые
+  действия → последние заказы.
 
   Владелец, 25.09.2026: «все сделай абсолютно». Настольная главная директора
   остаётся для большого экрана; на телефоне рисуется эта.
+
+  Владелец, 25.12.2026: заказы с телефона берёт и директор. Здесь «Нового
+  заказа» не было («это работа агента»), и дорога к нему шла через меню.
 
   Запросы те же, что у мобилки и у настольной главной: dashboard.trends /
   statusBreakdown / activity (директор и супервайзер), shop.receivablesAging,
@@ -112,6 +115,12 @@ export function OversightHome() {
           </div>
         </section>
       )}
+
+      {/* Мастер, а не окно быстрого заказа с «Заказов»: он свёрстан под телефон и спрашивает, кому засчитать продажу. */}
+      <button type="button" className="home-order" onClick={() => navigate("/orders/new")} data-testid="oversight-new-order">
+        <Plus size={22} strokeWidth={2.2} />
+        {t("Новый заказ", "Yangi buyurtma")}
+      </button>
 
       {/* ── Подсказки: лента вбок; сверху — о чём речь, снизу — что случилось ── */}
       {alerts && alerts.length > 0 && (
@@ -204,10 +213,10 @@ export function OversightHome() {
         </div>
       </section>
 
-      {/* ── Быстрые действия: без «нового заказа» — это работа агента ── */}
+      {/* ── Быстрые действия. Главное действие экрана — «Новый заказ» выше, оно одно ── */}
       <div className="space-y-3">
         <div className="flex gap-3">
-          <CtaTile icon={MapPin} label={t("Трекинг", "Kuzatuv")} onClick={() => navigate("/supervisor")} testId="oversight-tracking" />
+          <Tile big icon={MapPin} label={t("Трекинг", "Kuzatuv")} tint="var(--color-success-text)" onClick={() => navigate("/supervisor")} />
           <Tile big icon={Calendar} label={t("Планы", "Rejalar")} tint="var(--color-primary-text)" onClick={() => navigate("/supervisor/plans")} />
         </div>
         <div className="flex gap-3">

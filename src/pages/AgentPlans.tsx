@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useLang } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { pingNow } from "@/hooks/useLocationPing";
 import { trpc } from "@/providers/trpc";
 import { addDays, subDays } from "date-fns";
 import { bizNow, bizToday, format } from "@/lib/business-time";
@@ -43,7 +44,7 @@ function DesktopAgentPlans() {
   const { data: plans, isLoading, isError, refetch } = trpc.agent.getPlans.useQuery({ date: dateStr });
   const utils  = trpc.useUtils();
   const update = trpc.agent.updatePlanStatus.useMutation({
-    onSuccess: () => { utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
+    onSuccess: (_r, v) => { if (v.status === "visited") pingNow(); utils.agent.getPlans.invalidate(); utils.salesTarget.myQuota.invalidate(); },
     // Отметка не должна пропадать молча — как и в «Плане» телефона.
     onError: e => notify.error(t(`Отметка не сохранена: ${errorText(e)}`, `Belgi saqlanmadi: ${errorText(e)}`)),
   });
