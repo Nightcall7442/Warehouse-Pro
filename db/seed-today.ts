@@ -24,6 +24,7 @@ import { dayAgo, daysAgo, hoursAfter, isDayOff } from "./seed-dates";
 import { onDate } from "../api/lib/date-range";
 import { dayKey, monthRange } from "../api/lib/period";
 import { labelFor } from "../api/services/audit-labels";
+import { roads } from "./seed-roads";
 
 type Db = ReturnType<typeof import("../api/queries/connection").getDb>;
 
@@ -458,6 +459,7 @@ export async function seedToday(db: Db, c: SeedContext) {
   const stock = await warehouse(db, c);
   await merchandiser(db, c);
   await moreStops(db, c);
+  await roads(db, c);
   await payouts(db, c);
   const entries = await journal(db, c, { orders: made, paid, returned, stock });
   return { orders: 3, entries };

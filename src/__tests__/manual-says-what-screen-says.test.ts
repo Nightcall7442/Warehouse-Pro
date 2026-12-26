@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { ONLINE_MINUTES } from "@contracts/online";
 
 /**
  * Справка называет то, что на экране, — слово в слово.
@@ -33,6 +34,14 @@ describe("справка и экраны", () => {
     const editor = read("src/pages/ArrivalEditor.tsx");
     for (const l of ruLabels) expect(editor, `в редакторе нет подписи «${l}»`).toContain(`t("${l}", "`);
     for (const l of uzLabels) expect(editor, `в редакторе нет подписи «${l}»`).toContain(`, "${l}")`);
+  });
+
+  // Программа считает «на связи» пятнадцать минут, а таблица ещё три дня говорила «за последние 10».
+  it("«На связи» и «Были раньше»: минуты в таблице — те же, что у карты", () => {
+    const row = (name: string) => lines.find(l => l.includes(`[T("«${name}» (`)) ?? "";
+    expect(row("На связи")).toContain(`T("Сигнал за последние ${ONLINE_MINUTES} минут", "Oxirgi ${ONLINE_MINUTES} daqiqada signal bor")`);
+    expect(row("Были раньше")).toContain(`больше ${ONLINE_MINUTES} минут назад`);
+    expect(row("Были раньше")).toContain(`lekin ${ONLINE_MINUTES} daqiqadan oldin`);
   });
 
   it("«Нормы» супервайзера сняты с нормами — и описаны с нормами", () => {

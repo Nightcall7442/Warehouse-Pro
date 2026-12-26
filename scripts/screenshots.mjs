@@ -92,6 +92,8 @@ const T = {
   newArrival: "role=button:/Новый приход|Yangi kelish/",
   month: "role=tab:/^(Месяц|Oy)$/",
   openOrder: "css=table tbody tr td >> nth=1",
+  // На карте — тот, у кого на сегодня есть обход: у остальных в карточке дня одни прочерки.
+  onRoute: "css=.rail-row:has(.rail-row-day:text-matches('^[0-9]+/[0-9]+')) >> nth=0",
   tab: name => `role=tab:/^(${name})/`, // вкладки «Склада» — role=tab, счётчик после подписи
 };
 
@@ -253,8 +255,8 @@ const WEB_SCENARIOS = {
     { name: "plans-month", path: "/supervisor/plans", do: [["click", T.month + " >> nth=0"], ["wait", 2000]] },
     { name: "kpi", path: "/agent/kpi" },
     { name: "plans-norms", path: "/supervisor/plans", do: [["click", "role=tab:/^(Нормы|Normalar)$/"], ["wait", 1500]], after: [] },
-    { name: "map-agent", path: "/supervisor", do: [["wait", 2500], ["click", "css=.rail-row >> nth=0"], ["wait", 2500]],
-      marks: [["agent", "css=.rail-row >> nth=0"], ["day", "css=.map-day"]], after: [] },
+    { name: "map-agent", path: "/supervisor", do: [["wait", 2500], ["click", T.onRoute], ["wait", 2500]],
+      marks: [["agent", T.onRoute], ["day", "css=.map-day"]], after: [] },
     { name: "shops", path: "/shops" },
     { name: "reports", path: "/reports" },
   ],

@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { hoursAfter } from "../../db/seed-dates";
+import { roadOf } from "../../db/seed-roads";
+import { cleanTrack, staysNear, visitStay } from "../services/visit-stay";
+import { GEOFENCE_RADIUS, MIN_VISIT_DURATION } from "../services/anti-fraud";
+import { pathLengthKm } from "@contracts/geo";
 
 /**
  * Засев — история, а не план: ни одна дата в нём не в будущем.
@@ -44,5 +48,42 @@ describe("засев не датирует будущим", () => {
       expect(seed, field).toMatch(new RegExp(`\\b${field}: [^\\n]*\\? hoursAfter\\(createdAt, `));
     }
     expect(seed, "метка времени снова считается от createdAt без ограничителя").not.toMatch(/createdAt\.getTime\(\) \+/);
+  });
+});
+
+/**
+ * Дорога сегодняшнего обхода: по ней карта рисует линию и считает километры, а
+ * KPI судит визиты — образцовый агент не должен выйти обманщиком.
+ *
+ * Нарочная поломка в roadOf: точки от start с шагом за end, «part * 0.8 : 1»
+ * (в магазин — скачком), отметка в начале отрезка, WALK = 1 — падает своё.
+ */
+describe("засев: дорога обхода", () => {
+  const stops = [{ lat: 41.5581, lng: 60.6227 }, { lat: 41.5312, lng: 60.6089 }, { lat: 41.5442, lng: 60.6537 }];
+  const at = (time: string) => Date.parse(`2026-12-27T${time}:00+05:00`);
+
+  it.each([["днём", "10:00", "13:00", 0.4], ["ночью, через час после полуночи", "00:00", "00:50", 1.2]])("%s: линия без скачков, от начала до «сейчас»", (_, from, to, step) => {
+    const { points, marks } = roadOf(stops, at(from), at(to));
+    const times = points.map(p => p.at.getTime());
+    expect(times.at(-1)).toBe(at(to));
+    expect(times[0]).toBeGreaterThanOrEqual(at(from));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(cleanTrack(points)).toHaveLength(points.length);
+    const line = points.map(p => [p.lat, p.lng] as const);
+    expect(pathLengthKm(line)).toBeGreaterThan(6);
+    expect(Math.max(...line.slice(1).map((p, i) => pathLengthKm([line[i], p])!))).toBeLessThan(step);
+    // Отметка на каждый пройденный магазин, а в последний он ещё идёт.
+    expect(marks).toHaveLength(stops.length - 1);
+    expect(staysNear(points, stops[2], GEOFENCE_RADIUS)).toEqual([]);
+  });
+
+  it.each([["10:00", "13:00"], ["00:00", "00:50"]])("%s–%s: на отметке стоял у магазина и пробыл сколько нужно", (from, to) => {
+    const { points, marks } = roadOf(stops, at(from), at(to));
+    for (const [i, mark] of marks.entries()) {
+      const stay = visitStay(staysNear(points, stops[i], GEOFENCE_RADIUS), mark)!;
+      expect(stay.from.getTime()).toBeLessThanOrEqual(mark.getTime());
+      expect(stay.to.getTime()).toBeGreaterThanOrEqual(mark.getTime() - 120_000);
+      expect(stay.minutes).toBeGreaterThanOrEqual(MIN_VISIT_DURATION);
+    }
   });
 });
