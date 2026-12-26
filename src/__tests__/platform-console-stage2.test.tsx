@@ -244,7 +244,7 @@ describe("карточка: записать оплату", () => {
   it("истёкший срок — период от сегодня; платящей не показан «Продлить пробный»", () => {
     h.state.data["tenant.getDetail"] = detail(new Date(now - 5 * DAY));
     at("/super-admin/orgs/2/subscription", "/super-admin/orgs/:id/:tab", <OrgCard />);
-    const today = new Date(now + 5 * 3_600_000).toISOString().slice(0, 10).split("-").reverse().join(".");
+    const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10).split("-").reverse().join(".");
     expect(screen.getByTestId("pay-period").textContent!.startsWith(today)).toBe(true);
     expect(screen.queryByTestId("sub-trial")).toBeNull();
   });
