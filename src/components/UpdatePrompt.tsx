@@ -33,6 +33,7 @@ const update = createAppUpdate({
   // Открытое окно — тоже работа: быстрый заказ живёт поверх любой страницы и
   // переход в другой раздел его не закрывает.
   busy: () => queryClient.isMutating() > 0 || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null,
+  loading: () => queryClient.isFetching() > 0,
 });
 
 export function UpdatePrompt() {

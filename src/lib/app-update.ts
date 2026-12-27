@@ -23,6 +23,15 @@
  *
  * Посреди работы страница по-прежнему не перезагружается: когда-то так пропадал
  * набранный приход на сорок строк (см. UpdatePrompt.tsx).
+ *
+ * ── Когда просить прежнюю версию уйти ───────────────────────────────────────
+ *
+ * Уходит она, только когда ничем не занята, а все запросы страницы идут через
+ * неё. Просили в самый миг перехода — и запросы нового раздела её будили. Через
+ * четыре секунды страница перезагружалась, не дождавшись, и отвечала ей всё та
+ * же прежняя версия: человек видел перезагрузку, оставался на старом и не знал
+ * об этом (нашли 27.12.2026 в настоящем Chrome). Поэтому просим, когда раздел
+ * догрузился, а пока она не ушла, сами не перезагружаемся.
  */
 import { APP_PAGE } from "@contracts/app-page";
 
@@ -30,6 +39,12 @@ import { APP_PAGE } from "@contracts/app-page";
 const LOOK_EVERY_MS = 30 * 60_000;
 /** Вернулись на вкладку или появилась связь — спросить, но не чаще этого. */
 const LOOK_APART_MS = 10 * 60_000;
+/** Раздел только открыли: дать ему начать загрузку, прежде чем судить, занят ли он. */
+const OPENING_MS = 500;
+/** Как часто смотреть, освободилась ли страница. */
+const POLL_MS = 250;
+/** Дольше не ждём, пока раздел догрузится: на связи в поле это бывают минуты. */
+const LOADING_MS = 10_000;
 /** Сколько ждать, пока новая версия возьмёт страницу на себя. */
 const TAKEOVER_MS = 4_000;
 /** С одной и той же сборки вкладка уходит сама не чаще: иначе — перезагрузка по кругу. */
@@ -66,19 +81,20 @@ const BUILD = /\/assets\/index-[\w-]+\.js/;
 /** Какая сборка открыта. В разработке сборки нет. */
 const ownBuild = () => [...document.scripts].map(s => BUILD.exec(s.src)?.[0]).find(Boolean);
 
-/** Уже пробовали уйти с этой сборки, и только что: не помогло — значит, ждать кнопки. */
-function justTried(): boolean {
+/** Сколько раз только что пробовали уйти с этой сборки — и всё ещё на ней. */
+function tries(): number {
   try {
-    const own = ownBuild() ?? "";
-    const last = JSON.parse(sessionStorage.getItem(TRIED_KEY) ?? "null") as { from?: string; at?: number } | null;
-    if (last?.from === own && Date.now() - Number(last.at) < TRY_APART_MS) return true;
-    sessionStorage.setItem(TRIED_KEY, JSON.stringify({ from: own, at: Date.now() }));
-    return false;
-  } catch { return true; } // не запомнить попытку — не поручиться, что не закружимся
+    const last = JSON.parse(sessionStorage.getItem(TRIED_KEY) ?? "null") as { from?: string; at?: number; n?: number } | null;
+    return last?.from === (ownBuild() ?? "") && Date.now() - Number(last.at) < TRY_APART_MS ? last.n ?? 1 : 0;
+  } catch { return Infinity; } // не запомнить попытку — не поручиться, что не закружимся
+}
+function noteTry(): boolean {
+  try { sessionStorage.setItem(TRIED_KEY, JSON.stringify({ from: ownBuild() ?? "", at: Date.now(), n: tries() + 1 })); return true; }
+  catch { return false; }
 }
 
-/** Служебного работника нет — сравнить открытую сборку с той, что на сервере. */
-async function serverHasOtherBuild(): Promise<boolean> {
+/** Открой страницу сейчас — пришла бы другая сборка? Отвечает служебный работник, а если его нет — сервер. */
+async function otherBuildAnswers(): Promise<boolean> {
   const own = ownBuild();
   if (!own) return false;
   const page = await fetch("/index.html", { cache: "no-store" });
@@ -96,9 +112,11 @@ interface Page {
   reload: () => void;
   /** Идёт запись на сервер: перезагрузка оборвала бы её. */
   busy: () => boolean;
+  /** Раздел ещё грузится: запросы держат прежнюю версию, и новой она место не уступит. */
+  loading: () => boolean;
 }
 
-export function createAppUpdate({ reload, busy }: Page) {
+export function createAppUpdate({ reload, busy, loading }: Page) {
   const worker = typeof navigator !== "undefined" ? navigator.serviceWorker as ServiceWorkerContainer | undefined : undefined;
   let registration: ServiceWorkerRegistration | undefined;
   /** Первый в жизни служебный работник тоже «берёт страницу», но это не обновление. */
@@ -108,6 +126,10 @@ export function createAppUpdate({ reload, busy }: Page) {
   let going = false;
   /** «Обновить» нажал сам человек. */
   let asked = false;
+  /** Страница ещё прежняя, а отвечает на её запросы уже новая версия: перезагрузка точно поможет. */
+  let newAtHelm = false;
+  /** С какого мига ждём, пока раздел догрузится. */
+  let since = 0;
   let section: string | null = null;
   let lookedAt = Date.now();
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -116,15 +138,22 @@ export function createAppUpdate({ reload, busy }: Page) {
 
   function found() {
     if (!ready) { ready = true; watchers.forEach(tell => tell()); }
-    settle();
+    soon();
+  }
+
+  function soon() {
+    clearTimeout(settleTimer);
+    if (!ready) return;
+    since = Date.now();
+    settleTimer = setTimeout(settle, OPENING_MS);
   }
 
   /** Включить новую версию, если терять нечего. */
   function settle() {
     clearTimeout(settleTimer);
     if (!ready || touched || going || navigator.onLine === false) return;
-    if (busy()) { settleTimer = setTimeout(settle, 500); return; }
-    if (!justTried()) go();
+    if (busy() || (loading() && Date.now() - since < LOADING_MS)) { settleTimer = setTimeout(settle, POLL_MS); return; }
+    if (tries() < (newAtHelm ? 2 : 1) && noteTry()) go();
   }
 
   function go() {
@@ -134,18 +163,26 @@ export function createAppUpdate({ reload, busy }: Page) {
     // Новую версию уже включила другая вкладка, или служебного работника нет.
     if (!waiting) { leave(); return; }
     waiting.postMessage({ type: "SKIP_WAITING" });
-    takeoverTimer = setTimeout(leave, TAKEOVER_MS);
+    takeoverTimer = setTimeout(late, TAKEOVER_MS);
+  }
+
+  /**
+   * Прежняя версия занята и места не уступила. Перезагрузиться сейчас — получить
+   * её же, поэтому сами ждём, пока уйдёт: о смене скажет controllerchange. Но
+   * нажавшего «Обновить» ждать не заставишь: вернётся старая — заметим в follow().
+   */
+  function late() {
+    if (asked) leave(); else going = false;
   }
 
   function leave() {
     clearTimeout(takeoverTimer);
-    if (touched && !asked) {
-      // Прежняя версия отдаёт страницу не сразу, до четырёх секунд, и человек
-      // уже взялся за дело. Сообщение с кнопкой на экране, ждём следующего раздела.
-      going = false;
-      try { sessionStorage.removeItem(TRIED_KEY); } catch { /* память недоступна — останется кнопка */ }
-      return;
-    }
+    // Взялся за дело, пока новая версия брала страницу: ждём следующего раздела.
+    if (touched && !asked) { going = false; return; }
+    // Новая версия ещё прибирает за прежней, на телефоне это секунды, и страницу
+    // до тех пор не отдаст: перезагрузились бы посреди набранного. Ждём её.
+    const next = worker?.controller;
+    if (next?.state === "activating" && !asked) { next.addEventListener("statechange", leave, { once: true }); return; }
     asked = false;
     reload();
     // Страница осталась: на вопрос браузера о несохранённом ответили «остаться».
@@ -155,6 +192,7 @@ export function createAppUpdate({ reload, busy }: Page) {
   function onTakeover() {
     const first = !controlled;
     controlled = true;
+    if (!first) newAtHelm = true;
     if (going) leave();
     else if (!first) found();
   }
@@ -164,13 +202,13 @@ export function createAppUpdate({ reload, busy }: Page) {
     lookedAt = Date.now();
     try {
       if (registration) await registration.update();
-      else if (await serverHasOtherBuild()) found();
+      else if (await otherBuildAnswers()) found();
     } catch { /* нет связи или сервер перезапускается — спросим в следующий раз */ }
   }
 
   function onReturn() {
     if (document.visibilityState === "hidden") return;
-    settle();
+    soon();
     if (Date.now() - lookedAt >= LOOK_APART_MS) void look();
   }
 
@@ -208,6 +246,8 @@ export function createAppUpdate({ reload, busy }: Page) {
       watch(reg.waiting);
       watch(reg.installing);
       reg.addEventListener("updatefound", () => watch(reg.installing));
+      // Только что уходили с этой сборки, а открылась опять она: ответить успела прежняя версия.
+      if (tries() > 0) void otherBuildAnswers().then(other => { if (other) { newAtHelm = true; found(); } }, () => {});
       if (typeof caches !== "undefined") void caches.open(BY_PAGE_MARK).catch(() => {});
     },
 
@@ -217,11 +257,11 @@ export function createAppUpdate({ reload, busy }: Page) {
       if (next === section) return;
       section = next;
       touched = staysQuiet(pathname);
-      settle();
+      soon();
     },
 
     /** Нажали «Обновить». */
-    now() { asked = true; go(); },
+    now() { asked = true; noteTry(); if (newAtHelm) leave(); else go(); },
 
     isReady: () => ready,
     subscribe(tell: () => void) { watchers.add(tell); return () => { watchers.delete(tell); }; },
