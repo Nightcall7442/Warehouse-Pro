@@ -1,5 +1,5 @@
 /**
- * Карточка ссылки для публичных страниц конкурса — /pitch и /demo.
+ * Карточка ссылки для публичных страниц — /pitch, /demo, /compare — и для «Приложения».
  *
  * ── Зачем на сервере ────────────────────────────────────────────────────────
  *
@@ -7,18 +7,25 @@
  * в нём карточка лендинга по-русски. Telegram, Facebook и поисковик скриптов
  * не выполняют — они читают ровно то, что пришло с сервера. Ссылка на /pitch,
  * отправленная жюри, показала бы чужие заголовок и описание на чужом языке.
- * Поэтому для этих двух адресов сервер подменяет теги в отдаваемой оболочке:
+ * Поэтому для этих адресов сервер подменяет теги в отдаваемой оболочке:
  * заголовок, описание, canonical, og:* и twitter:*, язык документа и
  * короткий текст в #root, который видит робот до загрузки скрипта.
  *
- * Только эти два адреса: у остальных карточка общая и правильная.
+ * Только эти адреса: у остальных карточка общая и правильная.
  */
+import { APP_PAGE } from "@contracts/app-page";
+
 export interface PageMeta {
   lang: "uz" | "ru";
   title: string;
   description: string;
   url: string;
   image: string;
+  /**
+   * Страница внутри программы: картинка — значок, а не широкий кадр, и <title>
+   * остаётся общим — с неё уходят в другие разделы, и заголовок ушёл бы с ними.
+   */
+  inside?: true;
   /** Короткий текст вместо заглушки лендинга в #root — для робота и медленной связи. */
   fallbackHtml: string;
 }
@@ -26,7 +33,7 @@ export interface PageMeta {
 const SITE = "https://www.warehouse-pro.uz";
 const OG_IMAGE = `${SITE}/pitch/og.jpg`;
 
-export const PUBLIC_PAGES: Record<"/pitch" | "/demo" | "/compare", PageMeta> = {
+export const PUBLIC_PAGES: Record<"/pitch" | "/demo" | "/compare" | typeof APP_PAGE, PageMeta> = {
   "/pitch": {
     lang: "uz",
     title: "Warehouse Pro — distribyutorlar uchun ombor, buyurtma va agentlar tizimi · Pitch Day 3.0",
@@ -65,6 +72,23 @@ export const PUBLIC_PAGES: Record<"/pitch" | "/demo" | "/compare", PageMeta> = {
       "<p>Warehouse Pro, Sales Doctor, Smartup — раздел за разделом, со ссылками на источники.</p>" +
       "<p><a href=\"/register\">Попробовать 14 дней бесплатно</a></p>",
   },
+  /*
+    «Приложение»: ссылку директор шлёт своим сотрудникам в Telegram. Карточка
+    говорит, что по ней делать, а не рекламирует программу тем, кто в ней уже
+    работает. На двух языках: читают её и агенты, у которых сайт на узбекском.
+  */
+  [APP_PAGE]: {
+    lang: "ru",
+    title: "Приложение Warehouse Pro для телефона",
+    description: "Откройте на телефоне, войдите под своим логином и нажмите «Скачать». · Telefonda oching, o'z loginingiz bilan kiring va «Yuklab olish»ni bosing.",
+    url: `${SITE}${APP_PAGE}`,
+    image: `${SITE}/icon-512.png`,
+    inside: true,
+    fallbackHtml:
+      "<h1>Приложение Warehouse Pro</h1>" +
+      "<p>Войдите под своим логином и нажмите «Скачать».</p>" +
+      "<p>O'z loginingiz bilan kiring va «Yuklab olish»ni bosing.</p>",
+  },
 };
 
 /** Адрес → карточка; хвостовая косая черта не мешает. */
@@ -100,7 +124,7 @@ export function withPageMeta(html: string, m: PageMeta): string {
   const attr = (re: RegExp, value: string) => (s: string) => s.replace(re, (_all, a: string, b: string) => `${a}${esc(value)}${b}`);
   const steps: Array<(s: string) => string> = [
     s => s.replace(/<html lang="[^"]*"/, `<html lang="${m.lang}"`),
-    s => s.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(m.title)}</title>`),
+    s => m.inside ? s : s.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(m.title)}</title>`),
     attr(/(<meta name="description" content=")[^"]*(")/, m.description),
     attr(/(<link rel="canonical" href=")[^"]*(")/, m.url),
     attr(/(<meta property="og:url" content=")[^"]*(")/, m.url),
@@ -109,7 +133,7 @@ export function withPageMeta(html: string, m: PageMeta): string {
     attr(/(<meta property="og:image" content=")[^"]*(")/, m.image),
     attr(/(<meta property="og:locale" content=")[^"]*(")/, m.lang === "ru" ? "ru_RU" : "uz_UZ"),
     attr(/(<meta property="og:locale:alternate" content=")[^"]*(")/, m.lang === "ru" ? "uz_UZ" : "ru_RU"),
-    attr(/(<meta name="twitter:card" content=")[^"]*(")/, "summary_large_image"),
+    attr(/(<meta name="twitter:card" content=")[^"]*(")/, m.inside ? "summary" : "summary_large_image"),
     attr(/(<meta name="twitter:title" content=")[^"]*(")/, m.title),
     attr(/(<meta name="twitter:description" content=")[^"]*(")/, m.description),
     attr(/(<meta name="twitter:image" content=")[^"]*(")/, m.image),

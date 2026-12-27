@@ -23,7 +23,7 @@ import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { useTranslate } from "@/i18n";
-import { createAppUpdate } from "@/lib/app-update";
+import { createAppUpdate, staysQuiet } from "@/lib/app-update";
 import { queryClient } from "@/providers/trpc";
 
 const TOAST_ID = "app-update";
@@ -33,12 +33,14 @@ const update = createAppUpdate({
   // Открытое окно — тоже работа: быстрый заказ живёт поверх любой страницы и
   // переход в другой раздел его не закрывает.
   busy: () => queryClient.isMutating() > 0 || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null,
+  loading: () => queryClient.isFetching() > 0,
 });
 
 export function UpdatePrompt() {
   const t = useTranslate();
   const { pathname } = useLocation();
   const ready = useSyncExternalStore(update.subscribe, update.isReady);
+  const quiet = staysQuiet(pathname);
 
   useRegisterSW({
     onRegisteredSW: (_url, registration) => update.follow(registration),
@@ -51,7 +53,7 @@ export function UpdatePrompt() {
   useEffect(() => { update.pageOpened(pathname); }, [pathname]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || quiet) return;
     toast.info(t("Доступна новая версия", "Yangi versiya mavjud"), {
       id: TOAST_ID,
       duration: Infinity,
@@ -62,7 +64,7 @@ export function UpdatePrompt() {
       action: { label: t("Обновить", "Yangilash"), onClick: () => update.now() },
     });
     return () => { toast.dismiss(TOAST_ID); };
-  }, [ready, t]);
+  }, [ready, quiet, t]);
 
   return null;
 }

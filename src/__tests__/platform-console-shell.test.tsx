@@ -109,16 +109,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("разделы", () => {
-  it("восемь разделов по порядку, у каждого свой адрес", () => {
+  it("девять разделов по порядку, у каждого свой адрес", () => {
     show();
     const nav = within(screen.getByTestId("console-nav"));
     const labels = nav.getAllByRole("button").map(b => b.textContent?.replace(/\d+$/, ""));
     // Этап 2: «Объявления» и «Журнал» — между обращениями и системой.
-    expect(labels).toEqual(["Обзор", "Организации", "Заявки", "Обращения", "Объявления", "Журнал", "Система", "Интеграторы"]);
+    expect(labels).toEqual(["Обзор", "Организации", "Заявки", "Обращения", "Объявления", "Журнал", "Система", "Интеграторы", "Приложение"]);
     const go: Array<[string, string]> = [
       ["orgs", "/super-admin/orgs"], ["leads", "/super-admin/leads"], ["support", "/super-admin/support"],
       ["announcements", "/super-admin/announcements"], ["journal", "/super-admin/journal"],
-      ["system", "/super-admin/system"], ["sandboxes", "/super-admin/sandboxes"], ["overview", "/super-admin"],
+      ["system", "/super-admin/system"], ["sandboxes", "/super-admin/sandboxes"], ["app", "/api/app"], ["overview", "/super-admin"],
     ];
     for (const [key, path] of go) {
       fireEvent.click(screen.getByTestId(`console-nav-${key}`));

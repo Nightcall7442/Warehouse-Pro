@@ -20,6 +20,7 @@ export const JOB_LABEL: Record<string, string> = {
   "low-stock-alerts":        "Тревоги о низком остатке",
   "photos-to-s3":            "Перенос фото в хранилище",
   "photos-mirror":           "Копирование чужих фото к себе",
+  "app-file":                "Приложение для Android в хранилище",
   "agent-locations-cleanup": "Уборка GPS-точек",
   "restore-drill":           "Учебное восстановление копии",
   "onec-sync":               "Обмен с 1С",

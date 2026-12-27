@@ -54,6 +54,7 @@ import backupRoutes from "./http/backup";
 import { cronDenied } from "./http/cron-guard";
 import authRoutes from "./http/auth";
 import demoRoutes from "./http/demo";
+import appFileRoutes from "./http/app-file";
 import trpcAdapter from "./http/trpc-adapter";
 
 const APP_VERSION = SHARED_APP_VERSION;
@@ -503,6 +504,9 @@ app.get("/api/events", async (c) => {
 app.route("/", authRoutes);
 // ── Демо-вход для жюри (/demo) — api/http/demo.ts, правила в services/pitch-demo.ts
 app.route("/", demoRoutes);
+
+// ── Приложение для Android: файл по метке со страницы /app ───────────────────
+app.route("/", appFileRoutes);
 
 // ── Prometheus scrape endpoint ───────────────────────────────────────────────
 // Public by design — Prometheus scrapers don't carry session cookies or CSRF
@@ -969,6 +973,9 @@ if (env.isProduction) {
     void import("./telegram-router")
       .then(({ notifyAdmin, tgMessages }) => notifyAdmin(tgMessages.serverUp(env.sentryRelease || APP_VERSION, caughtUp)))
       .catch(() => { /* Telegram не настроен — молчим */ });
+    // APK — на диск нового контейнера, чтобы первый скачавший не ждал, и в хранилище, если там его ещё нет.
+    inBackground(import("./services/app-file").then(m => m.prepareAppFile())
+      .catch(e => { logger.warn("app file not prepared", { error: e instanceof Error ? e.message : String(e) }); }));
   });
 
   /*

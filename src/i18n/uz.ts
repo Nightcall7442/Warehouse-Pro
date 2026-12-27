@@ -8,6 +8,7 @@ export const uz = {
     */
     support:     "Yordam",
     manual:      "Qo'llanma",
+    mobileApp:   "Telefon ilovasi",
     dashboard:   "Bosh sahifa",
     kpi:         "KPI",
     shops:       "Do'konlar",

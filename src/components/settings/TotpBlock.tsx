@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, ShieldCheck, Smartphone } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { copyText } from "@/lib/copy-text";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { QrCode } from "@/components/QrCode";
 import { Block, Note, ActionButton, type Msg, type T } from "./profile-ui";
 import { errorText } from "@/lib/error-text";
 
@@ -233,7 +234,7 @@ function KeyStep({ t, setup }: { t: T; setup: Setup }) {
           {t("Настраиваете на компьютере? Откройте приложение на телефоне, нажмите «+» и наведите камеру на этот код.",
              "Kompyuterda sozlayapsizmi? Telefondagi ilovani oching, «+» ni bosing va kamerani shu kodga qarating.")}
         </p>
-        <TotpQr url={setup.url} alt={t("QR-код для приложения-аутентификатора", "Autentifikator ilovasi uchun QR-kod")} />
+        <QrCode text={setup.url} testId="totp-qr" alt={t("QR-код для приложения-аутентификатора", "Autentifikator ilovasi uchun QR-kod")} />
         <p className="set-hint hidden md:block">
           {t("Откройте приложение на телефоне, нажмите «+» и наведите камеру на код.",
              "Telefondagi ilovani oching, «+» ni bosing va kamerani kodga qarating.")}
@@ -276,32 +277,6 @@ function KeyStep({ t, setup }: { t: T; setup: Setup }) {
              "Telefonda o'rnatilgan ilovani ochadi va u kalitni o'zi qo'shadi. Bu yerga qayting va kodni kiriting. Kompyuterda QR-kod qulayroq.")}
         </p>
       </div>
-    </div>
-  );
-}
-
-/**
- * QR-код той же строки otpauth://, что и кнопка «Открыть в приложении».
- * Библиотека грузится здесь, при первом показе, отдельным куском сборки.
- */
-export function TotpQr({ url, alt }: { url: string; alt: string }) {
-  const [svg, setSvg] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void import("qrcode")
-      .then(m => (m.default ?? m).toString(url, { type: "svg", margin: 2, errorCorrectionLevel: "M" }))
-      .then(s => { if (alive) setSvg(s); })
-      .catch(() => { if (alive) setSvg(null); });
-    return () => { alive = false; };
-  }, [url]);
-
-  // Светлое поле вокруг кода (margin) рисует сама библиотека, и оно светлое
-  // в любой теме: тёмные модули на светлом — то, что читают камеры.
-  return (
-    <div className="set-qr">
-      {svg
-        ? <img data-testid="totp-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} alt={alt} width={192} height={192} />
-        : <span className="set-hint">…</span>}
     </div>
   );
 }

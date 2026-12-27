@@ -1,4 +1,5 @@
-import { Inbox, Activity, FlaskConical, Bell, User, Moon, Sun, LogOut, ShieldCheck, Megaphone, ScrollText } from "lucide-react";
+import { Inbox, Activity, FlaskConical, Bell, User, Moon, Sun, LogOut, ShieldCheck, Megaphone, ScrollText, Smartphone } from "lucide-react";
+import { APP_PAGE } from "@contracts/app-page";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -33,6 +34,8 @@ export default function More() {
           <Row icon={Activity} tone="primary" title="Система" subtitle="Сервер, фоновые задачи, резервная копия" to="/super-admin/system" testId="more-system" />
           <Line />
           <Row icon={FlaskConical} tone="primary" title="Интеграторы" subtitle="Песочницы для партнёров" to="/super-admin/sandboxes" testId="more-sandboxes" />
+          <Line />
+          <Row icon={Smartphone} tone="primary" title="Приложение" subtitle="Файл для Android и ссылка для арендаторов" to={APP_PAGE} testId="more-app" />
           <Line />
           <Row icon={Bell} tone="primary" title="Уведомления" subtitle="Тревоги сервера" to="/notifications" testId="more-notifications" />
         </Group>
