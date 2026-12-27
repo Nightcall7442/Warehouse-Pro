@@ -32,9 +32,9 @@ const utc = (h: number, m = 0) => new Date(Date.UTC(2026, 8, 8, h, m, 0));
 describe("когда что запускается", () => {
   const job = (name: string) => _internals.JOBS.find(j => j.name === name)!;
 
-  it("все семнадцать работ на месте", () => {
+  it("все восемнадцать работ на месте", () => {
     expect(_internals.JOBS.map(j => j.name).sort()).toEqual([
-      "admin-digest", "agent-locations-cleanup", "api-export-log-cleanup", "backup", "debt-reminders",
+      "admin-digest", "agent-locations-cleanup", "api-export-log-cleanup", "app-file", "backup", "debt-reminders",
       "low-stock-alerts", "money-evening", "notifications-cleanup", "onec-sync", "photos-mirror", "photos-to-s3", "restore-drill", "support-cleanup",
       "telegram-digest", "telegram-morning", "telegram-outbox", "trial-reminders",
     ]);
@@ -42,6 +42,11 @@ describe("когда что запускается", () => {
 
   it("обмен с 1С — каждые пять минут; интервал каждой организации считает сама служба", () => {
     expect(job("onec-sync").everyMinutes).toBe(5);
+  });
+
+  it("файл приложения проверяется раз в сутки: у частой работы каждый час отказа — новая тревога", () => {
+    expect(job("app-file").everyMinutes).toBeUndefined();
+    expect(_internals.isDue(job("app-file"), utc(23, 50))).toBe(true); // 04:50 Ташкент
   });
 
   it("репетиция восстановления — только по воскресеньям, после ночной копии", () => {

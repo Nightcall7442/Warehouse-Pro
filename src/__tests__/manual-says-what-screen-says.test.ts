@@ -63,6 +63,16 @@ describe("справка и экраны", () => {
     expect(fig).toContain('["normCard", T(');
   });
 
+  it("где взять приложение: каждая подпись шага стоит на странице «Приложение», и собранная книга говорит то же", () => {
+    const step = lines.find(l => l.includes("Установите приложение агентам")) ?? "";
+    const page = read("src/pages/MobileApp.tsx");
+    for (const label of ["Приложение", "Скопировать ссылку", "Скачать", "Ilova", "Havolani nusxalash", "Yuklab olish"]) {
+      expect(step, label).toContain(`«${label}»`);
+      expect(page, label).toContain(`"${label}"`);
+    }
+    for (const book of ["index", "manual.ru"]) expect(read(`docs/manual/${book}.html`), book).toContain("страница «Приложение» → «Скопировать ссылку»");
+  });
+
   /*
     Глава «Веб с телефона» (28.09.2026) писалась по коду экранов, без
     снимков: снимает их CI позже. Каждое слово в «ёлочках» — подпись, которую

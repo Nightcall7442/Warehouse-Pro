@@ -46,6 +46,7 @@ import { forecastRouter } from "./forecast-router";
 import { createRouter, publicQuery } from "./middleware";
 import { supportRouter } from "./support-router";
 import { platformRouter, announcementRouter } from "./platform-router";
+import { mobileAppRouter } from "./mobile-app-router";
 
 export const appRouter = createRouter({
   ping:         publicQuery.query(() => ({ ok: true, ts: Date.now(), version: "1.0.0" })),
@@ -67,6 +68,7 @@ export const appRouter = createRouter({
   support:      supportRouter,
   platform:     platformRouter,
   announcement: announcementRouter,
+  mobileApp:    mobileAppRouter,
   settings:     settingsRouter,
   billing:      billingRouter,
   stripe:       stripeRouter,

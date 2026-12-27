@@ -88,6 +88,7 @@ const BarcodePage          = lazyWithRecovery(() => import("./pages/Barcode"));
 const OfflineOrders        = lazyWithRecovery(() => import("./pages/OfflineOrders"));
 const Notifications        = lazyWithRecovery(() => import("./pages/Notifications"));
 const Support              = lazyWithRecovery(() => import("./pages/Support"));
+const MobileApp            = lazyWithRecovery(() => import("./pages/MobileApp"));
 const Returns              = lazyWithRecovery(() => import("./pages/Returns"));
 const AuditLog             = lazyWithRecovery(() => import("./pages/AuditLog"));
 const Control              = lazyWithRecovery(() => import("./pages/Control"));
@@ -278,6 +279,7 @@ export default function App() {
           {/* Доступ решает тариф, а не роль: сервер отвечает признаком, экран
               показывает либо разговор, либо что даёт Exclusive. */}
           <Route path="/support"        element={<Support />} />
+          <Route path="/app"            element={<MobileApp />} />
           <Route path="/barcode"        element={<RoleGuard roles={["ceo","operator","supervisor","agent","merchandiser"]}><BarcodePage /></RoleGuard>} />
           <Route path="/offline-orders" element={<RoleGuard roles={["ceo","operator","supervisor","agent","merchandiser"]}><OfflineOrders /></RoleGuard>} />
           <Route path="/notifications"  element={<Notifications />} />

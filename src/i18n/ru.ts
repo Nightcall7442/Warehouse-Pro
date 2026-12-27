@@ -3,6 +3,7 @@ export const ru = {
   nav: {
     support:     "Поддержка",
     manual:      "Справка",
+    mobileApp:   "Приложение для телефона",
     dashboard:   "Главная",
     kpi:         "KPI",
     shops:       "Магазины",

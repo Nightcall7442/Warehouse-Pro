@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
   AlertCircle, Banknote, Bell, Building2, Camera, ChevronRight, Globe, KeyRound, Loader2,
-  LogOut, MonitorSmartphone, Moon, ShieldCheck, Sun, User,
+  LogOut, MonitorSmartphone, Moon, ShieldCheck, Smartphone, Sun, User,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -194,6 +194,8 @@ export function PhoneProfile() {
       {role !== "superadmin" && (
         <Group>
           <Row icon={Bell} title="Telegram" subtitle={t("Уведомления в Telegram", "Telegram xabarnomalari")} onClick={() => navigate("/settings?section=telegram")} />
+          <Line />
+          <Row icon={Smartphone} title={t("Приложение", "Ilova")} subtitle={t("Скачать на телефон и установить", "Telefonga yuklab olish va o'rnatish")} onClick={() => navigate("/app")} testId="profile-app-row" />
           {isOffice && (
             <>
               <Line />

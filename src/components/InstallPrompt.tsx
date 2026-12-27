@@ -4,6 +4,7 @@ import { useTranslate } from "@/i18n";
 import { Download, X, Share } from "lucide-react";
 import { useAppBrand } from "@/hooks/useAppBrand";
 import { KpiIcon } from "@/components/KpiIcon";
+import { isIOS } from "@/lib/platform";
 import { ROLE_ROUTES } from "@/const";
 
 const DISMISS_KEY = "pwa_prompt_dismissed_until";
@@ -19,10 +20,6 @@ declare global {
   interface WindowEventMap {
     beforeinstallprompt: BeforeInstallPromptEvent;
   }
-}
-
-function isIOS(): boolean {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
 function isStandalone(): boolean {
