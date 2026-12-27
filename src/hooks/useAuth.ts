@@ -1,11 +1,12 @@
 import { trpc } from "@/providers/trpc";
 import { forgetBrand } from "@/lib/remembered-brand";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { logoutTarget } from "@/lib/demo-exit";
 import { useNavigate } from "react-router";
 import { LOGIN_PATH } from "@/const";
 import { setSentryUser } from "@/sentry";
 import { clearOfflineCopies, setSessionOwner } from "@/lib/offline-copy";
+import { forgetPerson, hearServer, isServerSilent, onServerSilence, refusedToLetIn, rememberedPerson, rememberPerson, type Person } from "@/lib/last-person";
 
 declare global {
   interface Window { __LOGGING_OUT?: boolean }
@@ -55,14 +56,28 @@ export function useAuth(options?: UseAuthOptions) {
   const navigate = useNavigate();
 
   const {
-    data: user,
-    isLoading,
+    data,
+    isLoading: asking,
     error,
     refetch,
   } = trpc.auth.me.useQuery(undefined, {
     staleTime: 1000 * 60 * 5,
     retry: false,
   });
+
+  /*
+    Нет ответа — это не «не вошли». Отказ сервера уводит на форму входа, а
+    обрыв, 503 и тишина дольше PATIENCE_MS открывают программу тому, кто
+    входил здесь последним (lib/last-person), пока сервер не ответит.
+  */
+  const refused = refusedToLetIn(error);
+  const answered = data !== undefined || refused;
+  const quiet = useSyncExternalStore(onServerSilence, isServerSilent, isServerSilent);
+  const silent = !answered && (quiet || !asking);
+  useEffect(() => { hearServer(answered ? "answered" : asking ? "asking" : "nothing"); }, [answered, asking]);
+
+  const user: Person | null = data ?? (silent ? rememberedPerson() : null);
+  const isLoading = asking && !user;
 
   // Кто наткнулся на ошибку — через setSentryUser, а не тут же руками.
   // Здесь стояла почта пользователя, при том что рядом в sentry.ts объявлено
@@ -77,17 +92,21 @@ export function useAuth(options?: UseAuthOptions) {
       // владельцу, а сами из useAuth читать его не могут (это утянуло бы
       // роутер и запрос auth.me в обычные компоненты вроде каталога).
       setSessionOwner(user.id);
-    } else if (!isLoading) {
+    } else if (refused) {
       setSentryUser(null);
       setSessionHint(false);
+      forgetPerson();
     }
-  }, [user, isLoading]);
+  }, [user, refused]);
+
+  // Запоминаем только сказанное сервером, а не своё же воспоминание.
+  useEffect(() => { if (data) rememberPerson(data); }, [data]);
 
   // Демо ли сессия — читается в выходе уже после ответа сервера, когда
   // пользователь в кэше мог смениться; logout стабилен и замыкать user не может.
   const demoRef = useRef(false);
   useEffect(() => {
-    demoRef.current = !!(user as { demo?: boolean } | null | undefined)?.demo;
+    demoRef.current = !!user?.demo;
   }, [user]);
 
   const logout = useCallback(async () => {
@@ -128,13 +147,15 @@ export function useAuth(options?: UseAuthOptions) {
 
   return useMemo(
     () => ({
-      user:            user ?? null,
+      user,
       isAuthenticated: !!user,
       isLoading,
+      /** Сервер не говорит, кто вошёл: открыты по памяти устройства — или открыться некому. */
+      silent,
       error,
       logout,
       refresh:         refetch,
     }),
-    [user, isLoading, error, logout, refetch],
+    [user, isLoading, silent, error, logout, refetch],
   );
 }

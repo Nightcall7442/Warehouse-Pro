@@ -86,7 +86,8 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
   // Магазин, пришедший со стартом, закреплён сразу: его может не быть среди
   // первых строк поиска, а «Шаг 2» берёт имя отсюда.
   const [pickedShop, setPickedShop] = useState<PickedShop | null>(start?.shop ?? null);
-  const { shops: filteredShops, more: moreShops } = useShopSearch(shopSearch, { enabled: open, pinned: pickedShop });
+  const shopAnswer = useShopSearch(shopSearch, { enabled: open, pinned: pickedShop });
+  const { shops: filteredShops, more: moreShops } = shopAnswer;
   const priceLists = trpc.priceList.forShop.useQuery({ shopId: shopId ?? 0 }, { enabled: open && !!shopId });
   const effectivePriceListId = priceListId === undefined ? (priceLists.data?.current?.id ?? null) : priceListId;
   /*
@@ -98,7 +99,7 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
     никто не открывал (аудит медленной работы 20.10.2026).
   */
   const productQuery = useDebouncedValue(productSearch);
-  const { data: productsData } = trpc.product.listAll.useQuery(
+  const { data: productsData, isLoading: goodsWaiting, isLoadingError: goodsFailed, refetch: askGoods } = trpc.product.listAll.useQuery(
     { search: productQuery || undefined, shopId, priceListId: effectivePriceListId },
     { enabled: open },
   );
@@ -312,11 +313,15 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
           <div>
             <p className={modalSectionLabel}>{t("Магазин", "Do'kon")}</p>
             <PickSearch value={shopSearch} onChange={setShopSearch} placeholder={t("Поиск магазина по названию, владельцу, району…", "Do'kon, egasi, tuman bo'yicha qidirish…")} />
-            <QuickShopPick shops={filteredShops} more={moreShops} picked={shopId} onPick={s => {
-              // Список выбран для прежнего магазина: новому заказ ушёл бы по чужим ценам.
-              if (s.id !== shopId) setPriceListId(undefined);
-              setShopId(s.id); setPickedShop(s);
-            }} />
+            <QuickShopPick
+              shops={filteredShops} more={moreShops} picked={shopId}
+              waiting={shopAnswer.isLoading} onRetry={shopAnswer.failed ? () => void shopAnswer.retry() : undefined}
+              onPick={s => {
+                // Список выбран для прежнего магазина: новому заказ ушёл бы по чужим ценам.
+                if (s.id !== shopId) setPriceListId(undefined);
+                setShopId(s.id); setPickedShop(s);
+              }}
+            />
           </div>
 
           <div className="quick-columns">
@@ -327,7 +332,8 @@ export function QuickOrderModal({ open, onOpenChange, preselectedShopId, initial
                 onEnter={() => setPendingScan(productSearch)} testId="quick-order-product-search"
               />
               <QuickProductPick
-                products={productsData ?? []} currency={currency} onAdd={addToCart} inCart={id => cart.find(c => c.productId === id)?.quantity ?? 0}
+                products={productsData ?? []} waiting={goodsWaiting} onRetry={goodsFailed ? () => void askGoods() : undefined}
+                currency={currency} onAdd={addToCart} inCart={id => cart.find(c => c.productId === id)?.quantity ?? 0}
                 priceOf={p => pricedCart.find(c => c.productId === p.id)?.unitPrice ?? Number(p.unitPrice)}
               />
             </div>

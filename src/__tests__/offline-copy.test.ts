@@ -23,8 +23,8 @@ vi.mock("@/sentry", () => ({ setSentryUser: () => {} }));
  * пустые экраны, и офлайн-режим оставался наполовину декоративным.
  *
  * Запрет не отменён и отменять его нельзя — см. проверку ниже. Копия делается
- * отдельно и поимённо: ровно три набора (каталог, цены магазина,
- * магазины), все и так весь день у агента в руках.
+ * отдельно и поимённо: ровно четыре набора (каталог, цены магазина,
+ * магазины и кто вошёл), все и так весь день у агента в руках.
  */
 const read = (p: string) => fs.readFileSync(path.resolve(process.cwd(), p), "utf8");
 
@@ -90,7 +90,7 @@ describe("прежнее решение о кэше не отменено", () =
     /*
       В vite.config.ts стоит осознанный запрет: ответы tRPC не кэшировать,
       чтобы данные организации не оседали в Cache Storage. Копия сделана в
-      обход него намеренно — поимённо и только на три безобидных набора, — а
+      обход него намеренно — поимённо и только на четыре безобидных набора, — а
       сам запрет должен остаться. Тем более что запросы чтения уходят ПАЧКОЙ,
       одним адресом на несколько процедур: «закэшировать только каталог» по
       адресу не выйдет, вместе с ним осел бы весь пакет.
@@ -101,12 +101,13 @@ describe("прежнее решение о кэше не отменено", () =
     expect(cfg.slice(at, at + 200)).toContain("NetworkOnly");
   });
 
-  it("в копию не попадает ничего, кроме каталога, цен магазина и магазинов", () => {
-    // Список закрытый — в этом его смысл. Ни заказов, ни выручки, ни
-    // сотрудников, ни настроек организации.
+  it("в копию не попадает ничего, кроме каталога, цен магазина, магазинов и самого вошедшего", () => {
+    // Список закрытый — в этом его смысл. Ни заказов, ни выручки, ни других
+    // сотрудников, ни настроек организации. Что именно хранится о вошедшем —
+    // start-without-signal.
     const lib = read("src/lib/offline-copy.ts");
     const type = lib.slice(lib.indexOf("export type OfflineKind"), lib.indexOf(";", lib.indexOf("export type OfflineKind")));
-    expect(type).toBe('export type OfflineKind = "catalog" | "shops" | "shopPrices"');
+    expect(type).toBe('export type OfflineKind = "catalog" | "shops" | "shopPrices" | "person"');
   });
 });
 
@@ -278,7 +279,7 @@ describe("вход другого человека уносит копии пр�
     auth.me = { id: 22, tenantId: 1, role: "agent" };
     renderHook(() => useAuth());
     expect(currentOwnerId()).toBe(22);
-    expect(copies(), "копии А пережили вход Б").toEqual(["wp.offline.catalog.22", "wp.offline.owner"]);
+    expect(copies(), "копии А пережили вход Б").toEqual(["wp.offline.catalog.22", "wp.offline.owner", "wp.offline.person.22"]);
     expect(localStorage.getItem("warehouse_pro_order_draft:11"), "стёрт набранный заказ А").not.toBeNull();
     expect(localStorage.getItem("warehouse_pro_arrival_draft:11"), "стёрт набранный приход А").not.toBeNull();
   });
@@ -290,7 +291,7 @@ describe("вход другого человека уносит копии пр�
     expect(copies()).toEqual(before);
     auth.me = { id: 11, tenantId: 1, role: "agent" };
     renderHook(() => useAuth());
-    expect(copies()).toEqual(before);
+    expect(copies()).toEqual([...before, "wp.offline.person.11"].sort());
     expect(loadOfflineCopy("shopPrices", 11, 5)).not.toBeNull();
   });
 });

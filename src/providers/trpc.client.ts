@@ -27,7 +27,26 @@ function translateClientError(msg: string): string {
   return msg;
 }
 
-export const queryClient = new QueryClient({
+/*
+  Нет связи и нет данных — спрашиваем всё равно.
+
+  Без связи react-query запрос не отправляет, а откладывает: не «грузится» и не
+  «ошибка». Экран, у которого данных ещё нет, рисовал эту пустоту новостью:
+  «Долгов нет, по вашим заказам всё оплачено», «0 магазинов», «Ничего не
+  нашлось» — агенту, у которого связь пропала на ходу. Теперь такой запрос
+  уходит, браузер отказывает сразу, и экран говорит как есть: «не удалось
+  загрузить». Данные уже на экране — обновление откладывается, как прежде:
+  сорванное, оно сменило бы их ошибкой.
+*/
+class SiteQueryClient extends QueryClient {
+  override defaultQueryOptions: QueryClient["defaultQueryOptions"] = options => {
+    const ready = super.defaultQueryOptions(options);
+    const known = this.getQueryCache().get(ready.queryHash)?.state.data !== undefined;
+    return { ...ready, networkMode: known ? "online" : "always" };
+  };
+}
+
+export const queryClient = new SiteQueryClient({
   defaultOptions: {
     queries: {
       retry: false,
@@ -46,7 +65,8 @@ export const queryClient = new QueryClient({
       // Экономия при этом почти не теряется: true перезапрашивает только то,
       // что уже считается устаревшим, а staleTime в 30 секунд и так гасит
       // повторные обращения.
-      refetchOnReconnect: false,  // Не перезапрашивать при восстановлении сети
+      // Связь вернулась — перечитываем только то, что без неё не пришло.
+      refetchOnReconnect: query => query.state.data === undefined ? "always" : false,
     },
   },
   queryCache: undefined, // will be set below

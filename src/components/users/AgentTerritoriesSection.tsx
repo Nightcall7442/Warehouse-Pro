@@ -4,6 +4,7 @@ import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
 import { SectionCard } from "@/components/SectionCard";
+import { SectionNotice } from "@/components/SectionNotice";
 import type { Lang } from "./types";
 
 interface Props {
@@ -21,7 +22,7 @@ export function AgentTerritoriesSection({ lang }: Props) {
   const [editId, setEditId] = useState<number | null>(null);
   const [selectedTerritories, setSelectedTerritories] = useState<Set<number>>(new Set());
 
-  const { data: agentsWithZones = [], isLoading } = trpc.agent.listAgentsWithZones.useQuery();
+  const { data: agentsWithZones = [], isLoading, isLoadingError, refetch } = trpc.agent.listAgentsWithZones.useQuery();
   const { data: allTerritories = [] } = trpc.territory.list.useQuery();
   const utils = trpc.useUtils();
 
@@ -60,7 +61,9 @@ export function AgentTerritoriesSection({ lang }: Props) {
           {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </button>
       }>
-      {!expanded ? null : agentsWithZones.length === 0 ? (
+      {!expanded ? null : isLoadingError ? (
+        <SectionNotice kind="error" message={t("Территории агентов не загрузились", "Agentlar hududlari yuklanmadi")} onRetry={() => void refetch()} />
+      ) : agentsWithZones.length === 0 ? (
         <p className="quiet-line">{t("Нет агентов", "Agentlar yo'q")}</p>
       ) : (
         <div className="zone-grid">

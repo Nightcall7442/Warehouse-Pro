@@ -7,6 +7,7 @@ import type { Lang } from "@/i18n";
 import { Amount } from "@/components/Amount";
 import { FilterGroup, FiltersPanel } from "@/components/FiltersPanel";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { SectionCard } from "@/components/SectionCard";
 import { plural } from "@/lib/plural";
 import { averageScore } from "@contracts/kpi-score";
@@ -51,12 +52,12 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
     { courierId: selectedCourierId!, period },
     { enabled: tab === "couriers" && selectedCourierId !== null },
   );
-  const { data: couriers, isLoading: couriersLoading } = trpc.kpi.courierList.useQuery({ period }, { enabled: tab === "couriers" });
+  const couriersAsked = trpc.kpi.courierList.useQuery({ period }, { enabled: tab === "couriers" });
 
   const [showSalaryConfig, setShowSalaryConfig] = useState(false);
   const [territoryFilter, setTerritoryFilter] = useState<string>("all");
   const { data: territories } = trpc.territory.list.useQuery();
-  const { data: territoryKpiData } = trpc.kpi.territoryKpi.useQuery(
+  const territoryAsked = trpc.kpi.territoryKpi.useQuery(
     { territoryId: Number(territoryFilter), period: "month" },
     { enabled: territoryFilter !== "all" },
   );
@@ -65,7 +66,12 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
     ...(territories ?? []).map((x: { id: number; name: string }) => ({ value: String(x.id), label: x.name })),
   ];
 
-  const filteredKpi = territoryFilter === "all" ? kpi : (territoryKpiData?.agents ?? []);
+  const filteredKpi = territoryFilter === "all" ? kpi : (territoryAsked.data?.agents ?? []);
+  // Пока ответа нет, сводка и таблица показали бы нули и «агентов нет» — как новость.
+  const asked = tab === "couriers" ? couriersAsked : territoryFilter === "all" ? null : territoryAsked;
+  const unanswered = asked && asked.data === undefined
+    ? asked.isLoadingError ? <QueryErrorFallback onRetry={() => void asked.refetch()} /> : <Waiting />
+    : null;
   // Прогноз месячного плана — всегда за текущий месяц, какой бы период ни
   // стоял в фильтре: «дотянет ли до конца месяца» за неделю не спрашивают.
   const { byUser: forecastBy } = useForecastByUser();
@@ -86,7 +92,7 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
     if (selectedKpi && selectedAgentId !== null) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selectedKpi, selectedAgentId]);
 
-  const courierRows = couriers ?? [];
+  const courierRows = couriersAsked.data ?? [];
   const delivered = courierRows.reduce((n, c) => n + c.delivered, 0);
   const failed = courierRows.reduce((n, c) => n + c.failed, 0);
   const assigned = delivered + failed;
@@ -142,7 +148,7 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
       {canConfigureSalary && showSalaryConfig && <SalaryConfig t={t} />}
 
       {/* Сводка — под тех, кого смотрим: у курьера нет ни выручки, ни визитов, ни оценки по планам. */}
-      {tab === "couriers" ? (
+      {unanswered ?? (tab === "couriers" ? (
         <div className="tile-grid" data-n="6">
           <StatTile icon={Truck} color="indigo" label={t("Курьеров", "Kuryerlar")} value={courierRows.length} />
           <StatTile icon={PackageCheck} color="green" label={t("Довезено", "Yetkazildi")} value={delivered} />
@@ -164,10 +170,10 @@ export function TeamKpiView({ kpi, period, selectedKpi, selectedSalary, detailLo
           <StatTile icon={MapPinOff} color={noGpsCount > 0 ? "red" : "gray"} label={t("Без GPS", "GPS yo'q")} value={noGpsCount}
             note={noGpsCount > 0 ? t(`${plural(noGpsCount, "агент", "агента", "агентов")} без следов`, "izsiz agentlar") : undefined} noteTone="warning" />
         </div>
-      )}
+      ))}
 
-      {tab === "couriers" ? (
-        <CourierTable rows={courierRows} loading={couriersLoading} selectedId={selectedCourierId}
+      {unanswered ? null : tab === "couriers" ? (
+        <CourierTable rows={courierRows} selectedId={selectedCourierId}
           onSelect={id => setSelectedCourierId(selectedCourierId === id ? null : id)} fmt={fmt} t={t} />
       ) : (
         <AgentKpiTable rows={filteredKpi} selectedId={selectedAgentId} onSelect={onSelect} forecastBy={forecastBy} fmt={fmt} t={t} lang={lang} />

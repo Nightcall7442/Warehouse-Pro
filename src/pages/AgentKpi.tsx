@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { FileDown, Wallet } from "lucide-react";
 import { trpc } from "@/providers/trpc";
+import { useAuth } from "@/hooks/useAuth";
 import { useLang } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -8,6 +9,7 @@ import { exportToExcel } from "@/lib/excel";
 import { plural } from "@/lib/plural";
 import { PageHead } from "@/components/PageHead";
 import { KpiIcon } from "@/components/KpiIcon";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { AgentKpiView } from "@/components/kpi/AgentKpiView";
 import { CourierKpiView } from "@/components/kpi/CourierKpiView";
 import { TeamKpiView } from "@/components/kpi/TeamKpiView";
@@ -25,7 +27,7 @@ export default function AgentKpi() {
   const t = useCallback((ru: string, uz: string) => lang === "uz" ? uz : ru, [lang]);
   const phone = useIsMobile();
   const [period, setPeriod] = useState<KpiPeriod>("month");
-  const { data: user } = trpc.auth.me.useQuery();
+  const { user } = useAuth();
 
   const isSupervisor = user?.role === "ceo" || user?.role === "operator" || user?.role === "supervisor";
   /*
@@ -66,8 +68,9 @@ export default function AgentKpi() {
     Ответ был бы полон нулей, и оценка «F» к работе человека отношения не
     имеет. Свои числа он берёт из courierKpi.
   */
-  const { data: myKpi, isLoading: myLoading } = trpc.kpi.agentKpi.useQuery({ period }, { enabled: !isSupervisor && !isCourier });
-  const { data: agentList, isLoading: listLoading } = trpc.kpi.agentList.useQuery({ period }, { enabled: isSupervisor });
+  const mine = trpc.kpi.agentKpi.useQuery({ period }, { enabled: !isSupervisor && !isCourier });
+  const team = trpc.kpi.agentList.useQuery({ period }, { enabled: isSupervisor });
+  const myKpi = mine.data, agentList = team.data;
     /*
     Курьеру зарплата теперь считается и показывается.
 
@@ -77,7 +80,8 @@ export default function AgentKpi() {
     расчёт: фиксированная сумма за каждую довезённую заявку.
   */
   const { data: mySalary } = trpc.kpi.salary.useQuery({ period }, { enabled: !isSupervisor || isOperator });
-  const { data: courierStats, isLoading: courierLoading } = trpc.kpi.courierKpi.useQuery({ period }, { enabled: isCourier });
+  const rides = trpc.kpi.courierKpi.useQuery({ period }, { enabled: isCourier });
+  const courierStats = rides.data;
 
   const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
   const { data: selectedKpi, isLoading: detailLoading } = trpc.kpi.agentDetail.useQuery(
@@ -96,7 +100,12 @@ export default function AgentKpi() {
   );
 
   const allKpi = useMemo(() => agentList ?? [], [agentList]);
-  const isLoading = isSupervisor ? listLoading : isCourier ? courierLoading : myLoading;
+  /*
+    Главный ответ страницы. Не пришёл — говорим об этом: без связи курьер
+    читал «Довезено 0 · привезено 0 сум», директор — «0 агентов, выручка 0»,
+    а агент смотрел на пустой лист.
+  */
+  const main = isSupervisor ? team : isCourier ? rides : mine;
 
   const handleExport = useCallback(async () => {
     // Роль проверяется молча — кнопки у агента и нет вовсе. А вот пустой
@@ -114,7 +123,7 @@ export default function AgentKpi() {
 
   const title = isSupervisor ? t("KPI Агентов", "Agentlar KPI") : isCourier ? t("Мои доставки", "Yetkazishlarim") : t("KPI Агента", "Agent KPI");
   const count = allKpi.length;
-  const subtitle = isSupervisor ? t(`${count} ${plural(count, "агент", "агента", "агентов")}`, `${count} agent`) : isCourier ? courierStats?.courierName : myKpi?.agentName;
+  const subtitle = isSupervisor ? agentList && t(`${count} ${plural(count, "агент", "агента", "агентов")}`, `${count} agent`) : isCourier ? courierStats?.courierName : myKpi?.agentName;
 
   return (
     <div className="page-stack">
@@ -136,7 +145,7 @@ export default function AgentKpi() {
         </>
       } />
 
-      {isLoading ? <Waiting /> : isCourier ? (
+      {main.isLoading ? <Waiting /> : main.isLoadingError ? <QueryErrorFallback onRetry={() => void main.refetch()} /> : isCourier ? (
         /*
           Агентский вид показывал курьеру визиты, планы, выручку и оценку «F» —
           всё это меряет оформление заказов, которых он не оформляет. Он не
