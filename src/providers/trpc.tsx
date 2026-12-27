@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { trpc, trpcClient, queryClient } from "./trpc.client";
 import { useAuth } from "@/hooks/useAuth";
 import { connectLiveEvents, onLiveEvent, refreshFor } from "@/lib/live-events";
+import { ASK_AGAIN_MS } from "@/lib/last-person";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export { trpc, queryClient };
@@ -30,11 +31,45 @@ function SSEListener() {
   return null;
 }
 
+/*
+  Открылись без ответа сервера — спрашиваем снова, пока он не ответит. Один раз
+  на вкладку: useAuth зовут десятки компонентов, и каждый спрашивал бы сам.
+
+  Ответил — перечитываем и экраны, оставшиеся без данных. Сами они спрашивают
+  снова только по сигналу браузера «связь есть», а его не бывает, когда молчал
+  сервер или Wi-Fi был без интернета: пришлось бы жать «Повторить» на каждом.
+*/
+function AskWhoAgain() {
+  const { user, silent, refresh } = useAuth();
+  const wasSilent = useRef(false);
+
+  useEffect(() => {
+    if (!silent) {
+      if (wasSilent.current && user) void queryClient.refetchQueries({ type: "active", predicate: q => q.state.data === undefined });
+      wasSilent.current = false;
+      return;
+    }
+    wasSilent.current = true;
+    const ask = () => { if (!document.hidden) void refresh(); };
+    const timer = setInterval(ask, ASK_AGAIN_MS);
+    document.addEventListener("visibilitychange", ask);
+    window.addEventListener("online", ask);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
+      window.removeEventListener("online", ask);
+    };
+  }, [user, silent, refresh]);
+
+  return null;
+}
+
 export function TRPCProvider({ children }: { children: ReactNode }) {
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         <SSEListener />
+        <AskWhoAgain />
         {children}
       </QueryClientProvider>
     </trpc.Provider>

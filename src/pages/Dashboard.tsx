@@ -21,6 +21,8 @@ import { StatusBadge } from "@/components/orders/theme";
 import { ExpiryHomeCard } from "@/components/warehouse/ExpiryHomeCard";
 import { useExpiryHome, EXPIRY_ALERT_TYPES } from "@/components/warehouse/use-expiry-home";
 import { QueryErrorFallback } from "@/components/QueryErrorFallback";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 // Слово и цвет состояния — оттуда же, откуда их берёт экран заказов.
 import { STATUS } from "@/components/orders/theme-tokens";
 import { labelled, ORDER_STATUS_LABEL } from "@/lib/entity-labels";
@@ -74,7 +76,8 @@ function DesktopDashboard() {
   const t = useCallback((ru: string, uz: string) => lang === "uz" ? uz : ru, [lang]);
 
   const { data: kpis, isLoading, isLoadingError, refetch } = trpc.dashboard.kpis.useQuery();
-  const { data: trends } = trpc.dashboard.trends.useQuery(custom ? { range, ...custom } : { range });
+  const trendsQ = trpc.dashboard.trends.useQuery(custom ? { range, ...custom } : { range });
+  const trends = trendsQ.data;
   /*
     Столбики под плитками «сегодня» — последние семь дней, а не хвост
     выбранного периода: свой период в календаре может кончаться в прошлом
@@ -85,8 +88,9 @@ function DesktopDashboard() {
   const recent = custom ? lastWeek : trends;
   const today = bizToday();
   const shownRange = custom ?? homeRangeDates(range, today);
-  const { data: statusData } = trpc.dashboard.statusBreakdown.useQuery();
-  const { data: activity } = trpc.dashboard.activity.useQuery();
+  const statusQ = trpc.dashboard.statusBreakdown.useQuery();
+  const activityQ = trpc.dashboard.activity.useQuery();
+  const statusData = statusQ.data, activity = activityQ.data;
   const { data: allAlerts } = trpc.notification.smartAlerts.useQuery({ lang });
   // Возраст долга — тот же отчёт, что на телефоне: «36,6 млн» без «сколько просрочено» ничего не решает.
   const { data: aging } = trpc.shop.receivablesAging.useQuery(undefined, { retry: false });
@@ -95,7 +99,7 @@ function DesktopDashboard() {
   const expiryCard = useExpiryHome() != null;
   const alerts = useMemo(() => (expiryCard ? allAlerts?.filter(a => !EXPIRY_ALERT_TYPES.has(a.type)) : allAlerts), [allAlerts, expiryCard]);
 
-  const chartData = useMemo(() => trends?.map(tr => ({ date: format(new Date(tr.date), "dd.MM"), orders: Number(tr.orderCount), revenue: Number(tr.revenue) })) ?? [], [trends]);
+  const chartData = useMemo(() => trends?.map(tr => ({ date: format(new Date(tr.date), "dd.MM"), orders: Number(tr.orderCount), revenue: Number(tr.revenue) })), [trends]);
   const revenueTrend = useMemo(() => (recent ?? []).slice(-7).map(tr => Number(tr.revenue)), [recent]);
   const ordersTrend = useMemo(() => (recent ?? []).slice(-7).map(tr => tr.orderCount), [recent]);
   /*
@@ -110,7 +114,7 @@ function DesktopDashboard() {
   const calcDelta = useCallback((curr: number, prev: number): number => (prev === 0 ? 0 : Math.round(((curr - prev) / prev) * 1000) / 10), []);
   const revenueDelta = useMemo(() => (kpis ? calcDelta(kpis.todayRevenue, kpis.yesterdayRevenue) : 0), [calcDelta, kpis]);
   const ordersDelta = useMemo(() => (kpis ? calcDelta(kpis.todayOrders, kpis.yesterdayOrders) : 0), [calcDelta, kpis]);
-  const statusTotal = useMemo(() => statusData?.reduce((s: number, d) => s + Number(d.count), 0) ?? 1, [statusData]);
+  const statusTotal = useMemo(() => statusData?.reduce((s: number, d) => s + Number(d.count), 0), [statusData]);
   const greeting = getGreeting(t);
 
   // Pie chart data
@@ -275,7 +279,9 @@ function DesktopDashboard() {
               />
             </div>
           </div>
-          <SalesChart data={chartData} />
+          {trendsQ.isLoadingError
+            ? <SectionNotice kind="error" message={errorText(trendsQ.error)} onRetry={() => void trendsQ.refetch()} />
+            : <SalesChart data={chartData} />}
         </div>
 
         {/* Pie Chart — Status Breakdown */}
@@ -288,6 +294,7 @@ function DesktopDashboard() {
               <p>{t("Открытые сейчас, без доставленных", "Hozir ochiq, yetkazilganlarsiz")}</p>
             </div>
           </div>
+          {statusQ.isLoadingError ? <SectionNotice kind="error" message={errorText(statusQ.error)} onRetry={() => void statusQ.refetch()} /> : (
           <div className="ring-body" style={{ flex: 1, justifyContent: "center" }}>
             {/* Donut chart */}
             <div style={{ width: 176, height: 176, position: "relative", flexShrink: 0 }}>
@@ -304,7 +311,7 @@ function DesktopDashboard() {
               </ResponsiveContainer>
               {/* Center label */}
               <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
-                <span className="stat-value" style={{ display: "block", fontSize: 34 }}>{statusTotal}</span>
+                <span className="stat-value" style={{ display: "block", fontSize: 34 }}>{statusTotal ?? "…"}</span>
                 <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", display: "block", marginTop: 2 }}>{t("в работе", "ishda")}</span>
               </div>
             </div>
@@ -319,6 +326,7 @@ function DesktopDashboard() {
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
 
@@ -336,7 +344,9 @@ function DesktopDashboard() {
             {t("Все заказы", "Barchasi")} <ArrowRight size={15} />
           </button>
         </div>
-        {!activity?.length ? (
+        {activityQ.isLoadingError ? (
+          <SectionNotice kind="error" message={errorText(activityQ.error)} onRetry={() => void activityQ.refetch()} />
+        ) : !activity ? <div className="animate-pulse" style={{ height: 220, borderRadius: 16, background: "var(--color-surface-light)" }} /> : activity.length === 0 ? (
           <div style={{ textAlign: "center", padding: "32px 0" }}>
             <KpiIcon icon={ClipboardList} color="purple" size={48} iconSize={22} />
             <p style={{ fontSize: 13, fontWeight: 500, color: "var(--color-text-secondary)", marginTop: 12 }}>

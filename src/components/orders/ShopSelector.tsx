@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useShopSearch, SHOP_PICK_LIMIT } from "@/hooks/useShopSearch";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { useLang } from "@/i18n";
 import { plural } from "@/lib/plural";
 import { Check, Search, Store, X } from "lucide-react";
@@ -27,7 +28,7 @@ export function ShopSelector({ shopId, shopName, onSelect }: ShopSelectorProps) 
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
 
   const pinned = useMemo(() => (shopId > 0 && shopName ? { id: shopId, name: shopName } : null), [shopId, shopName]);
-  const { shops, isLoading, more } = useShopSearch(search, { pinned });
+  const { shops, isLoading, more, fromCopy, failed, retry } = useShopSearch(search, { pinned });
 
   return (
     <div className="order-shops">
@@ -37,15 +38,17 @@ export function ShopSelector({ shopId, shopName, onSelect }: ShopSelectorProps) 
         {search && <button type="button" className="goods-find-x" aria-label={t("Очистить", "Tozalash")} onClick={() => setSearch("")}><X size={17} /></button>}
       </label>
 
-      <p className="goods-found">
+      {!failed && <p className="goods-found">
         {more
           ? t(`Показаны первые ${SHOP_PICK_LIMIT} — уточните поиск: название, владелец, телефон, район, город`, `Dastlabki ${SHOP_PICK_LIMIT} tasi ko'rsatildi — qidiruvni aniqlashtiring: nomi, egasi, telefon, tuman, shahar`)
           : t(`${shops.length} ${plural(shops.length, "магазин", "магазина", "магазинов")}`, `${shops.length} ta do'kon`)}
-      </p>
+        {fromCopy && <span data-testid="shop-step-copy"> · {t("с устройства, связи нет", "qurilmadan, aloqa yo'q")}</span>}
+      </p>}
 
+      {failed && <QueryErrorFallback onRetry={() => void retry()} />}
       {isLoading ? (
         <div className="shop-pick-grid">{[0, 1, 2, 3].map(i => <div key={i} className="shop-pick-wait animate-pulse" />)}</div>
-      ) : shops.length === 0 ? (
+      ) : shops.length === 0 ? !failed && (
         <div className="empty-card">
           <Store size={30} />
           <p>{t("Магазины не найдены", "Do'kon topilmadi")}</p>

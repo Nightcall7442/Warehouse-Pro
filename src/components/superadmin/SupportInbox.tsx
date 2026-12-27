@@ -8,7 +8,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
 import { buildThread } from "@/lib/chat-thread";
-import { Empty, Loading, PlanPill } from "@/components/superadmin/console/ui";
+import { Empty, Failed, Loading, PlanPill } from "@/components/superadmin/console/ui";
 import { errorText } from "@/lib/error-text";
 import { bizDateText, bizTimeText } from "@/lib/business-time";
 
@@ -54,11 +54,12 @@ export function SupportInbox() {
   const well = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
-  const { data: threads, isLoading } = trpc.support.inbox.useQuery(undefined, {
+  const inboxQ = trpc.support.inbox.useQuery(undefined, {
     // Поддержка держит этот экран открытым, а обращения приходят без спроса:
     // живого события у неё нет — она сидит вне организации.
     refetchInterval: 20_000,
   });
+  const { data: threads, isLoading } = inboxQ;
 
   const list = threads ?? [];
   const openRow = threadKey
@@ -69,10 +70,11 @@ export function SupportInbox() {
     name: openRow?.userName ?? "…", tenant: openRow?.tenantName ?? "", plan: openRow?.plan ?? "trial",
   } : null;
 
-  const { data: thread } = trpc.support.threadOf.useQuery(
+  const threadQ = trpc.support.threadOf.useQuery(
     openThread ? { tenantId: openThread.tenantId, userId: openThread.userId } : { tenantId: 0, userId: 0 },
     { enabled: !!openThread, refetchInterval: openThread ? 15_000 : false },
   );
+  const thread = threadQ.data;
 
   const markRead = trpc.support.markThreadRead.useMutation({
     onSuccess: () => utils.support.inbox.invalidate(),
@@ -152,7 +154,7 @@ export function SupportInbox() {
 
   return (
     <div data-testid="support-inbox">
-      {isLoading ? <Loading /> : list.length === 0 ? (
+      {isLoading ? <Loading /> : inboxQ.isLoadingError ? <Failed q={inboxQ} /> : list.length === 0 ? (
         <div className="section-card"><Empty icon={Inbox} title="Пока никто не писал" hint="Чат есть у пробных, на «Стандарте» и «Эксклюзиве»." /></div>
       ) : (
         /*
@@ -218,6 +220,8 @@ export function SupportInbox() {
                 </div>
 
                 <div ref={well} className="chat-well premium-scrollbar talk-well">
+                  {/* Пустое окно при сбое читалось бы как «человек ничего не писал». */}
+                  {threadQ.isLoadingError && <Failed q={threadQ} bare />}
                   {rows.map(row => {
                     if (row.kind === "day") {
                       return <div key={row.key} className="chat-day">{row.when === "today" ? "Сегодня" : row.when === "yesterday" ? "Вчера" : dayName(row.at)}</div>;

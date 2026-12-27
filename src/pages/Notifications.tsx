@@ -125,7 +125,7 @@ function DesktopNotifications() {
   return (
     <div className="page-stack page-narrow">
       <PageHead quiet title={t("Уведомления", "Bildirishnomalar")}
-        subtitle={unread > 0 ? `${unread} ${t("ждут внимания", "e'tibor kutmoqda")}` : t("Всё прочитано", "Hammasi o'qilgan")}
+        subtitle={unread > 0 ? `${unread} ${t("ждут внимания", "e'tibor kutmoqda")}` : counts && t("Всё прочитано", "Hammasi o'qilgan")}
         actions={unread > 0 && <ActionBar actions={[{ icon: CheckCheck, label: t("Прочитать все", "Hammasini o'qish"), onClick: () => markAllRead.mutate(), busy: markAllRead.isPending }]} />} />
 
       <div className="note-pick">

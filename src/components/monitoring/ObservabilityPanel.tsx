@@ -3,6 +3,8 @@ import { AlertTriangle, Boxes, CheckCircle2, ExternalLink, GaugeCircle, ShieldAl
 import { trpc } from "@/providers/trpc";
 import { RowsWait } from "@/components/reports/ReportCharts";
 import { bizDateTimeText } from "@/lib/business-time";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { EndpointTable } from "./EndpointTable";
 import { Section } from "./Section";
 
@@ -41,13 +43,17 @@ const LEVEL_COLOR = { ok: "var(--color-success-text)", warn: "var(--color-warnin
 const num = (n: number) => n.toLocaleString("ru");
 
 export function ObservabilityPanel() {
-  const { data } = trpc.system.observability.useQuery(undefined, {
+  const q = trpc.system.observability.useQuery(undefined, {
     // Проверки служб ходят по сети: раз в полминуты достаточно, чтобы заметить
     // падение, и незачем стучаться в них на каждый рендер страницы.
     refetchInterval: 30_000,
   });
+  const data = q.data;
   const alerts = data?.alerts ?? [];
   const saturation = data?.saturation ?? [];
+
+  // Вечное «загружается» вместо отказа — тоже неправда: приборы молчат, и это надо видеть.
+  if (q.isLoadingError) return <div className="section-card"><SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} /></div>;
 
   return (
     <>

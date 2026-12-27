@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
-import { Chip, Empty, Pill } from "@/components/superadmin/console/ui";
+import { Chip, Empty, Failed, Pill } from "@/components/superadmin/console/ui";
 import { format } from "@/lib/business-time";
 import { Check, Inbox, PhoneCall } from "lucide-react";
 import { formatUzPhone } from "@contracts/signup";
@@ -56,7 +56,7 @@ export function LeadInbox() {
 
       {listQ.isLoading ? (
         <div className="neo-card neo-card-static" style={{ height: 96, borderRadius: 20 }} />
-      ) : rows.length === 0 ? (
+      ) : listQ.isLoadingError ? <Failed q={listQ} /> : rows.length === 0 ? (
         <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }}>
           <Empty icon={Inbox} title={onlyNew ? "Неразобранных заявок нет" : "Заявок нет"} hint="Заявки приходят с формы на сайте: имя, телефон и комментарий." />
         </div>

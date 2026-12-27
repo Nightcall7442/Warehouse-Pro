@@ -3,6 +3,7 @@ import { Loader2, Percent, Truck, Utensils } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { bizNow, bizToday, format } from "@/lib/business-time";
 import { errorText } from "@/lib/error-text";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { notify } from "@/lib/toast";
 import { CommissionLedger } from "./CommissionLedger";
 import { ProductRates } from "./ProductRates";
@@ -30,8 +31,9 @@ const MAX_DELIVERY = 1_000_000;
 
 /** Сколько кому платить: проценты агентов, доставки и суточные курьеров, исключения по товарам, ведомость. */
 export function SalaryConfig({ t }: { t: Tr }) {
-  const { data: usersData } = trpc.user.list.useQuery({ page: 1, pageSize: 100 });
-  const { data: commissionData } = trpc.commission.list.useQuery();
+  const usersQ = trpc.user.list.useQuery({ page: 1, pageSize: 100 });
+  const ratesQ = trpc.commission.list.useQuery();
+  const usersData = usersQ.data, commissionData = ratesQ.data;
   const utils = trpc.useContext();
 
   const staff = (usersData?.data ?? []) as { id: number; name: string; role: string; status: string }[];
@@ -62,15 +64,17 @@ export function SalaryConfig({ t }: { t: Tr }) {
   const savedTravel = (id: number) => Math.round(Number(rowOf(id)?.travelAllowance ?? 0));
 
   /*
-    Ставки живут в одной строке commissions, поэтому сохраняются вместе: послав
-    одну без другой, мы обнулили бы соседнюю. Ручка это и так бережёт —
-    непереданное поле она не трогает, — но послать текущее значение дешевле,
-    чем полагаться на память о том, что оно бережёт.
+    Уходит только то, что поменяли, — остального ручка не трогает.
+
+    Раньше рядом с новым числом уезжали соседние — такими, какими их знал экран.
+    Поправили ставку за доставку и сразу обед — второе сохранение уходило раньше,
+    чем возвращался свежий список, и клало прежнюю ставку поверх новой; а не
+    загрузись список вовсе, обед обнулил бы курьеру оплату за доставку.
   */
   const saveCommission = (id: number, value: number) =>
     setRateMutation.mutate({ userId: id, commissionRate: value });
   const saveDelivery = (id: number, value: number) =>
-    setRateMutation.mutate({ userId: id, commissionRate: savedCommission(id), deliveryRate: value });
+    setRateMutation.mutate({ userId: id, deliveryRate: value });
 
   /*
     Процент курьеру лежит в том же поле, что и агентский: это тот же процент,
@@ -79,25 +83,14 @@ export function SalaryConfig({ t }: { t: Tr }) {
     прежнее число не должно пропасть.
   */
   const saveCourierPercent = (id: number, value: number) =>
-    setRateMutation.mutate({ userId: id, commissionRate: value, deliveryRate: savedDelivery(id) });
-
-  /*
-    Обед и дорожные правят подряд, поэтому шлём только изменённое: второе
-    сохранение, ушедшее с прежним значением первого, затёрло бы его. Поле,
-    которого в запросе нет, ручка не трогает.
-  */
+    setRateMutation.mutate({ userId: id, commissionRate: value });
   const saveMeal = (id: number, value: number) =>
-    setRateMutation.mutate({ userId: id, commissionRate: savedCommission(id), deliveryRate: savedDelivery(id), mealAllowance: value });
+    setRateMutation.mutate({ userId: id, mealAllowance: value });
   const saveTravel = (id: number, value: number) =>
-    setRateMutation.mutate({ userId: id, commissionRate: savedCommission(id), deliveryRate: savedDelivery(id), travelAllowance: value });
+    setRateMutation.mutate({ userId: id, travelAllowance: value });
 
   const saveCourierMode = (id: number, mode: string) =>
-    setRateMutation.mutate({
-      userId: id,
-      commissionRate: savedCommission(id),
-      deliveryRate: savedDelivery(id),
-      courierPayMode: mode === "percent" ? "percent" : "per_delivery",
-    });
+    setRateMutation.mutate({ userId: id, courierPayMode: mode === "percent" ? "percent" : "per_delivery" });
 
   const handleCalc = () => {
     // Месяц по Ташкенту. Здесь стояла местная полночь первого числа через
@@ -107,6 +100,11 @@ export function SalaryConfig({ t }: { t: Tr }) {
     const periodEnd = bizToday();
     calcMutation.mutate({ periodType: "monthly", periodStart, periodEnd });
   };
+
+  // Ставки не пришли — поля стояли бы с нулями: ноль у человека, которому платят, — неправда.
+  const failed = [usersQ, ratesQ].filter(q => q.isLoadingError);
+  if (failed.length > 0) return <QueryErrorFallback onRetry={() => failed.forEach(q => void q.refetch())} />;
+  if (!usersData || !commissionData) return <Loader2 size={22} className="animate-spin" style={{ margin: "32px auto", color: "var(--color-primary-text)" }} />;
 
   const savingId = setRateMutation.isPending ? setRateMutation.variables?.userId ?? null : null;
 

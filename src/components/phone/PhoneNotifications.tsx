@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notificationText } from "@/lib/notification-text";
+import { SectionNotice } from "@/components/SectionNotice";
 import { EmptyState } from "./kit";
 import { CARD } from "./tones";
 import { bizDateTimeText } from "@/lib/business-time";
@@ -26,7 +27,7 @@ export function PhoneNotifications() {
   const utils = trpc.useUtils();
   const [unreadOnly, setUnreadOnly] = useState(false);
 
-  const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } = trpc.notification.list.useInfiniteQuery(
+  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = trpc.notification.list.useInfiniteQuery(
     { unreadOnly, limit: PAGE },
     { getNextPageParam: last => (last.hasMore ? last.items[last.items.length - 1]?.id : undefined) },
   );
@@ -46,7 +47,7 @@ export function PhoneNotifications() {
     <div className="space-y-3 animate-fade-up" data-testid="phone-notifications">
       <div className="flex items-center justify-between gap-3">
         <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>
-          {unread > 0 ? t(`${unread} непрочитанных`, `${unread} ta o'qilmagan`) : t("Всё прочитано", "Hammasi o'qilgan")}
+          {unread > 0 ? t(`${unread} непрочитанных`, `${unread} ta o'qilmagan`) : counts && t("Всё прочитано", "Hammasi o'qilgan")}
         </p>
         {unread > 0 && (
           <button type="button" onClick={() => markAll.mutate()} disabled={markAll.isPending} aria-label={t("Отметить всё прочитанным", "Hammasini o'qilgan deb belgilash")}
@@ -74,7 +75,7 @@ export function PhoneNotifications() {
       {isLoading ? (
         <div className="flex justify-center py-10"><Loader2 size={22} className="animate-spin" color="var(--color-primary-text)" /></div>
       ) : isError ? (
-        <div style={{ ...CARD, borderRadius: 24 }}><EmptyState icon={Info} title={t("Не удалось загрузить", "Yuklab bo'lmadi")} /></div>
+        <div style={{ ...CARD, borderRadius: 24 }}><SectionNotice kind="error" message={t("Уведомления не загрузились", "Bildirishnomalar yuklanmadi")} onRetry={() => void refetch()} /></div>
       ) : items.length === 0 ? (
         <div style={{ ...CARD, borderRadius: 24 }}>
           <EmptyState

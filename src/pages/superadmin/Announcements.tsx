@@ -10,7 +10,7 @@ import { PremiumSelect } from "@/components/PremiumSelect";
 import { AnnouncementView, type AnnouncementLevel } from "@/components/AnnouncementBanner";
 import { localized } from "@/components/announcement-text";
 import { TENANT_PLAN_LABEL } from "@contracts/entity-labels";
-import { Chip, Empty, FieldLabel, PageHead, Panel, Pill, type Tone } from "@/components/superadmin/console/ui";
+import { Chip, Empty, Failed, FieldLabel, PageHead, Panel, Pill, type Tone } from "@/components/superadmin/console/ui";
 import { dayTime } from "@/components/superadmin/console/format";
 import { errorText } from "@/lib/error-text";
 import { fromBizInput, toBizInput } from "@/lib/business-time";
@@ -73,7 +73,7 @@ export default function Announcements() {
         <div className="neo-card neo-card-static" style={{ padding: 20, borderRadius: 20 }}>
           {[0, 1, 2].map(i => <div key={i} style={{ height: 18, borderRadius: 8, background: "var(--color-surface-light)", margin: "12px 0" }} />)}
         </div>
-      ) : (list.data ?? []).length === 0 ? (
+      ) : list.isLoadingError ? <Failed q={list} /> : (list.data ?? []).length === 0 ? (
         <div className="neo-card neo-card-static" style={{ padding: 0, borderRadius: 20 }}>
           <Empty icon={Megaphone} title="Объявлений ещё не было" hint="Например: «В субботу с 23:00 до 23:30 обновление, работа не прервётся» — всем организациям на сутки." />
         </div>

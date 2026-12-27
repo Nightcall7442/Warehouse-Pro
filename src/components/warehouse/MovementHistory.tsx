@@ -9,12 +9,15 @@ import { movementDocument, movementNote } from "@/lib/stock-movement-text";
 import { unitShort } from "@/lib/units";
 import { formatQty } from "@/lib/format";
 import { colorMix } from "@/lib/color-mix";
+import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 
 export function MovementHistory({ productId, productName }: { productId: number; productName: string }) {
   const [open, setOpen] = useState(false);
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
-  const { data: movements } = trpc.warehouse.movements.useQuery({ productId }, { enabled: open });
+  const q = trpc.warehouse.movements.useQuery({ productId }, { enabled: open });
+  const movements = q.data;
 
   return (
     <div>
@@ -43,7 +46,11 @@ export function MovementHistory({ productId, productName }: { productId: number;
               </button>
             </div>
           )}
-          {!movements?.length ? (
+          {q.isLoadingError ? (
+            <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />
+          ) : !movements ? (
+            <div className="animate-pulse rounded-xl" style={{ height: 64, background: "var(--color-surface-light)" }} />
+          ) : movements.length === 0 ? (
             <p className="text-xs py-3" style={{ color: "var(--color-text-tertiary, #6b6760)" }}>
               {t("Движений нет", "Harakatlar yo'q")}
             </p>

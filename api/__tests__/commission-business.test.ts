@@ -265,6 +265,28 @@ describe("commission.setRate", () => {
     expect(result.success).toBe(true);
   });
 
+  /*
+    Экран слал рядом с обедом и соседние ставки — такими, какими их знал. Список
+    ставок не загрузился — знал он нули, и правка обеда обнуляла курьеру оплату
+    за доставку.
+  */
+  it("передан один обед — ни процент, ни ставка за доставку не пишутся", async () => {
+    const { commissionRouter } = await import("../commission-router");
+    const caller = commissionRouter.createCaller(buildCtx());
+    const set = vi.fn(() => ({ where: async () => ({ affectedRows: 1 }) }));
+    mockDb.update = () => ({ set });
+    await caller.setRate({ userId: 10, mealAllowance: 30_000 });
+    expect(set).toHaveBeenCalledExactlyOnceWith({ mealAllowance: "30000.00" });
+  });
+
+  it("не передано ничего — в базу не идёт ничего", async () => {
+    const { commissionRouter } = await import("../commission-router");
+    const caller = commissionRouter.createCaller(buildCtx());
+    mockDb.update = mockDb.insert = vi.fn();
+    expect(await caller.setRate({ userId: 10 })).toEqual({ success: true });
+    expect(mockDb.update).not.toHaveBeenCalled();
+  });
+
   it("не заводит ставку чужому сотруднику", async () => {
     // Оператор организации 1 подставляет id сотрудника организации 2.
     // Раньше строка ложилась с tenant_id=1 и чужим user_id, а commission.list

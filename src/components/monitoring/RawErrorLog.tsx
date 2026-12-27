@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ChevronDown, ScrollText } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { KpiIcon } from "@/components/KpiIcon";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { RowsWait } from "@/components/reports/ReportCharts";
 import { format } from "@/lib/business-time";
 
@@ -50,7 +52,9 @@ export function RawErrorLog({ onSelectError }: { onSelectError: (id: string) => 
         <div className="section-card-body">
           <input className="neo-input mon-filter" aria-label="Фильтр по пути" placeholder="Фильтр по пути, например /api/orders"
             value={pathFilter} onChange={e => setPathFilter(e.target.value)} />
-          {q.isLoading ? <RowsWait rows={6} /> : rows.length === 0 ? (
+          {q.isLoading ? <RowsWait rows={6} /> : q.isLoadingError ? (
+            <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />
+          ) : rows.length === 0 ? (
             <p className="report-empty">{pathFilter ? "По этому пути ошибок нет" : "Ошибок нет"}</p>
           ) : (
             <>

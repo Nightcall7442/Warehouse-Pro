@@ -3,7 +3,6 @@ import { Amount } from "@/components/Amount";
 import { RowCard } from "@/components/RowCard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-width";
-import { Waiting } from "./parts";
 import { pct, type Fmt, type Tr } from "./kpi-types";
 
 export interface CourierRow {
@@ -25,12 +24,11 @@ export interface CourierRow {
  * человеке, который весь месяц возил. Здесь то, что курьер действительно
  * делает: довёз, сорвал, вернул, привёз ли деньги.
  */
-export function CourierTable({ rows, loading, selectedId, onSelect, fmt, t }: {
-  rows: CourierRow[]; loading: boolean; selectedId: number | null; onSelect: (id: number) => void; fmt: Fmt; t: Tr;
+export function CourierTable({ rows, selectedId, onSelect, fmt, t }: {
+  rows: CourierRow[]; selectedId: number | null; onSelect: (id: number) => void; fmt: Fmt; t: Tr;
 }) {
   const phone = useIsMobile();
   const tablet = useIsTablet();
-  if (loading) return <Waiting />;
 
   if (rows.length === 0) return (
     <div className="empty-card">

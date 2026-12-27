@@ -89,4 +89,13 @@ describe.skipIf(!hasRealDb)("условия оплаты переходят в �
       .setRate({ userId: s.agentId, commissionRate: 7 });
     expect(await october()).toMatchObject({ ...SEPTEMBER, commissionRate: "7.00" });
   });
+
+  it("один «Обед» — и процент, и ставка за доставку остаются сентябрьскими, в новой строке и в готовой", async () => {
+    const { commissionRouter } = await import("../../commission-router");
+    const asCeo = commissionRouter.createCaller(ctxFor(current, s.tenantId, ceoId, "ceo"));
+    await asCeo.setRate({ userId: s.agentId, mealAllowance: 35_000 });
+    expect(await october()).toMatchObject({ ...SEPTEMBER, mealAllowance: "35000.00" });
+    await asCeo.setRate({ userId: s.agentId, travelAllowance: 25_000 });
+    expect(await october()).toMatchObject({ ...SEPTEMBER, mealAllowance: "35000.00", travelAllowance: "25000.00" });
+  });
 });

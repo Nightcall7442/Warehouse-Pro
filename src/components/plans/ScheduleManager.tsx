@@ -3,6 +3,7 @@ import { Check, Loader2, Play, Plus, Search } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { notify } from "@/lib/toast";
 import { PremiumSelect } from "@/components/PremiumSelect";
+import { SectionNotice } from "@/components/SectionNotice";
 import { useShopSearch } from "@/hooks/useShopSearch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { errorText } from "@/lib/error-text";
@@ -51,9 +52,9 @@ export function ScheduleManager({ lang }: { lang: string }) {
     где этот магазин в общем списке.
   */
   const [shopQuery, setShopQuery] = useState("");
-  const { shops: found, more } = useShopSearch(shopQuery, { enabled: !!selectedAgent, limit: SHOPS_SHOWN });
+  const { shops: found, more, isLoading: shopsWaiting, failed: shopsFailed, retry: askShops } = useShopSearch(shopQuery, { enabled: !!selectedAgent, limit: SHOPS_SHOWN });
 
-  const { data: schedules = [], isLoading } = trpc.schedule.list.useQuery(
+  const { data: schedules = [], isLoading, isLoadingError, refetch } = trpc.schedule.list.useQuery(
     { agentId: selectedAgent },
     { enabled: !!selectedAgent }
   );
@@ -158,13 +159,16 @@ export function ScheduleManager({ lang }: { lang: string }) {
                 aria-label={t("Поиск магазина", "Do'kon qidirish")} value={shopQuery} onChange={e => setShopQuery(e.target.value)} />
             </div>
             <span className="quiet-line">
-              {more
+              {shopsWaiting || shopsFailed ? null : more
                 ? t(`Показаны первые ${SHOPS_SHOWN} — уточните поиск`, `Dastlabki ${SHOPS_SHOWN} tasi ko'rsatildi — qidiruvni aniqlashtiring`)
                 : t(`Магазинов: ${shops.length}`, `Do'konlar: ${shops.length}`)}
             </span>
           </div>
 
-          {isLoading ? (
+          {isLoadingError || shopsFailed ? (
+            // Не пустая сетка: по ней расписание составили бы заново поверх нынешнего.
+            <SectionNotice kind="error" message={t("Расписание не загрузилось", "Jadval yuklanmadi")} onRetry={() => { void refetch(); void askShops(); }} />
+          ) : isLoading ? (
             <div className="flex justify-center" style={{ padding: 24 }}><Loader2 size={22} className="animate-spin" style={{ color: "var(--color-primary-text)" }} /></div>
           ) : phone ? (
             /* Семь колонок рядом с именем на телефон не входят: имя — строкой, под ним неделя во всю ширину. */

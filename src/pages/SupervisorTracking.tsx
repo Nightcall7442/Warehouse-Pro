@@ -50,7 +50,8 @@ export default function SupervisorTracking() {
    * ней стареют, а «прямой эфир» продолжал бы мигать как ни в чём не бывало.
    */
   const failed  = locationsQuery.isLoadingError;
-  const stalled = locationsQuery.isError && !!locations;
+  // Без связи опрос не проваливается, а откладывается — «Прямой эфир» горел бы весь обрыв.
+  const stalled = !!locations && (locationsQuery.isError || locationsQuery.isPaused);
 
   /**
    * Справочник агентов — вторым запросом, и это главная прибавка экрана.

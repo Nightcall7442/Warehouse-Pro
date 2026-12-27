@@ -15,7 +15,7 @@ import {
 } from "@contracts/subscription-payment";
 import { subOf, type Detail } from "./detail";
 import { dayOf, money } from "./format";
-import { Empty, FieldLabel, Panel, Pill, PlanPill } from "./ui";
+import { Empty, Failed, FieldLabel, Panel, Pill, PlanPill } from "./ui";
 import { errorText } from "@/lib/error-text";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -154,12 +154,14 @@ export function PaymentForm({ d, onChanged }: { d: Detail; onChanged: () => void
 }
 
 export function PaymentsList({ tenantId }: { tenantId: number }) {
-  const { data, isLoading } = trpc.platform.payments.useQuery({ tenantId });
+  const q = trpc.platform.payments.useQuery({ tenantId });
+  const { data, isLoading } = q;
   const total = (data ?? []).reduce((s, p) => s + Number(p.amount), 0);
   return (
     <Panel title="Оплаты" count={data?.length} flush testId="sub-payments"
       action={data && data.length > 0 ? <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>всего {money(total)} сум</span> : undefined}>
       {isLoading ? <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0, padding: "4px 20px 14px" }}>Загрузка…</p>
+        : q.isLoadingError ? <Failed q={q} bare />
         : !data || data.length === 0 ? <Empty icon={Receipt} title="Оплат пока нет" hint="Записанная оплата появится здесь и сразу продлит подписку." />
           : data.map((p, i) => (
             <div key={p.id} className="grid items-start gap-x-3 gap-y-1 grid-cols-[38px_minmax(0,1fr)] sm:grid-cols-[38px_minmax(0,1fr)_auto]" style={{ padding: "12px 20px", borderTop: i > 0 ? "1px solid var(--color-border-subtle)" : undefined }} data-testid="payment-row">

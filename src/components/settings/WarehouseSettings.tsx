@@ -5,6 +5,7 @@ import { notify } from "@/lib/toast";
 import { Warehouse, Plus, Star, Pencil } from "lucide-react";
 import { errorText } from "@/lib/error-text";
 import { KpiIcon } from "@/components/KpiIcon";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { SectionNotice } from "@/components/SectionNotice";
 import { FieldGroup, Field, FieldRow, SaveBar, SetRow, SetWait } from "./ui";
 
@@ -13,14 +14,14 @@ export function WarehouseSettings() {
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const utils = trpc.useUtils();
 
-  const { data: warehouses, isLoading } = trpc.warehouseMulti.list.useQuery();
+  const { data: warehouses, isLoadingError, refetch } = trpc.warehouseMulti.list.useQuery();
   // Себестоимость при приходе — правило на организацию (api/services/cost-method.ts).
   const cfg = trpc.settings.get.useQuery();
   const saveCost = trpc.settings.update.useMutation({
     onSuccess: () => { utils.settings.get.invalidate(); notify.success(t("Правило себестоимости сохранено", "Tannarx qoidasi saqlandi")); },
     onError: (e) => notify.error(errorText(e)),
   });
-  const costMethod = cfg.data?.costMethod ?? "last";
+  const costMethod = cfg.data && (cfg.data.costMethod ?? "last");
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState({ name: "", address: "", city: "" });
@@ -74,20 +75,23 @@ export function WarehouseSettings() {
     setForm({ name: "", address: "", city: "" });
   };
 
-  if (isLoading) return <SetWait rows={4} />;
+  if (isLoadingError) return <QueryErrorFallback onRetry={() => void refetch()} />;
+  if (!warehouses) return <SetWait rows={4} />;
 
   return (
     <div>
       {/* Себестоимость при приходе: последняя закупка или средняя по остатку */}
       <FieldGroup first title={t("Себестоимость при приходе", "Kirimda tannarx")}
         note={t("Что писать в карточку товара, когда товар пришёл по другой цене.", "Kirim boshqa narxda kelganda tovar kartochkasiga nima yozish.")}>
+        {/* Правило не пришло — не отмечено ни одно: «последняя закупка» при сбое выдавала бы себя за выбор организации. */}
+        {cfg.isLoadingError && <SectionNotice kind="error" message={errorText(cfg.error)} onRetry={() => void cfg.refetch()} />}
         <div className="set-choice" data-testid="cost-method">
           {([
             ["last", t("Последняя закупка", "Oxirgi xarid"), t("Пришло по 60 000 — в карточке 60 000. Как было всегда.", "60 000 dan keldi — kartochkada 60 000. Avvalgidek.")],
             ["average", t("Средняя по остатку", "Qoldiq bo'yicha o'rtacha"), t("100 шт. по 55 000 на складе и 10 шт. по 60 000 в приходе → 55 455. Считается по количеству, а не «пополам».", "Omborda 100 dona 55 000 dan va kirimda 10 dona 60 000 dan → 55 455. Miqdor bo'yicha, «yarmiga» emas.")],
           ] as const).map(([value, label, hint]) => (
             <label key={value} data-on={costMethod === value || undefined}>
-              <input type="radio" name="costMethod" value={value} checked={costMethod === value} disabled={saveCost.isPending} data-testid={`cost-method-${value}`}
+              <input type="radio" name="costMethod" value={value} checked={costMethod === value} disabled={!cfg.data || saveCost.isPending} data-testid={`cost-method-${value}`}
                 onChange={() => saveCost.mutate({ costMethod: value })} />
               <span><b>{label}</b><small>{hint}</small></span>
             </label>
@@ -101,7 +105,7 @@ export function WarehouseSettings() {
             <Plus size={16} />{t("Добавить склад", "Omborxona qo'shish")}
           </button>
         )}>
-        {warehouses?.map(wh => (
+        {warehouses.map(wh => (
           <SetRow key={wh.id} lead={<KpiIcon icon={Warehouse} color={wh.isDefault ? "teal" : "gray"} size={42} iconSize={19} />}
             title={wh.name} badge={wh.isDefault && <span className="state-pill" data-ok="">{t("Основной", "Asosiy")}</span>}
             note={[wh.address, wh.city].filter(Boolean).join(", ")}>
@@ -117,7 +121,7 @@ export function WarehouseSettings() {
             </button>
           </SetRow>
         ))}
-        {warehouses?.length === 0 && !showForm && <SectionNotice kind="empty" message={t("Склады не добавлены", "Omborxonalar qo'shilmagan")} />}
+        {warehouses.length === 0 && !showForm && <SectionNotice kind="empty" message={t("Склады не добавлены", "Omborxonalar qo'shilmagan")} />}
       </FieldGroup>
 
       {showForm && (

@@ -226,7 +226,8 @@ export function PhonePlan() {
   const visited = plans?.filter(p => p.status === "visited").length ?? 0;
   const total = plans?.length ?? 0;
   const pct = total > 0 ? Math.round((visited / total) * 100) : 0;
-  const debtShops = (plans ?? []).filter(p => Number(p.shopDebt ?? 0) > 0);
+  // Два визита в один магазин — долг один.
+  const debtShops = [...new Map((plans ?? []).filter(p => Number(p.shopDebt ?? 0) > 0).map(p => [p.shopId ?? -p.id, p])).values()];
   const totalDebt = debtShops.reduce((s, p) => s + Number(p.shopDebt ?? 0), 0);
 
   const done = (p: NonNullable<typeof plans>[number]) => {
@@ -271,7 +272,7 @@ export function PhonePlan() {
       <div>
         <div className="flex items-center justify-between mb-2">
           <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-tertiary)" }}>{isToday ? t("Визиты на сегодня", "Bugungi tashriflar") : t("Визиты дня", "Kun tashriflari")}</span>
-          <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: pct >= 80 ? "var(--color-success-text)" : "var(--color-primary-text)" }}>{visited}/{total} · {pct}%</span>
+          <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: pct >= 80 ? "var(--color-success-text)" : "var(--color-primary-text)" }}>{plans ? `${visited}/${total} · ${pct}%` : "—"}</span>
         </div>
         <ProgressBar value={pct} height={6} color={pct >= 80 ? "var(--color-success)" : "var(--color-primary)"} />
       </div>
@@ -356,8 +357,8 @@ export function PhonePlan() {
           })}
       </div>
 
-      {/* ── Долги магазинов маршрута ── */}
-      <Section
+      {/* ── Долги магазинов маршрута: без плана и без визитов «нет долгов» — не новость, а незнание ── */}
+      {!!plans?.length && <Section
         title={t("Долги", "Qarzlar")}
         aside={debtShops.length > 0
           ? <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: "var(--color-danger-text)" }}>{t(`${debtShops.length} маг.`, `${debtShops.length} ta do'kon`)} · {fmt(totalDebt)}</span>
@@ -373,7 +374,7 @@ export function PhonePlan() {
             <CheckCircle2 size={16} color="var(--color-success-text)" />{t("Все магазины без задолженности", "Hech bir do'konda qarz yo'q")}
           </p>
         )}
-      </Section>
+      </Section>}
 
       <KpiCard />
     </div>

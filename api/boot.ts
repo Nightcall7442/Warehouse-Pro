@@ -59,7 +59,7 @@ import trpcAdapter from "./http/trpc-adapter";
 const APP_VERSION = SHARED_APP_VERSION;
 
 // Разбор x-client-version — в lib/client-version.ts: нужен и здесь, и ручке фото.
-import { clientVersionOf } from "./lib/client-version";
+import { clientLabel, clientVersionOf } from "./lib/client-version";
 import { APP_VERSION as SHARED_APP_VERSION } from "@contracts/constants";
 export { clientVersionOf };
 
@@ -310,6 +310,7 @@ if (env.isProduction) {
       ms,
       correlationId: corrId,
       ip: c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown",
+      client: clientLabel(c.req.header("x-client-version")),
     });
   });
 } else {

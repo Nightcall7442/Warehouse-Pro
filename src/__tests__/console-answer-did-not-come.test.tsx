@@ -39,12 +39,19 @@ vi.mock("@/components/superadmin/BackupSection", () => ({ BackupSection: () => n
 vi.mock("@/components/superadmin/SandboxSection", () => ({ SandboxSection: () => null }));
 vi.mock("@/components/monitoring/PerformanceCharts", () => ({ PerformanceCharts: () => null }));
 
+import Announcements from "@/pages/superadmin/Announcements";
 import Journal from "@/pages/superadmin/Journal";
 import OrgCard from "@/pages/superadmin/OrgCard";
 import Orgs from "@/pages/superadmin/Orgs";
 import Overview from "@/pages/superadmin/Overview";
 import Sandboxes from "@/pages/superadmin/Sandboxes";
 import System from "@/pages/superadmin/System";
+import { LeadInbox } from "@/components/superadmin/LeadInbox";
+import { SupportInbox } from "@/components/superadmin/SupportInbox";
+import { PaymentsList } from "@/components/superadmin/console/Payments";
+import { ErrorDetailModal } from "@/components/monitoring/ErrorDetailModal";
+import { ObservabilityPanel } from "@/components/monitoring/ObservabilityPanel";
+import { RawErrorLog } from "@/components/monitoring/RawErrorLog";
 import { OrgSearchPalette } from "@/components/superadmin/console/OrgSearch";
 import { openOrgSearch } from "@/components/superadmin/console/org-search-events";
 
@@ -122,6 +129,46 @@ describe("ответ не пришёл — так и сказано", () => {
     show("/super-admin/sandboxes", "/super-admin/sandboxes", <Sandboxes />);
     expect(said()).not.toContain("Песочниц пока нет");
     retries("tenant.list");
+  });
+
+  it.each([
+    ["заявки", "lead.list", "Неразобранных заявок нет", <LeadInbox />],
+    ["обращения", "support.inbox", "Пока никто не писал", <SupportInbox />],
+    ["объявления", "platform.announcements", "Объявлений ещё не было", <Announcements />],
+    ["оплаты", "platform.payments", "Оплат пока нет", <PaymentsList tenantId={5} />],
+    ["ошибка", "system.errorDetail", "Ошибка не найдена", <ErrorDetailModal errorId="e1" onClose={() => {}} />],
+  ])("%s: «нет» — только по ответу", (_name, key, none, page) => {
+    h.state.down.add(key);
+    const view = show("/x", "/x", page);
+    expect(said()).not.toContain(none);
+    retries(key);
+    view.unmount();
+    h.state.down.clear();
+    show("/x", "/x", page);
+    expect(said(), "ответ пришёл пустым").toContain(none);
+  });
+
+  it("переписка не пришла — не пустое окно", () => {
+    h.state.data["support.inbox"] = [{ tenantId: 5, userId: 7, userName: "Азиз", tenantName: "Фирма", plan: "trial", userRole: "ceo", unread: 0, lastAt: "2026-12-26T10:00:00Z", lastMessage: "Алло", lastFromPlatform: false, closedAt: null }];
+    h.state.down.add("support.threadOf");
+    show("/x?thread=5-7", "/x", <SupportInbox />);
+    expect(screen.getByTestId("support-thread").textContent).toContain("Нет связи с сервером");
+    retries("support.threadOf");
+  });
+
+  it("сырой журнал и приборы", () => {
+    h.state.down.add("system.errors").add("system.observability");
+    const view = show("/x", "/x", <RawErrorLog onSelectError={() => {}} />);
+    const box = document.querySelector("details")!;
+    box.open = true;
+    fireEvent(box, new Event("toggle"));
+    expect(said()).not.toContain("Ошибок нет");
+    retries("system.errors");
+    view.unmount();
+    h.state.again = [];
+    show("/x", "/x", <ObservabilityPanel />);
+    expect(said()).not.toContain("Ничего не горит");
+    retries("system.observability");
   });
 
   it("поиск организации: «ничего не найдено» — не про связь", async () => {

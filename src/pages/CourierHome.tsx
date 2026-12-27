@@ -3,6 +3,8 @@ import { Truck, User } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { plural } from "@/lib/plural";
+import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 import {
   ListCard, ListRow, SectionHead, Tile, CtaTile, EmptyState, RowsSkeleton, HomeGreeting, Donut, MiniBars, ProgressBar, StatusPill,
 } from "@/components/phone/kit";
@@ -32,8 +34,12 @@ export default function CourierHome() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
 
-  const { data: deliveries, isLoading } = trpc.courier.listMyDeliveries.useQuery(undefined);
-  const { data: today } = trpc.kpi.courierKpi.useQuery({ period: "today" }, { retry: false });
+  const listQ = trpc.courier.listMyDeliveries.useQuery(undefined);
+  const todayQ = trpc.kpi.courierKpi.useQuery({ period: "today" }, { retry: false });
+  const deliveries = listQ.data, today = todayQ.data;
+  // «0 из 0» при сбое связи — неправда, и «Доставок пока нет» тоже: день считается, когда ответили оба.
+  const failed = [listQ, todayQ].filter(q => q.isLoadingError);
+  const counted = !!deliveries && !!today;
 
   const assigned  = (deliveries ?? []).filter(d => d.deliveryStatus === "assigned").length;
   const inTransit = (deliveries ?? []).filter(d => d.deliveryStatus === "out_for_delivery").length;
@@ -48,7 +54,11 @@ export default function CourierHome() {
       <HomeGreeting title={t("Доставки", "Yetkazish")} />
 
       {/* ── День в числах ── */}
-      {isLoading ? (
+      {failed.length > 0 ? (
+        <div style={{ ...CARD, borderRadius: 24 }}>
+          <SectionNotice kind="error" message={errorText(failed[0].error)} onRetry={() => failed.forEach(q => void q.refetch())} />
+        </div>
+      ) : !counted ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[0, 1, 2, 3].map(i => <div key={i} className="h-[132px] rounded-3xl animate-pulse" style={{ background: "var(--color-surface-light)" }} />)}
         </div>
@@ -65,7 +75,7 @@ export default function CourierHome() {
       )}
 
       {/* ── Прогресс дня ── */}
-      <section style={{ ...CARD, borderRadius: 24, padding: 20 }}>
+      {counted && <section style={{ ...CARD, borderRadius: 24, padding: 20 }}>
         <div className="flex items-center justify-between mb-3">
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{t("Прогресс дня", "Kun jarayoni")}</span>
           <span className="font-data" style={{ fontSize: 13, fontWeight: 700, color: pctColor }}>{delivered}/{total} · {pct}%</span>
@@ -76,7 +86,7 @@ export default function CourierHome() {
             ? t("Нет заказов на сегодня", "Bugunga buyurtma yo'q")
             : delivered === total ? t("Все доставлены!", "Hammasi yetkazildi!") : t(`Осталось ${total - delivered}`, `${total - delivered} ta qoldi`)}
         </p>
-      </section>
+      </section>}
 
       {/* ── Быстрые действия ── */}
       <div className="flex gap-3">
@@ -85,14 +95,14 @@ export default function CourierHome() {
       </div>
 
       {/* ── Последние доставки ── */}
-      <section>
+      {!listQ.isLoadingError && <section>
         <SectionHead
           icon={Truck}
           title={t("Последние доставки", "So'nggi yetkazishlar")}
-          aside={<span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{total} {t(plural(total, "заказ", "заказа", "заказов"), "ta buyurtma")}</span>}
+          aside={counted && <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{total} {t(plural(total, "заказ", "заказа", "заказов"), "ta buyurtma")}</span>}
         />
         <ListCard>
-          {isLoading ? <RowsSkeleton rows={3} /> : !deliveries?.length ? (
+          {!deliveries ? <RowsSkeleton rows={3} /> : deliveries.length === 0 ? (
             <EmptyState icon={Truck} title={t("Доставок пока нет", "Hali yetkazish yo'q")} />
           ) : deliveries.slice(0, 5).map((d, i) => {
             const tone = deliveryTone(d.deliveryStatus ?? "");
@@ -108,7 +118,7 @@ export default function CourierHome() {
             );
           })}
         </ListCard>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { TelegramRules } from "./TelegramRules";
 import { TelegramTeam } from "./TelegramTeam";
 import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 import { KpiIcon } from "@/components/KpiIcon";
 import { Field, FieldGroup, SetRow, SetWait } from "./ui";
 
@@ -23,7 +24,8 @@ export function TelegramSettings() {
   const { lang } = useLang();
   const t = (ru: string, uz: string) => lang === "uz" ? uz : ru;
   const { user } = useAuth();
-  const { data: status } = trpc.telegram.myStatus.useQuery();
+  const statusQ = trpc.telegram.myStatus.useQuery();
+  const status = statusQ.data;
   const { data: deepLink } = trpc.telegram.deepLink.useQuery();
   const utils = trpc.useUtils();
 
@@ -81,7 +83,10 @@ export function TelegramSettings() {
 
   return (
     <div>
-      {status?.connected ? (
+      {/* Ответа нет — подключён ли человек, неизвестно: предлагать подключиться заново нельзя. */}
+      {!status ? (
+        statusQ.isLoadingError ? <SectionNotice kind="error" message={errorText(statusQ.error)} onRetry={() => void statusQ.refetch()} /> : <SetWait rows={2} />
+      ) : status.connected ? (
         <SetRow lead={<KpiIcon icon={Send} color="green" size={42} iconSize={19} />} title={t("Telegram подключён", "Telegram ulangan")} note={<>chat_id: <span className="font-data">{status.chatId}</span></>}>
           <button type="button" onClick={() => remove.mutate()} disabled={remove.isPending} className="row-btn row-btn-danger set-row-off">
             {remove.isPending ? <Loader2 size={16} className="animate-spin" /> : <XCircle size={16} />}{t("Отключить", "Uzish")}
