@@ -24,6 +24,7 @@
  * Посреди работы страница по-прежнему не перезагружается: когда-то так пропадал
  * набранный приход на сорок строк (см. UpdatePrompt.tsx).
  */
+import { APP_PAGE } from "@contracts/app-page";
 
 /** Как часто открытая вкладка спрашивает о новой версии. */
 const LOOK_EVERY_MS = 30 * 60_000;
@@ -50,6 +51,15 @@ const TOUCHES = ["pointerdown", "keydown", "input", "wheel"] as const;
  * не три, и обновляться между ними нельзя.
  */
 export const sectionOf = (pathname: string) => pathname.split("/").slice(1, 3).join("/");
+
+/**
+ * На странице «Приложение» — ни перезагрузки, ни сообщения. Она приходит с
+ * сервера мимо копии и уже новая, а сотрудник на ней ставит приложение, и в
+ * инструкции у него «Нажмите „Установить“ или „Обновить“»: он нажал бы
+ * «Обновить» в нашем сообщении и решил, что приложение поставлено. Копия
+ * сменится, как только он перейдёт в другой раздел.
+ */
+export const staysQuiet = (pathname: string) => pathname === APP_PAGE;
 
 const BUILD = /\/assets\/index-[\w-]+\.js/;
 
@@ -96,6 +106,8 @@ export function createAppUpdate({ reload, busy }: Page) {
   let ready = false;
   let touched = false;
   let going = false;
+  /** «Обновить» нажал сам человек. */
+  let asked = false;
   let section: string | null = null;
   let lookedAt = Date.now();
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -127,6 +139,14 @@ export function createAppUpdate({ reload, busy }: Page) {
 
   function leave() {
     clearTimeout(takeoverTimer);
+    if (touched && !asked) {
+      // Прежняя версия отдаёт страницу не сразу, до четырёх секунд, и человек
+      // уже взялся за дело. Сообщение с кнопкой на экране, ждём следующего раздела.
+      going = false;
+      try { sessionStorage.removeItem(TRIED_KEY); } catch { /* память недоступна — останется кнопка */ }
+      return;
+    }
+    asked = false;
     reload();
     // Страница осталась: на вопрос браузера о несохранённом ответили «остаться».
     setTimeout(() => { going = false; }, TAKEOVER_MS);
@@ -196,12 +216,12 @@ export function createAppUpdate({ reload, busy }: Page) {
       const next = sectionOf(pathname);
       if (next === section) return;
       section = next;
-      touched = false;
+      touched = staysQuiet(pathname);
       settle();
     },
 
     /** Нажали «Обновить». */
-    now: go,
+    now() { asked = true; go(); },
 
     isReady: () => ready,
     subscribe(tell: () => void) { watchers.add(tell); return () => { watchers.delete(tell); }; },

@@ -14,6 +14,13 @@ import { uiLang } from "@/lib/ui-text";
 type Organization = { tenantId: number; name: string };
 
 /**
+ * ?next= — куда шли до входа: в руководство (/manual/ живёт вне SPA) или на
+ * страницу «Приложение» по ссылке от директора. Только свой путь: адрес вида
+ * //evil.com увёл бы человека наружу сразу после ввода пароля.
+ */
+const nextPath = () => safeNextPath(new URLSearchParams(window.location.search).get("next") ?? "", window.location.origin);
+
+/**
  * Вход.
  *
  * ── Что было ────────────────────────────────────────────────────────────────
@@ -56,12 +63,7 @@ export default function Login() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      /*
-        ?next= — куда шли до входа. Так возвращает /manual/: руководство
-        живёт вне SPA и отправляет на вход сюда. Только свой путь: адрес
-        вида //evil.com увёл бы человека наружу сразу после ввода пароля.
-      */
-      const safe = safeNextPath(new URLSearchParams(window.location.search).get("next") ?? "", window.location.origin);
+      const safe = nextPath();
       if (safe?.startsWith("/manual/")) window.location.replace(safe); // вне SPA
       else navigate(safe ?? ROLE_ROUTES[user.role] ?? "/", { replace: true });
     }
@@ -101,7 +103,8 @@ export default function Login() {
         resend.reset();
       }
       if (!res.ok) throw humanError(data.error || t("auth.login.error"));
-      window.location.replace("/");
+      // Сразу туда, куда шли: страница открывается заново, и ?next= её не переживёт.
+      window.location.replace(nextPath() ?? "/");
     } catch (err) {
       setError(errorText(err, t("auth.login.error")));
     } finally {

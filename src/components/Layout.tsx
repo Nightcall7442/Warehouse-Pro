@@ -21,6 +21,7 @@ import type { RailEntry } from "@/components/NavRail";
 import { lazyWithRecovery } from "@/lib/stale-app-recovery";
 import { useShownPageTitle } from "@/lib/page-title";
 import { useLang } from "@/i18n";
+import { APP_PAGE } from "@contracts/app-page";
 import { ROLE_LABEL } from "@contracts/entity-labels";
 import { trpc } from "@/providers/trpc";
 import { ArrowLeft, Bell, BookOpen, ChevronDown, ChevronRight, LifeBuoy, LogOut, Moon, Smartphone, Sun, X } from "lucide-react";
@@ -80,7 +81,7 @@ const PAGE_META: Record<string, { title: PageTitle; item?: PageTitle; parent?: P
   "/notifications":     { title: { ru: "Уведомления",   uz: "Bildirishnomalar" } },
   "/agent/kpi":         { title: { ru: "KPI",           uz: "KPI" } },
   "/support":           { title: { ru: "Поддержка",     uz: "Qo'llab-quvvatlash" } },
-  "/app":               { title: { ru: "Приложение",    uz: "Ilova" }, parent: { ru: "Профиль", uz: "Profil" }, parentPath: "/settings" },
+  [APP_PAGE]:           { title: { ru: "Приложение",    uz: "Ilova" }, parent: { ru: "Профиль", uz: "Profil" }, parentPath: "/settings" },
 };
 
 function usePageMeta(): { title: string; parent?: string; parentPath?: string } {
@@ -177,7 +178,7 @@ const MenuFoot = memo(function MenuFoot({ onClose, unreadCount = 0, withBell = t
             <span className="ml-auto"><NavBadge n={unreadCount} /></span>
           </button>
         )}
-        <button type="button" onClick={() => go("/app")} className={`menu-foot-btn${withBell ? " menu-foot-icon" : ""}`} data-testid="menu-app"
+        <button type="button" onClick={() => go(APP_PAGE)} className={`menu-foot-btn${withBell ? " menu-foot-icon" : ""}`} data-testid="menu-app"
           aria-label={t("nav.mobileApp")} title={t("nav.mobileApp")}>
           <Smartphone size={17} />
           {!withBell && <span className="truncate max-w-full">{t("nav.mobileApp")}</span>}
@@ -666,7 +667,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     if (!navigator.onLine && hadSession()) return;
     if (!user && location.pathname !== "/login") {
       // Ссылку на приложение пересылают: открыл её до входа — после входа попадает туда же.
-      if (location.pathname === "/app") navigate("/login?next=/app", { replace: true });
+      if (location.pathname === APP_PAGE) navigate(`/login?next=${APP_PAGE}`, { replace: true });
       else navigate("/login", { replace: true });
     }
   }, [user, isLoading, navigate, location.pathname]);

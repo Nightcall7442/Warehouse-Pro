@@ -1,11 +1,13 @@
 import { Hono, type Context } from "hono";
 import { Readable } from "node:stream";
+import { APP_PAGE } from "@contracts/app-page";
 import { APP_RELEASE } from "../lib/app-release";
+import { env } from "../lib/env";
 import { checkRateLimit } from "../lib/rate-limit";
 import { APK_TYPE, APP_FILE_NAME, openAppFile, rangeOf, readPass } from "../services/app-file";
 
 /*
-  Скачивание приложения по метке со страницы /app (services/app-file.ts).
+  Скачивание приложения по метке со страницы «Приложение» (services/app-file.ts).
 
   С докачкой: 76 МБ на связи в поле рвутся, и без кусков телефон начинал бы
   каждый раз сначала. ETag — отпечаток файла: вышла новая сборка, пока качали
@@ -16,8 +18,15 @@ const ETAG = `"${APP_RELEASE.sha256}"`;
 
 /** Человеку — страница, где ссылка свежая и сказано, что случилось; загрузчику — код ответа. */
 function refuse(c: Context, status: 403 | 503, error: string) {
-  return (c.req.header("accept") ?? "").includes("text/html") ? c.redirect("/app", 302) : c.json({ error }, status);
+  return (c.req.header("accept") ?? "").includes("text/html") ? c.redirect(APP_PAGE, 302) : c.json({ error }, status);
 }
+
+/*
+  Сама страница: почему у неё адрес под /api/ — contracts/app-page.ts. Отдаёт её
+  та же раздача, что и остальные страницы (lib/vite.ts). В разработке страницы
+  собирает Vite, а сюда попадает только /api/, — туда ведёт короткий адрес.
+*/
+routes.get(APP_PAGE, c => (env.isProduction ? c.notFound() : c.redirect("/app", 302)));
 
 routes.get("/api/app/android/:pass/:name", async c => {
   const userId = readPass(c.req.param("pass"));

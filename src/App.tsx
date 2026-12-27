@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { APP_PAGE } from "@contracts/app-page";
 import { Routes, Route, Navigate, Outlet } from "react-router";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { useAuth, hadSession } from "@/hooks/useAuth";
@@ -223,6 +224,8 @@ export default function App() {
         <Route path="/pitch"              element={<Pitch />} />
         <Route path="/demo"               element={<PitchDemo />} />
         <Route path="/compare"            element={<Compare />} />
+        {/* Короткий адрес страницы «Приложение» — вне AppLayout: он увёл бы гостя на вход раньше, чем адрес сменится. */}
+        <Route path="/app"                element={<Navigate to={APP_PAGE} replace />} />
         <Route path="/"                   element={<RootGate />} />
 
         <Route element={<AppLayout />}>
@@ -279,7 +282,7 @@ export default function App() {
           {/* Доступ решает тариф, а не роль: сервер отвечает признаком, экран
               показывает либо разговор, либо что даёт Exclusive. */}
           <Route path="/support"        element={<Support />} />
-          <Route path="/app"            element={<MobileApp />} />
+          <Route path={APP_PAGE}        element={<MobileApp />} />
           <Route path="/barcode"        element={<RoleGuard roles={["ceo","operator","supervisor","agent","merchandiser"]}><BarcodePage /></RoleGuard>} />
           <Route path="/offline-orders" element={<RoleGuard roles={["ceo","operator","supervisor","agent","merchandiser"]}><OfflineOrders /></RoleGuard>} />
           <Route path="/notifications"  element={<Notifications />} />

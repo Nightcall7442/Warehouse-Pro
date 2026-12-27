@@ -2,6 +2,7 @@ import {
   LayoutDashboard, Building2, Inbox, LifeBuoy, Activity, FlaskConical, MoreHorizontal, Megaphone, ScrollText, Smartphone,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { APP_PAGE } from "@contracts/app-page";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Разделы консоли платформы — у каждого свой адрес.
@@ -32,7 +33,7 @@ export const CONSOLE_NAV: ConsoleSection[] = [
   { key: "system",    label: "Система",     path: "/super-admin/system",    icon: Activity },
   { key: "sandboxes", label: "Интеграторы", path: "/super-admin/sandboxes", icon: FlaskConical },
   // Страница общая для всех ролей: здесь владелец берёт ссылку на APK для арендаторов.
-  { key: "app",       label: "Приложение",  path: "/app",                   icon: Smartphone },
+  { key: "app",       label: "Приложение",  path: APP_PAGE,                 icon: Smartphone },
 ];
 
 /** Нижние вкладки телефона: три частых раздела и «Ещё» — остальные и аккаунт. */

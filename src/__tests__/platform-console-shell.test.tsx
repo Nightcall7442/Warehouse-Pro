@@ -118,7 +118,7 @@ describe("разделы", () => {
     const go: Array<[string, string]> = [
       ["orgs", "/super-admin/orgs"], ["leads", "/super-admin/leads"], ["support", "/super-admin/support"],
       ["announcements", "/super-admin/announcements"], ["journal", "/super-admin/journal"],
-      ["system", "/super-admin/system"], ["sandboxes", "/super-admin/sandboxes"], ["app", "/app"], ["overview", "/super-admin"],
+      ["system", "/super-admin/system"], ["sandboxes", "/super-admin/sandboxes"], ["app", "/api/app"], ["overview", "/super-admin"],
     ];
     for (const [key, path] of go) {
       fireEvent.click(screen.getByTestId(`console-nav-${key}`));

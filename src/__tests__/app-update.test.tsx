@@ -12,7 +12,9 @@
  * перезагружается. Так однажды пропал приход на сорок строк.
  *
  * Нарочная поломка: убери в settle() проверку touched — падает «человек
- * печатает»; убери justTried() — падает «не закружится».
+ * печатает»; убери justTried() — падает «не закружится»; убери в leave() проверку
+ * touched — падает «взялся за дело»; убери staysQuiet из pageOpened или из
+ * UpdatePrompt — падают проверки страницы «Приложение».
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, act } from "@testing-library/react";
@@ -104,6 +106,30 @@ describe("новая версия включается сама", () => {
 
     update.pageOpened("/shops");
     expect(next.posted).toHaveLength(1);
+    takeover();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("пока новая версия брала страницу, человек взялся за дело — перезагрузка ждёт следующего раздела", () => {
+    const { update, reg } = tab();
+    expect(reg.release().posted).toHaveLength(1);
+    vi.advanceTimersByTime(3_000);
+    touch();
+    vi.advanceTimersByTime(1_000);
+    reg.waiting = null;
+    takeover();
+    vi.advanceTimersByTime(2 * MIN);
+    expect(reload).not.toHaveBeenCalled();
+    expect(update.isReady()).toBe(true);       // сообщение с кнопкой на экране
+    update.pageOpened("/shops");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("версия уже включается, а человек нажал «Обновить» — страница перезагружается", () => {
+    const { update, reg } = tab();
+    reg.release();
+    touch();
+    update.now();
     takeover();
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -201,6 +227,30 @@ describe("новая версия включается сама", () => {
     expect(reload).toHaveBeenCalledTimes(1);   // второй раз подряд не спрашиваем
     update.pageOpened("/shops");
     expect(reload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("страница «Приложение»", () => {
+  it("сотрудник ставит приложение: сайт под ним не перезагружается, а обновится в следующем разделе", () => {
+    const { update, reg } = tab();
+    update.pageOpened("/api/app");
+    const next = reg.release();                // ничего не трогали — и всё равно тихо
+    vi.advanceTimersByTime(60 * MIN);
+    window.dispatchEvent(new Event("online"));
+    expect(next.posted).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+    update.pageOpened("/shops");
+    expect(next.posted).toHaveLength(1);
+  });
+
+  it("новая версия ждала ещё до этой страницы — подождёт и здесь", () => {
+    const { update, reg } = tab();
+    touch();
+    const next = reg.release();
+    update.pageOpened("/api/app");
+    expect(next.posted).toEqual([]);
+    update.pageOpened("/shops");
+    expect(next.posted).toHaveLength(1);
   });
 });
 
@@ -311,7 +361,8 @@ describe("помощь страницам, которые сами обновл�
 });
 
 describe("сообщение на экране", () => {
-  it("человек занят — видит, что версия включится сама, и кнопку; окно поверх страницы — тоже работа", async () => {
+  /** Страница, на которой уже что-то трогали, и новая версия, установленная после этого. */
+  async function open(path: string) {
     vi.useRealTimers();
     Object.defineProperty(navigator, "serviceWorker", { value: Object.assign(new EventTarget(), { controller: {} }), configurable: true });
     vi.resetModules();
@@ -322,12 +373,27 @@ describe("сообщение на экране", () => {
     const { Toaster } = await import("sonner");
     const { MemoryRouter, useNavigate } = await import("react-router");
     const Go = () => { const go = useNavigate(); return <button onClick={() => { void go("/shops"); }}>дальше</button>; };
-    render(<MemoryRouter initialEntries={["/orders"]}><Go /><UpdatePrompt /><Toaster /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[path]}><Go /><UpdatePrompt /><Toaster /></MemoryRouter>);
 
     const reg = new Registration();
     act(() => { options.onRegisteredSW?.("/sw.js", reg); touch(); });
     let next!: Worker;
     act(() => { next = reg.release(); });
+    return next;
+  }
+  afterEach(() => { vi.doUnmock("virtual:pwa-register/react"); vi.doUnmock("@/providers/trpc"); });
+
+  it("на странице «Приложение» молчит: «Обновить» приняли бы за установку приложения", async () => {
+    const next = await open("/api/app");
+    await new Promise(r => setTimeout(r, 100));
+    expect(screen.queryByText("Доступна новая версия")).toBeNull();
+    expect(next.posted).toEqual([]);
+    act(() => { screen.getByText("дальше").click(); });
+    expect(next.posted).toHaveLength(1);
+  });
+
+  it("человек занят — видит, что версия включится сама, и кнопку; окно поверх страницы — тоже работа", async () => {
+    const next = await open("/orders");
     expect(await screen.findByText("Доступна новая версия")).toBeTruthy();
     expect(screen.getByText(/Включится сама, когда откроете другой раздел/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Обновить" })).toBeTruthy();
@@ -341,6 +407,5 @@ describe("сообщение на экране", () => {
     expect(next.posted).toEqual([]);
     dialog.remove();
     await vi.waitFor(() => expect(next.posted).toHaveLength(1), { timeout: 2_000 });
-    vi.doUnmock("virtual:pwa-register/react"); vi.doUnmock("@/providers/trpc");
   });
 });

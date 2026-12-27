@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Copy, Download, RefreshCw, Send, Share, ShieldCheck } from "lucide-react";
+import { APP_PAGE } from "@contracts/app-page";
 import { trpc } from "@/providers/trpc";
 import { useTranslate } from "@/i18n";
 import { useAuth } from "@/hooks/useAuth";
@@ -36,7 +37,7 @@ export default function MobileApp() {
   );
 }
 
-const pageUrl = () => `${window.location.origin}/app`;
+const pageUrl = () => window.location.origin + APP_PAGE;
 
 function AndroidCard({ phone, iphone }: { phone: boolean; iphone: boolean }) {
   const t = useTranslate();

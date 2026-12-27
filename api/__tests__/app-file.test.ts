@@ -10,13 +10,14 @@
  *
  * Нарочные поломки: убери сверку отпечатка из save — упадёт «подменённый
  * файл»; верни из fromStorage null — «новый контейнер»; отдай файл без
- * отмены потока — «телефон ушёл из сети».
+ * отмены потока — «телефон ушёл из сети»; убери маршрут страницы — «с сервера».
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRequestListener } from "@hono/node-server";
+import { Hono } from "hono";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -30,11 +31,11 @@ const h = await vi.hoisted(async () => {
   const apk = Buffer.alloc(4 * 1024 * 1024, "Warehouse Pro ");
   return {
     tmp, apk, sha: createHash("sha256").update(apk).digest("hex"),
-    s3: true, allowed: true, sent: [] as string[], stored: new Map<string, Buffer>(), handles: [] as FileHandle[],
+    s3: true, allowed: true, production: true, sent: [] as string[], stored: new Map<string, Buffer>(), handles: [] as FileHandle[],
     source: null as Buffer | null, asked: 0,
   };
 });
-vi.mock("../lib/env", () => ({ env: { appSecret: "test-secret-for-the-app-file", s3Bucket: "photos" } }));
+vi.mock("../lib/env", () => ({ env: { appSecret: "test-secret-for-the-app-file", s3Bucket: "photos", get isProduction() { return h.production; } } }));
 vi.mock("../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("../lib/rate-limit", () => ({ checkRateLimit: async () => h.allowed }));
 vi.mock("../lib/app-release", () => ({ APP_RELEASE: { version: "9.9.9", bytes: h.apk.length, sha256: h.sha, source: "https://build.test/app.apk", android: "7.0" } }));
@@ -66,7 +67,7 @@ const deploy = () => { rmSync(DIR, { recursive: true, force: true }); return sta
 
 beforeEach(() => {
   process.env.S3_BACKUP_BUCKET = "backups";
-  Object.assign(h, { s3: true, allowed: true, source: h.apk, asked: 0 }); h.sent.length = 0; h.handles.length = 0; h.stored.clear();
+  Object.assign(h, { s3: true, allowed: true, production: true, source: h.apk, asked: 0 }); h.sent.length = 0; h.handles.length = 0; h.stored.clear();
   rmSync(DIR, { recursive: true, force: true });
   vi.stubGlobal("fetch", vi.fn(async () => { h.asked++; if (!h.source) return new Response("gone", { status: 404 }); return new Response(new Uint8Array(h.source)); }));
 });
@@ -137,6 +138,51 @@ describe("файл у себя", () => {
   });
 });
 
+describe("сама страница, /api/app", () => {
+  const BROWSER = { headers: { Accept: "text/html,application/xhtml+xml" } };
+  /** Порядок как в boot.ts: маршрут, отказ на неизвестные /api/…, страницы сайта. */
+  const site = async () => {
+    const root = join(h.tmp, "site"); mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, "index.html"), readFileSync("index.html", "utf-8"));
+    const app = new Hono();
+    app.route("/", (await start()).routes);
+    app.all("/api/*", c => c.json({ error: "Not Found" }, 404));
+    (await import("../lib/vite")).serveStaticFiles(app as never, { root });
+    return app;
+  };
+
+  it("приходит с сервера, всегда свежая; соседние адреса страницей не отвечают", async () => {
+    const app = await site();
+    const page = await app.request("/api/app", BROWSER);
+    expect([page.status, page.headers.get("cache-control")]).toEqual([200, "no-cache"]);
+    expect(await page.text()).toContain('<div id="root">');
+    for (const path of ["/api/appx", "/api/app/android"]) expect((await app.request(path, BROWSER)).status, path).toBe(404);
+    const boot = readFileSync("api/boot.ts", "utf-8");
+    expect(boot.indexOf('app.route("/", appFileRoutes)')).toBeGreaterThan(0);
+    expect(boot.indexOf('app.route("/", appFileRoutes)')).toBeLessThan(boot.indexOf('app.all("/api/*"'));
+  });
+
+  it("карточка ссылки в чате говорит, что по ней делать, а не рекламирует программу", async () => {
+    const r = await (await site()).request("/api/app", { headers: { Accept: "*/*" } });
+    const html = await r.text();
+    expect(r.status).toBe(200);
+    expect(html).toContain('<meta property="og:title" content="Приложение Warehouse Pro для телефона"');
+    expect(html, "заголовок вкладки уехал бы в другие разделы").toContain("<title>Warehouse Pro — ");
+    expect(html).toContain('<meta property="og:url" content="https://www.warehouse-pro.uz/api/app"');
+    expect(html).toContain('<meta property="og:image" content="https://www.warehouse-pro.uz/icon-512.png"');
+    expect(html).toContain('<meta name="twitter:card" content="summary"');
+    expect(html).toMatch(/og:description" content="Откройте на телефоне[^"]+Yuklab olish/);
+    expect(html.slice(html.indexOf('<div id="root">'), html.indexOf("<!--/root-fallback-->"))).toContain("Yuklab olish");
+    expect(html).not.toContain("Начать бесплатно");
+  });
+
+  it("в разработке страницы отдаёт Vite — ведёт к нему", async () => {
+    h.production = false;
+    const r = await (await start()).routes.request("/api/app", BROWSER);
+    expect([r.status, r.headers.get("location")]).toEqual([302, "/app"]);
+  });
+});
+
 describe("скачивание", () => {
   const bytes = async (r: Response) => Buffer.from(await r.arrayBuffer());
 
@@ -187,7 +233,7 @@ describe("скачивание", () => {
     for (const url of [good.replace("/5.", "/6."), good.replace(/\.[\w-]{22}\//, `.${"A".repeat(22)}/`), old]) {
       expect((await app.routes.request(url)).status, url).toBe(403);
       const page = await app.routes.request(url, { headers: { Accept: "text/html,application/xhtml+xml" } });
-      expect([page.status, page.headers.get("location")], url).toEqual([302, "/app"]);
+      expect([page.status, page.headers.get("location")], url).toEqual([302, "/api/app"]);
     }
     const nearlyOld = app.appFileUrl(5, Date.now() - 23 * 3_600_000);
     expect((await app.routes.request(nearlyOld, { method: "HEAD" })).status).toBe(200);
@@ -197,7 +243,7 @@ describe("скачивание", () => {
     h.source = null;
     const app = await start();
     expect((await app.routes.request(app.appFileUrl(5))).status).toBe(503);
-    expect((await app.routes.request(app.appFileUrl(5), { headers: { Accept: "text/html" } })).headers.get("location")).toBe("/app");
+    expect((await app.routes.request(app.appFileUrl(5), { headers: { Accept: "text/html" } })).headers.get("location")).toBe("/api/app");
   });
 
   it("сотня загрузок в час от одного человека — предел", async () => {

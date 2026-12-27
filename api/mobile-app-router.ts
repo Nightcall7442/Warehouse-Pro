@@ -2,7 +2,7 @@ import { authedQuery, createRouter } from "./middleware";
 import { APP_RELEASE } from "./lib/app-release";
 import { appFileAvailable, appFileUrl } from "./services/app-file";
 
-/** Приложение для телефона — страница «Приложение» (/app). Открыто каждому, кто вошёл. */
+/** Приложение для телефона — страница «Приложение» (/api/app). Открыто каждому, кто вошёл. */
 export const mobileAppRouter = createRouter({
   release: authedQuery.query(({ ctx }) => ({
     version: APP_RELEASE.version,
