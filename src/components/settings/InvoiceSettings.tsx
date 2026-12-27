@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { FieldGroup, Segmented, SaveBar } from "./ui";
+import { FieldGroup, Segmented, SaveBar, SetWait } from "./ui";
 import { InvoicePaper } from "@/components/InvoicePaper";
 import { FileText, Rows3, Columns2, Printer } from "lucide-react";
 import {
@@ -12,6 +12,7 @@ import {
 import { invoicePreviewHtml, sampleInvoiceView } from "@/lib/invoice-templates";
 import { useSellerCompany } from "@/hooks/useSellerCompany";
 import { errorText } from "@/lib/error-text";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 
 /*
   Накладные — шаблон и галочки.
@@ -61,6 +62,10 @@ export function InvoiceSettings() {
     () => invoicePreviewHtml(sampleInvoiceView({ ...company, name: company.name || fallbackName }, currency), tpl, opts),
     [company, currency, tpl, opts, fallbackName],
   );
+
+  // Без сохранённого выбора форма стояла бы «Классической», и «Сохранить» положило бы её поверх настоящей.
+  if (branding.isLoadingError) return <QueryErrorFallback onRetry={() => void branding.refetch()} />;
+  if (!branding.data) return <SetWait rows={6} />;
 
   // requires — галочка печатается только вместе с родительской: телефон агента
   // без строки агента печатать негде, и переключатель без родителя ничего не

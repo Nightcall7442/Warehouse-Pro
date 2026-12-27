@@ -7,6 +7,7 @@ import { labelled, ROLE_LABEL } from "@/lib/entity-labels";
 import { KpiIcon } from "@/components/KpiIcon";
 import { Field, FieldGroup, SetRow, SetWait } from "./ui";
 import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 
 /**
  * Подключение сотрудников к Telegram — то, чего директору не хватало.
@@ -106,7 +107,9 @@ export function TelegramTeam() {
           "Подключать людей по одному не нужно. Заведите чат в Telegram, добавьте туда бота и вставьте код — рабочие события увидит вся смена. Личное (зарплата, свои задачи) в общий чат не уходит.",
           "Odamlarni bittalab ulash shart emas. Telegramda chat yarating, botni qo'shing va kodni joylang — ish hodisalarini butun smena ko'radi. Shaxsiy narsalar umumiy chatga bormaydi.",
         )}>
-        {group.data?.linked ? (
+        {group.isLoadingError ? (
+          <SectionNotice kind="error" message={errorText(group.error)} onRetry={() => void group.refetch()} />
+        ) : !group.data ? <SetWait rows={1} /> : group.data.linked ? (
           <SetRow lead={<KpiIcon icon={Users} color="green" size={42} iconSize={19} />} title={group.data.title || t("Группа подключена", "Guruh ulangan")} note={t("События приходят в этот чат", "Hodisalar shu chatga keladi")}>
             <button type="button" className="row-btn" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
               <Unlink size={16} />{t("Отключить", "Uzish")}
@@ -118,7 +121,9 @@ export function TelegramTeam() {
           </button>
         )}
 
-        {showCode && !group.data?.linked && (code.isLoading ? <SetWait rows={3} /> : (
+        {showCode && group.data?.linked === false && (code.isLoadingError ? (
+          <SectionNotice kind="error" message={errorText(code.error)} onRetry={() => void code.refetch()} />
+        ) : code.isLoading ? <SetWait rows={3} /> : (
           <div className="set-manual" data-only="">
             <ol>
               <li>{t("Создайте группу в Telegram и добавьте в неё сотрудников", "Telegramda guruh yarating va xodimlarni qo'shing")}</li>
@@ -154,7 +159,9 @@ export function TelegramTeam() {
             <BellRing size={15} />{t("Напомнить неподключённым", "Ulanmaganlarga eslatish")}
           </button>
         )}>
-        {team.isLoading ? <SetWait rows={3} /> : rows.length === 0 ? (
+        {team.isLoadingError ? (
+          <SectionNotice kind="error" message={errorText(team.error)} onRetry={() => void team.refetch()} />
+        ) : !team.data ? <SetWait rows={3} /> : rows.length === 0 ? (
           <p className="set-hint">{t("Сотрудников нет", "Xodimlar yo'q")}</p>
         ) : rows.map(r => (
           <div key={r.id} className="set-person">

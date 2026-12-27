@@ -2,6 +2,7 @@ import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { FieldGroup } from "./ui";
 
@@ -78,13 +79,20 @@ export function TelegramRules() {
   const phone = useIsMobile();
   const utils = trpc.useUtils();
 
-  const { data: rules, isLoading } = trpc.telegram.rules.useQuery();
+  const { data: rules, isLoadingError, error, refetch } = trpc.telegram.rules.useQuery();
   const setRule = trpc.telegram.setRule.useMutation({
     onSuccess: () => utils.telegram.rules.invalidate(),
     onError: (e) => notify.error(errorText(e)),
   });
 
-  if (isLoading || !rules) return null;
+  if (isLoadingError) {
+    return (
+      <FieldGroup title={t("Кому что приходит", "Kimga nima keladi")}>
+        <SectionNotice kind="error" message={errorText(error)} onRetry={() => void refetch()} />
+      </FieldGroup>
+    );
+  }
+  if (!rules) return null;
 
   const L = lang === "uz" ? "uz" as const : "ru" as const;
   const change = (event: (typeof rules)[number]["event"], role: (typeof ROLES)[number], enabled: boolean) => setRule.mutate({ event, role, enabled });

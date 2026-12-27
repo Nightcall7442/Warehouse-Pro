@@ -2,13 +2,16 @@ import { ExternalLink } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { AppModal } from "@/components/ui/AppModal";
 import { RowsWait } from "@/components/reports/ReportCharts";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { lokiExploreUrl } from "@/lib/grafana-link";
 import { bizDateTimeText } from "@/lib/business-time";
 import { CopyButton } from "./CopyButton";
 import { statusLevel, timeAgo } from "./theme";
 
 export function ErrorDetailModal({ errorId, onClose }: { errorId: string; onClose: () => void }) {
-  const { data: error, isLoading } = trpc.system.errorDetail.useQuery({ id: errorId });
+  const q = trpc.system.errorDetail.useQuery({ id: errorId });
+  const { data: error, isLoading } = q;
   /*
     Адрес Grafana и имя источника данных приходят с сервера: в разных
     установках они разные, а зашитые в код однажды приведут в пустой Explore.
@@ -33,7 +36,9 @@ export function ErrorDetailModal({ errorId, onClose }: { errorId: string; onClos
 
   return (
     <AppModal open onClose={onClose} title="Детали ошибки" subtitle={error?.id} maxWidth={680}>
-      {isLoading ? <RowsWait rows={7} /> : !error ? <p className="report-empty">Ошибка не найдена</p> : (
+      {isLoading ? <RowsWait rows={7} /> : q.isLoadingError ? (
+        <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />
+      ) : !error ? <p className="report-empty">Ошибка не найдена</p> : (
         <div className="mon-stack">
           <div className="notice" data-tone={statusLevel(error.statusCode)}>
             <div>

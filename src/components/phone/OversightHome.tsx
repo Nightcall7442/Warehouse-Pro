@@ -9,13 +9,15 @@ import { plural } from "@/lib/plural";
 import { Amount } from "@/components/Amount";
 import { KpiIcon } from "@/components/KpiIcon";
 import { StatTile } from "@/components/StatTile";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { compactNumber } from "@/lib/compact-number";
 import { SalesChart } from "@/components/home/SalesChart";
 import { WeekBars } from "@/components/home/bars";
 import { ExpiryHomeCard } from "@/components/warehouse/ExpiryHomeCard";
 import { useExpiryHome, EXPIRY_ALERT_TYPES } from "@/components/warehouse/use-expiry-home";
 import {
-  ListCard, ListRow, SectionHead, Tile, EmptyState, HomeGreeting, Segmented, Donut,
+  ListCard, ListRow, SectionHead, Tile, EmptyState, HomeGreeting, RowsSkeleton, Segmented, Donut,
 } from "./kit";
 import { CARD, orderTone, orderStatusWord } from "./tones";
 import { PlanForecastCompact } from "@/components/plans/PlanForecast";
@@ -54,19 +56,26 @@ export function OversightHome() {
   const today = bizToday();
   const shownRange = custom ?? homeRangeDates(range, today);
 
-  const { data: kpis } = trpc.dashboard.kpis.useQuery();
-  const { data: trends } = trpc.dashboard.trends.useQuery(custom ? { range, ...custom } : { range });
+  const kpisQ = trpc.dashboard.kpis.useQuery();
+  const trendsQ = trpc.dashboard.trends.useQuery(custom ? { range, ...custom } : { range });
   // Столбики под сегодняшней выручкой — всегда последняя неделя, а не хвост периода из календаря.
   const { data: lastWeek } = trpc.dashboard.trends.useQuery({ range: "7d" }, { enabled: custom !== null });
-  const { data: statusData } = trpc.dashboard.statusBreakdown.useQuery();
-  const { data: activity } = trpc.dashboard.activity.useQuery();
+  const statusQ = trpc.dashboard.statusBreakdown.useQuery();
+  const activityQ = trpc.dashboard.activity.useQuery();
+  const kpis = kpisQ.data, trends = trendsQ.data, statusData = statusQ.data, activity = activityQ.data;
+  /*
+    Не ответило — разделов этих нет, а сверху сказано почему. Раньше без связи
+    главная стояла с «0 сум», «Открытых заказов нет» и «Заказов пока нет» —
+    директор читал это как новость.
+  */
+  const failed = [kpisQ, trendsQ, statusQ, activityQ].filter(q => q.isLoadingError);
   const { data: allAlerts } = trpc.notification.smartAlerts.useQuery({ lang });
   // О сроках говорит карточка «Сгорит на складе» — подсказка о том же лишняя.
   const expiryCard = useExpiryHome() != null;
   const alerts = expiryCard ? allAlerts?.filter(a => !EXPIRY_ALERT_TYPES.has(a.type)) : allAlerts;
   const { data: aging } = trpc.shop.receivablesAging.useQuery(undefined, { retry: false });
 
-  const chartData = (trends ?? []).map(r => ({ date: format(new Date(r.date), "dd.MM"), orders: Number(r.orderCount), revenue: Number(r.revenue) }));
+  const chartData = trends?.map(r => ({ date: format(new Date(r.date), "dd.MM"), orders: Number(r.orderCount), revenue: Number(r.revenue) }));
   const week = ((custom ? lastWeek : trends) ?? []).slice(-7).map(r => Number(r.revenue));
   // Сегодня против вчера; пока вчера пусто, стрелки нет (то же правило у настольной главной).
   const revenueDelta = kpis && kpis.yesterdayRevenue > 0 ? Math.round(((kpis.todayRevenue - kpis.yesterdayRevenue) / kpis.yesterdayRevenue) * 1000) / 10 : 0;
@@ -77,6 +86,12 @@ export function OversightHome() {
   return (
     <div className="space-y-4 animate-fade-up" data-testid="oversight-home">
       <HomeGreeting title={t("Главная", "Bosh sahifa")} />
+
+      {failed.length > 0 && (
+        <div style={{ ...CARD, borderRadius: 24 }}>
+          <SectionNotice kind="error" message={errorText(failed[0].error)} onRetry={() => failed.forEach(q => void q.refetch())} />
+        </div>
+      )}
 
       {/* ── Сегодня: с этой цифры директор начинает день — раньше её на телефоне не было ── */}
       {kpis && (
@@ -160,7 +175,7 @@ export function OversightHome() {
       </div>
 
       {/* ── Динамика продаж ── */}
-      <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
+      {!trendsQ.isLoadingError && <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
         <div className="card-title" style={{ marginBottom: 14 }}>
           <KpiIcon icon={ChartLine} color="amber" size={40} iconSize={19} />
           <div>
@@ -187,10 +202,10 @@ export function OversightHome() {
           />
         </div>
         <SalesChart phone data={chartData} />
-      </section>
+      </section>}
 
       {/* ── Статусы заказов (только открытые) ── */}
-      <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
+      {!statusQ.isLoadingError && <section style={{ ...CARD, borderRadius: 24, padding: 18 }}>
         <div className="card-title" style={{ marginBottom: 14 }}>
           <KpiIcon icon={PieChart} color="green" size={40} iconSize={19} />
           <div>
@@ -198,7 +213,7 @@ export function OversightHome() {
             <p>{t("Нажмите на строку, чтобы открыть", "Ochish uchun qatorni bosing")}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        {!statusData ? <RowsSkeleton rows={2} /> : <div className="flex items-center gap-3">
           <Donut segments={segments} size={128} stroke={18} center={String(statusTotal)} sub={t("в работе", "ishda")} />
           <div className="ring-legend min-w-0">
             {segments.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>{t("Открытых заказов нет", "Ochiq buyurtma yo'q")}</p>}
@@ -210,8 +225,8 @@ export function OversightHome() {
               </button>
             ))}
           </div>
-        </div>
-      </section>
+        </div>}
+      </section>}
 
       {/* ── Быстрые действия. Главное действие экрана — «Новый заказ» выше, оно одно ── */}
       <div className="space-y-3">
@@ -226,14 +241,14 @@ export function OversightHome() {
       </div>
 
       {/* ── Последние заказы ── */}
-      <section>
+      {!activityQ.isLoadingError && <section>
         <SectionHead
           icon={Clipboard}
           title={t("Последние заказы", "So'nggi buyurtmalar")}
-          aside={<span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{activity?.length ?? 0} {t("заказов", "ta buyurtma")}</span>}
+          aside={activity && <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-tertiary)" }}>{activity.length} {t("заказов", "ta buyurtma")}</span>}
         />
         <ListCard>
-          {!activity?.length ? (
+          {!activity ? <RowsSkeleton rows={3} /> : activity.length === 0 ? (
             <EmptyState icon={Clipboard} title={t("Заказов пока нет", "Hali buyurtma yo'q")} />
           ) : activity.slice(0, 10).map((o, i) => (
             <ListRow key={o.id} first={i === 0} onClick={() => navigate(`/orders/${o.id}`)}>
@@ -253,7 +268,7 @@ export function OversightHome() {
             </ListRow>
           ))}
         </ListCard>
-      </section>
+      </section>}
     </div>
   );
 }

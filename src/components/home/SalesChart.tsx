@@ -35,10 +35,12 @@ export const SalesTooltip = memo(function SalesTooltip({ active, payload, label,
  * врала бы, что тридцать заказов и двадцать миллионов — одно и то же; а без
  * итогов по линии видно «выше — ниже», но не сколько.
  */
-export function SalesChart({ data, phone }: { data: SalesPoint[]; phone?: boolean }) {
+export function SalesChart({ data, phone }: { data: SalesPoint[] | undefined; phone?: boolean }) {
   const { fmt, symbol } = useCurrency();
   const { lang } = useLang();
   const t = (ru: string, uz: string) => (lang === "uz" ? uz : ru);
+  // Ответа ещё нет: «0 сум» за период читалось бы как итог, поэтому — заготовка того же роста.
+  if (!data) return <div className="animate-pulse" aria-hidden style={{ height: phone ? 266 : 335, borderRadius: 16, background: "var(--color-surface-light)" }} />;
   const revenue = data.reduce((a, d) => a + d.revenue, 0);
   const orders = data.reduce((a, d) => a + d.orders, 0);
   /* Не «средний чек»: выручка здесь — только доставленные, а заказы — все. */

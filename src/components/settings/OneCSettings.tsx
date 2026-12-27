@@ -4,11 +4,12 @@ import { PremiumSelect } from "@/components/PremiumSelect";
 import { trpc } from "@/providers/trpc";
 import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
-import { FieldGroup, Field, FieldRow, SaveBar, SwitchRow } from "./ui";
+import { FieldGroup, Field, FieldRow, SaveBar, SetWait, SwitchRow } from "./ui";
 import { OneCShops } from "./OneCShops";
 import { OneCJournal } from "./OneCJournal";
 import { AlertTriangle, CheckCircle2, Download, Loader2, RefreshCw, Search, Upload, XCircle } from "lucide-react";
 import { errorText } from "@/lib/error-text";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { bizDateTimeText } from "@/lib/business-time";
 
 /**
@@ -131,6 +132,10 @@ export function OneCSettings() {
   const fmt = (iso: string | null | undefined) => (iso ? bizDateTimeText(iso, "ru") : t("ещё не было", "hali bo'lmagan"));
   const toggle = (k: "enabled" | "syncProducts" | "syncOrders" | "syncCounterparties" | "syncPayments", label: string) =>
     <SwitchRow key={k} label={label} checked={form[k]} onChange={set(k)} />;
+
+  // Пустая форма при заведённом подключении — не «не настроено»: «Сохранить» сняло бы выбор организации, склада и цен.
+  if (configQ.isLoadingError) return <QueryErrorFallback onRetry={() => void configQ.refetch()} />;
+  if (configQ.data === undefined) return <SetWait rows={6} />;
 
   return (
     <div>

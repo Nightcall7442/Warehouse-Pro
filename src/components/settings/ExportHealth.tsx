@@ -5,6 +5,8 @@ import { format } from "@/lib/business-time";
 import { AlertTriangle } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { RowCard } from "@/components/RowCard";
+import { SectionNotice } from "@/components/SectionNotice";
+import { errorText } from "@/lib/error-text";
 import { FieldGroup, SetWait } from "./ui";
 
 /**
@@ -44,8 +46,8 @@ export function ExportHealth() {
   const [showLog, setShowLog] = useState(false);
   const logQ = trpc.apiKey.exportLog.useQuery({ limit: 50 }, { enabled: showLog });
 
-  if (q.isLoading) return <SetWait rows={2} />;
-  if (!h) return null;
+  if (q.isLoadingError) return <SectionNotice kind="error" message={errorText(q.error)} onRetry={() => void q.refetch()} />;
+  if (!h) return <SetWait rows={2} />;
 
   const when = (d: Date | string | null) =>
     d ? format(new Date(d), "dd.MM.yyyy HH:mm") : t("не было", "bo'lmagan");
@@ -92,7 +94,9 @@ export function ExportHealth() {
         </button>
       </div>
 
-      {showLog && (logQ.isLoading ? <SetWait rows={3} /> : !logQ.data?.length ? (
+      {showLog && (logQ.isLoadingError ? (
+        <SectionNotice kind="error" message={errorText(logQ.error)} onRetry={() => void logQ.refetch()} />
+      ) : !logQ.data ? <SetWait rows={3} /> : logQ.data.length === 0 ? (
         <p className="set-hint">{t("Обращений не было", "So'rovlar bo'lmagan")}</p>
       ) : phone ? (
         <div className="list-flat">

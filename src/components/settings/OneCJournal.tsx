@@ -7,6 +7,7 @@ import { useTranslate } from "@/i18n";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { notify } from "@/lib/toast";
 import { errorText } from "@/lib/error-text";
+import { SectionNotice } from "@/components/SectionNotice";
 
 type Status = "" | "pending" | "failed" | "skipped" | "done";
 
@@ -41,7 +42,9 @@ export function OneCJournal({ onChanged }: { onChanged: () => void }) {
         <PremiumSelect value={status} width={phone ? "100%" : "200px"} onChange={v => setStatus(v as Status)} aria-label={t("Состояние", "Holat")}
           options={[{ value: "", label: t("все записи", "barcha yozuvlar") }, ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))]} />
       </div>
-      {journalQ.data && rows.length === 0 ? (
+      {journalQ.isLoadingError ? (
+        <SectionNotice kind="error" message={errorText(journalQ.error)} onRetry={() => void journalQ.refetch()} />
+      ) : journalQ.data && rows.length === 0 ? (
         <p className="set-hint">{t("Пусто. Заказы попадают сюда после доставки, при следующем обмене.", "Bo'sh. Buyurtmalar yetkazilgach, keyingi almashinuvda tushadi.")}</p>
       ) : phone ? (
         <div className="list-flat">

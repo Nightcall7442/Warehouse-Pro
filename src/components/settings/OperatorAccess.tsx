@@ -5,6 +5,7 @@ import { useLang } from "@/i18n";
 import { notify } from "@/lib/toast";
 import { OPERATOR_CAPABILITIES, type OperatorCapability } from "@contracts/constants";
 import { errorText } from "@/lib/error-text";
+import { QueryErrorFallback } from "@/components/QueryErrorFallback";
 import { SaveBar, SetWait, SwitchRow } from "./ui";
 
 /*
@@ -104,7 +105,10 @@ export function OperatorAccess({ tenantId }: { tenantId?: number }) {
   );
   const dirty = Object.keys(draft).length > 0;
 
-  const done = (label: string) => {
+  const done = (now: NonNullable<typeof query.data>, label: string) => {
+    // Ответ сервера и есть новое состояние: до повторного чтения переключатели вставали по-старому.
+    if (tenantId) utils.access.operatorAccessFor.setData({ tenantId }, now);
+    else utils.access.operatorAccess.setData(undefined, now);
     utils.access.operatorAccess.invalidate();
     utils.access.operatorAccessFor.invalidate();
     // Кнопки у самого оператора берутся из auth.me — иначе он увидел бы
@@ -116,11 +120,11 @@ export function OperatorAccess({ tenantId }: { tenantId?: number }) {
   const failed = (e: { message: string }) => notify.error(errorText(e));
 
   const saveOwn = trpc.access.setOperatorAccess.useMutation({
-    onSuccess: () => done(t("Права оператора сохранены", "Operator huquqlari saqlandi")),
+    onSuccess: now => done(now, t("Права оператора сохранены", "Operator huquqlari saqlandi")),
     onError: failed,
   });
   const saveForeign = trpc.access.setOperatorAccessFor.useMutation({
-    onSuccess: () => done(t("Права оператора сохранены", "Operator huquqlari saqlandi")),
+    onSuccess: now => done(now, t("Права оператора сохранены", "Operator huquqlari saqlandi")),
     onError: failed,
   });
   const pending = saveOwn.isPending || saveForeign.isPending;
@@ -135,7 +139,10 @@ export function OperatorAccess({ tenantId }: { tenantId?: number }) {
 
   const deniedCount = OPERATOR_CAPABILITIES.filter(cap => !value(cap)).length;
 
-  if (query.isLoading) return <SetWait rows={6} />;
+  // Уходит всё состояние целиком: с незагруженным каждый переключатель стоял «можно»,
+  // и «Сохранить» возвращало оператору всё, что директор у него забрал.
+  if (query.isLoadingError) return <QueryErrorFallback onRetry={() => void query.refetch()} />;
+  if (!saved) return <SetWait rows={6} />;
 
   return (
     <div>

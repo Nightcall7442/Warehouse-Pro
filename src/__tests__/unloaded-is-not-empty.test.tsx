@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { LangProvider } from "@/i18n";
 import { saveOfflineCopy, setSessionOwner } from "@/lib/offline-copy";
+import { FAIL, WAIT } from "./helpers/fake-trpc";
 
 /**
  * Не загрузилось — это не «пусто».
@@ -15,40 +16,9 @@ import { saveOfflineCopy, setSessionOwner } from "@/lib/offline-copy";
  * найдены, попробуйте другой поиск», директору — «0 агентов». Хуже всех были
  * зоны агента: незагруженный список стоял без галочек, и «Сохранить» стирало
  * всё, что было.
- *
- * Сервер здесь подделан по одной ручке: ответ, «ждём» или «сбой». Чего в
- * ответах нет, то не пришло — так, как бывает при обрыве.
  */
-const FAIL = "сбой", WAIT = "ждём";
-const h = vi.hoisted(() => ({
-  answers: {} as Record<string, unknown>,
-  role: "agent",
-  asked: [] as string[],
-  mutate: vi.fn(),
-  refetch: vi.fn(),
-}));
-
-vi.mock("@/providers/trpc", () => {
-  const ask = (path: string, input: unknown, opts?: { enabled?: boolean }) => {
-    if (opts?.enabled === false) return { data: undefined, isLoading: false, isError: false, isLoadingError: false, isPaused: false, error: null, refetch: h.refetch };
-    h.asked.push(`${path} ${JSON.stringify(input ?? null)}`);
-    const a = path in h.answers ? h.answers[path] : "сбой";
-    const failed = a === "сбой", waiting = a === "ждём";
-    return {
-      data: failed || waiting ? undefined : a, isLoading: waiting, isPending: waiting, isError: failed, isLoadingError: failed, isPaused: false, isRefetching: false,
-      error: failed ? new Error("Failed to fetch") : null, refetch: h.refetch, dataUpdatedAt: 0, fetchNextPage: vi.fn(), hasNextPage: false, isFetchingNextPage: false,
-    };
-  };
-  const at = (path: string[]): unknown => new Proxy(() => undefined, {
-    get: (_t, key: string) =>
-      key === "useQuery" || key === "useInfiniteQuery" ? (input: unknown, opts?: { enabled?: boolean }) => ask(path.join("."), input, opts)
-        : key === "useMutation" ? () => ({ mutate: (v: unknown) => h.mutate(path.join("."), v), isPending: false })
-          : key === "useUtils" ? () => at(["utils"])
-            : at([...path, key]),
-    apply: () => undefined,
-  });
-  return { trpc: at([]) };
-});
+const h = await vi.hoisted(async () => (await import("./helpers/fake-trpc")).fakeServer());
+vi.mock("@/providers/trpc", async () => (await import("./helpers/fake-trpc")).fakeTrpc(h));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 5, name: "Кто-то", role: h.role } }) }));
 vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ symbol: "сум", fmt: (v: unknown) => `${Number(v)} сум` }) }));
 
@@ -68,7 +38,7 @@ const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   localStorage.clear();
-  h.answers = {}; h.asked = []; h.role = "agent"; h.mutate.mockClear(); h.refetch.mockClear();
+  h.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   Element.prototype.scrollIntoView = () => {};
 });

@@ -150,7 +150,7 @@ describe("права, экраны и хозяйство", () => {
     expect(read("src/i18n/uz.ts")).toContain('control:     "Nazorat",');
     expect(read("src/pages/Settings.tsx")).toMatch(/key: "control", Icon: ShieldCheck, roles: \["ceo"\]/);
     expect(read("src/pages/Control.tsx")).toContain("const on = status.data?.enabled === true;");
-    expect(read("src/components/settings/ControlSettings.tsx")).toContain("disabled={!planAllows || setEnabled.isPending}");
+    expect(read("src/components/settings/ControlSettings.tsx")).toContain("disabled={!planAllows || !status.data || setEnabled.isPending}");
   });
   it("миграция 0051: три поля заказа, тумблер, без хвостового маркера", () => {
     const sql = readFileSync(join(ROOT, "db/migrations/0051_control.sql"), "utf8");

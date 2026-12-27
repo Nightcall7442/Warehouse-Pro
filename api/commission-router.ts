@@ -104,7 +104,8 @@ export const commissionRouter = createRouter({
   setRate: operatorQuery.use(can("commission.manage"))
     .input(z.object({
       userId: z.number(),
-      commissionRate: z.number().min(0).max(100),
+      // Не передали — не трогаем, как и всё ниже: правка обеда не должна ставить процент заново.
+      commissionRate: z.number().min(0).max(100).optional(),
       /*
         Сумма за одну доставку, в сумах. У курьера процент бессмыслен: сумму
         заказа он не назначает и на неё не влияет, а везёт одинаково — что
@@ -139,6 +140,16 @@ export const commissionRouter = createRouter({
         throw new TRPCError({ code: "FORBIDDEN", message: "Свою ставку меняет руководитель" });
       }
 
+      // Только переданное: экран, который про соседнюю ставку не знает, обнулить её не может.
+      const terms = {
+        ...(input.commissionRate === undefined ? {} : { commissionRate: input.commissionRate.toFixed(2) }),
+        ...(input.deliveryRate === undefined ? {} : { deliveryRate: input.deliveryRate.toFixed(2) }),
+        ...(input.courierPayMode === undefined ? {} : { courierPayMode: input.courierPayMode }),
+        ...(input.mealAllowance === undefined ? {} : { mealAllowance: input.mealAllowance.toFixed(2) }),
+        ...(input.travelAllowance === undefined ? {} : { travelAllowance: input.travelAllowance.toFixed(2) }),
+      };
+      if (Object.keys(terms).length === 0) return { success: true };
+
       // Update or create monthly commission record for current period.
       // Ключ месяца — общий с расчётом зарплаты (api/services/kpi.ts): две
       // строки за один месяц означали бы две оплаченные комиссии.
@@ -155,15 +166,7 @@ export const commissionRouter = createRouter({
 
       if (existing) {
         await db.update(commissions)
-          .set({
-            commissionRate: input.commissionRate.toFixed(2),
-            // Не передали — не трогаем: экран ставок агента не должен обнулять
-            // курьерскую ставку только потому, что ничего про неё не знает.
-            ...(input.deliveryRate === undefined ? {} : { deliveryRate: input.deliveryRate.toFixed(2) }),
-            ...(input.courierPayMode === undefined ? {} : { courierPayMode: input.courierPayMode }),
-            ...(input.mealAllowance === undefined ? {} : { mealAllowance: input.mealAllowance.toFixed(2) }),
-            ...(input.travelAllowance === undefined ? {} : { travelAllowance: input.travelAllowance.toFixed(2) }),
-          })
+          .set(terms)
           .where(eq(commissions.id, existing.id));
       } else {
         // Не переданное — как в прошлом месяце, а не ноль: оклад сюда не
@@ -173,11 +176,7 @@ export const commissionRouter = createRouter({
           ...carried,
           tenantId: ctx.tenant.id,
           userId: input.userId,
-          commissionRate: input.commissionRate.toFixed(2),
-          ...(input.deliveryRate === undefined ? {} : { deliveryRate: input.deliveryRate.toFixed(2) }),
-          ...(input.courierPayMode === undefined ? {} : { courierPayMode: input.courierPayMode }),
-          ...(input.mealAllowance === undefined ? {} : { mealAllowance: input.mealAllowance.toFixed(2) }),
-          ...(input.travelAllowance === undefined ? {} : { travelAllowance: input.travelAllowance.toFixed(2) }),
+          ...terms,
           periodType: "monthly",
           // These are `date` columns, so drizzle types them as Date, but the
           // period is keyed by the "YYYY-MM-DD" string the lookup above uses —
